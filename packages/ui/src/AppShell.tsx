@@ -25,6 +25,17 @@ const EDGES_DEFAULT: readonly Edge[] = ['top', 'right', 'bottom', 'left'];
 // por fora sairia da janela), com o raio de um campo.
 const SCROLL_FOCUS_RING = focusRingLayerStyle('inside', theme.radius.md);
 
+// `scroll-padding` (só web): quando o Tab leva o foco a um alvo no pé (ou no topo) da área rolável, o navegador rola só o
+// bastante para a CAIXA do alvo aparecer — o anel, 4pt por fora dela, ficava cortado pela borda da rolagem (Íris: "Sair
+// da conta" da M13 e "Ajuda com esta corrida" da P10b a 320, base do anel 4pt além da borda).
+//  - Topo, 8pt: o anel (2 de vão + 2 de traço) e mais 4 de respiro.
+//  - Pé, 24pt: com 8 o anel cabia, mas ficava DENTRO da sombra do rodapé (`elevation.3`, 12pt para cima com desfoque de
+//    28) — medido rgb(169,135,0) na M13. A 24pt do rodapé a sombra quase sumiu (mesma família do R1 da camada da rolagem).
+// O tipo de estilo do RN não conhece a propriedade; o react-native-web a repassa ao CSS.
+const WEB_SCROLL_PADDING = (Platform.OS === 'web'
+  ? { scrollPaddingTop: theme.spacing['2'], scrollPaddingBottom: theme.spacing['6'] }
+  : {}) as ViewStyle;
+
 const SCREEN_GLOW_COLORS = gradientColors(theme.gradient.screen);
 const SCREEN_GLOW_LOCATIONS = gradientLocations(theme.gradient.screen);
 
@@ -112,7 +123,7 @@ export const AppShell = memo(function AppShell({
         <ScrollView
           {...scrollFocus.scrollProps}
           // Sem o contorno `auto` do navegador por baixo da camada (quase preto, e metade fora da janela).
-          style={scrollFocus.ring ? NO_BROWSER_OUTLINE : undefined}
+          style={[WEB_SCROLL_PADDING, scrollFocus.ring ? NO_BROWSER_OUTLINE : undefined]}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -123,12 +134,14 @@ export const AppShell = memo(function AppShell({
       ) : (
         content
       )}
+      {footer}
+      {/* DEPOIS do rodapé, e não antes: a sombra do `FooterActions` (elevation.3, 12pt para cima) cobria a base do anel
+          quando a camada vinha antes dele (Íris, ressalva R1 de c87ac9b: base em rgb(154,123,0) na P07/P07c/P08). */}
       {scroll && scrollFocus.ring ? (
         <View style={[styles.scrollFocusFrame, { top: scrollFocus.ring.y, height: scrollFocus.ring.height }]}>
           <View style={SCROLL_FOCUS_RING} />
         </View>
       ) : null}
-      {footer}
     </SafeAreaView>
   );
 });

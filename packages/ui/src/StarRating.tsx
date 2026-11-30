@@ -76,7 +76,10 @@ export const StarRating = memo(function StarRating({ value, max = DEFAULT_MAX, o
           key={star}
           onPress={() => handlePress(star)}
           accessibilityRole="button"
-          accessibilityState={{ selected: star <= value }}
+          // `aria-pressed`, não `accessibilityState`: o react-native-web não traduz `accessibilityState` para `aria-*`
+          // (mesma causa raiz do `ConsentCheckbox`/`ListRow`), e `aria-selected` seria inválido num `role="button"`
+          // (achado da Íris em c87ac9b). RN ≥0.71 lê `aria-pressed` também no nativo.
+          aria-pressed={star <= value}
           accessibilityLabel={`Avaliar com ${star} ${star === 1 ? 'estrela' : 'estrelas'}`}
           style={styles.touchTarget}
         >

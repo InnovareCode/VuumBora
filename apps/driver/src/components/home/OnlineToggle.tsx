@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { PrimaryButton, SecondaryButton, SurfaceRaised, focusRingStyle, theme, textStyle, useKeyboardFocusRing } from '@vuumbora/ui';
 
 export interface OnlineToggleProps {
@@ -37,17 +37,35 @@ export const OnlineToggle = memo(function OnlineToggle({ online, loading = false
   const { focusVisible, focusProps } = useKeyboardFocusRing();
   const checked = online;
 
+  // No web, o Pressable só trata a tecla Espaço em role `button`/`menuitem` (react-native-web, `PressResponder`):
+  // `role="switch"` só alternaria com Enter, e quem usa teclado espera Espaço (mesma causa raiz do `ConsentCheckbox`).
+  const spaceKeyProps =
+    Platform.OS === 'web'
+      ? ({
+          onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+            if (event.key === ' ' && !loading) {
+              event.preventDefault(); // não rola a página
+              onToggle(!online);
+            }
+          },
+        } as object)
+      : {};
+
   return (
     <SurfaceRaised style={styles.card} testID="online-toggle-card">
       <Text style={styles.statusLabel}>Você está</Text>
       <View style={styles.titleRow}>
         <Text style={styles.statusTitle}>{checked ? 'Online' : 'Offline'}</Text>
         <Pressable
+          {...spaceKeyProps}
           {...focusProps}
           onPress={() => onToggle(!online)}
           disabled={loading}
           accessibilityRole="switch"
-          accessibilityState={{ checked, disabled: loading, busy: loading }}
+          // `aria-checked`/`aria-busy` direto: o react-native-web não traduz `accessibilityState` para `aria-*` (o
+          // `disabled` sim, via `disabled` do Pressable acima — achado da Íris em c87ac9b, "role=switch sem aria-checked").
+          aria-checked={checked}
+          aria-busy={loading}
           accessibilityLabel={checked ? 'Online. Toque para ficar offline' : 'Offline. Toque para ficar online'}
           style={[styles.switchPill, checked ? styles.switchOn : styles.switchOff, focusVisible && FOCUS_RING]}
         >
