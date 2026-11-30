@@ -24,9 +24,11 @@ import { useRideRequestStore } from '../../src/store/useRideRequestStore';
 
 /**
  * P13 — Meu Perfil (`docs/fichas-de-tela/P13-perfil-e-configuracoes.md`), onda 5 do padrão
- * premium. Nome e ID público agora vêm de `identity.me()` de verdade (não mais
- * `MOCK_PASSENGER_PROFILE`) — ver `useAccountSummary`. **PP-15 aplicada**: das 7 linhas da
- * prancha só entram as que levam a algum lugar real hoje: Meus dados (`/perfil/dados`),
+ * premium. Nome, telefone/e-mail e ID público vêm de `identity.me()` de verdade (não mais
+ * `MOCK_PASSENGER_PROFILE`) — ver `useAccountSummary`. A linha sob o nome é o telefone quando a
+ * pessoa informou um no cadastro (opcional, D-05) e o e-mail quando não há telefone — nunca os
+ * dois juntos ali (ficha §2.1); "Meus dados" mostra o conjunto completo. **PP-15 aplicada**: das
+ * 7 linhas da prancha só entram as que levam a algum lugar real hoje: Meus dados (`/perfil/dados`),
  * Privacidade e termos (`/privacidade-e-termos`, que também concentra "Segurança e privacidade"
  * e "Excluir conta" — ver aquela tela), Ajuda (`/ajuda`, P14, nova nesta onda) e Sobre o
  * VuumBora (`/sobre`, nova). Endereços favoritos, Preferências de viagem e Notificações ficaram
@@ -71,8 +73,11 @@ export default function ProfileScreen() {
             <Text style={styles.name} numberOfLines={2}>
               {account.account.fullName}
             </Text>
-            <Text style={styles.publicId} numberOfLines={1}>
-              ID público: {account.account.publicId}
+            {/* Uma linha só embaixo do nome (ficha P13 §2.1): telefone quando a pessoa informou no
+                cadastro (D-05, opcional), e-mail quando não. Nunca as duas — não há espaço na
+                prancha para isso, e "Meus dados" já mostra tudo. */}
+            <Text style={styles.contactLine} numberOfLines={1}>
+              {account.account.phone ?? account.account.email}
             </Text>
           </View>
         ) : (
@@ -177,7 +182,7 @@ const styles = StyleSheet.create({
   },
   identityBlock: { alignItems: 'center', gap: theme.spacing['1'] },
   name: { color: theme.role.textPrimary, ...textStyle('bold', 'title'), marginTop: theme.spacing['2'] },
-  publicId: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  contactLine: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
   menu: { gap: theme.spacing['2'] },
   signOutNotice: { alignItems: 'center' },
 });
