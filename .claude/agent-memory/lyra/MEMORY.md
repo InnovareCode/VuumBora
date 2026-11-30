@@ -136,3 +136,6 @@
 - [Onda 6 — painel admin pelo padrão premium](project_admin_onda6_padrao_premium.md)
 - [registerHooks: stub precisa existir no disco](bug_registerhooks_stub_precisa_existir_no_disco.md) — `tsx` lê o arquivo pelo nome, ignora a `source` do `load()`.
 - [RouteInputCard: fundo sozinho sem anel (G-22)](bug_routeinputcard_fundo_sozinho_sem_anel_g22.md) — 1,21:1→11,44:1; `:focus-visible` casa com clique em `<input>`, não só Tab.
+- [Admin: sonda confunde hover:border saturado com anel de mouse](bug_admin_sonda_anel_mouse_falso_positivo_hover_fill.md) — borda dispara, fundo tingido não.
+- [Admin: anel cortado na borda do viewport + ring em `<label>` invisível à sonda](bug_admin_anel_cortado_borda_viewport_e_ring_em_label.md) — `ring-inset` por componente, ring no `<input>` não no label.
+- [P13 — e-mail e telefone reais (AccountWithConsent)](project_passageiro_p13_email_telefone.md) — telefone null→"Não informado", e-mail verificado→"• Verificado".

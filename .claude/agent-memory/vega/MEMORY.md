@@ -34,3 +34,4 @@
 - [D5 — revisão de documentos no painel](project_d5_revisao_documentos_admin.md) — idempotência sem hash na trilha, reativação à parte, job de vencimento sem estado, exceção do birthDate
 - [G2-G4 — preço, busca e cotação (27/11)](project_g2_g4_geo_cotacao.md) — regras espelhadas na API + paridade, kind=any, mapbox_id embute a consulta, relógio do banco, F10 92/100 com a lista honesta
 - [Régua da F10 aceita meia palavra](feedback_regua_f10_aceita_meia_palavra.md) — ajuste que sobe a nota pode piorar a busca; listar os primeiros resultados, não só a %
+- [GET /me cresceu: email/emailVerified/phone (30/11)](project_me_contrato_crescido_email_telefone.md) — tipo mora no api-client (não packages/domain), findAccountProfileById isolado, armadilha do fake-server/mock

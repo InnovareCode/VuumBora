@@ -67,3 +67,6 @@
 - [M4 G2-G4: teto do Mapbox, cache off, cotação e área (fd1bf40+1023f1f)](project_m4_g2g4_mapbox_budget_qa.md) — APROVADO; teto provado AO VIVO sem mock; receita pra envelhecer fare_quotes (imutável) com session_replication_role
 - [Portão admin (qualidade-tela estendida, 30/11/2026)](project_portao_admin_qualidade_tela_qa.md) — APROVADO; 32/32 combos reais 2x, apps/admin diff zero, limitações do Vulcano confirmadas honestas
 - [Target crashed: envolver com timeout + piggyback silencioso de porta](feedback_target_crashed_timeout_wrapper.md) — rodada longa pode crashar o Chromium; dois cli.mjs no mesmo app piggybackam sem avisar
+- [P13 passageiro: e-mail/telefone em /perfil e /perfil/dados (30/11/2026)](project_passageiro_p13_email_telefone_qa.md) — APROVADO; mutação dupla prova regressão; auth-bootstrap.mjs não aceita phone no register
+- [F1 anéis de foco admin + F2 contrato /me (30/11/2026)](project_f1_aneis_foco_admin_e_f2_contrato_me_qa.md) — ambas APROVADAS; sonda 32/32 + Tab/hover reais; mutação prova vazamento de PII pego pelo teste
+- [boxShadow "inset" confirma ring-inset sem pixel](feedback_boxshadow_inset_confirma_ring_inset_sem_pixel.md) — atalho pra geometria do anel; contraste continua exigindo pixel real
