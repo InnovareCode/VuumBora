@@ -1,2 +1,4 @@
 - [VuumBora — modelo de dados](vuumbora-modelo-de-dados.md) — trade-offs (PostGIS, posição em tempo real, tarifa versionada), categorias/elegibilidade, favorito, pendências do dono
+- [VuumBora — documentos do motorista (0024/0025)](vuumbora-documentos-motorista.md) — lista versionada, N3/N4, endurecimento 0025 (suspensao, online, validade), mutacao por rollback; G1 = 0026
 - [VuumBora — identidade e auditoria (0010-0021)](vuumbora-identidade-e-auditoria.md) — auth, audit_log inviolavel, idade 18+ e aceite (0019), versoes legais/reaceite (0021), colisao de numeracao, PG local de teste
+- [VuumBora — geografia e preço (0026)](vuumbora-geografia-e-preco.md) — tarifa versionada com valid_to derivado, cotação imutável/purga, área sem PostGIS; CHECK em ordem alfabética, suíte limpa sem WIP alheio

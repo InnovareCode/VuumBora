@@ -68,7 +68,8 @@ Idade minima 18 anos (passageiro e motorista); versoes dos Termos/Privacidade AI
 - Teste local: PG 18 em C:/Program Files/PostgreSQL/18/bin; initdb em scratchpad (-A trust, --locale=C, -U postgres), porta
   escolhida pelo Atlas na tarefa (0021: 5439; 5432/5434/5437/5438 sao de outros — checar `netstat` antes). `pg_ctl start -w`
   dentro do Bash TRAVA (herda o pipe): `(nohup pg_ctl start -D dir -o "-p PORTA" -l log -W >/dev/null 2>&1 &)` e checar com
-  pg_isready. Ao rodar a suite da API em PG proprio: DATABASE_URL no shell + `DOTENV_CONFIG_PATH` apontando arquivo inexistente
-  (o .env do repo tem a DATABASE_URL do dono e o setup.ts o le). Role de teste com `ALTER ROLE vuumbora_api LOGIN` (trust) para provar privilegio por conexao REAL, nao so
+  pg_isready. Ao rodar a suite da API em PG proprio: DATABASE_URL no shell + `DOTENV_CONFIG_PATH` apontando uma copia do
+  `.env.example` SEM as linhas de DATABASE_URL (o .env do repo tem a DATABASE_URL do dono; desde 11/2026 a suite exige
+  ALLOWED_ORIGINS, entao arquivo inexistente nao serve mais — medido na 0024). Role de teste com `ALTER ROLE vuumbora_api LOGIN` (trust) para provar privilegio por conexao REAL, nao so
   SET ROLE. psql aplica cada .sql e schema_migrations precisa existir antes (0012 faz REVOKE nela).
   Runner: `DATABASE_URL=... node --import tsx test/helpers/run-migrate.ts` (cria o banco e migra, via prepararBanco).

@@ -13,4 +13,4 @@ Plano em docs/plano-sistema-arquitetura.md (fases S0..S9, distintas das Fases 1-
 - Lacuna proposta no domínio: motorista cancela após aceite → volta para searching_driver.
 
 **Why:** escala hipotética ~1.000 corridas/dia, um servidor Easypanel, squad pequena; lei pode mudar (Natal redigindo lei nova; PLP 152/2025 propõe teto de 30% de taxa) → taxa e documentos configuráveis.
-**How to apply:** não reabrir sem motivo novo; orçamento, prazo, gateway, cidades e agendamento seguem como decisão do dono (§12 do doc). Web tools (WebSearch/WebFetch) falharam nesta sessão; busca funcionou via node fetch em html.duckduckgo.com.
+**How to apply:** não reabrir sem motivo novo; orçamento, prazo, gateway, cidades e agendamento seguem como decisão do dono (§12 do doc). Pesquisa web: ver [[feedback-pesquisa-web-sem-ferramenta]].

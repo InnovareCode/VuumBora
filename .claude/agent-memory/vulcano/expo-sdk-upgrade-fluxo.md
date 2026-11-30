@@ -33,6 +33,14 @@ Regra confirmada no bump VuumBora de SDK 54 para 58 (18/11/2026):
    durante a migração (evita a raiz brigar com a versão nova resolvida pelo
    app), rodar tudo, e só então travar o override na versão exata que o
    `--fix` escolheu (evita builds divergentes entre apps do mesmo monorepo).
+6b. **Patch dentro do mesmo SDK, dois apps (27/11/2026, 58.0.x -> 58.1.0):** o `--fix` no SEGUNDO app diz
+   "Dependencies are up to date" e NÃO reescreve o package.json dele, porque o `--check` compara a versão INSTALADA
+   (hoisted, já subida pelo primeiro app) e não a faixa declarada. Resultado: faixas diferentes entre os apps.
+   Conferir com um diff das faixas dos dois package.json; corrigir com `npx expo install <pkgs>` explícito no
+   segundo app (o CLI escreve a faixa esperada, só muda a entrada `apps/<app>` do lock).
+   A instalação em duas etapas também deixa cópias ÓRFÃS em `apps/<app>/node_modules` (expo, expo-modules-core,
+   @expo/*) que o lock nem lista: `npm install` na raiz poda sem mudar o lock (conferido com `cmp`). Mais barato
+   que a reinstalação limpa de [[expo-monorepo-hoisting]], e não reescreve o lock inteiro.
 7. Depois de tudo isso, **prove de verdade**: `npx expo config` (confirma
    `sdkVersion` novo) e `npx expo start` de fato subindo — não basta o
    `package.json` parecer certo. Ver [[expo-monorepo-hoisting]] para o

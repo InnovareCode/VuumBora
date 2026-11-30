@@ -9,3 +9,9 @@
 - [VuumBora: CI e backup do Postgres (preparados, nao ativados)](vuumbora-ci-e-backup.md) — drill precisa imitar o runner (schema_migrations); sem script test na API; sem Docker aqui.
 - [nginx do site/admin: cabeçalhos, herança do add_header e HSTS em etapas](nginx-cabecalhos-heranca-e-hsts.md) — add_header só no server; home do site passa por location de regex; HSTS 300 s sem includeSubDomains.
 - [S1: textos legais, bcrypt vs CPU, chave do 2FA = chave do SMTP, eas.json](vuumbora-guias-legal-bcrypt-eas.md) — nginx do site dá 200 com a home p/ arquivo faltando (conferir pelo hash); validar eas.json offline com @expo/eas-json.
+- [F09: ferramenta do portão de qualidade de tela](project_qualidade_tela_f09.md) — onde mora, decisão da linha de base, e a troca de export estático para Metro ao vivo (Q9 da Íris).
+- [Armadilhas de Playwright sobre expo export --platform web (e por que trocar por Metro ao vivo)](feedback_gotchas_expo_export_web.md) — captura em branco sem erro, lazy=true quebra export estático, EINVAL/DEP0190 de spawn(.cmd) no Windows.
+- [Portão onda 4: sem-rede, links com router.replace, waitForFunction, concorrência](feedback_portao_semrede_links_e_concorrencia.md) — setOffline não chega ao NetInfo; testar em portas/saída próprias.
+- [Plugins automáticos do Expo e permissões](expo-plugins-automaticos-e-permissoes.md) — módulo sem entrada em `plugins` ganha textos em inglês e RECORD_AUDIO/"always"; provar com introspect; `-w` não existe no contêiner da API.
+- [Usar pacote npm sem tocar package.json/lock: cache do npx](feedback_deps_sem_tocar_lockfile.md) — resolve-dep.mjs genérico; armadilha de revisão de navegador do Playwright.
+- [Portão de qualidade de tela estendido ao admin (Vite+React)](project_qualidade_tela_admin_vite.md) — Vite escuta "localhost" não 127.0.0.1; .env.local pode forçar modo http; sessão mock via sessionStorage+addInitScript.

@@ -1,3 +1,8 @@
 - [Arquitetura base VuumBora](project_arquitetura_base.md) — Expo Router, npm workspaces, 2 apps, tokens do JSON, portas mock/http (2026-11-18)
 - [Provar scaffold sem install](feedback_provar_sem_install.md) — usar tsc de outro projeto local + scripts só-Node
 - [Sistema real VuumBora](project_sistema_real.md) — monólito modular, Redis efêmero, despacho sequencial, categorias, favorito, S0-S9 (2026-11-20)
+- [Plano mestre](project_plano_mestre.md) — marcos M2-M10, bloco iOS M8i, pipeline com branch+PR antes do QA, F01-F10 (2026-11-22)
+- [Contrato da corrida](project_contrato_corrida.md) — F08, PP-12: seq só de estado, visibilidade do motorista, oferta só bairro, históricos, 403 na reautenticação (2026-11-22)
+- [Gateway D-03](project_gateway_d03.md) — MP padrão se C1-C4, Pagar.me Flex a cotar, Asaas fora (Pix R$ 2,15 fixo); split sempre em centavos fixos (2026-11-22)
+- [Pesquisa web sem WebSearch](feedback_pesquisa_web_sem_ferramenta.md) — ferramentas web falham aqui; node fetch + DuckDuckGo HTML, `.md` no ReadMe, desescapar MP
+- [Plano M3/M4](project_plano_m3_m4.md) — N1-N9: documentos como dado, vínculo por e-mail, sem PostGIS, tarifa de teste bloqueada em prod, Magalu br-se1 (2026-11-27)

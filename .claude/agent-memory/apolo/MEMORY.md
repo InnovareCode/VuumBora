@@ -1,8 +1,9 @@
 - [Paleta VuumBora medida](project_paleta_vuumbora.md) — paleta fechada por pixel em docs/identidade-visual.md; armadilhas de ciano e gradiente
-- [Tipografia VuumBora proposta](project_tipografia_vuumbora.md) — Jakarta recomendada, aguardando dono; armadilhas de tnum e RN
+- [Tipografia VuumBora](project_tipografia_vuumbora.md) — Jakarta nos apps e painel (PP-1 fechada 22/11), Poppins só no site; Poppins sem tnum
 - [Recortes da marca e ícones](project_recortes_marca.md) — como os PNGs da marca/ícones foram gerados; armadilhas do bitmap original
 - [Medição visual no Expo Web](project_medicao_visual_expo_web.md) — fluxo de corrida, telas ocultas no DOM, Metro em CI congela bundle
 - [Texto do site](project_copy_site.md) — estratégia de franqueza, marcadores [confirmar]/[compromisso], recursos que só são mock
 - [Site x artes do dono](project_site_artes_do_dono.md) — 4 reprovações: véu apaga foto, títulos 28px, cartão repetido; comparar com a arte original
 - [Formulario do site-cine](project_formulario_site_cine.md) — 5a reprovacao: palco sticky corta o cartao, peso 700 inexistente, foco quadra pilula
+- [Padrão premium das telas](project_padrao_premium_telas.md) — fichas até a onda 5; três numerações D-xx; PP-10..15 e D-31..38 no README; lacunas de contrato
 - [Regra do amarelo no site](project_regra_amarelo_site.md) — onde o amarelo entra/nao entra; mecanismos do hero que faltam abaixo dele

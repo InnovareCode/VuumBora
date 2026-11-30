@@ -167,6 +167,18 @@ tipos em `types.ts`, `idempotency.ts`, `permissions.ts`,
 `ApproveDialog`/`RejectDialog`) já bate com o contrato real — só o
 mecanismo de transporte do token CSRF mudou.
 
+## Teste automatizado (22/11/2026) — fechou o buraco que só tinha prova manual
+
+A passada 9 da Íris aprovou com ressalva: estas rotas nunca tiveram teste próprio no repositório, só prova manual
+contra a API real. Criado `test/admin-driver-application-decision.test.ts` (molde de
+`admin-user-management.test.ts`): caminho feliz (aprovar/recusar), replay de Idempotency-Key, transição inválida
+(inclusive repetir a MESMA ação com chave DIFERENTE — não é replay, é 409), 404, motivo curto (400), header
+ausente (400), e a corrida REAL (aprovar e recusar ao mesmo tempo a mesma candidatura via `Promise.all` de duas
+chamadas HTTP de verdade — sem mock, sem monkeypatch — confirmado estável em 5 repetições: sempre um 200 + um 409
++ uma única linha de auditoria, porque o `WHERE status='pending'` já serializa as duas transações). Sessão de
+teste usa `startAdminSession` direto (bypass de login) com papel `operacao`, que não exige 2FA — mais simples que
+montar TOTP só para testar esta rota.
+
 ## Como provar de novo (sem Docker nesta máquina)
 
 Ver a memória da Íris `project-admin-v0-ambiente-de-teste` (cluster Postgres

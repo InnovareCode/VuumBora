@@ -35,3 +35,22 @@ Código: `apps/api/src/lib/bcrypt-pool.ts` (+ `bcrypt-worker.ts`). Testes: `test
 - **F4**: já resolvido pela reserva antes do banco (503 não grava nada); ganhou teste de rajada simultânea (verify-email, reset, cadastro: linhas = só as atendidas).
 - Teste pinado a 2 CPUs revelou 3 fragilidades PRÉ-EXISTENTES/NOVAS: (a) o warm-up com prazo curto de teste estoura pela subida da thread sob tsx (corrigido com `jobTimeoutMs` mutável: aquece com 60 s e só depois encurta); (b) rajada de 16 simultâneas esbarra na capacidade (corrigido pela fila 64); (c) `admin-hardening` "conta inexistente" assumia que o compare de custo 12 do hash descartável do admin termina em menos de 1 s (falha igual no HEAD sob 2 CPUs; o teste agora recoloca a falha no instante atual). Falha de um teste pode vazar requisições em voo para o teste SEGUINTE (ex.: retenção apagou/guardou contas a mais): olhe a PRIMEIRA falha.
 - Pinar CPU no Windows: `Start-Process node ... -PassThru` + `$p.ProcessorAffinity = [IntPtr]3` (PowerShell, script em arquivo); `start /affinity` pendura o Git Bash. Filhos herdam; conferir com `availableParallelism()`.
+
+## Q7 da passada 7 da Íris (22/11/2026): M8 (login do admin) sobrevivia — corrigido
+
+Causa raiz: `admin-auth-service.ts` tinha um motivo LEGÍTIMO para importar `bcryptjs` (o `DUMMY_PASSWORD_HASH` do
+boot), então `test/bcrypt-static-scope.test.ts` (que só varre QUAIS arquivos importam a biblioteca, não cada
+chamada dentro deles) não enxergava um bypass do pool bem ali — um `bcrypt.compareSync` extra não acrescentava
+import novo. A rede DINÂMICA (`bcrypt-ceiling.test.ts`) também não pegava: ela mede a pista PÚBLICA sob rajada
+sustentada, e o login do admin não entra nessa janela.
+
+Correção: o hash descartável saiu para `src/lib/admin-dummy-hash.ts` (só isso — `ADMIN_DUMMY_PASSWORD_HASH`,
+`bcrypt.hashSync` no load do módulo). `admin-auth-service.ts` não importa `bcryptjs` NUNCA MAIS; a `ALLOWED` do
+teste estático troca `services/admin-auth-service.ts` por `lib/admin-dummy-hash.ts`. Com isso, qualquer import
+novo de `bcryptjs` no serviço de login do admin É o bypass, e a rede estática morre nele — provado numa cópia
+descartável (só `src/` + o teste, sem banco: o teste é 100% estático) com `bcrypt.compareSync` direto no lugar de
+`reservation.compare`: Q1 falha na hora. Revertido (repositório nunca mutado), suíte real 494/494.
+
+Como evitar repetir: ao isolar um "hash descartável de boot" para zerar o escopo de uma rede estática por-arquivo,
+sempre conferir se o módulo de origem mantinha ALGUM outro motivo de import legítimo — se mantiver, a rede continua
+cega para aquele arquivo.

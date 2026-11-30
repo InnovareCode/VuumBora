@@ -1,79 +1,138 @@
 - [Projeto Vuumbora — visão geral](project_vuumbora_overview.md) — monorepo, tokens, @vuumbora/ui, onde fica cada coisa.
-- [RN Web: flexWrap sem flex:1 corta em vez de quebrar linha](bug_rn_web_flexwrap_sem_flex1.md) — causa raiz + correção.
-- [RN Web: hitSlop sozinho não garante alvo de toque 44px](bug_touch_target_hitslop_insuficiente.md) — causa raiz + correção.
-- [Medir Expo Router web com Playwright](feedback_medir_expo_web_playwright.md) — onde servir, print completo, seletor `:visible`, `exactOptionalPropertyTypes`, testID do InputCore vai no `<input>`, placeholder pode truncar sem elipse.
-- [Desenhar ícone composto (lupa) com Views e transform](bug_icone_view_transform_sem_transformorigin.md) — rotacionar sem transformOrigin desconecta as peças.
-- [Checar overflow por elemento, não só pelo documento](feedback_checar_overflow_por_elemento.md) — por que `scrollWidth`/`getBoundingClientRect` do documento não bastam.
-- [Tipografia Plus Jakarta Sans no RN/Expo](licoes-tipografia-plus-jakarta-sans.md) — fontFamily por peso, tabular-nums, símbolos fora da marca.
-- [Chrome `--screenshot` CLI pode mentir sobre o viewport](bug_chrome_screenshot_cli_viewport_mentiroso.md) — reprodução que não bate com CDP/Playwright.
-- [Script de teste: `<button>` não é `<div>`](feedback_leaf_detection_button_nao_e_div.md) — falso positivo clássico ao filtrar "nó-folha de texto".
-- [Marcar dado mock visivelmente (MockBadge)](feedback_marcar_dado_mock_visivelmente.md) — padrão da P03; visual virou chip neutro tracejado em 18/11/2026 (direção de arte item 1).
-- [Flex fixo espreme texto flex:1 vizinho](bug_flex_fixo_espreme_texto_flex1_vizinho.md) — badge de largura fixa cortou "Agendar" para "A." na grade 2×2.
-- [boxShadow no RN 0.88: o que foi provado sobre Android](boxshadow_rn088_android_evidencia.md) — evidência de código-fonte forte, sem confirmação em device real.
-- [ScreenHeader: título fixo trunca a 320pt](bug_screenheader_title_fixo_trunca_320.md) — orçamento real de largura, títulos curtos sempre.
-- [Reaproveitar componente com numberOfLines fixo trunca em caso novo](bug_componente_reaproveitado_numberoflines_fixo.md) — RouteSummaryRow→TripDetailRow, por que duplicar em vez de generalizar.
-- [Image.resolveAssetSource não existe no react-native-web](bug_resolveassetsource_react_native_web.md) — use `imageSource`/asset number direto, nunca resolva pra URI.
-- [Referência "linha única" pode não caber em NENHUM breakpoint real](bug_referencia_linha_unica_nao_cabe_breakpoint.md) — medir largura mínima antes de tentar um breakpoint esperto.
-- [apps/site — Next.js static export](project_site_nextjs_static_export.md) — gerador de tokens→CSS, favicon/OG, domínio, pendências do dono, reforma premium 18/11, mockups+lista de espera+about 19/11, virada pra página única 19/11, reconstrução sobre artes reais 19/11, 2ª reescrita (composição/PhotoCard) 19/11, 4ª reescrita (vidro+claro/escuro+carrossel) 19/11.
-- [CSS: override antes da regra base perde](bug_css_module_ordem_override_perde_para_base.md) — menu mobile não sumia no desktop; ordem no arquivo decide empate de especificidade.
-- [Playwright fullPage cria fantasma mesmo sem sticky](bug_playwright_fullpage_sticky_fantasma.md) — nunca usar fullPage:true pra medir; redimensionar viewport + screenshot normal, ou clip.
-- [Glow decorativo sem overflow:hidden vaza a página](bug_glow_decorativo_sem_overflow_hidden.md) — inset negativo em elemento decorativo cria overflow horizontal real ≤390px.
-- [MockBadge sem variante para fundo claro](feedback_mockbadge_sem_variante_fundo_claro.md) — RESOLVIDO: promovido a prop `onLight` em 18/11/2026 (ver atualização no topo do arquivo).
-- [Itens DS pendentes de packages/ui liberado](feedback_ds_itens_compartilhados_packages_ui.md) — StatusBadge tingido, ButtonCore danger contorno, ScreenHeader sem caixa vazia, StarRating lucide, MetricCard com borda, helper `withAlpha`.
-- [AppShell scroll sem flexGrow](bug_appshell_scroll_sem_flexgrow.md) — causa raiz do "scrim que acaba antes do fim da tela"; medir com altura REAL do device, não viewport alto.
-- [Moldura CSS com ilha sobre print real cobre texto](bug_phoneframe_ilha_sobre_print_real.md) — PhoneFrame: decoração de device só nas bordas, nunca sobre o miolo de screenshot real.
-- [Medir site no navegador sem ferramenta de browser](feedback_medir_site_sem_browser_tool.md) — playwright-core casando versão com cache de Chromium já no disco, armadilhas de scroll/EBUSY.
-- [Fundo de mockup vs. tom de seção](bug_fundo_mockup_vs_tom_secao.md) — halo atrás de mockup: desbotar até TRANSPARENTE, nunca até cor fixa, senão vira caixa visível em seção de outro tom.
-- [align-items:center em colunas desiguais cria vão vazio duplo](bug_align_items_center_vao_vazio_colunas_desiguais.md) — hero com imagem 16:9 curta ao lado de formulário alto: flex-start bate melhor que center/stretch.
-- [Variar forma de bloco foto+texto sem duplicar componente](feedback_photocard_variar_forma_sem_duplicar.md) — proporção como prop (`ratio`/`aspect-ratio` via CSS var), variação vive no layout ao redor, não na peça.
-- [Alternância clara/escura via escopo de custom property](feedback_light_section_token_scoping.md) — `.light-section` redefine os mesmos tokens, zero variante de componente.
-- [Carrossel automático sem reprovar acessibilidade](feedback_carrossel_autoplay_acessivel.md) — pausa em hover/foco/aba oculta, reduced-motion, funciona sem JS, testado com Playwright esperando o intervalo real.
-- [clamp(vw) vs. container com max-width fixo](bug_clamp_vw_vs_container_maxwidth.md) — H1 quebrava em 3 linhas só em telas LARGAS; teto do clamp tem que respeitar a largura platô do container, achada por bisseção real.
-- [opacity no botão dilui contraste do texto](bug_opacity_botao_dilui_contraste_texto.md) — cor nominal passa no cálculo, pixel renderizado real reprova; nunca medir contraste pela cor computada quando há ancestral com opacity<1.
-- [site-cine — página de pré-lançamento estática](project_site_cine_pagina_estatica.md) — HTML/CSS/JS puro sem build, jornada cinematográfica por scroll, véu calibrado por pixel, config.js pro endpoint.
-- [`<picture>` sem altura vira `img height:100%` em auto](bug_picture_sem_altura_img_height100_vira_auto.md) — CSS2.1 10.5; foto cai pra proporção intrínseca mesmo com object-fit:cover.
-- [Input/select sem width:100% vaza largura mínima pelo flex](bug_flex_item_min_width_auto_vaza_largura_input.md) — automatic minimum size estoura flex-basis do card mesmo com flex-grow/shrink:0.
-- [Carrossel multi-peek: índice ambíguo + último slide não alcança start](bug_carrossel_multi_peek_indice_e_fim_de_lista.md) — IntersectionObserver falha com várias cartas visíveis; scroll-snap trava antes do último slide sem spacer.
-- [`hidden` perde para `display` de autor](bug_hidden_attribute_perde_para_display_de_autor.md) — origem de autor sempre vence UA, mesmo empatando especificidade; precisa de `[hidden]{display:none}` explícito.
-- [Véu calibrado para a posição antiga do texto](bug_veu_calibrado_para_posicao_antiga_do_texto.md) — reposicionar texto dentro de hero com véu já calibrado exige remedir do zero.
-- [Modificador de 1 classe perde para seletor pai de 2 classes em qualquer largura](bug_form_row_city_perdeu_para_hero_card_form_row.md) — especificidade não respeita media query; UF nunca ficava em 136px.
-- [Padrão `data-armed` para animação de entrada ao rolar](feedback_padrao_data_armed_animacao_scroll.md) — helper único reaproveitado em QUEM SOMOS/ONDE ESTAMOS/motivos, 20/11/2026.
-- [Pino não centralizado na coluna desalinha marcador por %](bug_pino_nao_centralizado_na_coluna_desalinha_linha.md) — linha do tempo ONDE ESTAMOS: "HOJE" caía em cima do pino errado até centralizar os pinos.
-- [apps/admin — SPA React+Vite (login + pré-cadastro de motorista)](project_apps_admin_vite_react_spa.md) — único app web puro do monorepo, tokens→CSS gerado, api-client próprio, DemoModeBanner.
-- [Vite CSS Modules exige `styles['x']`, não `styles.x`](feedback_vite_css_modules_no_property_access_index_signature.md) — `noPropertyAccessFromIndexSignature` do tsconfig.base.json pega todo `.module.css`.
-- [Mock de auth sem sessionStorage desloga a cada reload](feedback_mock_adapter_sessao_sobrevive_reload.md) — sessão mock em closure some em qualquer navegação dura/Playwright `page.goto()`.
-- [apps/admin — casca padrão ModaShop (Tailwind v4)](project_apps_admin_shell_moda_shop.md) — sidebar/gaveta/paleta de comandos/PageHeader, layout route com Outlet, guarda de build contra mock, 20/11/2026.
-- [Tailwind v4 @theme: mesmo nome do token não é loop](feedback_tailwind_v4_theme_alias_mesmo_nome_do_token.md) — unlayered sempre vence layer "theme"; armadilha irmã do @import de fonte depois do @import tailwindcss.
-- [Overlay sem armadilha de foco escapa pro fundo](bug_overlay_sem_focus_trap_escapa_para_fundo.md) — gaveta e paleta de comandos do admin; hook `useFocusTrap` compartilhado, testar os DOIS sentidos de Tab.
-- [Painel só-escuro: sem tom claro de uso geral](feedback_painel_dark_only_sem_tom_claro_geral.md) — login do admin portado do ModaShop; "lado claro" virou navy→surface→elevated, não um tom novo.
-- [Asset de marca tem que morar dentro do workspace com Dockerfile](feedback_logomarca_copiada_para_dentro_do_workspace.md) — logomarca do admin copiada de apps/site para apps/admin, por que import cruzado quebra só no Docker.
-- [apps/admin — decisão de candidatura (aprovar/recusar)](project_admin_driver_application_decision.md) — diálogos, CSRF real (minha 1ª assunção estava errada), bug de badge, create-admin.mjs bloqueado p/ Lyra, 409 só verificado por leitura.
-- [apps/admin — telas do 2FA (TOTP)](project_admin_2fa_totp_ui.md) — 401 de código errado ≠ sessão expirada, challengeToken só em estado, sessão só após os códigos, QR lazy, o que foi/não foi provado.
-- [`justify-center` corta o topo de conteúdo alto](bug_justify_center_corta_topo_conteudo_alto.md) — use `my-auto` no filho; medir com viewport curto.
-- [apps/admin — tela E-mail (SMTP, dono)](project_admin_email_smtp_ui.md) — fields[] lista, aria-disabled, bloco de falha translúcido, bug flex-col+flex-1 (pendente no 2FA), bootstrap de dono de teste.
-- [useFocusTrap + onEscape inline rouba o foco](bug_focustrap_onescape_inline_rouba_foco.md) — só dava para digitar 1 caractere em diálogo; testar com keyboard.type, não fill().
-- [apps/admin — step-up no E-mail, unidade de origem SMTP e CSP do nginx](project_admin_email_stepup_csp_ui.md) — StepUpDialog genérico, nginx real + API/banco próprios, o que não foi provado.
-- [nginx: add_header em location zera os do server](bug_nginx_add_header_location_zera_heranca.md) — CSP some do index.html; map p/ Cache-Control, testar curl -I em todas as rotas.
-- [cn() sem tailwind-merge: classes de tamanho conflitam](bug_cn_sem_tailwind_merge_classes_conflitantes.md) — ativação a 14 px; medir fontSize de todo input em 390.
-- [navigate() depois de acceptSession perde para o redirect do /login](bug_navigate_apos_login_perde_para_redirect.md) — destino pós-login viaja no estado da sessão.
-- [Stack.Protected sem redirectTo → "Unmatched Route"](bug_stack_protected_sem_redirectto_vira_unmatched_route.md) — URL vira `/(auth)`; redirectTo explícito, estrutura (auth)/(app) dos apps (A1, 21/11).
-- [Perfil de build do Metro, telas `app/(dev)/` e guarda de identidade](feedback_telas_de_dev_fora_do_build_por_metro_blocklist.md) — perfil derivado de NODE_ENV, escape temporário `VUUMBORA_ALLOW_MOCK_IDENTITY_IN_PRODUCTION=1`, harness vm + export real; mapbox-gl não era o index de 2,3 MB.
-- [Admin: csrfToken obrigatório em sessão nova (B-9)](project_admin_csrf_sessao_nova_b9.md) — `null` só em /me; 18 cenários no Chromium + controle negativo no HEAD; API viva NÃO provada.
-- [lucide-react-native barrel infla o bundle](bug_lucide_barrel_infla_bundle.md) — ~2 MB de ícones não usados em passageiro e motorista; deep import recomendado, NÃO aplicado.
-- [`.expo/types` velho quebra o check; armadilhas Git Bash+Playwright](bug_typedroutes_expo_types_velho_quebra_check.md) — regenerar com expo start; MSYS_NO_PATHCONV e a pasta C:\c.
-- [Login sem `status` virava desafio e a tela sumia](bug_login_status_ausente_vira_desafio.md) — falha fechada: validação `unknown`, `contract_mismatch`, foco no alerta; vermelho+text-secondary reprova AA.
-- [Provar SPA contra API falsa + controle negativo](feedback_prova_api_falsa_e_controle_negativo.md) — bundle de prova em scratch, `git archive HEAD` p/ ver o bug, armadilhas de path/junction no Windows.
-- [Passageiro B1 — identidade sobre o cliente mock](project_passenger_identity_b1.md) — pontos únicos (identityClient, authErrors, legalDocuments, authFlowStore), o que foi p/ ui, provado x não provado.
-- [RNW: checkbox sem aria-checked e sem Espaço](bug_rnweb_checkbox_aria_checked_e_espaco.md) — `accessibilityState.checked` não chega ao DOM; Espaço só em role button; `ToggleSwitch` não conferido.
-- [InputCore: input real 37px e anel duplo no foco](bug_inputcore_textinput_37pt_e_anel_duplo.md) — `alignSelf:'stretch'` + `outlineStyle:'none'` web; "o pai tem 52" não prova o alvo.
-- [Provar formulário Expo web: armadilhas da B1](feedback_provar_expo_web_armadilhas_b1.md) — `CI=1 expo start` serve bundle velho, `text=` casa helper, helper idempotente, gancho `__DEV__`, heredoc; B3: scratchpad persiste (não sobrescreve lib.mjs), role=tab, MutationObserver p/ "Home nunca apareceu".
-- [Passageiro B3 — aceite com versão exibida e reaceite](project_passenger_consent_b3.md) — store legal compartilhada, gate no layout de (app), desmarcar por referência, 409 com/sem current, provado x só aparelho.
-- [RNW: BackHandler no web = console.error + #error-toast](bug_rnweb_backhandler_console_error.md) — toast intercepta clique; proteger com Platform android; provas devem tratar console.error como falha.
-- [`<input>` em linha flex sem minWidth:0 some o "Mostrar senha"](bug_input_flex_minwidth_firefox_webkit.md) — Firefox ≤373 / WebKit ≤365, Chromium não mostra; provar nos 3 motores + controle negativo.
-- [Foco no `<body>` depois de envio com erro](bug_foco_vai_para_body_apos_envio_com_erro.md) — blurOnSubmit do RNW + botão sem tabindex; regra campo/aviso, `focusAfterRender`, `field.ref` do RHF, sem InteractionManager no RN 0.88.
-- [Expo Router: +not-found, `sitemap:false` e cache do manifesto](feedback_expo_router_notfound_sitemap_e_cache_do_manifesto.md) — opção do plugin só vale com `--clear`; como provar no export de produção.
-- [Editar em lote sem trocar CRLF/LF](feedback_editar_preservando_fim_de_linha.md) — Python em modo texto regrava CRLF no Windows; helper que preserva o fim de linha original.
-- [Motorista B2 — identidade sobre o cliente mock](project_driver_identity_b2.md) — rotas (entrar/criar-conta), regra "conta ≠ cadastro" na copy, RegistrationNotice, lock não atualizado, provado × só aparelho.
-- [InputCore: foco invisível em campo inválido](bug_inputcore_foco_invisivel_em_campo_invalido.md) — borda de foco e de erro idênticas; anel boxShadow; provar foco por imagem focado×desfocado, não por activeElement.
-- [A3 — cofre da sessão, B-6 (texto conferido), N4, N6](project_a3_secure_storage_and_verified_text.md) — packages/ui/src/device, Keychain do iOS na reinstalação, o que só se prova em aparelho.
-- [Mutação: sobreviventes ensinam a assertar o objeto inteiro](feedback_mutacao_sobreviventes_assert_objeto_inteiro.md) — runner Python com restauração por hash; teste de ordem por log.
+- [RN Web: flexWrap sem flex:1 corta em vez de quebrar linha](bug_rn_web_flexwrap_sem_flex1.md)
+- [RN Web: hitSlop sozinho não garante alvo de toque 44px](bug_touch_target_hitslop_insuficiente.md)
+- [Medir Expo Router web com Playwright](feedback_medir_expo_web_playwright.md) — seletor `:visible`, testID do InputCore vai no `<input>`.
+- [Ícone composto (lupa) com Views e transform](bug_icone_view_transform_sem_transformorigin.md) — sem transformOrigin desconecta as peças.
+- [Checar overflow por elemento, não só pelo documento](feedback_checar_overflow_por_elemento.md)
+- [Tipografia Plus Jakarta Sans no RN/Expo](licoes-tipografia-plus-jakarta-sans.md) — fontFamily por peso, tabular-nums.
+- [Chrome `--screenshot` CLI mente sobre o viewport](bug_chrome_screenshot_cli_viewport_mentiroso.md) — não bate com CDP/Playwright.
+- [Script de teste: `<button>` não é `<div>`](feedback_leaf_detection_button_nao_e_div.md)
+- [Marcar dado mock visivelmente (MockBadge)](feedback_marcar_dado_mock_visivelmente.md) — chip neutro tracejado.
+- [Flex fixo espreme texto flex:1 vizinho](bug_flex_fixo_espreme_texto_flex1_vizinho.md)
+- [boxShadow no RN 0.88 Android](boxshadow_rn088_android_evidencia.md) — evidência de código, sem device real.
+- [ScreenHeader: título fixo trunca a 320pt](bug_screenheader_title_fixo_trunca_320.md)
+- [Reaproveitar componente c/ numberOfLines fixo trunca em caso novo](bug_componente_reaproveitado_numberoflines_fixo.md)
+- [Image.resolveAssetSource não existe no react-native-web](bug_resolveassetsource_react_native_web.md) — use `imageSource`.
+- [Referência "linha única" pode não caber em NENHUM breakpoint](bug_referencia_linha_unica_nao_cabe_breakpoint.md)
+- [apps/site — Next.js static export](project_site_nextjs_static_export.md) — gerador tokens→CSS, favicon/OG, domínio.
+- [CSS: override antes da regra base perde](bug_css_module_ordem_override_perde_para_base.md)
+- [Playwright fullPage cria fantasma mesmo sem sticky](bug_playwright_fullpage_sticky_fantasma.md) — nunca usar pra medir.
+- [Glow decorativo sem overflow:hidden vaza a página](bug_glow_decorativo_sem_overflow_hidden.md)
+- [MockBadge sem variante p/ fundo claro](feedback_mockbadge_sem_variante_fundo_claro.md) — RESOLVIDO (prop `onLight`).
+- [Itens DS pendentes de packages/ui liberado](feedback_ds_itens_compartilhados_packages_ui.md)
+- [AppShell scroll sem flexGrow](bug_appshell_scroll_sem_flexgrow.md) — "scrim que acaba antes do fim"; medir altura REAL.
+- [Moldura CSS com ilha sobre print real cobre texto](bug_phoneframe_ilha_sobre_print_real.md)
+- [Medir site sem ferramenta de browser](feedback_medir_site_sem_browser_tool.md) — playwright-core + cache Chromium no disco.
+- [Fundo de mockup vs. tom de seção](bug_fundo_mockup_vs_tom_secao.md) — desbotar até TRANSPARENTE, nunca cor fixa.
+- [align-items:center em colunas desiguais cria vão vazio duplo](bug_align_items_center_vao_vazio_colunas_desiguais.md)
+- [Variar forma de bloco foto+texto sem duplicar componente](feedback_photocard_variar_forma_sem_duplicar.md)
+- [Alternância clara/escura via escopo de custom property](feedback_light_section_token_scoping.md)
+- [Carrossel automático sem reprovar acessibilidade](feedback_carrossel_autoplay_acessivel.md)
+- [clamp(vw) vs. container com max-width fixo](bug_clamp_vw_vs_container_maxwidth.md)
+- [opacity no botão dilui contraste do texto](bug_opacity_botao_dilui_contraste_texto.md)
+- [site-cine — pré-lançamento estática](project_site_cine_pagina_estatica.md) — sem build, véu calibrado por pixel.
+- [`<picture>` sem altura vira `img height:100%` em auto](bug_picture_sem_altura_img_height100_vira_auto.md)
+- [Input/select sem width:100% vaza largura mínima pelo flex](bug_flex_item_min_width_auto_vaza_largura_input.md)
+- [Carrossel multi-peek: índice ambíguo + fim de lista](bug_carrossel_multi_peek_indice_e_fim_de_lista.md)
+- [`hidden` perde para `display` de autor](bug_hidden_attribute_perde_para_display_de_autor.md)
+- [Véu calibrado para a posição antiga do texto](bug_veu_calibrado_para_posicao_antiga_do_texto.md)
+- [Modificador de 1 classe perde p/ seletor pai de 2 classes](bug_form_row_city_perdeu_para_hero_card_form_row.md)
+- [Padrão `data-armed` p/ animação de entrada ao rolar](feedback_padrao_data_armed_animacao_scroll.md)
+- [Pino não centralizado na coluna desalinha marcador por %](bug_pino_nao_centralizado_na_coluna_desalinha_linha.md)
+- [apps/admin — SPA React+Vite (login + pré-cadastro)](project_apps_admin_vite_react_spa.md)
+- [Vite CSS Modules exige `styles['x']`, não `styles.x`](feedback_vite_css_modules_no_property_access_index_signature.md)
+- [Mock de auth sem sessionStorage desloga a cada reload](feedback_mock_adapter_sessao_sobrevive_reload.md)
+- [apps/admin — casca padrão ModaShop (Tailwind v4)](project_apps_admin_shell_moda_shop.md)
+- [Tailwind v4 @theme: mesmo nome do token não é loop](feedback_tailwind_v4_theme_alias_mesmo_nome_do_token.md)
+- [Overlay sem armadilha de foco escapa pro fundo](bug_overlay_sem_focus_trap_escapa_para_fundo.md) — `useFocusTrap`.
+- [M05 — onda 2 do painel do motorista](project_m05_onda2_painel_motorista.md) — 9 focos, grade 2x2.
+- [Medir tela protegida via hook de identidade](feedback_medir_tela_protegida_via_hook_identidade.md) — `window.__vuumboraIdentity`, código mock '123456'.
+- [Painel só-escuro: sem tom claro de uso geral](feedback_painel_dark_only_sem_tom_claro_geral.md)
+- [Asset de marca tem que morar dentro do workspace c/ Dockerfile](feedback_logomarca_copiada_para_dentro_do_workspace.md)
+- [apps/admin — decisão de candidatura (aprovar/recusar)](project_admin_driver_application_decision.md)
+- [apps/admin — telas do 2FA (TOTP)](project_admin_2fa_totp_ui.md) — 401 errado ≠ sessão expirada.
+- [`justify-center` corta o topo de conteúdo alto](bug_justify_center_corta_topo_conteudo_alto.md) — use `my-auto`.
+- [apps/admin — tela E-mail (SMTP, dono)](project_admin_email_smtp_ui.md)
+- [useFocusTrap + onEscape inline rouba o foco](bug_focustrap_onescape_inline_rouba_foco.md) — testar c/ keyboard.type.
+- [apps/admin — step-up no E-mail, SMTP e CSP do nginx](project_admin_email_stepup_csp_ui.md)
+- [nginx: add_header em location zera os do server](bug_nginx_add_header_location_zera_heranca.md)
+- [cn() sem tailwind-merge: classes de tamanho conflitam](bug_cn_sem_tailwind_merge_classes_conflitantes.md)
+- [navigate() após acceptSession perde p/ redirect do /login](bug_navigate_apos_login_perde_para_redirect.md)
+- [Stack.Protected sem redirectTo → "Unmatched Route"](bug_stack_protected_sem_redirectto_vira_unmatched_route.md)
+- [Perfil de build do Metro, telas `app/(dev)/` e guarda de identidade](feedback_telas_de_dev_fora_do_build_por_metro_blocklist.md)
+- [Admin: csrfToken obrigatório em sessão nova (B-9)](project_admin_csrf_sessao_nova_b9.md)
+- [lucide-react-native barrel infla o bundle](bug_lucide_barrel_infla_bundle.md) — deep import NÃO aplicado.
+- [`.expo/types` velho quebra o check; Git Bash+Playwright](bug_typedroutes_expo_types_velho_quebra_check.md)
+- [Login sem `status` virava desafio e a tela sumia](bug_login_status_ausente_vira_desafio.md)
+- [Provar SPA contra API falsa + controle negativo](feedback_prova_api_falsa_e_controle_negativo.md)
+- [Passageiro B1 — identidade sobre o cliente mock](project_passenger_identity_b1.md)
+- [RNW: checkbox sem aria-checked e sem Espaço](bug_rnweb_checkbox_aria_checked_e_espaco.md) — Espaço só em role button.
+- [InputCore: input real 37px e anel duplo no foco](bug_inputcore_textinput_37pt_e_anel_duplo.md)
+- [Provar formulário Expo web: armadilhas da B1](feedback_provar_expo_web_armadilhas_b1.md) — `CI=1 expo start` serve bundle velho.
+- [Passageiro B3 — aceite com versão exibida e reaceite](project_passenger_consent_b3.md)
+- [RNW: BackHandler no web = console.error](bug_rnweb_backhandler_console_error.md) — proteger c/ Platform android.
+- [`<input>` em linha flex sem minWidth:0 some o "Mostrar senha"](bug_input_flex_minwidth_firefox_webkit.md)
+- [Foco no `<body>` depois de envio com erro](bug_foco_vai_para_body_apos_envio_com_erro.md)
+- [Expo Router: +not-found, `sitemap:false` e cache do manifesto](feedback_expo_router_notfound_sitemap_e_cache_do_manifesto.md)
+- [Editar em lote sem trocar CRLF/LF](feedback_editar_preservando_fim_de_linha.md)
+- [Motorista B2 — identidade sobre o cliente mock](project_driver_identity_b2.md)
+- [InputCore: foco invisível em campo inválido](bug_inputcore_foco_invisivel_em_campo_invalido.md) — provar por imagem.
+- [A3 — cofre da sessão, B-6, N4, N6](project_a3_secure_storage_and_verified_text.md)
+- [Mutação: sobreviventes ensinam a assertar o objeto inteiro](feedback_mutacao_sobreviventes_assert_objeto_inteiro.md)
+- [Link role=link não ativa por Enter no web (Q4)](bug_rnweb_link_role_div_enter_nao_ativa.md)
+- [WebKit: foco de teclado invisível em todo Pressable](bug_webkit_foco_invisivel_em_pressable_anel_compartilhado.md) — hook `useFocusRing`.
+- [Download com teto, prazo duro e env de build (Q6)](feedback_download_com_teto_prazo_duro_e_env_de_build.md)
+- [F02 — modo da identidade por troca de módulo](project_f02_apps_modo_http_por_perfil.md)
+- [Canário de CI: branch runtime x troca de módulo](feedback_canario_ci_export_sem_tree_shaking.md)
+- [F09 onda 0 — tokens PP-7, deps PP-8, componentes](project_f09_onda0_premium_componentes.md) — reanimated inerte sem plugin babel.
+- [Componente sem tela pra provar](feedback_componente_sem_tela_de_prova.md)
+- [Agente concorrente editando o mesmo arquivo](feedback_agente_concorrente_edicao_transiente.md)
+- [ConfirmDialog: Pressable decorativo quebra focusFirstDescendant](bug_confirmdialog_pressable_decorativo_quebra_focusfirstdescendant.md)
+- [Metro cacheia token JSON; NetInfo no Chromium ignora setOffline](feedback_metro_cache_token_json_e_netinfo_chromium.md) — RESOLVIDO (browserOnline).
+- [AuthHeader: botão voltar empurrava CTA em 320x568](bug_authheader_back_button_empurra_logo_320x568.md)
+- [apps/admin — Usuários e papéis (F07b) + validadores fail-closed](project_admin_users_roles_f07b.md)
+- [create-admin.mjs bloqueado pra Lyra, mesmo em banco descartável](feedback_criar_admin_bloqueado_para_lyra.md)
+- [M01/M02 — onda 1 (entrada) do motorista](project_m01_m02_onda1_motorista_entrada.md)
+- [`.saida`/`resumo-sondas.json` do qualidade-tela são compartilhados entre agentes](bug_qualidade_tela_saida_compartilhada_entre_agentes.md) — gerar e consumir no mesmo fôlego; `capturar --telas X` apaga a pasta do app inteira; isolar com `QUALIDADE_TELA_SAIDA_DIR`+`_PORTA_<APP>` (ver também [[feedback_qualidade_tela_saida_compartilhada_entre_agentes]]).
+- [Passageiro onda 1 — entrada (P01/P02)](project_passageiro_onda1_entrada_p01_p02.md)
+- [minHeight mágico redundante após fix do flexGrow do AppShell](bug_minheight_magico_redundante_apos_flexgrow_fix.md) — prova por PNG byte a byte.
+- [F08b — simulador da corrida trocado pelo mock do api-client](project_f08b_ride_mock_adapter.md)
+- [Quebrar ciclo de import store↔módulo auxiliar por callback](feedback_quebrar_ciclo_import_por_callback.md)
+- [numberOfLines corta palavra quando o texto combinado fica mais longo](bug_numberoflines_texto_combinado_mais_longo.md) — medir o PIOR caso.
+- [Sonda de contraste ignora alpha de fundo translúcido](bug_sonda_contraste_ignora_alpha_fundo_translucido.md)
+- [P02b ganhou FooterActions (G-11), fechamento onda 1](project_p02b_footeractions_portao_onda1.md)
+- [P03/P04 — onda 2 do padrão premium](project_p03_p04_onda2_padrao_premium.md) — PP-6/PP-9, categorias (F08b) preservadas.
+- [RouteInputCard: anel nativo + texto fixo cortando rótulo](bug_routeinputcard_outline_e_texto_fixo.md)
+- [Bootstrapar sessão mock pra capturar tela atrás de Stack.Protected](feedback_bootstrap_sessao_mock_qualidade_tela.md) — nunca `page.goto` depois do login.
+- [Correção das 3 ressalvas do portão onda 2](project_portao_onda2_3_ressalvas.md) — auth-bootstrap.mjs novo na ferramenta.
+- [P05/P06 — onda 3 do padrão premium](project_p05_p06_onda3_padrao_premium.md) — PP-2, CTA preso ao rodapé.
+- [AppShell padded={false}: margem negativa de sangramento dobrado](bug_appshell_padded_false_bleed_margin_dobrado.md)
+- [P11/P13/P14 — onda 5 do padrão premium](project_p11_p13_p14_onda5_padrao_premium.md)
+- [Sonda de foco: falso positivo E falso negativo na mesma rodada](feedback_sonda_foco_falso_positivo_e_negativo.md) — confirmar c/ Tab manual.
+- [Pressable role="link" fora do LinkButton reabre bug do Enter](feedback_pressable_role_link_fora_do_linkbutton.md)
+- [M12/M13/M14 — onda 5 do padrão premium (motorista)](project_m05_onda5_barra_abas_m12_m13_m14.md)
+- [P07-P10 — onda 4 do padrão premium (passageiro)](project_p07_p10_onda4_padrao_premium.md) — rota única `/corrida`, `?devPhase=`.
+- [Sonda `ativacaoLinks` vs. `router.replace()`](feedback_sonda_ativacao_links_vs_router_replace.md)
+- [M06-M10 — onda 4 do padrão premium (motorista)](project_m06_m10_onda4_padrao_premium.md)
+- [SVG rotation/origin vira transform-origin inválido no web](bug_svg_rotation_origin_vira_transform_origin_invalido.md)
+- [Botão nativamente disabled trava .click() do Playwright 30s](feedback_botao_nativamente_disabled_trava_clique_playwright.md)
+- [D7 — fila de documentos no admin (M3)](project_d7_fila_documentos_admin.md)
+- [Espelhar contrato sem depender em runtime](feedback_espelho_contrato_com_guarda_tsc.md)
+- [Home por papel calculada antes da sessão](bug_home_por_papel_antes_da_sessao.md)
+- [D6 — cadastro do motorista (M02/M03/M04) + Q5](project_d6_cadastro_motorista_m02_m03_m04.md)
+- [Mesma rota, outro parâmetro: a tela NÃO remonta](feedback_tela_mesma_rota_params_key.md) — `key` pelo parâmetro.
+- [403 com a tela aberta deixava CPF à vista (D7)](bug_403_com_tela_aberta_deixa_dado_sensivel.md)
+- [Teste de render no admin com DOM mínimo](feedback_teste_render_mini_dom_admin.md)
+- [G6 — P03-P06 do passageiro sobre geo/cotação do K0](project_g6_passageiro_geo_cotacao.md)
+- [Controle negativo: `git checkout --` apaga edição não commitada](feedback_controle_negativo_git_checkout_apaga_edicao.md)
+- [Pressable sem anel: `outline: auto` escuro, foco invisível](bug_pressable_sem_anel_outline_auto_invisivel.md)
+- [react-native-svg: props de a11y do RN vazam pro DOM no web](bug_rnsvg_props_acessibilidade_vazam_dom_web.md)
+- [qualidade-tela fotografa ~250ms depois da rota montar](feedback_qualidade_tela_janela_250ms_apos_montar.md)
+- [Sombra do filho cobre o outline do pai no RNW](bug_sombra_do_filho_cobre_outline_do_pai_rnw.md) — `focusRingLayerStyle`.
+- [Chromium: rolagem focável sem anel](bug_chromium_scroller_focavel_sem_anel.md) — camada irmã no AppShell, `isOwnFocusEvent`.
+- [RNW ignora accessibilityState](bug_rnw_accessibilitystate_nao_vira_aria.md) — use `aria-*` direto (selected/checked/pressed); resolvido no DS e em StarRating/OnlineToggle.
+- [Escala de spacing não linear no admin](bug_admin_escala_spacing_nao_linear.md)
+- [sr-only em tabela com rolagem vaza a página](bug_sronly_em_tabela_com_rolagem_vaza_pagina.md)
+- [Onda 6 — painel admin pelo padrão premium](project_admin_onda6_padrao_premium.md)
+- [registerHooks: stub precisa existir no disco](bug_registerhooks_stub_precisa_existir_no_disco.md) — `tsx` lê o arquivo pelo nome, ignora a `source` do `load()`.
+- [RouteInputCard: fundo sozinho sem anel (G-22)](bug_routeinputcard_fundo_sozinho_sem_anel_g22.md) — 1,21:1→11,44:1; `:focus-visible` casa com clique em `<input>`, não só Tab.

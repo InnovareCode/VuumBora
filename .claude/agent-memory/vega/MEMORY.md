@@ -12,10 +12,25 @@
 - [S1 rodada 2 — correções I-1..I-7 + idade/aceite](project_s1_rodada2_correcoes.md) — decisões, limites conhecidos (aceite x reaproveitamento), onde mora cada prova
 - [Armadilhas de teste/edição do S1](feedback_testes_e_edicao_armadilhas_s1.md) — CRLF, heredoc, portas/banco compartilhados, mutação redundante, pool monkeypatchado
 - [A2 — identidade no api-client](project_api_client_identity_a2.md) — refresh em voo único, falha transitória x definitiva, época, como provar contra a API real (0021 quebra cadastro)
-- [A-1 bcrypt: pista de threads (rodadas 3 e 3b)](project_bcrypt_pool_a1.md) — bcryptjs em worker, 2 pistas, reserva ANTES do banco (sem DELETE em login_attempts), justiça por /48, vigia, cache legal, piso do custo
+- [A-1 bcrypt: pista de threads (rodadas 3 e 3b) + M8 (passada 7)](project_bcrypt_pool_a1.md) — bcryptjs em worker, 2 pistas, reserva ANTES do banco, justiça por /48, vigia, piso do custo; hash descartável do admin isolado em módulo próprio pra rede estática pegar bypass
 - [Mutação e banco compartilhado](feedback_teste_mutacao_e_banco_compartilhado.md) — migração alheia no meio, trilha append-only suja, runs sobrepostos, mutar só em cópia
 - [M-3 — versões exibidas e reaceite (0021)](project_legal_m3_versoes_exibidas.md) — LEGAL_DOCUMENTS_BASE_URL fail-closed, fixture do catálogo imutável, 409 e legal:publish
 - [api-client: M-2, M-4, B-8 (22/11)](project_api_client_m2_m4_b8.md) — versões exibidas como entrada, refresh só definitivo com code, fila de revogação, http só em dev, sem DOM
 - [Corrida sem sleep + armadilhas do Bash/Windows](feedback_corrida_sem_sleep_e_ferramentas.md) — mutante vivo só sob carga, gates determinísticos, heredoc/python3, API do HEAD com árvore suja
 - [Python regrava CRLF; concorrência pela HTTP x origem](feedback_python_crlf_e_admissao_na_http.md) — tr -cd '\r' para contar; lock do par testa-se no repositório; timer de worker conta a subida
 - [N1/N2/N3 da passada 4 (limites de teste e sondagem)](feedback_limites_de_teste_e_sondagem_n1_n3.md) — ms absoluto mede a máquina, bcrypt síncrono só cai na parada TOTAL, uniqueEmail com marca por execução, auth escondida só por efeito
+- [Limites por IP da identidade (r3c)](project_limites_ip_identidade_r3c.md) — duas classes, teto /48 em preValidation, health/legal cache, reason do pool; armadilhas de teste
+- [F10 — Mapbox Natal e PostGIS](project_f10_mapbox_natal_e_postgis.md) — Geocoding v6 (rua) x Search Box (POI) não são intercambiáveis; PostGIS não está na imagem hoje
+- [match_code.confidence não prova endereço certo](feedback_match_code_confidence_nao_prova_endereco.md) — "high" pode vir de rua trocada; sempre comparar texto pedido x devolvido
+- [Contratos de corrida no api-client (F08/A5, 22/11, 3 rodadas)](project_contratos_corrida_api_client.md) — cancelar por ator (A1), snapshot por perfil (B4), embarque+destino só bairro, R1-R8, PIN D-12 na store (27/11)
+- [Exclusão de conta + retenção estendida (F11/F03)](project_exclusao_conta_e_retencao_f11_f03.md) — delete_account() 0022, access_log 180 dias, candidatura/fila na retenção, hash de IP fora de /v1/auth, rede Q1-Q3 da Íris
+- [F07 — gestão de usuários do painel](project_admin_f07_usuarios.md) — 0023 reabre INSERT/UPDATE em admin_users (revisar com Órion!), ativação reaproveita token da 0016, último dono por lock de conjunto, inventário de rate limit
+- [PP-12 — acréscimos aditivos (api-client/domain)](project_pp12_acrescimos_contrato.md) — NumericRange, histórico só em status terminal E motorista atribuído no final (P1), dinheiro só em completed (P2), 403 wrong_password (P4), como testar a API num Postgres da faixa 5490-5499
+- [Simulador de tarifa (decisão 7)](project_simulador_tarifa.md) — fare.ts puro (arredonda por componente, split por resto), HTML standalone com esbuild bundlando o domain inteiro, armadilha de coluna cortada sem aviso de scroll
+- [Scripts do papel restrito vuumbora_api (ativar/conferir)](project_scripts_papel_restrito_vuumbora_api.md) — senha base64url, SAVEPOINT por probe, 2 erros corrigidos na doc (INSERT admin_users, pepper x senha)
+- [K0 — contratos M3/M4 no api-client](project_k0_contratos_m3_m4.md) — erro único mock=http, mudanças em contrato antigo, acréscimos ao §3 para a Nova, regras puras puxadas do G2
+- [Hook async que recusa não para a rota (Fastify 5)](feedback_fastify_hook_async_recusa_nao_para.md) — onSend async ou aborto: handler roda após 401/403/409; refuseAndStop+hijack; return reply nos handlers
+- [D3/D4 — armazenamento e rotas do motorista](project_d3_d4_documentos_motorista.md) — 6 códigos novos no K0, trava da CNH, troca de carro, disponibilidade, S3 sem prova real, Postgres 5497
+- [D5 — revisão de documentos no painel](project_d5_revisao_documentos_admin.md) — idempotência sem hash na trilha, reativação à parte, job de vencimento sem estado, exceção do birthDate
+- [G2-G4 — preço, busca e cotação (27/11)](project_g2_g4_geo_cotacao.md) — regras espelhadas na API + paridade, kind=any, mapbox_id embute a consulta, relógio do banco, F10 92/100 com a lista honesta
+- [Régua da F10 aceita meia palavra](feedback_regua_f10_aceita_meia_palavra.md) — ajuste que sobe a nota pode piorar a busca; listar os primeiros resultados, não só a %

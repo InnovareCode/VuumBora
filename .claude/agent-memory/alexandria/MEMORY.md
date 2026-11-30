@@ -1,1 +1,2 @@
 - [Convenções de docs da identidade](convencoes-docs-identidade.md) — tabelas de erro do admin, base dos caminhos, desenho vs. implementado, "M-3" ambíguo
+- [Convenções de docs da qualidade de tela](convencoes-docs-qualidade-tela.md) — tempos sem fonte, .saida anterior ao commit, banner no amarelo, telas sem prancha
