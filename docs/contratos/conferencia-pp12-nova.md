@@ -176,3 +176,38 @@ O que acontece hoje:
 - `limit` acima de 50 é reduzido para 50 sem erro, como está documentado.
 - O período do histórico filtra por `requestedAt` no passageiro e por `endedAt` no motorista. Os dois estão
   documentados, e cada um faz sentido para o seu perfil.
+
+---
+
+## Reconferência (Nova, 22/11/2026): commit `8d57d40`, ponta da `fatia/pp12`
+
+**Alvo:** `8d57d40`, por cima do `17c3907`. Conferi só os itens P1 a P4 e a troca de nome de `Range`.
+
+**Método:**
+- Extraí `packages/domain` e `packages/api-client` do commit, com `git archive`, para uma pasta temporária fora do
+  repositório. A árvore de trabalho não foi tocada.
+- Rodei os testes dessa cópia:
+  - `packages/domain`: `tests 30 · suites 9 · pass 30 · fail 0`.
+  - `packages/api-client`: `tests 311 · suites 46 · pass 311 · fail 0`.
+- Rodei a sonda da primeira conferência com dois cenários a mais: corrida concluída e o mock de identidade de ponta a
+  ponta.
+- Li o diff de `apps/api`. **Não rodei** a suíte da API, que precisa de Postgres; a Vega relata 494/494.
+
+### Veredito: APROVADO
+
+| Item | Situação | Prova |
+|---|---|---|
+| P1 corrida devolvida fora do histórico do motorista | **Corrigido** | **[provado]** A devolve, B conclui: o histórico de A fica vazio e o de B tem a corrida. A entrada só é gravada se a corrida termina com o motorista ainda atribuído; o rascunho é apagado de qualquer jeito, o que evita duplicata se o mesmo motorista aceitar a corrida duas vezes |
+| P2 dinheiro só em corrida concluída | **Corrigido** | **[provado]** Cancelada pelo passageiro: sem `fare` no passageiro e sem `payout` no motorista. Cancelada pelo sistema sem motorista: sem `fare`. Concluída: `fare` R$ 18,90 e `payout` R$ 15,00. `fare?`, `cancellationFee?` e `payout?` são opcionais, e o JSDoc diz "valor final cobrado" e aponta as decisões 7 e 15 |
+| P3 sem o nome do passageiro no histórico do motorista | **Corrigido** | **[provado]** O campo saiu do tipo e do mock. Procurei na entrada endereço, número, coordenada exata, rótulos e o nome usado na sonda: nada aparece |
+| P4 senha errada responde 403 | **Corrigido** | **[provado no cliente]** Com 403, uma chamada só, nenhum `/refresh`, o erro volta como `forbidden` com `code: 'wrong_password'` e a sessão continua aberta. Com o mock de identidade de ponta a ponta (cadastro, código, login, exclusão com senha errada), mesmo resultado. O teste novo do adaptador `http` confere a lista de pedidos no fio: só `POST /v1/auth/delete-account`. **[lido]** A rota (`apps/api/src/routes/auth-route.ts`), o contrato (`docs/contrato-identidade-apps.md`), o mock, os JSDoc e os testes da API passaram para 403, e não sobrou nenhum `401 wrong_password` no código nem no contrato |
+| `Range` → `NumericRange` | **Feito** | Nenhuma referência antiga no código. O JSDoc agora diz `[min, max)` |
+
+**Um teste antigo da API confirma a inferência da primeira conferência.** Em
+`apps/api/test/identity-account-delete.test.ts`, uma segunda senha errada enviada logo depois da primeira já recebe
+`429`. Era isso que a repetição automática do cliente provocava com o 401.
+
+**Continua aberto, fora desta fatia:**
+- o ganho exato na oferta com a tarifa pública (decisão 7), descrito na seção 2;
+- a revisão do Órion na PP-14 quando o histórico real existir;
+- olhar do Órion no P4, por ser superfície de autenticação.

@@ -10,6 +10,32 @@ S1 publicado e as ondas de tela 0 a 5 em nove dias), não compromisso. Dois fato
 
 ---
 
+## 0. Atualização de 30/11/2026 — a fila da equipe esvaziou
+
+Cinco missões fecharam em 30/11, todas com veredito APROVADO da Íris e **nenhuma reprovação na primeira passada**:
+o portão de qualidade (`2d2600b`), as ressalvas do design system (`88607b1`), o G-22 do anel de foco (`e175619`),
+a **onda 6 do painel admin** (A01 a A07, código já na main) e o **M4 G2-G4** (711/711 em Postgres do zero, teto do
+Mapbox e cache desligado provados ao vivo). Detalhe em `PROGRESSO.md`.
+
+**Isso fecha a Etapa 1 e quase toda a Etapa 3 abaixo.** O que sobrou, em ordem de quem destrava:
+
+| O quê | Quem destrava | Observação |
+|---|---|---|
+| Estender o portão ao painel admin (`screens.config` só tem telas Expo) | **Equipe** | Achado da Íris na onda 6; não bloqueia marco |
+| Dívidas de contrato e de tela que restam: e-mail/telefone no `me()`, PP-8 (`expo-clipboard`, `expo-location`), tamanhos de `Avatar` | **Equipe** | P, soltas |
+| **M5, núcleo da corrida (S4): despacho, ofertas, tempo real, posição, PIN no servidor, cancelamento** | **Equipe** | **Pode começar agora**: M3 e M4 têm código na main e aprovado. Só o **teste de campo** espera o build Android (F06) |
+| F05c: 3 segredos + papel restrito num deploy só, SMTP do domínio, textos legais | **Dono** | ~50 min dele + advogado. Trava o M2 e as rotas de cadastro do motorista |
+| Conta Expo e primeiro build Android (F06) | **Dono** | ~15 min. Trava o M2 e o teste de campo do M5 |
+| **Provedor de armazenamento no Brasil (D2 do M3)** | **Dono** | A porta de armazenamento tem adaptador local provado; falta o bucket real para fechar o M3 |
+| Decisão 7 (tarifa e cortes da taxa) | **Dono** | Trava **abrir o cadastro** e qualquer cotação em produção; simulador pronto |
+
+**Leitura honesta do gargalo:** o código do M3 e do M4 está na main e aprovado; a gestão de usuários e papéis no painel
+existe (`UsersPage`, `admin-user-route`). O M3 **não fecha** por falta do bucket real e da decisão 7, não por falta de
+código. Com o M5 começando, a equipe tem trabalho para várias sessões — mas os marcos M2 e M3 ficam abertos até o dono
+gastar os ~65 minutos dele e contratar o armazenamento.
+
+---
+
 ## 1. O que já foi concluído
 
 | Marco ou trilha | Situação | Prova |
