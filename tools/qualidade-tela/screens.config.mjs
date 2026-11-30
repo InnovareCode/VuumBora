@@ -591,6 +591,42 @@ export const TELAS = [
     rota: '/finalizada',
     estados: [ESTADOS.PADRAO, ESTADOS.SEM_REDE],
   },
+  // ---- Admin (Vite+React, apps/admin) -----------------------------------------------
+  // Mesma matriz (tela x estado x tamanho), servidor e sondas da matriz Expo acima —
+  // a diferença fica em dev-server.mjs (Vite em vez de Metro) e admin-bootstrap.mjs
+  // (sessão mock por sessionStorage em vez do gancho __vuumboraIdentity). Sem
+  // `pranchaArquivo`/`recortePrancha`: o admin não tem prancha no design system ainda,
+  // então `lado-a-lado` pula estas 4 com aviso (G-07b não se aplica), igual às outras
+  // telas sem prancha. `A01` (login) é pública; as outras três exigem sessão —
+  // `admin-bootstrap.mjs` injeta a sessão mock automaticamente, nada a configurar aqui.
+  {
+    id: 'A01',
+    app: 'admin',
+    nome: 'login',
+    rota: '/login',
+    estados: [ESTADOS.PADRAO, ESTADOS.SEM_REDE],
+  },
+  {
+    id: 'A02',
+    app: 'admin',
+    nome: 'fila-de-revisao-de-documentos',
+    rota: '/document-reviews',
+    estados: [ESTADOS.PADRAO, ESTADOS.SEM_REDE],
+  },
+  {
+    id: 'A03',
+    app: 'admin',
+    nome: 'candidaturas-de-motorista',
+    rota: '/driver-applications',
+    estados: [ESTADOS.PADRAO, ESTADOS.SEM_REDE],
+  },
+  {
+    id: 'A04',
+    app: 'admin',
+    nome: 'usuarios',
+    rota: '/users',
+    estados: [ESTADOS.PADRAO, ESTADOS.SEM_REDE],
+  },
 ];
 
 export function telaPorId(id) {

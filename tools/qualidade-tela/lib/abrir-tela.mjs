@@ -6,6 +6,7 @@
 // inclusive o corte de rede no estado "sem-rede".
 
 import { garantirSessaoEDestino } from './auth-bootstrap.mjs';
+import { prepararSessaoAdmin } from './admin-bootstrap.mjs';
 import { aplicarSemRede } from './sem-rede.mjs';
 import { ESTADOS } from '../screens.config.mjs';
 
@@ -26,6 +27,11 @@ export async function abrirTela({ browser, baseUrl, tela, estado, tamanho }) {
   });
 
   try {
+    // Admin: tem que acontecer ANTES de `context.newPage()` — a sessão mock do admin
+    // vive em `sessionStorage`, lida já no 1º script da página (ver admin-bootstrap.mjs).
+    // No-op para passageiro/motorista.
+    await prepararSessaoAdmin(context, tela);
+
     const page = await context.newPage();
 
     // timeout generoso: contra o Metro ao vivo, a PRIMEIRA navegação de cada app paga o

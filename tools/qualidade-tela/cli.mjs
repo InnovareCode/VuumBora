@@ -18,18 +18,35 @@ function opcoes(args) {
   const out = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i].startsWith('--')) {
-      const chave = args[i].slice(2);
+      const semPrefixo = args[i].slice(2);
+      // `--chave=valor` (uma palavra) E `--chave valor` (duas palavras) são aceitas —
+      // a 1ª forma é a do pedido do Atlas (DoD: "sondas --app=admin"), a 2ª é a que o
+      // resto desta ferramenta já usava. `=` dentro do VALOR (não deveria acontecer
+      // nestas opções, mas por garantia) só corta no primeiro.
+      const igual = semPrefixo.indexOf('=');
+      if (igual !== -1) {
+        out[semPrefixo.slice(0, igual)] = semPrefixo.slice(igual + 1);
+        continue;
+      }
       const valor = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true;
-      out[chave] = valor;
+      out[semPrefixo] = valor;
     }
   }
   return out;
 }
 
 function filtrarTelas(opt) {
-  if (!opt.telas) return TELAS;
-  const ids = String(opt.telas).split(',').map((s) => s.trim());
-  return ids.map(telaPorId);
+  let telas = TELAS;
+  if (opt.app) {
+    const apps = new Set(String(opt.app).split(',').map((s) => s.trim()));
+    telas = telas.filter((t) => apps.has(t.app));
+    if (telas.length === 0) throw new Error(`Nenhuma tela em screens.config.mjs tem app "${opt.app}".`);
+  }
+  if (opt.telas) {
+    const ids = String(opt.telas).split(',').map((s) => s.trim());
+    telas = ids.map(telaPorId);
+  }
+  return telas;
 }
 
 async function cmdCapturar(opt) {
@@ -149,13 +166,17 @@ async function cmdTudo(opt) {
 function ajuda() {
   console.log(`
 Comandos:
-  capturar [--telas P01,M01] sobe "expo start --web" ao vivo dos dois apps (Metro de
-                             desenvolvimento, VUUMBORA_BUILD_PROFILE=development) e
-                             gera a matriz tela x estado x tamanho -> .saida/capturas
+  capturar [--telas P01,M01] [--app passageiro,motorista,admin]
+                             sobe o servidor dev ao vivo de cada app (Metro para
+                             passageiro/motorista, Vite para admin) e gera a matriz
+                             tela x estado x tamanho -> .saida/capturas
   linha-base [--de <dir>]    promove capturas para a linha de base aprovada (.baseline)
-  comparar [--telas ...] [--capturas <dir>] [--linha-base <dir>] [--limite 0.002]
-  sondas [--telas ...]       estilo, geometria, texto, contraste e foco (§14.3) — também sobe o Metro ao vivo
-  lado-a-lado [--telas ...]  G-07b: recorte da prancha + captura 390x844 lado a lado
+  comparar [--telas ...] [--app ...] [--capturas <dir>] [--linha-base <dir>] [--limite 0.002]
+  sondas [--telas ...] [--app ...]
+                             estilo, geometria, texto, contraste e foco (§14.3) — também sobe o
+                             servidor dev de cada app (ex.: "sondas --app=admin" só o admin)
+  lado-a-lado [--telas ...] [--app ...]
+                             G-07b: recorte da prancha + captura 390x844 lado a lado
   autoteste                  controle negativo: injeta uma mudança visual e prova que o comparador detecta
                              (e roda autoteste-links, autoteste-foco e autoteste-semrede no fim)
   autoteste-links            controle negativo da sonda de links (página falsa, sem Metro, segundos)
@@ -163,7 +184,10 @@ Comandos:
                              varredura completa (página falsa, sem Metro, segundos)
   autoteste-semrede          controle negativo do corte de rede: só setOffline primeiro, change depois,
                              e o app que só reage ao change sai como achado (página falsa, sem Metro)
-  tudo                       capturar + sondas + lado-a-lado + comparar (se houver linha de base)
+  tudo [--telas ...] [--app ...]
+                             capturar + sondas + lado-a-lado + comparar (se houver linha de base)
+
+--telas e --app filtram a mesma lista; se os dois vierem juntos, --telas vence (ignora --app).
 `);
 }
 

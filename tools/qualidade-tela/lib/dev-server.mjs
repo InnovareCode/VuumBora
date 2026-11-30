@@ -18,12 +18,12 @@
 
 import { spawn } from 'node:child_process';
 import http from 'node:http';
-import { APPS_SRC } from './paths.mjs';
+import { APPS_SRC, TIPO_SERVIDOR } from './paths.mjs';
 
 /** Portas fixas, ACIMA de 8100 (pedido do Atlas: outra sessão de QA pode estar usando
  * portas <= 8100 na mesma máquina ao mesmo tempo). Override por
- * QUALIDADE_TELA_PORTA_PASSAGEIRO / QUALIDADE_TELA_PORTA_MOTORISTA. */
-const PORTAS_PADRAO = { passageiro: 8201, motorista: 8202 };
+ * QUALIDADE_TELA_PORTA_PASSAGEIRO / QUALIDADE_TELA_PORTA_MOTORISTA / QUALIDADE_TELA_PORTA_ADMIN. */
+const PORTAS_PADRAO = { passageiro: 8201, motorista: 8202, admin: 8203 };
 
 function porta(app) {
   const viaEnv = process.env[`QUALIDADE_TELA_PORTA_${app.toUpperCase()}`];
@@ -69,30 +69,57 @@ function matarArvore(pid) {
   });
 }
 
+/** Comando de cada tipo de servidor (string única — ver nota do DEP0190 abaixo). */
+function comandoDoServidor(tipo, porta_) {
+  if (tipo === 'vite') {
+    // `npm run tokens:css` primeiro: `src/styles/tokens.css` é gerado (gitignored) a
+    // partir de vuumbora.tokens.json e `npm run dev` do próprio admin faz o mesmo passo
+    // antes de subir o Vite — sem isso, uma máquina que nunca rodou `npm run dev` no
+    // admin abriria as telas sem nenhuma cor/fonte do design system (ver
+    // apps/admin/package.json, script "dev"). `--strictPort`: nunca cair silenciosamente
+    // noutra porta (a convenção de portas fixas desta ferramenta depende disso).
+    // `--host 127.0.0.1`: achado real (30/11/2026) — sem isto, o Vite escuta em
+    // "localhost" e `aguardarPronto` (abaixo) nunca conecta por `127.0.0.1` explícito
+    // (timeout de 90s mesmo com o Vite de pé e respondendo em "http://localhost:8203/"
+    // no próprio log). Forçar o host dos dois lados elimina a resolução localhost/IPv4
+    // vs IPv6 da equação.
+    return `npm run tokens:css && npx vite --port ${porta_} --strictPort --host 127.0.0.1`;
+  }
+  return `npx expo start --web --port ${porta_}`;
+}
+
 /**
- * Sobe `expo start --web` para `app` ('passageiro'|'motorista'). Devolve
- * `{ url, close() }` — igual à interface do antigo `iniciarServidorEstatico`, para não
- * precisar mexer em quem chama além da troca do import.
+ * Sobe o servidor de desenvolvimento de `app` ('passageiro'|'motorista': `expo start
+ * --web`; 'admin': `vite`, ver TIPO_SERVIDOR em paths.mjs). Devolve `{ url, close() }`
+ * — igual à interface do antigo `iniciarServidorEstatico`, para não precisar mexer em
+ * quem chama além da troca do import.
  *
  * `CI=1`: desliga file-watching/Fast Refresh (não precisamos — é uma captura única,
  * não uma sessão de edição) e isso também é o que deixa o bundle em `hot=false`.
  * `VUUMBORA_BUILD_PROFILE=development`: contrato de build do metro.config.js (F02) —
- * identidade simulada, sem API nem banco.
+ * identidade simulada, sem API nem banco. Só vale para os apps Expo; o admin não lê
+ * essa variável.
+ * `VITE_API_MODE=mock` (forçado): o admin tem `apps/admin/.env.local` com
+ * `VITE_API_MODE=http` (alguém testando contra a API real) — sem forçar por variável
+ * de ambiente do processo, a ferramenta tentaria falar com uma API que não está no ar.
+ * Medido com `vite.loadEnv()` isolado (sem subir servidor nenhum): variável de ambiente
+ * do processo GANHA do `.env.local` do diretório — é assim que este override funciona.
  */
 export async function iniciarServidorDev(app, { timeoutMs = 90000 } = {}) {
   const porta_ = porta(app);
   const cwd = APPS_SRC[app];
+  const tipo = TIPO_SERVIDOR[app] ?? 'expo';
   const url = `http://127.0.0.1:${porta_}`;
   const logs = [];
 
-  // `shell: true` é obrigatório no Windows porque `npx` é um `.cmd` (script, não um
-  // executável de verdade) — sem shell, `spawn('npx.cmd', [...])` falha com `EINVAL`
+  // `shell: true` é obrigatório no Windows porque `npx`/`npm` são `.cmd` (scripts, não
+  // executáveis de verdade) — sem shell, `spawn('npx.cmd', [...])` falha com `EINVAL`
   // (mesma armadilha documentada para `npm.cmd` na memória do Vulcano). Passando o
   // comando como UMA STRING (em vez de comando+array de args), evita o aviso de
   // depreciação DEP0190 do Node (que só dispara quando `args` é um array não-vazio
   // junto de `shell: true`) — aqui não há nada vindo de fora para escapar, é tudo
   // literal fixo.
-  const child = spawn(`npx expo start --web --port ${porta_}`, {
+  const child = spawn(comandoDoServidor(tipo, porta_), {
     cwd,
     shell: true,
     env: {
@@ -102,6 +129,8 @@ export async function iniciarServidorDev(app, { timeoutMs = 90000 } = {}) {
       // runtime (não é a guarda do metro.config.js) pede EXPO_PUBLIC_API_URL mesmo em
       // development — as telas desta rodada usam identidade mock e não chamam a API.
       EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3101',
+      // Só o admin lê isto (ver comentário acima); os apps Expo ignoram.
+      VITE_API_MODE: 'mock',
     },
   });
   child.stdout?.on('data', (d) => logs.push(d.toString()));
@@ -112,7 +141,7 @@ export async function iniciarServidorDev(app, { timeoutMs = 90000 } = {}) {
   } catch (err) {
     await matarArvore(child.pid);
     throw new Error(
-      `[qualidade-tela] "expo start --web" (${app}, porta ${porta_}) não respondeu a tempo: ${err.message}\n` +
+      `[qualidade-tela] servidor dev (${app}, porta ${porta_}) não respondeu a tempo: ${err.message}\n` +
         `--- saída do processo ---\n${logs.join('').slice(-4000)}`,
     );
   }

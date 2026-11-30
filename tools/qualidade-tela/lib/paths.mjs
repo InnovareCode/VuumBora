@@ -14,6 +14,15 @@ export const REPO_ROOT = path.join(TOOL_DIR, '..', '..');
 export const APPS_SRC = {
   passageiro: path.join(REPO_ROOT, 'apps', 'passenger'),
   motorista: path.join(REPO_ROOT, 'apps', 'driver'),
+  admin: path.join(REPO_ROOT, 'apps', 'admin'),
+};
+
+/** Qual servidor de desenvolvimento cada app fala (ver dev-server.mjs): os dois apps
+ * Expo falam Metro (`expo start --web`); o admin é Vite+React puro (SPA, sem RN Web). */
+export const TIPO_SERVIDOR = {
+  passageiro: 'expo',
+  motorista: 'expo',
+  admin: 'vite',
 };
 
 /**

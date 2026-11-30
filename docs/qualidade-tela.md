@@ -1,11 +1,14 @@
 # Ferramenta do portão de qualidade de tela
 
 Implementa `docs/padrao-premium-telas.md` §14 (portão G-01 a G-28, §14.2 regressão
-visual por captura, §14.3 sondas automáticas) para as telas de login, cadastro e
-boas-vindas dos dois apps — o escopo desta rodada (F09, onda 0, parte a). Mora em
-`tools/qualidade-tela/`. Não altera nenhum app; sobe um `expo start --web` (Metro de
-desenvolvimento) de cada app e navega nele com Playwright — ver "Por que Metro ao
-vivo" abaixo para o motivo de não ser mais um `expo export` servido estaticamente.
+visual por captura, §14.3 sondas automáticas). Cobre as telas de login, cadastro e
+boas-vindas dos dois apps Expo — o escopo original (F09, onda 0, parte a) — e, desde
+30/11/2026, quatro telas do painel admin (login, fila de revisão de documentos,
+candidaturas de motorista e usuários — ver "Admin (Vite+React)" abaixo). Mora em
+`tools/qualidade-tela/`. Não altera nenhum app; sobe um servidor de desenvolvimento DE
+VERDADE de cada app (Metro, `expo start --web`, para passageiro/motorista; Vite, para
+o admin) e navega nele com Playwright — ver "Por que Metro ao vivo" abaixo para o
+motivo de os apps Expo não serem mais um `expo export` servido estaticamente.
 
 ## Como rodar
 
@@ -22,18 +25,27 @@ exatamente o que rodar — nunca em silêncio (`lib/resolve-dep.mjs`).
 ```bash
 cd tools/qualidade-tela
 
-node cli.mjs capturar                 # sobe o Metro ao vivo dos 2 apps, matriz tela x estado x tamanho -> .saida/capturas
+node cli.mjs capturar                 # sobe o servidor dev de cada app, matriz tela x estado x tamanho -> .saida/capturas
 node cli.mjs linha-base               # promove .saida/capturas -> .baseline (só depois de aprovar)
 node cli.mjs comparar                 # compara .saida/capturas (ou --capturas <dir>) contra .baseline
-node cli.mjs sondas                   # estilo, geometria, texto, contraste, foco e ativação de links (§14.3) — também sobe o Metro ao vivo
+node cli.mjs sondas                   # estilo, geometria, texto, contraste, foco e ativação de links (§14.3) — também sobe o servidor dev
 node cli.mjs lado-a-lado              # G-07b: recorte da prancha + captura 390x844 lado a lado (pula telas sem prancha)
-node cli.mjs autoteste                # controle negativo do comparador (sobe o Metro) + roda o autoteste-links no fim
-node cli.mjs autoteste-links          # controle negativo da sonda de links (página falsa, sem Metro, segundos)
+node cli.mjs autoteste                # controle negativo do comparador (sobe o Metro) + roda autoteste-links, autoteste-foco e autoteste-semrede no fim
+node cli.mjs autoteste-links          # controle negativo da sonda de links (página falsa, sem servidor, segundos)
+node cli.mjs autoteste-foco           # controle negativo da sonda de foco: escala do recorte, host do anel, varredura (página falsa, segundos)
+node cli.mjs autoteste-semrede        # controle negativo do corte de rede: só setOffline, change sintético, achado "só reage ao change" (página falsa, segundos)
 node cli.mjs tudo                     # capturar + sondas + lado-a-lado + comparar (se houver linha de base)
+
+# Rodar só o admin (ou só um app específico):
+node cli.mjs sondas --app=admin
+node cli.mjs capturar --app=passageiro,motorista
 ```
 
-Todo comando aceita `--telas P01,M01` para rodar só um subconjunto (ver os IDs em
-`screens.config.mjs`). `node cli.mjs ajuda` lista as opções de cada um.
+Todo comando (exceto os `autoteste*`, que não leem `screens.config.mjs`) aceita
+`--telas P01,M01` (IDs específicos) OU `--app admin` / `--app=admin` (filtra por app:
+`passageiro`, `motorista`, `admin`; aceita lista separada por vírgula). Se os dois
+vierem juntos, `--telas` vence e ignora `--app`. `node cli.mjs ajuda` lista as opções
+de cada comando.
 
 **Códigos de saída:**
 - `capturar` e `sondas` param com erro (código 1) na primeira falha — inclusive o corte
@@ -74,6 +86,77 @@ Verificado de ponta a ponta (22/11/2026): `node cli.mjs capturar --telas P03,P04
 e `node cli.mjs sondas --telas P03,P04,M05` rodaram sem erro nas 4 larguras (20
 combinações cada) e os PNGs abertos a olho mostram a Home do passageiro, a tela de
 destino e o painel do motorista com conteúdo real — nunca a tela de login.
+
+## Admin (Vite+React): telas, servidor dev e sessão mock (30/11/2026)
+
+A ferramenta cobre quatro telas de `apps/admin` (SPA React + Vite, não Expo):
+
+| ID | Rota | Tela |
+|---|---|---|
+| A01 | `/login` | Login |
+| A02 | `/document-reviews` | Fila de revisão de documentos (`DocumentReviewQueuePage`) |
+| A03 | `/driver-applications` | Candidaturas de motorista (`DriverApplicationsListPage`) |
+| A04 | `/users` | Usuários (`UsersPage`) |
+
+Nenhuma tem `pranchaArquivo`/`recortePrancha` (o admin ainda não tem prancha no design
+system) — `lado-a-lado` pula as quatro com aviso, igual a qualquer outra tela sem
+prancha (ex.: P07, M10). Nenhuma tem `NetworkBanner`: o estado "sem-rede" roda (não dá
+erro), mas `bannerSemRede` sai sempre `false` — não é bug da sonda, é o admin não ter
+hoje nenhum tratamento de offline (não é escopo desta ferramenta inventar um).
+
+**Servidor dev:** `lib/dev-server.mjs` decide por `TIPO_SERVIDOR` (`lib/paths.mjs`) —
+`admin` sobe `npm run tokens:css && npx vite --port <porta> --strictPort --host
+127.0.0.1` (em vez de `expo start --web`), com `cwd` em `apps/admin`. Porta fixa
+**8203** (acima de 8100, mesma convenção do passageiro/8201 e motorista/8202), override
+por `QUALIDADE_TELA_PORTA_ADMIN`. **`--host 127.0.0.1` não é cosmético:** sem ele, o
+Vite escuta em "localhost" e `aguardarPronto()` (que conecta por `127.0.0.1` explícito)
+nunca via o servidor como pronto — 90s de timeout com o Vite de pé e respondendo de
+verdade (medido, ver log do achado abaixo).
+
+**Pré-requisito que já mordeu uma vez: `apps/admin/.env.local` pode ter
+`VITE_API_MODE=http`** (alguém testando o admin contra a API real na porta 3101) — se a
+ferramenta herdasse esse valor, tentaria abrir telas que chamam uma API que não está no
+ar. Por isso `iniciarServidorDev` passa `VITE_API_MODE=mock` no `env` do processo
+filho, **sempre**, não importa o que `.env.local` diga. Confirmado isolado (sem subir
+nenhum servidor), com a própria função `loadEnv` do Vite instalado no repo:
+
+```bash
+VITE_API_MODE=mock node -e "import('vite').then(v => console.log(v.loadEnv('development', 'apps/admin', 'VITE_')))"
+# → { VITE_API_BASE_URL: 'http://localhost:3101', VITE_API_MODE: 'mock' }
+```
+
+variável de ambiente do processo vence o arquivo `.env.local` do diretório — é esse o
+mecanismo que faz o override funcionar, não é um comportamento documentado óbvio.
+
+**Sessão mock:** o admin guarda a sessão em `sessionStorage` (`apps/admin/src/api/
+auth.ts`, `createMockAuthAdapter`/`MOCK_SESSION_KEY`), diferente dos apps Expo (sessão
+só em memória da página). Isso torna o bootstrap mais simples: `lib/admin-bootstrap.mjs`
+(`prepararSessaoAdmin`) injeta a sessão (papel `dono`, acesso a toda área restrita) via
+`browserContext.addInitScript()` **antes** de `context.newPage()` — tem que ser antes,
+porque a leitura (`api.auth.me()`) acontece no 1º carregamento da página, e
+`addInitScript` é o único jeito de garantir que o `sessionStorage` já existe quando o
+1º script do documento roda. `/login` e `/activate` (rotas públicas do admin) são
+puladas de propósito: injetar sessão nelas mandaria a pessoa para fora do login antes
+da sonda conseguir fotografá-lo. `lib/abrir-tela.mjs` chama isso para QUALQUER tela —
+é no-op (`tela.app !== 'admin'`) para passageiro/motorista.
+
+**Limitação real da sonda de links (G-22, Enter/Espaço) no admin:** `sondaAtivacaoDeLinks`
+(`lib/probes/ativacao-links.mjs`) procura `[role="link"]` — o padrão de um `Pressable`
+do React Native Web que PARECE link mas não é um `<a>` de verdade, por isso precisa do
+atributo explícito. O admin navega com `<Link>` do react-router (`apps/admin/src/
+components/nav/NavLink.tsx`, `DocumentReviewQueuePage.tsx`, `DriverApplicationsListPage.
+tsx`), que renderiza `<a href>` nativo SEM `role="link"` explícito (não precisa — o
+navegador já trata como link). Resultado: a sonda acha **zero candidatos** nas 4 telas
+do admin — não é "zero achados porque está tudo certo", é a sonda não ter o que medir
+ali. G-22 (Tab + anel de foco) e as outras quatro sondas (`estilo`, `geometria`, `texto`,
+`contraste`) continuam funcionando normalmente (são genéricas sobre o DOM, não dependem
+de `role`).
+
+**Verificado:** `node cli.mjs sondas --app=admin` roda as 4 telas × 2 estados × 4
+tamanhos contra o Vite ao vivo, sem erro, e os `.sondas.json` mostram conteúdo real das
+quatro telas (não a tela de login) nas três protegidas. Ver `PENDÊNCIAS` do handoff da
+onda que criou esta seção para achados reais encontrados nessa rodada (não é escopo
+desta ferramenta corrigi-los).
 
 ## Estado sem-rede: o corte chega à tela (27/11/2026, commit 07580fa)
 
@@ -352,6 +435,23 @@ os códigos de saída mudaram depois dela e ainda não têm rodada registrada aq
   **0 "anéis de mouse"** (a guarda do item 6 de "O que esta ferramenta NÃO
   validou" se sustenta nas 40 combinações, não só numa amostra).
 
+**Admin, rodada de 30/11/2026:** `node cli.mjs sondas --app=admin` rodou as 4 telas
+(A01-A04) × 2 estados × 4 tamanhos = **32 combinações, sem erro** (saída completa:
+"sondas rodadas em 32 combinações"), contra o Vite ao vivo (`--host 127.0.0.1`, porta
+8203) com a sessão mock injetada por `admin-bootstrap.mjs`. Lidos os `.sondas.json`
+reais (não só "o comando não deu erro"): A01 (login) mostra o formulário de verdade
+(Plus Jakarta Sans, cores do design system, 4 alvos de foco); A02/A03 (tabelas atrás de
+login) e A04 (usuários) mostram conteúdo das telas protegidas, não a tela de login —
+prova de que a sessão mock chegou à página antes do 1º render. `node cli.mjs
+lado-a-lado --app=admin` pulou as 4 telas com aviso (sem prancha), saída limpa (código
+0), sem precisar de capturas prévias. `node cli.mjs autoteste-foco` e `autoteste-semrede`
+(genéricos, não leem `screens.config.mjs`) continuam passando sem alteração.
+**Achados reais da rodada** (não corrigidos — fora do escopo desta tarefa, produto não
+foi alterado): A04 (usuários) tem 4 "anéis de mouse" (mesmo achado de regressão que a
+sonda de foco existe para pegar) e até 3 alvos "sem indicador de foco visível"
+dependendo do tamanho; A02-A04 têm 1 caixa cada "sem indicador de foco" mesmo nos
+tamanhos menores. Ver PENDÊNCIAS do handoff que criou esta seção.
+
 ## Arquivos
 
 ```
@@ -361,9 +461,12 @@ tools/qualidade-tela/
   lib/
     resolve-dep.mjs          acha playwright/pngjs no cache do npx sem declarar dependência
     browsers.mjs             casa a revisão do Chromium/WebKit instalada com um Playwright em cache
-    paths.mjs                caminhos (apps, linha de base, saída)
-    dev-server.mjs            sobe/derruba "expo start --web" ao vivo por app (ver "Por que Metro ao vivo")
-    auth-bootstrap.mjs        bootstrap de sessão mock p/ telas atrás de `(app)` (ver seção acima)
+    paths.mjs                caminhos (apps, linha de base, saída) + TIPO_SERVIDOR (expo|vite por app)
+    dev-server.mjs            sobe/derruba o servidor dev de cada app: Metro (expo start --web) para
+                               passageiro/motorista, Vite para admin (ver "Por que Metro ao vivo" e
+                               "Admin (Vite+React)")
+    auth-bootstrap.mjs        bootstrap de sessão mock p/ telas atrás de `(app)` nos apps Expo (ver seção acima)
+    admin-bootstrap.mjs       sessão mock do admin via sessionStorage + addInitScript (ver "Admin (Vite+React)")
     abrir-tela.mjs            abre UMA combinação tela×estado×tamanho (usado por capturar, sondas e a reabertura da sonda de links)
     sem-rede.mjs              corte de rede que chega ao NetInfo web e confere o banner (ver "Estado sem-rede")
     autoteste-links.mjs       controle negativo da sonda de links (página falsa, sem Metro)
