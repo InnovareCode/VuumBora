@@ -118,9 +118,18 @@ function RouteFieldRow({
 
 /**
  * Campo de texto de verdade (separado do `locked`/ramo acima para isolar o `useState` de foco —
- * ele só existe enquanto o campo é editável). Destaque de foco: fundo muda para `role.input`
- * (igual ao `InputCore`), porque as linhas não têm borda própria (só o cartão inteiro tem) — um
- * anel por fora ficaria preso entre as duas linhas do cartão.
+ * ele só existe enquanto o campo é editável). Dois destaques de foco, acumulados: o fundo muda
+ * para `role.input` em QUALQUER foco (mouse ou teclado, já existia), e agora soma-se um anel por
+ * FORA (`FOCUS_RING`, mesma receita do `ButtonCore`/`ConsentCheckbox`) — o fundo sozinho media
+ * 1,21:1 de contraste contra o cartão (mínimo 3:1, achado da Íris, G-22): quem navega por teclado
+ * não via onde estava. Medido depois da correção (Chromium, `outline rgb(255,204,0)` contra
+ * `rgb(17,27,42)`): 11,44:1. Usamos `useKeyboardFocusRing`/`isFocusVisibleEvent` como em todo o
+ * resto do DS, mas em CAMPO DE TEXTO o próprio navegador casa `:focus-visible` também no clique do
+ * mouse (não só Tab) — ao contrário de botão/cartão, onde só teclado acende; aqui é esperado e
+ * bom (mesma lógica do destaque de fundo, que já era "qualquer foco"). O anel é aplicado no `View`
+ * em volta, não no `<input>` (que recebe o foco real) — `isFocusVisibleEvent` olha o próprio alvo
+ * do evento, não depende de quem desenha o anel. O vão de 2pt fica dentro do padding negativo da
+ * linha (mesma geometria do `FOCUS_RING` do campo bloqueado acima), sem cortar nas bordas do cartão.
  */
 function EditableRow({
   value,
@@ -140,18 +149,23 @@ function EditableRow({
   readonly testID?: string | undefined;
 }) {
   const [focused, setFocused] = useState(false);
+  const { focusVisible, focusProps } = useKeyboardFocusRing();
   return (
-    <View style={[styles.row, focused && styles.rowFocused]}>
+    <View style={[styles.row, focused && styles.rowFocused, focusVisible && FOCUS_RING]}>
       <View style={styles.iconBox}>{icon}</View>
       <RNTextInput
         ref={inputRef}
         value={value}
         onChangeText={onChangeText}
-        onFocus={() => {
+        onFocus={(event) => {
           setFocused(true);
+          focusProps.onFocus?.(event);
           onFocus();
         }}
-        onBlur={() => setFocused(false)}
+        onBlur={() => {
+          setFocused(false);
+          focusProps.onBlur?.();
+        }}
         placeholder={placeholder}
         {...(maxLength !== undefined ? { maxLength } : {})}
         placeholderTextColor={theme.role.textMuted}

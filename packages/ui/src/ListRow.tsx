@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from '@vuumbora/tokens';
 import { SurfaceRaised } from './SurfaceRaised';
 import { ToggleSwitch } from './ToggleSwitch';
@@ -67,6 +67,21 @@ export const ListRow = memo(function ListRow({
   const interactive = Boolean(toggle || onPress);
   const showChevron = interactive && !toggle;
 
+  // No web, o Pressable só trata a tecla Espaço em role `button`/`menuitem` (react-native-web,
+  // `PressResponder`): `role="switch"` (linha com `toggle`) só alternaria com Enter — mesma causa
+  // raiz do `OnlineToggle`/`ConsentCheckbox`. Rótulo (não-toggle) já é role `button`, Espaço funciona nativo.
+  const spaceKeyProps =
+    Platform.OS === 'web' && toggle
+      ? ({
+          onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+            if (event.key === ' ') {
+              event.preventDefault(); // não rola a página
+              handlePress();
+            }
+          },
+        } as object)
+      : {};
+
   const rowLabel =
     accessibilityLabel ?? (toggle ? `${label}${toggle.value ? ', ativado' : ', desativado'}` : value ? `${label}, ${value}` : label);
 
@@ -102,6 +117,7 @@ export const ListRow = memo(function ListRow({
 
   return (
     <Pressable
+      {...spaceKeyProps}
       {...focusProps}
       onPress={handlePress}
       style={focusVisible ? FOCUS_RING : undefined}
