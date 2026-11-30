@@ -2,7 +2,49 @@
 
 Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
-**Ordem do que falta e estimativa por etapa: [`docs/cronograma.md`](docs/cronograma.md)** (27/11/2026).
+**Ordem do que falta e estimativa por etapa: [`docs/cronograma.md`](docs/cronograma.md)** (27/11/2026; os vereditos de 30/11 não mudaram a ordem das etapas).
+
+## Estado em 30/11/2026: a fila da equipe esvaziou — o projeto espera o dono
+
+**Cinco missões fechadas hoje, todas com veredito APROVADO da Íris e nenhuma reprovação na primeira passada** (diferente
+da média de 1 a 2 reprovações por fatia que motivou a pausa de 27/11):
+
+| Missão | Prova | Commit |
+|---|---|---|
+| Portão: sonda de foco e sem-rede | autoteste provando os dois lados, portão numa tela real | `2d2600b` |
+| Design system: ressalvas da Íris | 140/140 no Windows com prova de mutação, aria no DOM, 36 combinações no portão | `88607b1` |
+| G-22: anel de foco do campo de busca | contraste de 1,21:1 para 11,44:1 por pixel real, Chromium e WebKit | `e175619` |
+| F09 onda 6: painel admin (A01 a A07) | 3 larguras, padrão e sem-rede, FilterTabs com WAI-ARIA e teclado | já na main (`84038df`, `e379c4a`) |
+| M4 G2-G4: preço, busca, área e cotação | 711/711 em Postgres do zero (0001 a 0026); teto do Mapbox e cache desligado provados AO VIVO | já na main (`fd1bf40`, `1023f1f`) |
+
+O trabalho que a pausa deixou sem commit (Vulcano no portão, Lyra no design system) estava **completo e correto** no disco;
+faltava só executar e provar. Nada foi perdido.
+
+**Achados reais que a rodada expôs (não eram conhecidos antes):**
+- `accessibilityState` com `selected`/`checked`/`busy` **nunca** chega a `aria-*` no react-native-web — é código morto na
+  biblioteca. Toda a dívida de aria do projeto (abas, estrelas, interruptor, opções) tem essa causa raiz única.
+- O teste novo do `useNetworkStatus` quebrava 100% no Windows e passava no CI (ubuntu): URL de stub sem letra de unidade
+  **e** o `tsx` lendo o arquivo pelo nome em disco, não pela `source` do `registerHooks`.
+- Contraste de anel **só** se mede por pixel real do screenshot; `getComputedStyle` subindo ancestrais dá número errado
+  (deu 9,44:1 onde o certo era 11,44:1).
+- **O portão não cobre o painel admin** — `screens.config.mjs` só tem telas Expo. A onda 6 foi validada reaproveitando os
+  módulos de sonda num harness Playwright. Virou missão própria, na fila.
+
+**Disco:** liberados ~11 GB (26 livres, 95%). O problema não eram as worktrees: das 26 pastas, só 2 estavam registradas no
+`git worktree list` — o resto eram cópias soltas e bancos de teste em scratchpad de sessão antiga.
+
+**O painel de tarefas caiu por alguns minutos à tarde** (conexão aceita, sem resposta) e voltou sozinho. O `quadro.mjs`
+recusou gravar só local, por desenho, então nada divergiu.
+
+**Missões abertas (3) e o gargalo:**
+- **F06** build Android — espera o dono criar a conta Expo (~15 min). Parada há ~192 h.
+- **F05c** antes de abrir o cadastro — espera o dono: trocar os 3 segredos e ativar o papel restrito num deploy só
+  (~20 min), SMTP do domínio (~30 min), textos legais com o advogado. Parada há ~180 h.
+- **Portão não cobre o painel admin** — anda sem o dono, é a única que sobrou na fila da equipe.
+
+**Consequência, para a revisão de desempenho:** depois dessa última missão, **não sobra nada que o Atlas possa delegar**.
+O M2 não fecha sem os dois itens do dono, e o M5 (núcleo da corrida, o maior bloco) depende do build Android para ser
+testado em aparelho. Os ~35 minutos de computador do dono valem hoje mais que qualquer delegação.
 
 ## Estado em 27/11/2026 (noite): pausado pelo dono para revisar o desempenho
 
