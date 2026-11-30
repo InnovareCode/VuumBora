@@ -10,7 +10,7 @@ import { createIdentityClient, type IdentityClient } from '../src/identity/clien
 import { createIdentityHttpAdapter } from '../src/identity/http-adapter';
 import { createMemorySessionStorage, parseStoredSession, storageKeys } from '../src/identity/session-storage';
 import type { RegisterInput } from '../src/identity/types';
-import { ACCOUNT, CONSENT_UP_TO_DATE, EMAIL, FakeIdentityServer, LEGAL, legalCurrentBody, PASSWORD } from './helpers/fake-identity-server';
+import { ACCOUNT, CONSENT_UP_TO_DATE, EMAIL, FakeIdentityServer, LEGAL, legalCurrentBody, ME_CONTACT, PASSWORD } from './helpers/fake-identity-server';
 import { waitFor, waitForAsync } from './helpers/session-kit';
 
 const APP_VERSION = '2.3.4';
@@ -136,7 +136,7 @@ describe('adaptador http — o que vai no fio', () => {
   });
 
   test('baseUrl com prefixo de caminho e barra final funciona', async () => {
-    server.script('GET /api/v1/auth/me', okReply({ ...ACCOUNT, consent: CONSENT_UP_TO_DATE }));
+    server.script('GET /api/v1/auth/me', okReply({ ...ACCOUNT, ...ME_CONTACT, consent: CONSENT_UP_TO_DATE }));
     const result = await adapter({ baseUrl: `${server.url}/api/` }).me('qualquer');
     assert.ok(result.ok);
   });
@@ -319,29 +319,55 @@ describe('adaptador http — Termos e Política com a versão exibida (M-2)', ()
 
   test('me traz o consent: com pendências, em dia, ou null (API sem os textos)', async () => {
     const pending = [{ document: 'terms', ...view('termos-v4') }, { document: 'privacy', ...view('privacidade-v6') }];
-    server.script('GET /v1/auth/me', okReply({ ...ACCOUNT, consent: { upToDate: false, pending } }));
+    server.script('GET /v1/auth/me', okReply({ ...ACCOUNT, ...ME_CONTACT, consent: { upToDate: false, pending } }));
     const withPending = await adapter().me('x');
     assert.ok(withPending.ok && withPending.data.consent?.upToDate === false);
     assert.deepEqual(withPending.data.consent?.pending.map((item) => `${item.document}:${item.version}`), ['terms:termos-v4', 'privacy:privacidade-v6']);
 
-    server.script('GET /v1/auth/me', okReply({ ...ACCOUNT, consent: CONSENT_UP_TO_DATE }));
+    server.script('GET /v1/auth/me', okReply({ ...ACCOUNT, ...ME_CONTACT, consent: CONSENT_UP_TO_DATE }));
     const upToDate = await adapter().me('x');
     assert.ok(upToDate.ok && upToDate.data.consent?.upToDate === true && upToDate.data.consent.pending.length === 0);
     assert.equal(upToDate.data.id, ACCOUNT.id, 'a conta continua igual');
 
-    server.script('GET /v1/auth/me', okReply({ ...ACCOUNT, consent: null }));
+    server.script('GET /v1/auth/me', okReply({ ...ACCOUNT, ...ME_CONTACT, consent: null }));
     const unavailable = await adapter().me('x');
     assert.ok(unavailable.ok && unavailable.data.consent === null, 'null = textos indisponíveis na API; a sessão vale');
   });
 
+  test('me traz email, emailVerified e telefone do DONO da sessão; telefone ausente vem null, não string vazia', async () => {
+    server.script('GET /v1/auth/me', okReply({ ...ACCOUNT, email: EMAIL, emailVerified: true, phone: '+5584999990000', consent: CONSENT_UP_TO_DATE }));
+    const withPhone = await adapter().me('x');
+    assert.ok(withPhone.ok && withPhone.data.email === EMAIL && withPhone.data.emailVerified === true && withPhone.data.phone === '+5584999990000');
+
+    server.script('GET /v1/auth/me', okReply({ ...ACCOUNT, email: EMAIL, emailVerified: false, phone: null, consent: CONSENT_UP_TO_DATE }));
+    const withoutPhone = await adapter().me('x');
+    assert.ok(withoutPhone.ok && withoutPhone.data.emailVerified === false && withoutPhone.data.phone === null);
+  });
+
+  const badProfile: ReadonlyArray<[string, Record<string, unknown>]> = [
+    ['email ausente', { ...ACCOUNT, emailVerified: true, phone: null, consent: CONSENT_UP_TO_DATE }],
+    ['email vazio', { ...ACCOUNT, email: '', emailVerified: true, phone: null, consent: CONSENT_UP_TO_DATE }],
+    ['emailVerified ausente', { ...ACCOUNT, email: EMAIL, phone: null, consent: CONSENT_UP_TO_DATE }],
+    ['emailVerified não booleano', { ...ACCOUNT, email: EMAIL, emailVerified: 'true', phone: null, consent: CONSENT_UP_TO_DATE }],
+    ['phone ausente (tem de vir null explícito, não faltar)', { ...ACCOUNT, email: EMAIL, emailVerified: true, consent: CONSENT_UP_TO_DATE }],
+    ['phone string vazia (opcional de verdade é null, não "")', { ...ACCOUNT, email: EMAIL, emailVerified: true, phone: '', consent: CONSENT_UP_TO_DATE }],
+  ];
+  for (const [name, data] of badProfile) {
+    test(`me: ${name} vira unknown`, async () => {
+      server.script('GET /v1/auth/me', okReply(data));
+      const result = await adapter().me('x');
+      assert.ok(!result.ok && result.error.kind === 'unknown');
+    });
+  }
+
   const badConsent: ReadonlyArray<[string, Record<string, unknown>]> = [
-    ['consent ausente (resposta fora do contrato, não "em dia")', { ...ACCOUNT }],
-    ['upToDate verdadeiro com pendência', { ...ACCOUNT, consent: { upToDate: true, pending: [{ document: 'terms', ...view() }] } }],
-    ['upToDate falso sem pendência', { ...ACCOUNT, consent: { upToDate: false, pending: [] } }],
-    ['documento repetido', { ...ACCOUNT, consent: { upToDate: false, pending: [{ document: 'terms', ...view() }, { document: 'terms', ...view('v2') }] } }],
-    ['documento desconhecido', { ...ACCOUNT, consent: { upToDate: false, pending: [{ document: 'cookies', ...view() }] } }],
-    ['consent texto', { ...ACCOUNT, consent: 'em dia' }],
-    ['upToDate não booleano', { ...ACCOUNT, consent: { upToDate: 'sim', pending: [] } }],
+    ['consent ausente (resposta fora do contrato, não "em dia")', { ...ACCOUNT, ...ME_CONTACT }],
+    ['upToDate verdadeiro com pendência', { ...ACCOUNT, ...ME_CONTACT, consent: { upToDate: true, pending: [{ document: 'terms', ...view() }] } }],
+    ['upToDate falso sem pendência', { ...ACCOUNT, ...ME_CONTACT, consent: { upToDate: false, pending: [] } }],
+    ['documento repetido', { ...ACCOUNT, ...ME_CONTACT, consent: { upToDate: false, pending: [{ document: 'terms', ...view() }, { document: 'terms', ...view('v2') }] } }],
+    ['documento desconhecido', { ...ACCOUNT, ...ME_CONTACT, consent: { upToDate: false, pending: [{ document: 'cookies', ...view() }] } }],
+    ['consent texto', { ...ACCOUNT, ...ME_CONTACT, consent: 'em dia' }],
+    ['upToDate não booleano', { ...ACCOUNT, ...ME_CONTACT, consent: { upToDate: 'sim', pending: [] } }],
   ];
   for (const [name, data] of badConsent) {
     test(`me: ${name} vira unknown`, async () => {

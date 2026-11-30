@@ -1,6 +1,6 @@
 /** Camada de dados da identidade: contas, dispositivos, famílias/tokens de renovação, tentativas e trilha de acesso. */
 import type { Pool, PoolClient } from 'pg';
-import type { AccountSummary, AccountType, DeviceInput } from '../domain/auth.js';
+import type { AccountProfile, AccountSummary, AccountType, DeviceInput } from '../domain/auth.js';
 import { delayAfterFailures, type DelaySchedule } from '../lib/progressive-delay.js';
 
 export type Queryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
@@ -24,6 +24,12 @@ interface AccountRow { id: string; public_id: string; full_name: string; account
 
 function toSummary(row: AccountRow): AccountSummary {
   return { id: row.id, publicId: row.public_id, fullName: row.full_name, accountType: row.account_type };
+}
+
+interface AccountProfileRow extends AccountRow { email: string; email_verified_at: Date | null; phone: string | null }
+
+function toProfile(row: AccountProfileRow): AccountProfile {
+  return { ...toSummary(row), email: row.email, emailVerified: row.email_verified_at !== null, phone: row.phone };
 }
 
 export interface RegisteredAccount {
@@ -147,12 +153,13 @@ export async function findPasswordHash(db: Queryable, accountId: string): Promis
   return result.rows[0]?.password_hash ?? null;
 }
 
-export async function findAccountById(db: Queryable, accountId: string): Promise<AccountSummary | null> {
-  const result = await db.query<AccountRow>(
-    `SELECT a.id, a.public_id, a.full_name, a.account_type FROM accounts a WHERE a.id = $1`,
+/** Só para `GET /v1/auth/me`: além do resumo, e-mail, se está verificado e telefone (dado pessoal, dono vendo a si mesmo). */
+export async function findAccountProfileById(db: Queryable, accountId: string): Promise<AccountProfile | null> {
+  const result = await db.query<AccountProfileRow>(
+    `SELECT a.id, a.public_id, a.full_name, a.account_type, a.email, a.email_verified_at, a.phone FROM accounts a WHERE a.id = $1`,
     [accountId],
   );
-  return result.rows[0] ? toSummary(result.rows[0]) : null;
+  return result.rows[0] ? toProfile(result.rows[0]) : null;
 }
 
 export async function upsertDevice(db: Queryable, accountId: string, device: DeviceInput): Promise<string> {

@@ -93,6 +93,26 @@ function utf8ByteLength(text: string): number {
 const isString = (value: unknown): value is string => typeof value === 'string';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * Mesma normalização do servidor (`apps/api/src/domain/phone.ts`): celular BR em E.164, aceita com ou sem DDI e com
+ * ou sem o 9º dígito. Duplicada de propósito — paridade do mock com a API real (mesmo princípio de G2-G4): sem ela,
+ * o mock aceitaria qualquer sequência de 10-13 dígitos e devolveria em `me()` um formato que a API real nunca manda.
+ * `null` = não é um celular brasileiro plausível (mesmo `invalid_phone` da API).
+ */
+function normalizeBrazilianPhoneForMock(raw: string): string | null {
+  const digitsOnly = raw.replace(/\D/g, '');
+  if (!digitsOnly) return null;
+  let national = digitsOnly;
+  if (national.startsWith('55') && (national.length === 12 || national.length === 13)) national = national.slice(2);
+  if (national.length === 10) national = `${national.slice(0, 2)}9${national.slice(2)}`;
+  if (national.length !== 11) return null;
+  const ddd = national.slice(0, 2);
+  const subscriber = national.slice(2);
+  if (!/^[1-9][1-9]$/.test(ddd)) return null;
+  if (subscriber[0] !== '9') return null;
+  return `+55${national}`;
+}
+
 interface CodeState {
   readonly code: string;
   attemptsLeft: number;
@@ -103,6 +123,8 @@ interface MockAccount {
   readonly publicId: string;
   readonly fullName: string;
   readonly email: string;
+  /** Opcional de verdade: `null` quando a conta não cadastrou celular — nunca `''`. */
+  readonly phone: string | null;
   password: string;
   verified: boolean;
   verification: CodeState | null;
@@ -305,9 +327,9 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
     }
     const age = checkBirthDate(birthDate);
     if (!age.ok) return age;
-    if (isString(phone) && phone.trim() !== '' && !/^\d{10,13}$/.test(phone.replace(/\D/g, ''))) {
-      return reject(400, 'invalid_phone', 'Telefone inválido.');
-    }
+    const hasPhone = isString(phone) && phone.trim() !== '';
+    const normalizedPhone = hasPhone ? normalizeBrazilianPhoneForMock(phone) : null;
+    if (hasPhone && !normalizedPhone) return reject(400, 'invalid_phone', 'Telefone inválido.');
     // Versão que não é a vigente: nada é criado e a resposta traz o que mostrar de novo (antes de qualquer limite).
     if (termsVersion !== legal.terms || privacyVersion !== legal.privacy) return outdated();
 
@@ -322,6 +344,7 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
       publicId: `VB${String(100000 + id)}`,
       fullName: fullName.trim(),
       email: normalizedEmail,
+      phone: normalizedPhone,
       password,
       verified: false,
       verification: newCode(),
@@ -515,7 +538,15 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
     me: (accessToken) =>
       respond((): Outcome<AccountWithConsent> => {
         const auth = authenticate(accessToken);
-        return auth.ok ? accept({ ...summary(auth.data), consent: consentOf(auth.data) }) : auth;
+        return auth.ok
+          ? accept({
+              ...summary(auth.data),
+              email: auth.data.email,
+              emailVerified: auth.data.verified,
+              phone: auth.data.phone,
+              consent: consentOf(auth.data),
+            })
+          : auth;
       }),
     acceptConsents: (accessToken, input) =>
       respond(() => {

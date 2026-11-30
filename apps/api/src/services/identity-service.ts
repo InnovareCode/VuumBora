@@ -11,7 +11,7 @@
  *  - renovação só por `rotate_refresh_token()`; qualquer desfecho != 'rotated' é recusa.
  */
 import type { Pool } from 'pg';
-import type { AccountSummary, AccountType, DeviceInput } from '../domain/auth.js';
+import type { AccountProfile, AccountSummary, AccountType, DeviceInput } from '../domain/auth.js';
 import { normalizeIdentifier } from '../domain/auth.js';
 import type { CurrentLegal } from '../domain/legal.js';
 import type { AuthConfig } from '../lib/auth-config.js';
@@ -24,7 +24,7 @@ import { LOGIN_FAILURE_MEMORY_HOURS } from '../lib/progressive-delay.js';
 import { hmacHex, newOpaqueToken, sha256Hex, signAccessToken } from '../lib/token-crypto.js';
 import { issueEmailCode } from '../repositories/email-code-repository.js';
 import {
-  BirthDateRejectedError, createSession, deleteAccountRow, EmailTakenError, findAccountById, findLoginCandidate, findPasswordHash, getRefreshTokenExpiry,
+  BirthDateRejectedError, createSession, deleteAccountRow, EmailTakenError, findAccountProfileById, findLoginCandidate, findPasswordHash, getRefreshTokenExpiry,
   insertAccessLog, insertOrReclaimAccount, PublicIdCollisionError, recordLoginSuccess, reserveAttempts, reserveDelayedAttempt, revokeAllFamilies,
   revokeFamilyByRefreshHash, rotateRefreshToken, upsertDevice, type AttemptKey, type Queryable,
 } from '../repositories/identity-repository.js';
@@ -364,8 +364,9 @@ export async function logoutAll(pool: Pool, accountId: string, ctx: RequestConte
   return count;
 }
 
-export async function getAccount(pool: Pool, accountId: string): Promise<AccountSummary | null> {
-  return findAccountById(pool, accountId);
+/** Só para `GET /v1/auth/me`: a conta já com e-mail, verificação e telefone (ver `AccountProfile`). */
+export async function getAccount(pool: Pool, accountId: string): Promise<AccountProfile | null> {
+  return findAccountProfileById(pool, accountId);
 }
 
 export type DeleteAccountResult =

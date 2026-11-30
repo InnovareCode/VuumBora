@@ -100,3 +100,15 @@ export interface AccountSummary {
   readonly fullName: string;
   readonly accountType: AccountType;
 }
+
+/**
+ * O que `GET /v1/auth/me` devolve: a conta MAIS os dados pessoais de contato — e-mail, se está verificado, e
+ * telefone (opcional de verdade: `null`, nunca `''`). Só existe aqui, nunca em `AccountSummary` (login, register,
+ * qualquer rota que não seja a sessão vendo a si mesma): é dado pessoal, e as outras rotas não têm por que
+ * carregá-lo.
+ */
+export interface AccountProfile extends AccountSummary {
+  readonly email: string;
+  readonly emailVerified: boolean;
+  readonly phone: string | null;
+}

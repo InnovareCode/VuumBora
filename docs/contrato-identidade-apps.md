@@ -171,7 +171,12 @@ Troca a senha e **revoga todas as sessões** (refresh e access tokens caem na ho
 - `POST /logout` `{ refreshToken }` (idempotente); `POST /logout-all` (Bearer) → `{ revokedSessions }`.
 - `POST /delete-account` (Bearer) `{ "password" }` → **exclusão de conta** (item 3 das pendências jurídicas,
   `docs/juridico/pendencias-para-o-advogado.md`). Ver seção própria abaixo.
-- `GET /me` (Bearer) → `{ id, publicId, fullName, accountType }` (**`roles` foi removido**). Com a B3 ganha `consent` (ver o fim do documento).
+- `GET /me` (Bearer) → `{ id, publicId, fullName, accountType, email, emailVerified, phone, consent }` (**`roles` foi removido**).
+  Com a B3 ganhou `consent` (ver o fim do documento); em 30/11/2026 ganhou `email` (string), `emailVerified` (boolean) e
+  `phone` (`string | null` — **`null` explícito quando não há celular cadastrado, nunca `""`**; o cliente trata ausência
+  do campo como resposta fora do contrato). **Dado pessoal, só o DONO da sessão vê o próprio**: nenhuma outra rota
+  (`login`, `register`, `logout-all`, etc.) devolve esses três campos, e o histórico do motorista continua sem contato
+  do passageiro (conferência PP-12). `GET /v1/auth/me` é a ÚNICA fonte deles no contrato dos apps.
 - Breaking vs. versão anterior: `role` → `accountType` (em register, login e na resposta); `register` não devolve mais tokens
   nem aceita `device`; `login` exige `accountType`.
 

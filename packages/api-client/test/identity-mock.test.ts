@@ -436,6 +436,34 @@ describe('mock — Termos e Política com a versão exibida (M-2)', () => {
     assert.deepEqual(parseConsentStatus(later.data.consent), later.data.consent, 'e passa pelo validador do http');
   });
 
+  test('me traz email, emailVerified e telefone do DONO da sessão; telefone ausente vem null, nunca string vazia', async () => {
+    const { api, accessToken } = await signedIn();
+    const me = await api.me(accessToken);
+    assert.ok(me.ok);
+    assert.equal(me.data.email, EMAIL);
+    assert.equal(me.data.emailVerified, true, 'passou por verifyEmail em signedIn()');
+    assert.equal(me.data.phone, null, 'REGISTER do fixture não manda telefone');
+
+    const legal2 = freshLegal();
+    const api2 = fresh({ legal: legal2 });
+    await registered(api2, { phone: '(84) 99999-0000' });
+    assert.ok((await api2.verifyEmail({ identifier: EMAIL, code: '123456', password: PASSWORD })).ok);
+    const login2 = await api2.login({ identifier: EMAIL, password: PASSWORD }, DEVICE);
+    assert.ok(login2.ok);
+    const me2 = await api2.me(login2.data.accessToken);
+    assert.ok(me2.ok && me2.data.phone === '+5584999990000', 'normalizado em E.164, igual à API real');
+  });
+
+  test('e-mail e telefone são EXCLUSIVOS de me(): login e register do mock não passaram a devolvê-los', async () => {
+    const { api } = await signedIn();
+    const login = await api.login({ identifier: EMAIL, password: PASSWORD }, DEVICE);
+    assert.ok(login.ok);
+    assert.deepEqual(Object.keys(login.data.account).sort(), ['accountType', 'fullName', 'id', 'publicId']);
+    const registerResult = await fresh().register({ ...REGISTER, email: 'outra-pessoa@example.com' });
+    assert.ok(registerResult.ok);
+    assert.deepEqual(Object.keys(registerResult.data.account).sort(), ['accountType', 'fullName', 'id', 'publicId']);
+  });
+
   test('acceptConsents: tudo ou nada com a vigente, idempotente, e um documento por vez', async () => {
     const { api, legal, accessToken } = await signedIn();
     legal.terms = 'termos-2027-01';

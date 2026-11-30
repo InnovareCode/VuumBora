@@ -87,10 +87,13 @@ export function makeClient(h: Harness) {
   }
 
   /** Cadastra (SEM sessão). Devolve a resposta e o código enviado por e-mail. */
-  async function register(email = uniqueEmail(), accountType: AccountType = 'passenger', options: { ip?: string; password?: string } = {}) {
+  async function register(email = uniqueEmail(), accountType: AccountType = 'passenger', options: { ip?: string; password?: string; phone?: string } = {}) {
     const response = await call('POST', '/v1/auth/register', {
       ...(options.ip ? { ip: options.ip } : {}),
-      body: { accountType, fullName: 'Pessoa de Teste', email, password: options.password ?? PASSWORD, ...REGISTER_EXTRAS },
+      body: {
+        accountType, fullName: 'Pessoa de Teste', email, password: options.password ?? PASSWORD,
+        ...(options.phone !== undefined ? { phone: options.phone } : {}), ...REGISTER_EXTRAS,
+      },
     });
     assert.equal(response.status, 201, JSON.stringify(response.body));
     await drainBackgroundTasks();
@@ -98,7 +101,7 @@ export function makeClient(h: Harness) {
   }
 
   /** Cadastra, confirma o e-mail e entra: devolve a sessão (account, accessToken, refreshToken...). */
-  async function registerAndLogin(email = uniqueEmail(), accountType: AccountType = 'passenger', options: { ip?: string } = {}) {
+  async function registerAndLogin(email = uniqueEmail(), accountType: AccountType = 'passenger', options: { ip?: string; phone?: string } = {}) {
     const created = await register(email, accountType, options);
     const verified = await call('POST', '/v1/auth/verify-email', { body: { accountType, identifier: email, code: created.code, password: PASSWORD } });
     assert.equal(verified.status, 200, JSON.stringify(verified.body));

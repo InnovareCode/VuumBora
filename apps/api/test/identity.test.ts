@@ -445,6 +445,39 @@ describe('logout, /me e cabeçalhos', () => {
     assert.equal((await call('GET', '/v1/auth/me', { bearer: signAccessToken(JWT_SECRET, claims, 60, Date.now() - 3_600_000).token })).status, 401);
   });
 
+  test('/me devolve e-mail, verificação e telefone do DONO da sessão; telefone é opcional de verdade (null, não "")', async () => {
+    const withPhone = await registerAndLogin(uniqueEmail(), 'passenger', { phone: '(84) 99999-0000' });
+    const me = await call('GET', '/v1/auth/me', { bearer: withPhone.accessToken });
+    assert.equal(me.status, 200);
+    assert.equal(me.body.data.email, withPhone.email.toLowerCase());
+    assert.equal(me.body.data.emailVerified, true, 'passou por verify-email no registerAndLogin');
+    assert.equal(me.body.data.phone, '+5584999990000');
+
+    const withoutPhone = await registerAndLogin(); // sem telefone no cadastro
+    const meNoPhone = await call('GET', '/v1/auth/me', { bearer: withoutPhone.accessToken });
+    assert.equal(meNoPhone.status, 200);
+    assert.equal(meNoPhone.body.data.phone, null, 'ausente no cadastro = null, nunca string vazia');
+  });
+
+  test('e-mail e telefone são EXCLUSIVOS de /me: login, register e logout-all não passaram a devolvê-los', async () => {
+    const created = await registerAndLogin(uniqueEmail(), 'passenger', { phone: '84999990000' });
+    const login = await call('POST', '/v1/auth/login', { body: { accountType: 'passenger', identifier: created.email, password: PASSWORD, device: DEVICE } });
+    assert.equal(login.status, 200);
+    assert.equal(login.body.data.account.email, undefined, 'login não devolve e-mail');
+    assert.equal(login.body.data.account.phone, undefined, 'login não devolve telefone');
+    assert.deepEqual(Object.keys(login.body.data.account).sort(), ['accountType', 'fullName', 'id', 'publicId']);
+
+    const registered = await register(uniqueEmail(), 'passenger', { phone: '84999990000' });
+    assert.equal(registered.response.body.data.account.email, undefined, 'register não devolve e-mail');
+    assert.equal(registered.response.body.data.account.phone, undefined, 'register não devolve telefone');
+    assert.deepEqual(Object.keys(registered.response.body.data.account).sort(), ['accountType', 'fullName', 'id', 'publicId']);
+
+    const logoutAll = await call('POST', '/v1/auth/logout-all', { bearer: created.accessToken, body: {} });
+    assert.equal(logoutAll.status, 200);
+    assert.equal(logoutAll.body.data.email, undefined, 'logout-all não devolve e-mail');
+    assert.equal(logoutAll.body.data.phone, undefined, 'logout-all não devolve telefone');
+  });
+
   test('toda resposta de /v1/auth/* sai com Cache-Control: no-store (sucesso, erro, 401, 404)', async () => {
     const created = await registerAndLogin();
     const responses = [

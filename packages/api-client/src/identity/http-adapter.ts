@@ -78,14 +78,21 @@ function parseTokens(value: unknown): SessionTokens | null {
   return { accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt };
 }
 
-/** `GET /me`: a conta e o `consent` (objeto, ou `null` sem configuração dos textos). `consent` ausente é inválido. */
+/**
+ * `GET /me`: a conta, `email`/`emailVerified`/`phone` (dado pessoal, só o dono vê) e o `consent` (objeto, ou `null`
+ * sem configuração dos textos). Qualquer um ausente é resposta inválida — `phone` tem de vir `null` explícito, nunca
+ * ausente, quando a conta não tem celular.
+ */
 function parseAccountWithConsent(value: unknown, accountType: AccountType): AccountWithConsent | null {
   const account = parseAccount(value, accountType);
   if (!account || !isRecord(value)) return null;
+  const { email, emailVerified, phone } = value;
+  if (!nonEmptyString(email) || typeof emailVerified !== 'boolean') return null;
+  if (phone !== null && !nonEmptyString(phone)) return null;
   const raw = value['consent'];
-  if (raw === null) return { ...account, consent: null };
+  if (raw === null) return { ...account, email, emailVerified, phone, consent: null };
   const consent = parseConsentStatus(raw);
-  return consent ? { ...account, consent } : null;
+  return consent ? { ...account, email, emailVerified, phone, consent } : null;
 }
 
 function parseResend(value: unknown): ResendOutput | null {

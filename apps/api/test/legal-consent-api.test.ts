@@ -297,7 +297,7 @@ describe('GET /v1/auth/me: consent', () => {
     const first = await me(session.accessToken);
     assert.equal(first.status, 200);
     assert.deepEqual(first.body.data.consent, { upToDate: true, pending: [] });
-    assert.deepEqual(Object.keys(first.body.data).sort(), ['accountType', 'consent', 'fullName', 'id', 'publicId']);
+    assert.deepEqual(Object.keys(first.body.data).sort(), ['accountType', 'consent', 'email', 'emailVerified', 'fullName', 'id', 'phone', 'publicId']);
 
     await publishAll(owner, 'v2', { requiresReacceptance: false });
     assert.deepEqual((await me(session.accessToken)).body.data.consent, { upToDate: true, pending: [] }, 'editorial: ninguém é incomodado');

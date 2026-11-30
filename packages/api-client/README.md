@@ -46,7 +46,7 @@ const identity = createIdentityClient({
 
 - **Telas usam `IdentityClient`**: `legalCurrent`, `register`, `verifyEmail`, `resendVerification`, `forgotPassword`,
   `resetPassword`, `login` (grava a sessão e devolve **só a conta**; os tokens nunca saem), `logout`, `logoutAll`, `me`
-  (a conta + `consent`), `acceptConsents`, `deleteAccount`.
+  (a conta + `email`, `emailVerified`, `phone` do DONO da sessão + `consent`), `acceptConsents`, `deleteAccount`.
   `accountType` entra sozinho em todo corpo; campos que o contrato não pede (ex.: `confirmPassword`) não são enviados.
 - **Termos de Uso e Política de Privacidade — o aceite prova o que a pessoa VIU (M-2)**:
   - `legalCurrent()` (sem sessão; o perfil é o `accountType` do app) devolve os dois documentos vigentes:
@@ -62,6 +62,10 @@ const identity = createIdentityClient({
     (Termos antes da Política; `pending` = a versão VIGENTE do que falta aceitar), ou `consent: null` quando a API está
     sem os textos (a sessão vale; não há como mostrar reaceite agora). `consent` ausente é resposta fora do contrato
     (`unknown`), não "em dia".
+  - `me()` também traz `email` (string), `emailVerified` (boolean) e `phone` (`string | null` — **`null` quando a conta
+    não tem celular, nunca `""`**: campo opcional de verdade). São dado pessoal e só aparecem aqui — nenhuma outra
+    chamada (`login`, `register`, `logoutAll`...) devolve e-mail ou telefone. Qualquer um ausente na resposta HTTP
+    (inclusive `phone`, que precisa vir `null` explícito) é `unknown`, não um valor presumido.
   - `acceptConsents({ termsVersion?, privacyVersion? })` (reaceite; ao menos uma) usa a sessão (401 → renova e repete uma
     vez), é idempotente e devolve o `consent` novo. Versão que não é a vigente = o mesmo `409` com `error.current`.
   - O `mock` acompanha: catálogo em `mock.legal` (padrão `mock-1`), `409` com `current`, `consent` em `me`, reaceite.
