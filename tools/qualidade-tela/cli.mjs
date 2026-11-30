@@ -116,11 +116,23 @@ async function cmdAutoteste() {
   const { default: autoteste } = await import('./lib/autoteste.mjs');
   await autoteste();
   await cmdAutotesteLinks();
+  await cmdAutotesteFoco();
+  await cmdAutotesteSemRede();
 }
 
 async function cmdAutotesteLinks() {
   const { autotesteLinks } = await import('./lib/autoteste-links.mjs');
   if (!(await autotesteLinks())) process.exitCode = 1;
+}
+
+async function cmdAutotesteFoco() {
+  const { autotesteFoco } = await import('./lib/autoteste-foco.mjs');
+  if (!(await autotesteFoco())) process.exitCode = 1;
+}
+
+async function cmdAutotesteSemRede() {
+  const { autotesteSemRede } = await import('./lib/autoteste-semrede.mjs');
+  if (!(await autotesteSemRede())) process.exitCode = 1;
 }
 
 async function cmdTudo(opt) {
@@ -145,8 +157,12 @@ Comandos:
   sondas [--telas ...]       estilo, geometria, texto, contraste e foco (§14.3) — também sobe o Metro ao vivo
   lado-a-lado [--telas ...]  G-07b: recorte da prancha + captura 390x844 lado a lado
   autoteste                  controle negativo: injeta uma mudança visual e prova que o comparador detecta
-                             (e roda o autoteste-links no fim)
+                             (e roda autoteste-links, autoteste-foco e autoteste-semrede no fim)
   autoteste-links            controle negativo da sonda de links (página falsa, sem Metro, segundos)
+  autoteste-foco             controle negativo da sonda de foco: escala do recorte, host do anel e
+                             varredura completa (página falsa, sem Metro, segundos)
+  autoteste-semrede          controle negativo do corte de rede: só setOffline primeiro, change depois,
+                             e o app que só reage ao change sai como achado (página falsa, sem Metro)
   tudo                       capturar + sondas + lado-a-lado + comparar (se houver linha de base)
 `);
 }
@@ -161,6 +177,8 @@ try {
     case 'lado-a-lado': await cmdLadoALado(opt); break;
     case 'autoteste': await cmdAutoteste(); break;
     case 'autoteste-links': await cmdAutotesteLinks(); break;
+    case 'autoteste-foco': await cmdAutotesteFoco(); break;
+    case 'autoteste-semrede': await cmdAutotesteSemRede(); break;
     case 'tudo': await cmdTudo(opt); break;
     default: ajuda();
   }

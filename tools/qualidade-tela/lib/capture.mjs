@@ -70,7 +70,7 @@ export async function capturarMatriz({ telas, tamanhos, saidaDir, mutarEstilo = 
             // `bannerVisivel` antes de aceitar a captura como prova do estado offline.
             if (semRede) {
               item.semRede = semRede;
-              bannerPorTamanho.push(semRede.bannerVisivel);
+              bannerPorTamanho.push(semRede);
             }
             manifest.push(item);
           } finally {
@@ -79,11 +79,21 @@ export async function capturarMatriz({ telas, tamanhos, saidaDir, mutarEstilo = 
         }
 
         if (estado === ESTADOS.SEM_REDE) {
-          const comBanner = bannerPorTamanho.filter(Boolean).length;
+          const total = bannerPorTamanho.length;
+          const comBanner = bannerPorTamanho.filter((s) => s.bannerVisivel).length;
+          const soSetOffline = bannerPorTamanho.filter((s) => s.bannerSoComSetOffline).length;
+          const soChange = bannerPorTamanho.filter((s) => s.soReageAoChange).length;
           console.log(
-            `[qualidade-tela] ${tela.id} sem-rede: banner "Sem conexão" visível em ${comBanner}/${bannerPorTamanho.length} tamanhos` +
+            `[qualidade-tela] ${tela.id} sem-rede: banner "Sem conexão" só com o setOffline em ${soSetOffline}/${total} tamanhos, ` +
+              `no fim (depois do change sintético) em ${comBanner}/${total}` +
               (comBanner === 0 ? ' (esperado só se a tela não tiver NetworkBanner)' : ''),
           );
+          if (soChange > 0) {
+            console.log(
+              `[qualidade-tela] ACHADO ${tela.id} sem-rede: em ${soChange}/${total} tamanhos o banner só apareceu depois do change ` +
+                'sintético do navigator.connection — com só o setOffline (o que o navegador faz) a tela não reage.',
+            );
+          }
         }
       }
     }

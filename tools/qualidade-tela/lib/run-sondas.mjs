@@ -57,7 +57,15 @@ export async function rodarSondasNaMatriz({ telas, tamanhos, saidaDir }) {
             tamanho,
             // só no estado sem-rede: o banner apareceu de verdade? (sem isto, "sem-rede"
             // podia ser a tela online com outro nome — achado da Íris, onda 4)
-            ...(semRede ? { bannerSemRede: semRede.bannerVisivel } : {}),
+            // e (DS c87ac9b) apareceu só com o setOffline, ou só depois do change sintético?
+            // `semRedeSoReageAoChange: true` é ACHADO — o app voltou a depender do change.
+            ...(semRede
+              ? {
+                  bannerSemRede: semRede.bannerVisivel,
+                  bannerSemRedeSoComSetOffline: semRede.bannerSoComSetOffline,
+                  semRedeSoReageAoChange: semRede.soReageAoChange,
+                }
+              : {}),
             achados: {
               ultrapassaViewport: resultado.geometria.ultrapassaViewport.length,
               alvosPequenos: resultado.geometria.alvosPequenos.length,
@@ -66,6 +74,7 @@ export async function rodarSondasNaMatriz({ telas, tamanhos, saidaDir }) {
               contrasteReprovado: resultado.contraste.reprovados.length,
               contrasteNaoMedido: resultado.contraste.naoMedidos.length,
               semIndicadorDeFoco: resultado.foco.semIndicador.length,
+              alvosDeFoco: resultado.foco.alvos.length,
               aneisDeMouse: resultado.foco.aneisDeMouse.length,
               linksComFalhaDeAtivacao: resultado.ativacaoLinks.falhas.length,
               linksComControleInvalido: resultado.ativacaoLinks.controleInvalido.length,
