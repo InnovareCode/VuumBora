@@ -129,9 +129,11 @@ const Row = memo(function Row({ item }: { readonly item: DriverApplication }) {
   return (
     <tr className="border-b border-border last:border-0">
       <td className="px-4 pb-3 pt-1 align-top">
-        {/* 44 px de alvo: o nome sozinho media 21 px de altura. */}
+        {/* 44 px de alvo: o nome sozinho media 21 px de altura. `ring-inset`: linha pode ser a
+            última da tabela e o foco empurra a página até a borda da janela — o anel "por fora"
+            ficava cortado ali (medido: base 0% de cobertura). */}
         <Link
-          className="inline-flex min-h-11 items-center rounded-sm text-body font-semibold text-text underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-info"
+          className="inline-flex min-h-11 items-center rounded-sm text-body font-semibold text-text underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-info"
           to={`/driver-applications/${item.id}`}
         >
           {item.name}

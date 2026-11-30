@@ -136,9 +136,11 @@ const QueueRow = memo(function QueueRow({ item }: { readonly item: DocumentRevie
     >
       {/* `pt-1` + link de 44 px (o nome sozinho media 100x21, achado da Íris): o texto fica onde estava. */}
       <td className={item.overdue ? 'px-4 pb-3 pt-1 align-top shadow-[inset_4px_0_0_var(--color-danger)]' : 'px-4 pb-3 pt-1 align-top'}>
+        {/* `ring-inset`: linha pode ser a última da tabela e o foco empurra a página até a borda
+            da janela — o anel "por fora" ficava cortado ali (medido: base 0% de cobertura). */}
         <Link
           to={href}
-          className="inline-flex min-h-11 items-center rounded-sm text-body font-semibold text-text underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-info"
+          className="inline-flex min-h-11 items-center rounded-sm text-body font-semibold text-text underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-info"
         >
           {item.driverName}
         </Link>

@@ -62,13 +62,15 @@ export function UsersPage() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <FilterTabs label="Filtrar por papel" options={TABS} value={role} onChange={setRole} idPrefix={idPrefix} panelId={panelId} />
 
-        {/* O rótulo inteiro é o alvo (44 px de altura), não só a caixinha. */}
-        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg pr-1 text-small font-medium text-text-secondary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-info">
+        {/* O rótulo inteiro é o alvo (44 px de altura), não só a caixinha — mas o anel vai no
+            PRÓPRIO checkbox (é ele que recebe o foco de verdade; um anel só no `label` via
+            `has-[:focus-visible]` não é visível no retângulo do elemento focado). */}
+        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg pr-1 text-small font-medium text-text-secondary">
           <input
             type="checkbox"
             checked={includeDeactivated}
             onChange={(e) => setIncludeDeactivated(e.target.checked)}
-            className="h-5 w-5 cursor-pointer accent-cta outline-none"
+            className="h-5 w-5 cursor-pointer accent-cta outline-none focus-visible:ring-2 focus-visible:ring-info focus-visible:ring-offset-2"
           />
           Ver desativados
         </label>
@@ -266,11 +268,15 @@ function UserActions({
   const size = stretch ? 'min-h-11 flex-1' : 'min-h-11';
   return (
     <div className={stretch ? 'flex gap-2' : 'flex justify-end gap-2'}>
+      {/* `ring-inset`: nos cartões (celular) este botão pode ser o último alvo da lista — o
+          anel "por fora" ficava cortado pela borda da janela quando o foco empurra a página até
+          aqui (medido: base 0% de cobertura). Por dentro, nunca é cortado (mesma lógica do
+          `useFocusRing` do DS — alvo sem folga até a borda usa o anel "inside"). */}
       <button
         type="button"
         onClick={onChangeRole}
         aria-label={`Trocar papel de ${item.name}`}
-        className={`${size} whitespace-nowrap rounded-pill border border-border px-4 text-caption font-bold text-text-secondary outline-none transition-colors hover:border-cta-pressed/40 hover:text-cta-pressed focus-visible:ring-2 focus-visible:ring-info`}
+        className={`${size} whitespace-nowrap rounded-pill border border-border px-4 text-caption font-bold text-text-secondary outline-none transition-colors hover:border-cta-pressed/40 hover:text-cta-pressed focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-info`}
       >
         Trocar papel
       </button>
@@ -280,8 +286,15 @@ function UserActions({
         aria-label={`${active ? 'Desativar' : 'Reativar'} ${item.name}`}
         className={
           active
-            ? `${size} whitespace-nowrap rounded-pill border border-danger/40 px-4 text-caption font-bold text-danger outline-none transition-colors hover:bg-danger-fill hover:text-white focus-visible:ring-2 focus-visible:ring-info`
-            : `${size} whitespace-nowrap rounded-pill border border-border px-4 text-caption font-bold text-text-secondary outline-none transition-colors hover:border-cta-pressed/40 hover:text-cta-pressed focus-visible:ring-2 focus-visible:ring-info`
+            ? // Preenchimento sólido no hover ("bg-danger-fill") virava, aos olhos da sonda, indistinguível
+              // do anel de FOCO no clique do mouse (ela compara pixel contra o estado sem mouse, e o fundo
+              // inteiro mudando de cor bate o limiar de "anel" nas 4 bordas) — achado medido, não é o anel de
+              // teclado acendendo. Preenchimento mais leve (tingido, já usado no badge "Desativado" desta
+              // mesma tela) ainda dá feedback claro de hover sem se confundir com o anel — mas a BORDA não
+              // pode saturar no hover (medido: `hover:border-danger`, sozinho, já bate o limiar da sonda
+              // nos 4 lados porque a faixa medida ao redor do anel é bem essa, a da própria borda).
+              `${size} whitespace-nowrap rounded-pill border border-danger/40 px-4 text-caption font-bold text-danger outline-none transition-colors hover:bg-danger/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-info`
+            : `${size} whitespace-nowrap rounded-pill border border-border px-4 text-caption font-bold text-text-secondary outline-none transition-colors hover:border-cta-pressed/40 hover:text-cta-pressed focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-info`
         }
       >
         {active ? 'Desativar' : 'Reativar'}
