@@ -17,6 +17,13 @@ const config: ExpoConfig = {
     // Confirmado pelo dono em 22/11/2026 (DN-07, docs/decisoes-do-dono.md): mudar depois exige app novo na loja.
     bundleIdentifier: 'com.vuumbora.driver',
     supportsTablet: false,
+    infoPlist: {
+      // Evita a pergunta de conformidade de exportação (criptografia) em toda submissão ao App Store Connect: o
+      // app só usa a criptografia padrão do iOS (HTTPS/TLS do fetch, Keychain via expo-secure-store), que é
+      // isenta por definição da Apple (https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations).
+      // Nenhuma criptografia própria/custom é implementada no app. Ver docs/ios-quando-comprar.md.
+      ITSAppUsesNonExemptEncryption: false,
+    },
   },
   android: {
     // Confirmado pelo dono em 22/11/2026 (DN-07).
