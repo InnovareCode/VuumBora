@@ -89,6 +89,8 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   login_attempts: ['INSERT'],
   // 0029 (C2): favorito do passageiro (UM por vez) — set()/clear() são INSERT/UPDATE/DELETE diretos da API.
   passenger_favorite_drivers: ['INSERT', 'UPDATE', 'DELETE'],
+  // 0031 (M5-5): prazo de anonimização do endereço da corrida — dado do operador, a API só LÊ.
+  privacy_retention_settings: [],
   refresh_token_families: ['INSERT', 'UPDATE'],
   refresh_tokens: ['INSERT', 'UPDATE'],
   // 0026 (G1): categorias (liga/desliga) e área de serviço — a API só LÊ; quem muda é o operador.

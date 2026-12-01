@@ -5,3 +5,4 @@
 - [VuumBora — núcleo da corrida (0027, M5/C1)](vuumbora-nucleo-corrida.md) — I1-I7/N15, grafo semeado, I5 é padrão de app não só banco, fixture de motorista aprovado, transação aberta vazando entre testes
 - [VuumBora — presença e favorito (0028/0029, M5/C2)](vuumbora-presenca-e-favorito.md) — CHECK de implicação invertido, delete_account() vs. gatilho em status, favorito é 1:1 não N:N, UNLOGGED via catálogo
 - [VuumBora — fix 0030: purga de cotação x FK de trips](vuumbora-fix-0030-purge-trip-fk.md) — cotação sobrevive à corrida (LGPD art.16), migração NOVA nunca edita 0026/0027 aplicadas, provado por mutação
+- [VuumBora — M5-5: anonimização de trips (0031)](vuumbora-m5-5-anonimizacao-trips.md) — prazo 5y como DADO, GREATEST(NULL) não é "nunca", trava de definitividade em trips_guard, falta o script do Vega
