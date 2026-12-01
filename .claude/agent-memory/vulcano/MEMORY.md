@@ -17,3 +17,4 @@
 - [Portão de qualidade de tela estendido ao admin (Vite+React)](project_qualidade_tela_admin_vite.md) — Vite escuta "localhost" não 127.0.0.1; .env.local pode forçar modo http; sessão mock via sessionStorage+addInitScript.
 - [F06: diagnóstico pré-build Android](project_f06_diagnostico_build_android.md) — override novo não aplica com lock já travado (apagar entradas do lock); projectId não entra sozinho em app.config.ts dinâmico.
 - [M5 R0/H0: homologação e flags de teste](project_m5_r0_h0_homologacao_e_flags.md) — corte da Cloudflare medido (~125s), ALLOW_TEST_FARES só avisava (corrigido), banco de homologação precisa ser cluster Postgres separado, rate-limit global só alcança rota registrada depois dele.
+- [F05c: adiantar tudo sem o dono](project_f05c_adiantar_sem_dono.md) — maioria já pronta de sessões passadas; os 2 furos reais eram log_error_verbosity (PGC_SUSET) e DNS de e-mail, sem ferramenta; BACKUP_PASSPHRASE obrigatória é código fora da minha zona.

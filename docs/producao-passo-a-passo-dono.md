@@ -55,7 +55,9 @@ seção com o comando/clique exato — você não precisa pesquisar nada, só se
    desatualizada.
 5. **Configurar o SMTP do domínio**, no painel admin (Configurações > E-mail) — servidor, porta, usuário e senha do
    provedor de e-mail do `vuumbora.com.br`; confira SPF, DKIM e DMARC do domínio (sem isso os códigos de verificação
-   dos apps não saem) e use "enviar e-mail de teste".
+   dos apps não saem) e use "enviar e-mail de teste". Para conferir SPF/DMARC por fora (e o DKIM, se souber o
+   seletor do seu provedor — vem nas instruções dele): `node tools/producao/verificar-dns-email.mjs vuumbora.com.br
+   [seletor]`.
 6. **Criar o administrador de produção** (passo 5), com 2FA.
 7. **Hospedar e publicar a primeira versão dos textos legais revisados** pelo jurídico (passo 9.1) — é o que destranca
    o cadastro dos apps (hoje responde 503 de propósito).
@@ -661,3 +663,5 @@ opcionais mudam o alvo — o comentário no topo do próprio arquivo explica (`V
 - [ ] `node tools/producao/verificar-pos-deploy.mjs` rodado depois do deploy: só `OK` e avisos esperados, nenhuma `FALHA` (passo 11)
 - [ ] `EXPO_PUBLIC_*` só no EAS, um ambiente por perfil, nada no git (passo 10)
 - [ ] Conta Expo e conta de desenvolvedor Google Play criadas (`docs/build-e-deploy.md`); `expo-dev-client` instalado pela equipe antes do primeiro `eas build --profile development`
+- [ ] `log_error_verbosity = terse` no `vuumbora-banco` (Órion, M3-D1): `node scripts/configurar-log-error-verbosity.mjs` sem `--aplicar` mostra `OK` (ver `docs/publicar-o-backend.md`)
+- [ ] `BACKUP_PASSPHRASE` preenchida no serviço `vuumbora-backup` quando ele existir, guardada fora do Easypanel (Órion, M3-D1)

@@ -462,6 +462,38 @@ WHERE action = 'email_settings.updated'
   registro imutável (desligar o gatilho com a credencial dona, `UPDATE`, religar): só com a Vega ou o Cronos, com backup antes,
   anotando o que foi feito.
 
+### `log_error_verbosity = terse` e `BACKUP_PASSPHRASE` obrigatória (Órion, revisão M3-D1)
+
+Achado I-4 (`docs/privado/revisao-seguranca-m3-d1.md`): toda violação de restrição em `drivers` (CPF/CNH duplicado,
+CHECK) grava no **log do servidor Postgres** a linha inteira com o dado pessoal ("Failing row contains (...)", "Key
+(cpf)=(...) already exists"). O logger da própria API está certo (só `name` + `code`); é o log do contêiner de
+Postgres no Easypanel que recebe o dado, com controle de acesso e retenção costumeiramente mais frouxos que o banco.
+Bloqueia o início das rotas de cadastro do motorista (D2) junto com o resto da F05c.
+
+1. **`log_error_verbosity = terse` no `vuumbora-banco`.** É `PGC_SUSET`: muda só com superusuário do Postgres.
+   Confira e tente corrigir com a credencial dona:
+
+   ```
+   MIGRATION_DATABASE_URL="postgres://dono:SENHA@host:5432/vuumbora" node scripts/configurar-log-error-verbosity.mjs --aplicar
+   ```
+
+   `OK` = pronto. `permission denied` = a credencial dona não é superusuário aqui; mude no painel do Easypanel (configuração
+   customizada do serviço `vuumbora-banco`, um `postgresql.conf` adicional com `log_error_verbosity = terse`) e reinicie o
+   serviço. Confira de novo sem `--aplicar` (qualquer credencial, até a `vuumbora_api`, pode `SHOW`):
+
+   ```
+   DATABASE_URL="<qualquer credencial>" node scripts/configurar-log-error-verbosity.mjs
+   ```
+
+2. **`BACKUP_PASSPHRASE` obrigatória.** Hoje `scripts/backup/backup-postgres.sh` trata a frase como opcional (sem ela,
+   só avisa e segue sem cifra) — com CPF, CNH e endereço no banco, backup sem cifra num destino externo é o vazamento
+   mais provável dos três apontados pelo Órion. Trocar o aviso por falha é mudança de código em `scripts/backup/`, fora
+   da zona desta rodada (pendência registrada para a Vulcano/Vega, não é passo do dono). O que o **dono** confere
+   agora, sem esperar essa mudança: que o serviço `vuumbora-backup` (se já existir, `docs/backup-e-restauracao.md`
+   seção 5) tem `BACKUP_PASSPHRASE` preenchida com uma frase longa (`openssl rand -base64 32`), guardada fora do
+   Easypanel. Sem o serviço ainda criado, não há nada a conferir hoje — só não o crie sem essa variável quando chegar a
+   hora.
+
 ### Armazenamento dos documentos: a CSP do painel quando o bucket for contratado
 
 Enquanto o dono não contratar o armazenamento (`DOCUMENT_STORAGE_S3_*` em `apps/api/.env.example`), não há nada a fazer
