@@ -102,9 +102,41 @@ const currentFareVersion = async (): Promise<string> => (await owner.query<{ id:
 const ORIGIN = { lat: -5.811, lng: -35.2065 };
 const DESTINATION = { lat: -5.8429, lng: -35.2113 };
 
+/**
+ * Cidade PRÓPRIA (nunca 'natal') com tarifa REAL (is_test = false) PUBLICADA — só para fabricar o cenário do
+ * I-1 sem tocar na versão vigente de 'natal' que o resto da suíte usa: `fare_quotes_version_current` exige a
+ * versão vigente DA CIDADE, e publicar uma versão real em 'natal' é IRREVERSÍVEL (versão publicada é imutável,
+ * `fare_rule_versions` 0026) — mudaria `current_fare_rule_version('natal')` para todo teste seguinte neste
+ * banco (que persiste entre execuções). Área de serviço cobre `ORIGIN`/`DESTINATION` deste arquivo.
+ */
+async function insertRealFareQuoteFixture(): Promise<string> {
+  const cityCode = `teste-i1-${randomUUID().slice(0, 8)}`;
+  const donoId = await admin('dono');
+  await owner.query(`INSERT INTO cities (code, name, state, timezone) VALUES ($1, 'Cidade de Teste I-1', 'RN', 'America/Fortaleza')`, [cityCode]);
+  await owner.query(
+    `INSERT INTO service_areas (city_code, name, polygon, is_active, provisional, source) VALUES
+       ($1, 'Área de Teste I-1', '{"type":"Polygon","coordinates":[[[-35.3,-5.9],[-35.1,-5.9],[-35.1,-5.7],[-35.3,-5.7],[-35.3,-5.9]]]}'::jsonb, true, true, 'fixture do teste I-1 (auditoria Órion)')`,
+    [cityCode],
+  );
+  const version = await owner.query<{ id: string }>(`INSERT INTO fare_rule_versions (city_code, is_test, created_by) VALUES ($1, false, $2) RETURNING id`, [cityCode, donoId]);
+  const versionId = version.rows[0]!.id;
+  // TODAS as categorias do catálogo (não só as ligadas): `ride_categories_guard` (0026) exige, para LIGAR
+  // qualquer categoria em QUALQUER cidade, que a versão VIGENTE de TODA cidade publicada tenha valor para
+  // ela — uma versão publicada aqui sem 'pet'/'motorista_mulher'/'entrega' travaria para sempre (versão
+  // publicada é IMUTÁVEL) o teste de ligar essas categorias em 'natal' (`geo-fare-db.test.ts`).
+  for (const slug of ['vuumbora', 'conforto', 'motorista_mulher', 'pet', 'entrega']) {
+    await owner.query(
+      `INSERT INTO fare_rule_rates (version_id, category_slug, base_cents, per_km_cents, per_minute_cents, minimum_fare_cents) VALUES ($1, $2, 410, 160, 26, 810)`,
+      [versionId, slug],
+    );
+  }
+  await owner.query(`UPDATE fare_rule_versions SET valid_from = now() WHERE id = $1`, [versionId]);
+  return versionId;
+}
+
 /** Cotação fechada (D-06), pronta para `POST /v1/trips` consumir. */
-async function insertFareQuote(accountId: string, category = 'vuumbora', ttlSeconds = 300): Promise<string> {
-  const versionId = await currentFareVersion();
+async function insertFareQuote(accountId: string, category = 'vuumbora', ttlSeconds = 300, versionIdOverride?: string): Promise<string> {
+  const versionId = versionIdOverride ?? (await currentFareVersion());
   const res = await owner.query<{ id: string }>(
     `INSERT INTO fare_quotes (account_id, fare_version_id, category_slug, origin_lat, origin_lng, origin_label,
                                destination_lat, destination_lng, destination_label, distance_m, duration_s,
@@ -246,6 +278,17 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     } finally {
       await owner.query(`UPDATE ride_categories SET is_enabled = true WHERE slug = 'conforto'`);
     }
+  });
+
+  test('I-1 (auditoria Órion): ALLOW_UNBILLED_TRIPS ligada + cotação REAL (não de teste) é 503 trips_not_available, nunca cria a corrida', async () => {
+    const { passenger } = await newPassengerAndDriver(app);
+    const realVersionId = await insertRealFareQuoteFixture();
+    const quoteId = await insertFareQuote(passenger.account.id, 'vuumbora', 300, realVersionId);
+    const res = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    assert.equal(res.status, 503, JSON.stringify(res.body));
+    assert.equal(res.body.error.code, 'trips_not_available');
+    const trips = await owner.query('SELECT 1 FROM trips WHERE fare_quote_id = $1', [quoteId]);
+    assert.equal(trips.rowCount, 0);
   });
 
   test('erro 409 active_trip_exists (I4 na API): segundo pedido do MESMO passageiro antes de terminar o primeiro', async () => {
@@ -468,6 +511,38 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     const detailBody = JSON.parse(detail.body);
     assert.equal(detailBody.data.status, 'cancelled');
     assert.ok(detailBody.data.events.some((e: { toStatus: string; actorType: string }) => e.toStatus === 'cancelled' && e.actorType === 'admin'));
+  });
+
+  test('I-2 (auditoria Órion): mesma chave de idempotência do cancelamento admin com motivo DIFERENTE é 409 idempotency_key_reused, não o 200 antigo', async () => {
+    const { passenger, driver, vehicleId } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+    await advanceTo(tripId, ['driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress'], driver.account.id, vehicleId);
+
+    const opAdmin = await adminSession('operacao');
+    const idempotencyKey = randomUUID();
+    const first = await app.inject({
+      method: 'POST',
+      url: `/v1/admin/trips/${tripId}/cancel`,
+      headers: { cookie: `vb_admin_session=${opAdmin.cookie}`, 'x-csrf-token': opAdmin.csrf, 'idempotency-key': idempotencyKey },
+      payload: { reason: 'motivo original — teste automatizado' },
+    });
+    assert.equal(first.statusCode, 200, first.body);
+
+    const replayWithDifferentReason = await app.inject({
+      method: 'POST',
+      url: `/v1/admin/trips/${tripId}/cancel`,
+      headers: { cookie: `vb_admin_session=${opAdmin.cookie}`, 'x-csrf-token': opAdmin.csrf, 'idempotency-key': idempotencyKey },
+      payload: { reason: 'motivo TROCADO — não deve ser aceito em silêncio' },
+    });
+    const replayBody = JSON.parse(replayWithDifferentReason.body);
+    assert.equal(replayWithDifferentReason.statusCode, 409, replayWithDifferentReason.body);
+    assert.equal(replayBody.error.code, 'idempotency_key_reused');
+
+    const reasons = await owner.query<{ reason: string | null }>(`SELECT reason FROM trip_events WHERE trip_id = $1 AND actor_type = 'admin' AND idempotency_key = $2`, [tripId, idempotencyKey]);
+    assert.equal(reasons.rowCount, 1);
+    assert.equal(reasons.rows[0]!.reason, 'motivo original — teste automatizado');
   });
 
   test('N18: motivo obrigatório no cancelamento administrativo (400 validation_failed)', async () => {

@@ -51,8 +51,12 @@ o aceite por SQL direto (`advanceTo`, mesma técnica de `trip-core-db.test.ts`).
 
 **Como provar (receita completa testada hoje):** Postgres 18 dedicado, `initdb -A trust -U postgres -E UTF8
 --locale=C -D <dir>`, `pg_ctl -o "-p 5495" -l <log> start` (sem `-w`), `createdb vuumbora_api_test`,
-`CREATE ROLE vuumbora_api LOGIN PASSWORD 'x'; GRANT ALL ON SCHEMA public TO vuumbora_api;` ANTES de migrar
-(migrações 0012+ fazem `GRANT`/`REVOKE` condicionais a esse papel já existir). Migrar com
+`CREATE ROLE vuumbora_api LOGIN PASSWORD 'x'; GRANT USAGE ON SCHEMA public TO vuumbora_api;` ANTES de migrar —
+**NUNCA `GRANT ALL`** (receita errada que eu mesmo usei antes de descobrir o bug: `GRANT ALL` inclui `CREATE`
+no schema, e a migração 0012 só faz `CREATE ROLE`+`GRANT USAGE` quando o papel NÃO existe ainda — pré-criar o
+papel com `GRANT ALL` deixa `CREATE` vazando pra sempre, sem nenhuma migração pra revogar; `conferir-papel-api.mjs`
+pega isso: "[FALHA] DDL (CREATE TABLE) é recusado"). Migrações 0012+ fazem `GRANT`/`REVOKE` adicionais condicionais
+a esse papel já existir, sempre sobre DML, nunca sobre `CREATE` do schema. Migrar com
 `pathToFileURL('.../src/migrate.ts')` + `prepararBanco({pool, databaseUrl, criarBanco:false})` via `tsx`
 (script temporário DENTRO de `apps/api/`, não em scratchpad — `pg`/`tsx` resolvem módulo pelo diretório do
 arquivo, scratchpad não tem `node_modules`). Rodar os testes com `DOTENV_CONFIG_PATH` apontando a um `.env`

@@ -78,6 +78,12 @@ export async function requestTrip(deps: PassengerTripServiceDeps, accountId: str
         if (!quote) return { status: 404, body: { kind: 'not_found' } };
         if (quote.expired) return { status: 409, body: { kind: 'quote_expired' } };
         if (!(await isCategoryEnabled(client, quote.categorySlug))) return { status: 409, body: { kind: 'category_unavailable' } };
+        // I-1 (auditoria do Órion): `allowUnbilledTrips` (N17) e `ALLOW_TEST_FARES` (N8, decide se `quote.isTest`
+        // pode ser true) são flags INDEPENDENTES — erro humano de configuração pode ligar uma e não a outra. Sem
+        // esta checagem, um ambiente assim deixaria o passageiro consumir uma cotação REAL pelo fluxo sem cobrança:
+        // corrida completa, motorista esperando o valor real, nunca cobrado. O dado já estava em `quote.isTest`
+        // (buscado e nunca checado) — custo zero.
+        if (!quote.isTest) return { status: 503, body: { kind: 'trips_not_available' } };
 
         // SAVEPOINT (§3.2 do plano: "desfaz até o SAVEPOINT"): um 23505 esperado (I4/uso único da cotação) deixaria a
         // transação ABORTADA para qualquer comando seguinte (inclusive a gravação da idempotência, abaixo) se não

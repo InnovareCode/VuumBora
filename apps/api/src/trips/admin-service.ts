@@ -90,6 +90,7 @@ export type AdminCancelOutcome =
   | { readonly kind: 'validation'; readonly fields: Readonly<Record<string, string>> }
   | { readonly kind: 'not_found' }
   | { readonly kind: 'invalid_transition' }
+  | { readonly kind: 'idempotency_key_reused' }
   | { readonly kind: 'unavailable' };
 
 /**
@@ -123,12 +124,16 @@ export async function adminCancelTrip(
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`admin-trip-cancel:${adminId}:${tripId}:${idempotencyKey}`]);
 
-    const replay = await client.query<{ to_status: TripStatus }>(
-      `SELECT to_status FROM trip_events WHERE trip_id = $1 AND actor_type = 'admin' AND actor_id = $2 AND idempotency_key = $3`,
+    const replay = await client.query<{ to_status: TripStatus; reason: string | null }>(
+      `SELECT to_status, reason FROM trip_events WHERE trip_id = $1 AND actor_type = 'admin' AND actor_id = $2 AND idempotency_key = $3`,
       [tripId, adminId, idempotencyKey],
     );
     if (replay.rows[0]) {
       await client.query('COMMIT');
+      // I-2 (auditoria do Órion): sem esta comparação, a MESMA chave com um MOTIVO diferente devolvia o resultado
+      // antigo em silêncio e o motivo novo nunca era gravado — lacuna de integridade numa rota cujo propósito é
+      // rastro de auditoria. Mesmo 409 que `withIdempotency` já usa para corpo divergente na mesma chave.
+      if (replay.rows[0].reason !== reason) return { kind: 'idempotency_key_reused' };
       return { kind: 'ok', status: replay.rows[0].to_status };
     }
 
