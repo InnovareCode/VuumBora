@@ -1,11 +1,77 @@
 /**
- * iOS/Android: sem `expo-location` instalado, não há como ler a posição. A porta responde `unavailable` (a P03 mostra
- * "localização indisponível" e a P04 abre a origem como campo de busca) em vez de inventar um ponto. Instalar o módulo é
- * decisão fora desta fatia (módulo nativo exige build nova): quando entrar, só este arquivo muda.
+ * iOS/Android: leitura real pelo `expo-location` (módulo nativo, ~58.0.23). Permissão "só durante o uso" já
+ * configurada em `app.config.ts` (textos do diálogo do sistema); nada a adicionar aqui para o `prebuild`.
+ *
+ * Espelha o contrato do `locationPort.web.ts`: `permission()` NUNCA pergunta nada ao sistema (só lê o estado atual,
+ * para a P03 mostrar a pré-permissão antes do diálogo nativo); é `currentPosition()` quem pede — no primeiro toque em
+ * "Permitir" (ficha P03 §5), `requestForegroundPermissionsAsync` é que abre o diálogo do sistema.
  */
+import * as Location from 'expo-location';
 import type { LocationFix, LocationPermission, LocationPort } from './locationPort.types';
 
-export const locationPort: LocationPort = {
-  permission: async (): Promise<LocationPermission> => 'unavailable',
-  currentPosition: async (): Promise<LocationFix> => ({ ok: false, reason: 'unavailable' }),
-};
+/** Mesmo prazo do `locationPort.web.ts`: além disso, a P03 mostra "Não achamos sua localização" com "Tentar de novo". */
+const POSITION_TIMEOUT_MS = 10_000;
+/** Mesma regra do `locationPort.web.ts` (achado da Íris na G6): só a leitura automática aceita posição guardada. */
+const POSITION_MAX_AGE_MS = 60_000;
+
+const TIMEOUT_SENTINEL = Symbol('locationPort.timeout');
+
+function toLocationFix(location: Location.LocationObject): LocationFix {
+  const { latitude, longitude, accuracy } = location.coords;
+  return {
+    ok: true,
+    lat: latitude,
+    lng: longitude,
+    ...(accuracy !== null && Number.isFinite(accuracy) ? { accuracyM: Math.round(accuracy) } : {}),
+  };
+}
+
+/** `getCurrentPositionAsync` não tem prazo próprio: sem isto, GPS fraco deixaria a P03 em `locating` para sempre. */
+function withTimeout(promise: Promise<Location.LocationObject>): Promise<Location.LocationObject> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(TIMEOUT_SENTINEL), POSITION_TIMEOUT_MS);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+async function permission(): Promise<LocationPermission> {
+  const response = await Location.getForegroundPermissionsAsync();
+  if (response.status === Location.PermissionStatus.GRANTED) return 'granted';
+  if (response.status === Location.PermissionStatus.DENIED) return response.canAskAgain ? 'prompt' : 'denied';
+  return 'prompt';
+}
+
+async function currentPosition(options?: { readonly fresh?: boolean }): Promise<LocationFix> {
+  const request = await Location.requestForegroundPermissionsAsync();
+  if (request.status !== Location.PermissionStatus.GRANTED) return { ok: false, reason: 'denied' };
+
+  // Leitura automática (abrir a P03/P04): aceita posição de até 1 min, igual à web. "Centralizar no meu local"/"Tentar
+  // de novo" pedem `fresh` e pulam direto para a leitura nova.
+  if (!options?.fresh) {
+    try {
+      const cached = await Location.getLastKnownPositionAsync({ maxAge: POSITION_MAX_AGE_MS });
+      if (cached) return toLocationFix(cached);
+    } catch {
+      // Sem posição guardada (ou falhou lendo): segue para a leitura nova abaixo.
+    }
+  }
+
+  try {
+    const location = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }));
+    return toLocationFix(location);
+  } catch (error) {
+    if (error === TIMEOUT_SENTINEL) return { ok: false, reason: 'timeout' };
+    return { ok: false, reason: 'position_unavailable' };
+  }
+}
+
+export const locationPort: LocationPort = { permission, currentPosition };

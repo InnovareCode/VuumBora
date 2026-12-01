@@ -3,8 +3,7 @@
  * extensão de plataforma, igual ao `documentPicker` do motorista:
  *
  * - `locationPort.web.ts`: API do navegador (`navigator.permissions` + `navigator.geolocation`);
- * - `locationPort.ts` (iOS/Android): `unavailable` até instalarem o `expo-location` (módulo NATIVO, fatia que depende de
- *   decisão do Atlas: exige nova build de desenvolvimento). Nada de fingir uma posição.
+ * - `locationPort.ts` (iOS/Android): `expo-location` (módulo NATIVO, permissão configurada em `app.config.ts`).
  */
 export type LocationPermission = 'granted' | 'prompt' | 'denied' | 'unavailable';
 

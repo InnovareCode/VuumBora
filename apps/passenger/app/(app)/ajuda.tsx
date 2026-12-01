@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Headset, Mail, MessageCircle, Phone } from 'lucide-react-native';
-import { AppShell, InlineAlert, LinkButton, ListRow, ScreenHeader, SectionHeader, SurfaceRaised, theme, textStyle } from '@vuumbora/ui';
+import { AppShell, InlineAlert, LinkButton, ListRow, ScreenHeader, SectionHeader, SurfaceRaised, Toast, theme, textStyle } from '@vuumbora/ui';
+import { clipboardPort } from '../../src/support/clipboardPort';
 import {
   EMERGENCY_PHONE,
   WHATSAPP_DISPLAY,
@@ -28,6 +29,7 @@ type ChannelFailure = 'whatsapp' | 'phone' | null;
 export default function HelpScreen() {
   const { tripDestino, tripData } = useLocalSearchParams<{ tripDestino?: string; tripData?: string }>();
   const [failure, setFailure] = useState<ChannelFailure>(null);
+  const [copied, setCopied] = useState(false);
 
   async function handleWhatsApp() {
     setFailure(null);
@@ -42,12 +44,8 @@ export default function HelpScreen() {
   }
 
   async function handleCopyWhatsAppNumber() {
-    // Sem lib DOM neste tsconfig (`apps/passenger/tsconfig.json`, `lib: ["ES2022"]`) e sem
-    // `expo-clipboard` instalado (pendência): no web usa a Clipboard API direto pelo
-    // `globalThis`, mesmo padrão de `packages/api-client/src/identity/client.ts:116-117`.
-    const browserNavigator = (globalThis as { readonly navigator?: { readonly clipboard?: { writeText(text: string): Promise<void> } } })
-      .navigator;
-    await browserNavigator?.clipboard?.writeText(WHATSAPP_DISPLAY);
+    const ok = await clipboardPort.copyText(WHATSAPP_DISPLAY);
+    if (ok) setCopied(true);
   }
 
   return (
@@ -100,9 +98,7 @@ export default function HelpScreen() {
 
         {failure === 'whatsapp' ? (
           <InlineAlert tone="warning" title="Não foi possível abrir o WhatsApp" message={`Nosso número é ${WHATSAPP_DISPLAY}.`} testID="help-whatsapp-failure">
-            {Platform.OS === 'web' ? (
-              <LinkButton role="button" label="Copiar número" onPress={() => void handleCopyWhatsAppNumber()} testID="help-whatsapp-copy" />
-            ) : null}
+            <LinkButton role="button" label="Copiar número" onPress={() => void handleCopyWhatsAppNumber()} testID="help-whatsapp-copy" />
           </InlineAlert>
         ) : null}
 
@@ -120,6 +116,7 @@ export default function HelpScreen() {
           <InlineAlert tone="warning" message="Este aparelho não faz ligações." testID="help-phone-failure" />
         ) : null}
       </View>
+      <Toast message="Número copiado" visible={copied} onDismiss={() => setCopied(false)} testID="help-whatsapp-copied-toast" />
     </AppShell>
   );
 }
