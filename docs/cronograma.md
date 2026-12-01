@@ -21,8 +21,8 @@ Mapbox e cache desligado provados ao vivo). Detalhe em `PROGRESSO.md`.
 
 | O quê | Quem destrava | Observação |
 |---|---|---|
-| Estender o portão ao painel admin (`screens.config` só tem telas Expo) | **Equipe** | Achado da Íris na onda 6; não bloqueia marco |
-| Dívidas de contrato e de tela que restam: e-mail/telefone no `me()`, PP-8 (`expo-clipboard`, `expo-location`), tamanhos de `Avatar` | **Equipe** | P, soltas |
+| ~~Estender o portão ao painel admin~~ | — | **Fechado em 30/11** (`9944928`) |
+| ~~Dívidas de contrato e de tela: e-mail/telefone no `me()`, PP-8, tamanhos de `Avatar`~~ | — | **Todas fechadas.** `Avatar` em `c87ac9b`; `me()` em `9d312e3`/`1558c11` (30/11); PP-8 em `284ecef` (01/12): `expo-location` nativo ligado e "Copiar número" na P14 com `expo-clipboard`, as duas atrás de porta com versão web. Íris APROVADO com mutação de prova. **Sem prova:** GPS em aparelho — os 4 estados da P03 ficam para o build do F06 |
 | **M5, núcleo da corrida (S4): despacho, ofertas, tempo real, posição, PIN no servidor, cancelamento** | **Equipe** | **Pode começar agora**: M3 e M4 têm código na main e aprovado. Só o **teste de campo** espera o build Android (F06) |
 | F05c: 3 segredos + papel restrito num deploy só, SMTP do domínio, textos legais | **Dono** | ~50 min dele + advogado. Trava o M2 e as rotas de cadastro do motorista |
 | Conta Expo e primeiro build Android (F06) | **Dono** | ~15 min. Trava o M2 e o teste de campo do M5 |
@@ -73,8 +73,8 @@ ele pode fazer.
 ### Etapa 3 — Em paralelo, sem esperar o dono (semanas 1 a 4)
 | Frente | O quê | Quem | Esforço |
 |---|---|---|---|
-| **Onda 6** | Painel admin (A01 a A07) pelo portão em desktop, tablet e celular | Lyra + Íris | P |
-| **Dívidas de tela** | `useNetworkStatus` do DS no web, `aria-selected` nas abas, tamanhos de `Avatar`, `expo-clipboard` e `expo-location` (PP-8), e-mail no `me()` | Lyra (DS) + Vega | P |
+| ~~**Onda 6**~~ | Painel admin (A01 a A07) pelo portão | Lyra + Íris | **Fechada** |
+| ~~**Dívidas de tela**~~ | `useNetworkStatus`, `aria-selected`, `Avatar`, PP-8 (`expo-clipboard`, `expo-location`), e-mail no `me()` | Lyra + Vega | **Todas fechadas** (ver §0) |
 | **M3, documentos do motorista** (S2) | Decisões 9 e D-13 já tomadas. Upload com link que expira em 5 min, armazenamento no Brasil cifrado, fila do "Revisor de documentos", motivos de recusa em lista fechada, documento vencido impede ficar online, vínculo candidatura → conta do motorista, telas M03 e M04 | Nova (desenho) → Cronos → Vega → Lyra → Íris → Órion | G |
 | **M4, geografia e cotação** (S3) | Plano alternativo aos 86% (pino no mapa e pontos próprios), PostGIS na imagem, área de Natal, cotação versionada no servidor com **tarifa de teste marcada** até a decisão 7 | Vega + Vulcano → Íris | M |
 
