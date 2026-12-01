@@ -11,7 +11,7 @@
  * decidida aqui.
  */
 import type { GeoPoint, TripId, TripStatus } from '@vuumbora/domain';
-import type { TripBaseSnapshot, TripEvent } from './types';
+import type { TripBaseSnapshot, TripEvent, TripFailureReason } from './types';
 
 interface TripRecord {
   status: TripStatus;
@@ -19,6 +19,8 @@ interface TripRecord {
   assignedDriverId?: string;
   /** Código de embarque (D-12). Fora de `TripStoreRecord`/`snapshot()` de propósito: ver `pickupCode()`. */
   pickupCode?: string;
+  /** Motivo de `failed` (M5 §9) — só faz sentido junto do status `failed`; ver `setFailureReason`. */
+  failureReason?: TripFailureReason;
   readonly subscribers: Set<(event: TripEvent) => void>;
 }
 
@@ -73,6 +75,14 @@ export interface TripStore {
    */
   setPickupCode(tripId: TripId, code: string): void;
   pickupCode(tripId: TripId): string | undefined;
+  /**
+   * Motivo de `failed` (M5 §9, N14): quem faz a corrida falhar (hoje só `control.fail` do mock do
+   * passageiro, que faz o papel do despacho) grava o motivo JUNTO da transição para `failed`. Fora
+   * de `get()`/`snapshot()` de propósito, mesma razão do código de embarque — só quem pede por nome
+   * (`PassengerTripSnapshot.failureReason`) o vê.
+   */
+  setFailureReason(tripId: TripId, reason: TripFailureReason): void;
+  failureReason(tripId: TripId): TripFailureReason | undefined;
   /** Emite um ping de localização para quem está inscrito (não muda o status, não cria `seq` novo). */
   emitLocation(tripId: TripId, point: GeoPoint, extra?: { readonly heading?: number; readonly at?: string }): void;
   /**
@@ -123,6 +133,13 @@ export function createTripStore(clock: () => number = Date.now): TripStore {
     },
     pickupCode(tripId) {
       return trips.get(tripId)?.pickupCode;
+    },
+    setFailureReason(tripId, reason) {
+      const record = trips.get(tripId);
+      if (record) record.failureReason = reason;
+    },
+    failureReason(tripId) {
+      return trips.get(tripId)?.failureReason;
     },
     emitLocation(tripId, point, extra) {
       const record = trips.get(tripId);

@@ -248,10 +248,13 @@ describe('cancel (B3)', () => {
       return requestResult.data.tripId;
     }
     const tripA = await requestTrip('req-4b-a');
-    const tripB = await requestTrip('req-4b-b');
     const first = await mock.port.cancel(tripA, {}, 'mesma-chave');
     assert.ok(first.ok);
     if (first.ok) assert.equal(first.data.status, 'cancelled');
+
+    // I4 (C0): só dá para pedir a corrida B agora que a A já terminou (cancelled) — um passageiro
+    // tem no máximo uma corrida NÃO terminal por vez.
+    const tripB = await requestTrip('req-4b-b');
 
     const second = await mock.port.cancel(tripB, {}, 'mesma-chave');
     assert.equal(second.ok, false);
@@ -622,14 +625,20 @@ describe('D-12 — código de embarque no snapshot do passageiro (decisão do do
         return sequence.shift() ?? '9999';
       },
     });
+    // I4 (C0): só uma corrida NÃO terminal por vez — cada trip é cancelada antes de pedir a
+    // próxima, só para liberar o passageiro; não muda o que este teste prova (o código por corrida).
     const first = await requestTrip(mock, 'k1');
+    mock.control.advance(first, 'searching_driver');
+    mock.control.advance(first, 'driver_assigned', 'd1');
+    assert.equal((await snapshotOf(mock, first)).pickupCode, '1111');
+    mock.control.cancel(first, 'passenger');
+
     const second = await requestTrip(mock, 'k2');
+    mock.control.advance(second, 'searching_driver');
+    mock.control.advance(second, 'driver_assigned', 'd1');
+    assert.equal((await snapshotOf(mock, second)).pickupCode, '2222');
+    mock.control.cancel(second, 'passenger');
     assert.equal(calls, 2);
-    for (const [tripId, code] of [[first, '1111'], [second, '2222']] as const) {
-      mock.control.advance(tripId, 'searching_driver');
-      mock.control.advance(tripId, 'driver_assigned', 'd1');
-      assert.equal((await snapshotOf(mock, tripId)).pickupCode, code);
-    }
 
     // Mesma chave e mesmo corpo do pedido anterior: devolve a mesma corrida, sem gerar código novo.
     const quote = await mock.port.quote({ origin: ORIGIN, destination: DESTINATION });
@@ -651,6 +660,7 @@ describe('D-12 — código de embarque no snapshot do passageiro (decisão do do
       const code = (await snapshotOf(mock, tripId)).pickupCode;
       assert.ok(code !== undefined && /^[0-9]{4}$/.test(code), `fora do formato: ${String(code)}`);
       codes.add(code);
+      mock.control.cancel(tripId, 'passenger'); // I4 (C0): libera o passageiro para a próxima corrida do laço
     }
     assert.ok(codes.size > 1, 'o gerador padrão não pode devolver sempre o mesmo código');
   });

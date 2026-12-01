@@ -33,6 +33,7 @@
 import {
   cancelTrip,
   isPickupCodeFormat,
+  PASSENGER_NO_SHOW_WAIT_SECONDS,
   PICKUP_CODE_LENGTH,
   toApproximatePlace,
   toTripRange,
@@ -45,6 +46,8 @@ import type { Result } from '../index';
 import { createIdempotencyCache, fingerprint, type IdempotencyCache } from '../trip/idempotency';
 import { createTripStore, type TripStore } from '../trip/mock-store';
 import { generatePickupCode, randomPickupCode } from '../trip/pickup-code';
+import { createMockRealtimeConnection, type MockRealtimeConnectionControl } from '../trip/realtime-mock';
+import { createMockSafetyPort } from '../trip/safety-mock';
 import {
   acceptConflict,
   availabilityConflict,
@@ -55,7 +58,7 @@ import {
   succeed,
   validation,
 } from '../trip/result';
-import type { TripEvent, TripHistoryPage } from '../trip/types';
+import type { SafetyPort, TripEvent, TripHistoryPage } from '../trip/types';
 import type {
   DeclineReason,
   DriverAvailabilityInput,
@@ -63,6 +66,10 @@ import type {
   DriverJourneyPort,
   DriverLocationPort,
   DriverOfferPort,
+  DriverPreferences,
+  DriverPreferencesPort,
+  DriverRealtimeConnection,
+  DriverRealtimeServerEvent,
   DriverStartTripInput,
   DriverTripHistoryEntry,
   DriverTripHistoryInput,
@@ -104,6 +111,8 @@ interface TripInfo {
   /** Exatos — só para a história e a faixa da oferta; nunca aparecem direto numa resposta. */
   readonly tripDistanceM: number;
   readonly tripDurationS: number;
+  /** Quando `arrived()` passou — M5 §7: é o relógio que mede a janela do `passenger_no_show`. */
+  readonly arrivedAtMs?: number;
 }
 
 interface OfferRecord {
@@ -190,6 +199,12 @@ export interface MockDriverRide {
   readonly locationPort: DriverLocationPort;
   /** Histórico de corridas DESTE motorista (acréscimo PP-12, item 3). */
   readonly historyPort: DriverTripHistoryPort;
+  /** `PUT /v1/driver/preferences` (M5 §9). */
+  readonly preferencesPort: DriverPreferencesPort;
+  /** `POST /v1/driver/trips/:id/sos` (M5 §8) — só o motorista ATRIBUÍDO (A3). */
+  readonly safetyPort: SafetyPort;
+  /** `GET /v1/realtime` (M5 §4.2) — recebe `trip.*` das corridas assinadas e `offer.*` sozinho (ver `realtime-mock.ts`). */
+  readonly realtimeConnection: DriverRealtimeConnection;
   readonly control: MockDriverRideControl;
 }
 
@@ -210,6 +225,16 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
   const startAttempts = new Map<TripId, number>();
   const offerSubscribers = new Set<(event: OfferEvent) => void>();
   const receivedLocations: LocationFix[] = [];
+  /** `offerPort.current()`: a oferta PENDENTE deste motorista agora, se houver. */
+  let pendingOffer: RideOffer | undefined;
+  /** `tripPort.current()`: a corrida à qual este motorista foi atribuído mais recentemente. */
+  let currentTripId: TripId | undefined;
+  let preferences: DriverPreferences = { acceptsPets: false, acceptsFavorite: true }; // D-09: Pet nasce desligada
+
+  // M5 §4.2: uma conexão por app — `offer.created`/`offer.revoked` são repassados para dentro dela
+  // (este motorista é quem conhece `OfferEvent`; `realtime-mock.ts` é neutro e não o conhece).
+  const { connection: realtimeConnection, control: realtimeControl }: { connection: DriverRealtimeConnection; control: MockRealtimeConnectionControl<DriverRealtimeServerEvent> } =
+    createMockRealtimeConnection<DriverRealtimeServerEvent>({ clock, store, accountType: 'driver' });
 
   const acceptCache = createIdempotencyCache<Result<{ readonly tripId: TripId }>>();
   const cancelCache = createIdempotencyCache<Result<{ readonly status: TripStatus }>>();
@@ -265,6 +290,7 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
 
   function emitOfferEvent(event: OfferEvent): void {
     for (const handler of offerSubscribers) handler(event);
+    realtimeControl.emit(event); // mesma oferta chega pela conexão de tempo real (§4.2)
   }
 
   function offer(input: OfferInput): RideOffer {
@@ -316,6 +342,7 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
       tripDistanceM: tripRange.distanceM,
       tripDurationS: tripRange.durationS,
     };
+    pendingOffer = rideOffer; // offerPort.current(): ressincronização das ofertas (§4.2)
     emitOfferEvent({ type: 'offer.created', offer: rideOffer });
     return rideOffer;
   }
@@ -325,6 +352,7 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
     if (!record || record.resolved) return;
     record.resolved = true;
     record.stopWatching();
+    if (pendingOffer?.offerId === offerId) pendingOffer = undefined;
     emitOfferEvent({ type: 'offer.revoked', offerId, reason });
   }
 
@@ -350,6 +378,8 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
       record.taken = true;
       record.resolved = true;
       record.stopWatching();
+      if (pendingOffer?.offerId === rideOffer.offerId) pendingOffer = undefined; // aceita: não é mais "pendente"
+      currentTripId = record.tripId; // tripPort.current()
       store.setStatus(record.tripId, outcome.state, driverId);
       store.setStatus(record.tripId, 'driver_en_route'); // sistema: automático no aceite, o app não chama nada (C1)
       historyDrafts.set(record.tripId, { assignedAtMs: clock() });
@@ -366,6 +396,7 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
     if (record && !record.resolved) {
       record.resolved = true;
       record.stopWatching();
+      if (pendingOffer?.offerId === rideOffer.offerId) pendingOffer = undefined;
       // §5.4: toda recusa é guardada com motivo desde o 1º dia (auditoria fora do escopo deste mock).
     }
     return succeed(undefined); // idempotente: oferta desconhecida ou já resolvida também é sucesso
@@ -374,6 +405,11 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
   function subscribeOffers(onEvent: (event: OfferEvent) => void): () => void {
     offerSubscribers.add(onEvent);
     return () => offerSubscribers.delete(onEvent);
+  }
+
+  /** `GET /v1/driver/offers/current` (M5 §9): a oferta pendente deste motorista, ou `null`. */
+  async function currentOffer(): Promise<Result<RideOffer | null>> {
+    return succeed(pendingOffer ?? null);
   }
 
   /** A3: só o motorista ATRIBUÍDO vê a corrida. `undefined` = não existe OU não é deste motorista. */
@@ -394,6 +430,10 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
       destination: info.destination,
       categoryId: info.categoryId,
       estimatedPayout: info.estimatedPayout,
+      // M5 §7: o app do motorista precisa saber QUANDO chegou para liberar "passageiro não
+      // apareceu" só depois da janela — inclusive ao reabrir pelo current() (sem isso ele não tem
+      // como calcular "já passou dos 5 min" de novo do zero).
+      ...(info.arrivedAtMs !== undefined ? { arrivedAt: new Date(info.arrivedAtMs).toISOString() } : {}),
     };
     return info.passengerFirstName !== undefined ? { ...base, passenger: { firstName: info.passengerFirstName } } : base;
   }
@@ -401,6 +441,17 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
   async function status(tripId: TripId): Promise<Result<DriverTripSnapshot>> {
     const found = assignedTripInfo(tripId);
     return found ? succeed(buildSnapshot(tripId, found.status, found.seq, found.info)) : failWith(notFound());
+  }
+
+  /**
+   * `GET /v1/driver/trips/current` (M5 §9): a corrida à qual este motorista está atribuído AGORA
+   * (A3) e ainda não terminal, ou `null`. Nunca `404` — ausência é um resultado válido.
+   */
+  async function current(): Promise<Result<DriverTripSnapshot | null>> {
+    if (!currentTripId) return succeed(null);
+    const found = assignedTripInfo(currentTripId);
+    if (!found || isTerminalStatus(found.status)) return succeed(null);
+    return succeed(buildSnapshot(currentTripId, found.status, found.seq, found.info));
   }
 
   function subscribe(tripId: TripId, onEvent: (event: TripEvent) => void): () => void {
@@ -417,6 +468,8 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
     cache: IdempotencyCache<Result<DriverTripSnapshot>>,
     body: string,
     to: TripStatus,
+    /** Roda ANTES do `setStatus`, só na transição real (não em cache hit) — ex.: `arrived()` grava `arrivedAtMs`. */
+    onTransition?: (tripId: TripId) => void,
   ): Result<DriverTripSnapshot> {
     const cached = cache.get(idempotencyKey);
     if (cached) return cached.fingerprint === body ? cached.result : failWith(driverActionConflict('idempotency_key_reused'));
@@ -426,6 +479,7 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
       if (!found) return failWith(notFound());
       const outcome = transitionTrip(found.status, to);
       if (!outcome.ok) return failWith(driverActionConflict('invalid_transition'));
+      onTransition?.(tripId);
       store.setStatus(tripId, outcome.state);
       const after = assignedTripInfo(tripId);
       return after ? succeed(buildSnapshot(tripId, after.status, after.seq, after.info)) : failWith(notFound());
@@ -435,7 +489,12 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
   }
 
   async function arrived(tripId: TripId, idempotencyKey: string): Promise<Result<DriverTripSnapshot>> {
-    return doTransition(tripId, idempotencyKey, arrivedCache, fingerprint({ tripId }), 'driver_arrived');
+    return doTransition(tripId, idempotencyKey, arrivedCache, fingerprint({ tripId }), 'driver_arrived', (id) => {
+      // M5 §7: grava QUANDO chegou — é o relógio da janela do passenger_no_show e o que o app usa
+      // ao reabrir pelo current() (ver `buildSnapshot`/`DriverTripSnapshot.arrivedAt`).
+      const info = tripInfoById.get(id);
+      if (info) tripInfoById.set(id, { ...info, arrivedAtMs: clock() });
+    });
   }
 
   /**
@@ -500,6 +559,18 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
     input: { readonly reason?: DriverCancelReason },
     idempotencyKey: string,
   ): Promise<Result<{ readonly status: TripStatus }>> {
+    // M5 §7 (plano-m5.md): `passenger_no_show` só é aceito depois de PASSENGER_NO_SHOW_WAIT_SECONDS
+    // (5 min) em `driver_arrived`. Antes disso é validação de ENTRADA (cedo demais, não "corrida
+    // errada") — por isso vem ANTES da idempotência, mesmo padrão do código de embarque em `start`:
+    // não conta como tentativa de cancelar, e a MESMA chave segue valendo quando o prazo passar.
+    if (input.reason === 'passenger_no_show') {
+      const found = assignedTripInfo(tripId);
+      const arrivedAtMs = found?.status === 'driver_arrived' ? found.info.arrivedAtMs : undefined;
+      if (arrivedAtMs !== undefined && clock() - arrivedAtMs < PASSENGER_NO_SHOW_WAIT_SECONDS * 1000) {
+        return failWith(validation({ reason: 'too_early' }));
+      }
+    }
+
     const body = fingerprint({ tripId, ...input });
     const cached = cancelCache.get(idempotencyKey);
     if (cached) return cached.fingerprint === body ? cached.result : failWith(cancelConflict('idempotency_key_reused'));
@@ -601,12 +672,30 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
     },
   };
 
+  // M5 §9: booleano é booleano — não há mais o que validar, mas a entrada do corpo não é confiável.
+  const preferencesPort: DriverPreferencesPort = {
+    async set(input: DriverPreferences) {
+      const acceptsPets: unknown = (input as { readonly acceptsPets?: unknown } | null | undefined)?.acceptsPets;
+      const acceptsFavorite: unknown = (input as { readonly acceptsFavorite?: unknown } | null | undefined)?.acceptsFavorite;
+      if (typeof acceptsPets !== 'boolean') return failWith(validation({ acceptsPets: 'acceptsPets precisa ser true ou false.' }));
+      if (typeof acceptsFavorite !== 'boolean') return failWith(validation({ acceptsFavorite: 'acceptsFavorite precisa ser true ou false.' }));
+      preferences = { acceptsPets, acceptsFavorite };
+      return succeed(preferences);
+    },
+  };
+
+  // M5 §8: só o motorista ATRIBUÍDO (A3) — igual à guarda de `status`/`start`/`cancel`.
+  const safetyPort = createMockSafetyPort({ canAlert: (tripId) => assignedTripInfo(tripId) !== undefined });
+
   return {
-    offerPort: { accept, decline, subscribeOffers },
-    tripPort: { status, subscribe, arrived, start, complete, cancel },
+    offerPort: { accept, decline, subscribeOffers, current: currentOffer },
+    tripPort: { status, current, subscribe, arrived, start, complete, cancel },
     journeyPort: { setAvailability },
     locationPort: { sendLocations },
     historyPort: { history },
+    preferencesPort,
+    safetyPort,
+    realtimeConnection,
     control,
   };
 }

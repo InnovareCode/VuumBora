@@ -11,6 +11,7 @@ export type {
   CancelReason,
   CategoryAvailability,
   CategoryQuote,
+  FavoriteDriverPort,
   PassengerRidePort,
   PassengerTripHistoryEntry,
   PassengerTripHistoryInput,
@@ -18,7 +19,9 @@ export type {
   PlacesPort,
   Quote,
   QuoteInput,
+  RateTripInput,
   RequestRideInput,
+  SetFavoriteDriverInput,
   TripDriverSummary,
 } from './types';
 

@@ -65,9 +65,23 @@ describe('transitionTrip / canTransitionTrip — toda a tabela', () => {
 });
 
 describe('isTripCancellable — por ator (A1)', () => {
-  test('passageiro, admin e sistema: de requested a driver_arrived, nunca depois', () => {
+  test('passageiro: de requested a driver_arrived, nunca depois (sem N18)', () => {
     const expected: readonly TripStatus[] = ['requested', 'searching_driver', 'driver_assigned', 'driver_en_route', 'driver_arrived'];
-    for (const actor of ['passenger', 'admin', 'system'] as const) {
+    for (const status of ALL_STATUSES) {
+      assert.equal(isTripCancellable(status, 'passenger'), expected.includes(status), `passenger/${status}`);
+    }
+  });
+
+  test('N18: admin e sistema ganham in_progress além de requested..driver_arrived', () => {
+    const expected: readonly TripStatus[] = [
+      'requested',
+      'searching_driver',
+      'driver_assigned',
+      'driver_en_route',
+      'driver_arrived',
+      'in_progress',
+    ];
+    for (const actor of ['admin', 'system'] as const) {
       for (const status of ALL_STATUSES) {
         assert.equal(isTripCancellable(status, actor), expected.includes(status), `${actor}/${status}`);
       }
@@ -123,6 +137,20 @@ describe('cancelTrip — a correção do S0 + o achado A1', () => {
       for (const actor of ['passenger', 'admin', 'system'] as const) {
         assert.deepEqual(cancelTrip(from, actor), { ok: true, state: 'cancelled' }, `${from}/${actor}`);
       }
+    }
+  });
+
+  test('N18: admin e sistema matam a corrida em in_progress (saída administrativa)', () => {
+    for (const actor of ['admin', 'system'] as const) {
+      assert.deepEqual(cancelTrip('in_progress', actor), { ok: true, state: 'cancelled' }, actor);
+    }
+  });
+
+  test('N18: passageiro e motorista continuam RECUSADOS em in_progress', () => {
+    for (const actor of ['passenger', 'driver'] as const) {
+      const result = cancelTrip('in_progress', actor);
+      assert.equal(result.ok, false, actor);
+      if (!result.ok) assert.equal(result.from, 'in_progress');
     }
   });
 

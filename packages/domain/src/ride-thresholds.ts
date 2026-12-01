@@ -19,3 +19,6 @@ export const DESTINATION_PROXIMITY_METERS = 500;
  * (decisão 15 do dono, 22/11/2026): a opção não gera cobrança.
  */
 export const PASSENGER_NO_SHOW_WAIT_SECONDS = 5 * 60;
+
+/** M5 §9: janela para o passageiro avaliar a corrida (`PassengerRidePort.rate`) depois de `completed`. */
+export const RATING_WINDOW_DAYS = 7;

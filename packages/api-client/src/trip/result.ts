@@ -37,6 +37,15 @@ export type RequestConflictReason =
   | 'idempotency_key_reused';
 export const requestConflict = (reason: RequestConflictReason): ApiError => ({ kind: 'conflict', reason });
 
+/**
+ * `POST /v1/trips`, N17 (`docs/plano-m5.md`): fora da homologação (`ALLOW_UNBILLED_TRIPS=false`),
+ * a corrida sem cobrança do M5 simplesmente não existe ainda — `503`, não `409` (não é um conflito
+ * desta requisição, é o serviço inteiro indisponível até o M6). `retryable: true` porque o mesmo
+ * pedido pode valer depois (ex.: ambiente trocou de homologação para produção é raro, mas o inverso
+ * — um teste rodando sem a flag ligada por engano — é o caso real).
+ */
+export const tripsNotAvailable = (): ApiError => ({ kind: 'unavailable', retryable: true, code: 'trips_not_available' });
+
 /** `POST /v1/trips/:id/cancel` e `POST /v1/driver/trips/:id/cancel`. */
 export type CancelConflictReason = 'invalid_transition' | 'idempotency_key_reused';
 export const cancelConflict = (reason: CancelConflictReason): ApiError => ({ kind: 'conflict', reason });
@@ -55,3 +64,19 @@ export const availabilityConflict = (reason: AvailabilityConflictReason): ApiErr
 /** `POST /v1/driver/trips/:id/{arrived,start,complete}` (C1). */
 export type DriverActionConflictReason = 'invalid_transition' | 'idempotency_key_reused';
 export const driverActionConflict = (reason: DriverActionConflictReason): ApiError => ({ kind: 'conflict', reason });
+
+/** `PUT /v1/favorite-driver` (M5 §9): nunca houve corrida CONCLUÍDA com este motorista. */
+export type FavoriteConflictReason = 'no_completed_trip_with_driver';
+export const favoriteConflict = (reason: FavoriteConflictReason): ApiError => ({ kind: 'conflict', reason });
+
+/**
+ * `POST /v1/trips/:id/rating` (M5 §9): `not_completed` (a corrida existe mas não terminou em
+ * `completed` — ativa, cancelada ou falha), `already_rated` (uma vez só) ou `rating_window_closed`
+ * (passou de `RATING_WINDOW_DAYS`, `@vuumbora/domain`).
+ */
+export type RateConflictReason = 'not_completed' | 'already_rated' | 'rating_window_closed' | 'idempotency_key_reused';
+export const rateConflict = (reason: RateConflictReason): ApiError => ({ kind: 'conflict', reason });
+
+/** `POST /v1/trips/:id/sos` e `POST /v1/driver/trips/:id/sos` (M5 §8). */
+export type SafetyConflictReason = 'idempotency_key_reused';
+export const safetyConflict = (reason: SafetyConflictReason): ApiError => ({ kind: 'conflict', reason });

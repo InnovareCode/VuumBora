@@ -16,7 +16,7 @@
 import type { Money, Place, TripId, TripStatus } from '@vuumbora/domain';
 import type { FareEstimate } from '@vuumbora/domain/passenger';
 import type { Result } from '../index';
-import type { TripBaseSnapshot, TripHistoryPage, TripRealtimePort } from '../trip/types';
+import type { FavoriteDriver, TripBaseSnapshot, TripFailureReason, TripHistoryPage, TripRealtimePort } from '../trip/types';
 
 /** §5.3: oferta pequena = espera maior. NÃO bloqueia o pedido — só avisa antes (ver B1). */
 export type CategoryAvailability = 'high' | 'low' | 'none';
@@ -49,7 +49,19 @@ export interface QuoteInput {
 /** A categoria vem da cotação (B1) — não existe mais `categoryId` aqui. */
 export interface RequestRideInput {
   readonly quoteId: string;
+  /**
+   * No M5, só `'test'` é aceito pelo servidor real (sem processamento de pagamento ainda — M6).
+   * Tipo continua `string` de propósito: este mock não impõe o valor (`options.allowUnbilledTrips`
+   * cobre o N17 que importa aqui — ver `../trip/result.ts#tripsNotAvailable`), então quem já chama
+   * esta porta com outro valor em modo demonstração não quebra.
+   */
   readonly paymentMethodId: string;
+  /**
+   * Pede a janela exclusiva do favorito antes da fila normal (§3.3, N21/N22) — sem efeito se o
+   * passageiro não tiver favorito. O passageiro NUNCA recebe aviso sobre isso de volta (N22): este
+   * campo só importa para o despacho (C5), fora desta fatia.
+   */
+  readonly preferFavorite?: boolean;
 }
 
 /** Provisório — valores finais saem no M6 (decisão 15). */
@@ -102,6 +114,8 @@ export interface PassengerTripSnapshot extends TripBaseSnapshot {
    *   lê `status()`, como já faz com `driver`.
    */
   readonly pickupCode?: string;
+  /** Só em `status: 'failed'` — por que a busca terminou sem motorista (M5 §9/N14). */
+  readonly failureReason?: TripFailureReason;
 }
 
 /** `GET /v1/trips?cursor`, página de histórico. Nunca "todas de uma vez" — paginação sempre. */
@@ -153,6 +167,12 @@ export interface PassengerRidePort extends TripRealtimePort {
    */
   request(input: RequestRideInput, idempotencyKey: string): Promise<Result<{ readonly tripId: TripId; readonly status: TripStatus }>>;
   status(tripId: TripId): Promise<Result<PassengerTripSnapshot>>;
+  /**
+   * `GET /v1/trips/current` (M5 §9) — a corrida NÃO terminal deste passageiro, ou `null`. É como o
+   * app reabre no ponto certo depois de fechado, sem guardar `tripId` em disco. Nunca lança
+   * `not_found`: ausência de corrida ativa é um resultado válido (`null`), não um erro.
+   */
+  current(): Promise<Result<PassengerTripSnapshot | null>>;
   /** `409 conflict`: `invalid_transition` (fase terminal) ou `idempotency_key_reused`. */
   cancel(
     tripId: TripId,
@@ -164,8 +184,44 @@ export interface PassengerRidePort extends TripRealtimePort {
    * `400 validation` em `from`/`to` inválidos ou `from` depois de `to`.
    */
   history(input: PassengerTripHistoryInput): Promise<Result<TripHistoryPage<PassengerTripHistoryEntry>>>;
+  /**
+   * `POST /v1/trips/:id/rating` (M5 §9) — só em `completed`, uma vez, até `RATING_WINDOW_DAYS`
+   * (`@vuumbora/domain`) depois do fim. Ordem das checagens: `400 validation` (`fields.stars`) se
+   * `stars` não for inteiro de 1 a 5 — validação de ENTRADA, fora do cache de idempotência (mesmo
+   * padrão do `pickupCode` em `DriverTripPort.start`); `404 not_found` se a corrida não existe;
+   * `409 conflict`: `not_completed` (existe, mas não terminou em `completed`), `already_rated`
+   * (uma vez só) ou `rating_window_closed`. `favorite: true` favorita o motorista desta corrida no
+   * mesmo golpe (mesmo efeito de `FavoriteDriverPort.set`, sem checagem extra — já se sabe que a
+   * corrida foi concluída com ele).
+   */
+  rate(tripId: TripId, input: RateTripInput, idempotencyKey: string): Promise<Result<void>>;
+}
+
+/** `POST /v1/trips/:id/rating` (M5 §9). */
+export interface RateTripInput {
+  /** Inteiro de 1 a 5. */
+  readonly stars: number;
+  readonly favorite?: boolean;
 }
 
 export interface PlacesPort {
   search(query: string): Promise<Result<readonly Place[]>>;
+}
+
+/** `PUT /v1/favorite-driver` (M5 §9). */
+export interface SetFavoriteDriverInput {
+  readonly driverId: string;
+}
+
+/**
+ * Favorito do PASSAGEIRO (`GET/PUT/DELETE /v1/favorite-driver`, M5 §9). **A resposta nunca traz
+ * disponibilidade** (N22) — só o suficiente para a tela mostrar quem é.
+ */
+export interface FavoriteDriverPort {
+  /** `null` se não há favorito guardado — nunca `404` (ausência é um resultado válido). */
+  get(): Promise<Result<FavoriteDriver | null>>;
+  /** `409 conflict`: `no_completed_trip_with_driver` (nunca houve corrida CONCLUÍDA com ele). */
+  set(input: SetFavoriteDriverInput): Promise<Result<FavoriteDriver>>;
+  /** Idempotente: remover quem já não é favorito (ou nunca houve favorito) também é sucesso. */
+  clear(): Promise<Result<void>>;
 }

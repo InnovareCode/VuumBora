@@ -25,24 +25,48 @@
  * `in_progress` NÃO confere código: `control` é o simulador (faz o papel do motorista e do
  * servidor), e quem confere é o `start` do motorista.
  */
-import { cancelTrip, isPickupCodeVisible, TRIP_TRANSITIONS, transitionTrip } from '@vuumbora/domain';
+import { cancelTrip, isPickupCodeVisible, RATING_WINDOW_DAYS, TRIP_TRANSITIONS, transitionTrip } from '@vuumbora/domain';
 import type { GeoPoint, Money, Place, TripId, TripStatus, TripTransitionResult } from '@vuumbora/domain';
 import { createIdempotencyCache, fingerprint } from '../trip/idempotency';
 import { createTripStore, DRIVER_ASSIGNED_STATUSES, type TripStore } from '../trip/mock-store';
 import { generatePickupCode, randomPickupCode } from '../trip/pickup-code';
-import { cancelConflict, failWith, notFound, quoteConflict, requestConflict, succeed, validation } from '../trip/result';
-import type { CancelActor, TripEvent, TripHistoryPage } from '../trip/types';
+import { createMockRealtimeConnection } from '../trip/realtime-mock';
+import { createMockSafetyPort } from '../trip/safety-mock';
+import {
+  cancelConflict,
+  failWith,
+  favoriteConflict,
+  notFound,
+  quoteConflict,
+  rateConflict,
+  requestConflict,
+  succeed,
+  tripsNotAvailable,
+  validation,
+} from '../trip/result';
+import type {
+  CancelActor,
+  FavoriteDriver,
+  RealtimeConnection,
+  SafetyPort,
+  TripEvent,
+  TripFailureReason,
+  TripHistoryPage,
+} from '../trip/types';
 import type {
   CancelReason,
   CategoryAvailability,
   CategoryQuote,
+  FavoriteDriverPort,
   PassengerRidePort,
   PassengerTripHistoryEntry,
   PassengerTripHistoryInput,
   PassengerTripSnapshot,
   Quote,
   QuoteInput,
+  RateTripInput,
   RequestRideInput,
+  SetFavoriteDriverInput,
   TripDriverSummary,
 } from './types';
 import type { Result } from '../index';
@@ -87,6 +111,13 @@ export interface MockPassengerRideOptions {
    * lança `TypeError` no `request`, porque é erro de configuração do teste.
    */
   readonly nextPickupCode?: () => string;
+  /**
+   * N17 (`docs/plano-m5.md`): fora da homologação, `POST /v1/trips` responde `503
+   * trips_not_available` até o M6. Padrão `true` — o mock representa um ambiente de testes, e
+   * desligar isto quebraria quem já chama `request()` sem passar a opção (ex.: os apps em modo
+   * demonstração). Mesmo padrão de `ALLOW_TEST_FARES` (`@vuumbora/domain`, `quote.ts`).
+   */
+  readonly allowUnbilledTrips?: boolean;
 }
 
 /** Hooks que progridem a corrida — o que o simulador antigo fazia a golpes de `setTimeout`. */
@@ -109,6 +140,11 @@ export interface MockPassengerRideControl {
   setDriverSummary(tripId: TripId, summary: TripDriverSummary): void;
   /** Cancelamento com autor — motorista em `driver_assigned`/`driver_en_route` volta para a busca. */
   cancel(tripId: TripId, actor: CancelActor): TripTransitionResult;
+  /**
+   * Move para `failed` com o motivo (M5 §9/N14) — faz o papel do `search_timeout` do despacho (C5,
+   * fora desta fatia): busca esgotada sem motorista. Mesma validação do domínio de `advance`.
+   */
+  fail(tripId: TripId, reason: TripFailureReason): TripTransitionResult;
   /** Emite um ping de localização para quem está inscrito (não muda o status). */
   emitLocation(tripId: TripId, point: GeoPoint, extra?: { readonly heading?: number; readonly at?: string }): void;
   /** Liga/desliga uma categoria EM TEMPO DE EXECUÇÃO — simula o §13.3 mudando entre a cotação e o pedido. */
@@ -118,6 +154,10 @@ export interface MockPassengerRideControl {
 
 export interface MockPassengerRide {
   readonly port: PassengerRidePort;
+  readonly favoritePort: FavoriteDriverPort;
+  readonly safetyPort: SafetyPort;
+  /** `GET /v1/realtime` (M5 §4.2) — uma por app; ver `realtime-mock.ts`. */
+  readonly realtimeConnection: RealtimeConnection;
   readonly control: MockPassengerRideControl;
 }
 
@@ -141,9 +181,14 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
   let counter = 0;
   const nextId = options.nextId ?? (() => `mock-${++counter}`);
   const nextPickupCode = options.nextPickupCode ?? randomPickupCode;
+  const allowUnbilledTrips = options.allowUnbilledTrips ?? true; // N17
 
   const fixtureById = new Map(fixtures.map((f) => [f.categoryId, f] as const));
   const enabledOverrides = new Map<string, boolean>();
+  /** `current()`: a última corrida pedida por ESTE passageiro — `null` se ela já é terminal. */
+  let currentTripId: TripId | undefined;
+  /** Favorito guardado por este passageiro (M5 §9) — nunca exposto com disponibilidade (N22). */
+  let favoriteDriver: FavoriteDriver | undefined;
   const quotesById = new Map<
     string,
     { readonly categoryId: string; readonly expiresAtMs: number; readonly origin: Place; readonly destination: Place }
@@ -153,6 +198,9 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
 
   const requestCache = createIdempotencyCache<Result<{ readonly tripId: TripId; readonly status: TripStatus }>>();
   const cancelCache = createIdempotencyCache<Result<{ readonly status: TripStatus }>>();
+  const rateCache = createIdempotencyCache<Result<void>>();
+  /** `rate()`: uma corrida avaliada não pode ser avaliada de novo (M5 §9). */
+  const ratedTrips = new Set<TripId>();
 
   // ---- histórico (item 3, PP-12): rascunho por tripId desde o pedido, fechado quando a corrida termina ----
   interface HistoryDraft {
@@ -230,11 +278,23 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
     input: RequestRideInput,
     idempotencyKey: string,
   ): Promise<Result<{ readonly tripId: TripId; readonly status: TripStatus }>> {
+    // N17: fora da homologação a corrida sem cobrança não existe ainda — 503, antes até da
+    // idempotência (não é um resultado desta requisição para lembrar, é o serviço inteiro fora).
+    if (!allowUnbilledTrips) return failWith(tripsNotAvailable());
+
     const body = fingerprint(input);
     const cached = requestCache.get(idempotencyKey);
     if (cached) return cached.fingerprint === body ? cached.result : failWith(requestConflict('idempotency_key_reused'));
 
     const result = ((): Result<{ readonly tripId: TripId; readonly status: TripStatus }> => {
+      // I4: um passageiro tem no máximo uma corrida NÃO terminal (achado da Nova no C0) — checa
+      // ANTES da cotação, porque a resposta não depende dela: você não pode pedir outra enquanto a
+      // de agora não terminou, ponto. No servidor real isto é um índice único parcial; aqui é só a
+      // leitura do ponteiro que `current()` também usa — mesma fonte, nunca duas verdades.
+      if (currentTripId) {
+        const active = store.get(currentTripId);
+        if (active && !isTerminalStatus(active.status)) return failWith(requestConflict('active_trip_exists'));
+      }
       const found = quotesById.get(input.quoteId);
       if (!found) return failWith(notFound());
       if (clock() >= found.expiresAtMs) return failWith(requestConflict('quote_expired'));
@@ -243,6 +303,7 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
       const tripId = nextId() as TripId;
       store.create(tripId, 'requested'); // B2: fica em requested (Pix antes da corrida, S5) — não avança sozinho
       store.setPickupCode(tripId, generatePickupCode(nextPickupCode)); // D-12: um código por corrida, desde o pedido
+      currentTripId = tripId; // current(): a corrida mais recente pedida por este passageiro
       const fixture = fixtureById.get(found.categoryId);
       if (fixture) {
         historyDrafts.set(tripId, {
@@ -286,18 +347,32 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
   ): PassengerTripSnapshot {
     const driver = driverSummaryFor(record);
     const pickupCode = pickupCodeFor(tripId, record.status);
+    // M5 §9/N14: só existe motivo para olhar quando a corrida de fato falhou.
+    const failureReason = record.status === 'failed' ? store.failureReason(tripId) : undefined;
     return {
       tripId,
       status: record.status,
       seq: record.seq,
       ...(driver ? { driver } : {}),
       ...(pickupCode !== undefined ? { pickupCode } : {}),
+      ...(failureReason !== undefined ? { failureReason } : {}),
     };
   }
 
   async function status(tripId: TripId): Promise<Result<PassengerTripSnapshot>> {
     const record = store.get(tripId);
     return record ? succeed(buildSnapshot(tripId, record)) : failWith(notFound());
+  }
+
+  /**
+   * `GET /v1/trips/current` (M5 §9): a última corrida pedida por este passageiro, só se ainda NÃO
+   * terminal — senão `null`. Não lança `not_found`: ausência de corrida ativa é um resultado válido.
+   */
+  async function current(): Promise<Result<PassengerTripSnapshot | null>> {
+    if (!currentTripId) return succeed(null);
+    const record = store.get(currentTripId);
+    if (!record || isTerminalStatus(record.status)) return succeed(null);
+    return succeed(buildSnapshot(currentTripId, record));
   }
 
   async function cancel(
@@ -322,6 +397,45 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
     })();
 
     cancelCache.set(idempotencyKey, body, result);
+    return result;
+  }
+
+  /**
+   * `POST /v1/trips/:id/rating` (M5 §9). Ordem: `400 validation` (`fields.stars`) se `stars` não
+   * for inteiro de 1 a 5 — validação de ENTRADA, ANTES da idempotência (mesmo padrão do
+   * `pickupCode` em `start`: não é tentativa de avaliar, a mesma chave segue valendo depois de
+   * corrigido) — depois `404`, depois os `409` (`not_completed`, `already_rated`,
+   * `rating_window_closed`).
+   */
+  async function rate(tripId: TripId, input: RateTripInput, idempotencyKey: string): Promise<Result<void>> {
+    const stars: unknown = (input as { readonly stars?: unknown } | null | undefined)?.stars;
+    if (typeof stars !== 'number' || !Number.isInteger(stars) || stars < 1 || stars > 5) {
+      return failWith(validation({ stars: 'stars precisa ser um inteiro de 1 a 5.' }));
+    }
+
+    const body = fingerprint({ tripId, ...input });
+    const cached = rateCache.get(idempotencyKey);
+    if (cached) return cached.fingerprint === body ? cached.result : failWith(rateConflict('idempotency_key_reused'));
+
+    const result = ((): Result<void> => {
+      const record = store.get(tripId);
+      if (!record) return failWith(notFound());
+      if (record.status !== 'completed') return failWith(rateConflict('not_completed'));
+      if (ratedTrips.has(tripId)) return failWith(rateConflict('already_rated'));
+      const entry = historyEntries.find((e) => e.tripId === tripId);
+      const endedMs = entry ? Date.parse(entry.endedAt) : clock(); // defensivo: completed sempre tem entrada
+      if (clock() - endedMs > RATING_WINDOW_DAYS * 24 * 60 * 60 * 1000) return failWith(rateConflict('rating_window_closed'));
+
+      ratedTrips.add(tripId);
+      // M5 §9: avaliar com favorite:true favorita o motorista no mesmo golpe — já sabemos que a
+      // corrida terminou COM ele (`record.status === 'completed'`), então nenhuma checagem extra.
+      if (input.favorite === true && entry?.driver) {
+        favoriteDriver = { driverId: entry.driver.driverId, firstName: entry.driver.firstName };
+      }
+      return succeed(undefined);
+    })();
+
+    rateCache.set(idempotencyKey, body, result);
     return result;
   }
 
@@ -381,6 +495,16 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
       if (result.ok) store.setStatus(tripId, result.state);
       return result;
     },
+    fail(tripId, reason) {
+      const record = store.get(tripId);
+      if (!record) return { ok: false, from: 'failed', to: 'failed', reason: 'Corrida inexistente neste mock.' };
+      const result = transitionTrip(record.status, 'failed');
+      if (result.ok) {
+        store.setFailureReason(tripId, reason); // antes do setStatus: quem assina já vê o motivo no primeiro status 'failed'
+        store.setStatus(tripId, result.state);
+      }
+      return result;
+    },
     emitLocation(tripId, point, extra) {
       store.emitLocation(tripId, point, extra);
     },
@@ -393,5 +517,36 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
     },
   };
 
-  return { port: { quote, request, status, cancel, subscribe, history }, control };
+  // M5 §9: favorito nunca leva disponibilidade (N22) — exige corrida CONCLUÍDA com o motorista, e
+  // reaproveita `historyEntries` (já é a fonte de "corridas concluídas deste passageiro").
+  const favoritePort: FavoriteDriverPort = {
+    async get() {
+      return succeed(favoriteDriver ?? null);
+    },
+    async set(input: SetFavoriteDriverInput) {
+      const completedWithDriver = historyEntries.find((entry) => entry.status === 'completed' && entry.driver?.driverId === input.driverId);
+      if (!completedWithDriver?.driver) return failWith(favoriteConflict('no_completed_trip_with_driver'));
+      favoriteDriver = { driverId: completedWithDriver.driver.driverId, firstName: completedWithDriver.driver.firstName };
+      return succeed(favoriteDriver);
+    },
+    async clear() {
+      favoriteDriver = undefined; // idempotente: já não ter favorito também é sucesso
+      return succeed(undefined);
+    },
+  };
+
+  // M5 §8: o passageiro sempre pode alertar pela PRÓPRIA corrida, enquanto ela existir neste mock.
+  const safetyPort = createMockSafetyPort({ canAlert: (tripId) => store.get(tripId) !== undefined });
+
+  // M5 §4.2: uma conexão por app, sobre a MESMA store — `trip.status`/`trip.location` de qualquer
+  // corrida que o app assinar (o passageiro não tem `offer.*`/`driver.availability`, só o motorista).
+  const { connection: realtimeConnection } = createMockRealtimeConnection({ clock, store, accountType: 'passenger' });
+
+  return {
+    port: { quote, request, status, current, cancel, subscribe, history, rate },
+    favoritePort,
+    safetyPort,
+    realtimeConnection,
+    control,
+  };
 }

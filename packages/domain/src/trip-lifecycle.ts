@@ -21,6 +21,13 @@
  * | motorista | `requested`, `searching_driver` | **recusado** — o motorista não tem corrida nenhuma
  *   atribuída nessas fases para cancelar; sem esta guarda, QUALQUER motorista cancela o pedido de
  *   QUALQUER passageiro só sabendo o `tripId` |
+ * | admin, sistema | `in_progress` | `cancelled` (N18, `docs/plano-m5.md`) |
+ *
+ * **N18 (plano do M5, ratificado pelo Atlas):** `in_progress -> cancelled` passou a existir, mas só
+ * para `admin`/`system` — passageiro e motorista continuam SEM essa saída. Sem ela, uma corrida
+ * travada em `in_progress` bloqueava o passageiro para sempre (`active_trip_exists`, nenhuma corrida
+ * nova enquanto a travada existisse), porque `in_progress` só tinha `completed` como saída. A
+ * cobrança desse cancelamento é decisão do M6; aqui mora só a transição e a permissão.
  */
 import type { TripStatus } from './index';
 
@@ -37,7 +44,9 @@ export const TRIP_TRANSITIONS: Readonly<Record<TripStatus, readonly TripStatus[]
   driver_assigned: ['driver_en_route', 'cancelled', 'searching_driver'],
   driver_en_route: ['driver_arrived', 'cancelled', 'searching_driver'],
   driver_arrived: ['in_progress', 'cancelled'],
-  in_progress: ['completed'],
+  // N18: admin/sistema podem matar uma corrida travada em andamento — passageiro/motorista não
+  // ganham essa saída aqui; a PERMISSÃO por ator mora em CANCELLABLE_FROM, não neste grafo.
+  in_progress: ['completed', 'cancelled'],
   completed: [],
   cancelled: [],
   failed: [],
@@ -60,11 +69,15 @@ export function transitionTrip(from: TripStatus, to: TripStatus): TripTransition
  * De onde cada ator pode cancelar. O motorista só aparece a partir de `driver_assigned`: antes
  * disso (`requested`, `searching_driver`) a corrida ainda não tem motorista atribuído — "cancelar"
  * nessas fases, para o motorista, não é uma ação válida (achado A1 da conferência).
+ *
+ * **N18:** `admin`/`system` ganham `in_progress` — é a saída administrativa de uma corrida travada
+ * em andamento. `passenger`/`driver` NÃO ganham: o passageiro não pode parar a própria corrida em
+ * andamento sozinho, e o motorista muito menos depois que ela começou de verdade.
  */
 const CANCELLABLE_FROM: Readonly<Record<CancelActor, readonly TripStatus[]>> = {
   passenger: ['requested', 'searching_driver', 'driver_assigned', 'driver_en_route', 'driver_arrived'],
-  admin: ['requested', 'searching_driver', 'driver_assigned', 'driver_en_route', 'driver_arrived'],
-  system: ['requested', 'searching_driver', 'driver_assigned', 'driver_en_route', 'driver_arrived'],
+  admin: ['requested', 'searching_driver', 'driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress'],
+  system: ['requested', 'searching_driver', 'driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress'],
   driver: ['driver_assigned', 'driver_en_route', 'driver_arrived'],
 };
 

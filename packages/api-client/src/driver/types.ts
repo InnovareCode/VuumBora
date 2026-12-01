@@ -15,7 +15,7 @@
 import type { ApproximatePlace, GeoPoint, Money, Place, TripId, TripStatus } from '@vuumbora/domain';
 import type { DriverPhase, RideOffer } from '@vuumbora/domain/driver';
 import type { Result } from '../index';
-import type { TripBaseSnapshot, TripHistoryPage, TripRealtimePort } from '../trip/types';
+import type { RealtimeConnection, TripBaseSnapshot, TripHistoryPage, TripRealtimePort } from '../trip/types';
 
 /** C3: liga/desliga, com posição — obrigatória ao ligar (o despacho filtra por posição < 30 s, §5.4). */
 export interface DriverAvailabilityInput {
@@ -53,6 +53,12 @@ export interface DriverOfferPort {
   decline(offer: RideOffer, input?: { readonly reason?: DeclineReason }): Promise<Result<void>>;
   /** `offer.created` ao chegar uma oferta; `offer.revoked` se ela morrer por fora (outro motorista venceu, expirou, ou o passageiro cancelou). */
   subscribeOffers(onEvent: (event: OfferEvent) => void): () => void;
+  /**
+   * `GET /v1/driver/offers/current` (M5 §9) — a oferta PENDENTE deste motorista, ou `null`. É a
+   * ressincronização das ofertas (ao reconectar o socket, §4.2): nunca `404`, ausência de oferta é
+   * um resultado válido.
+   */
+  current(): Promise<Result<RideOffer | null>>;
 }
 
 /**
@@ -70,6 +76,14 @@ export interface DriverTripSnapshot extends TripBaseSnapshot {
   readonly categoryId: string;
   readonly estimatedPayout: Money;
   readonly passenger?: { readonly firstName: string };
+  /**
+   * ISO 8601 — quando a corrida entrou em `driver_arrived` (M5 §7). Ausente antes disso
+   * (`driver_assigned`/`driver_en_route`); a partir do momento em que existe, fica no snapshot
+   * (inclusive depois, em `in_progress`/terminal — é só um registro de instante, não um estado).
+   * Sem ele, o app não tem como calcular "já passou dos 5 min" de novo ao reabrir pelo `current()`
+   * (ele não guarda o próprio relógio local do que viu antes de fechar).
+   */
+  readonly arrivedAt?: string;
 }
 
 /** Provisório — valores finais saem no M6 (decisão 15). */
@@ -90,6 +104,12 @@ export interface DriverStartTripInput {
  */
 export interface DriverTripPort extends TripRealtimePort {
   status(tripId: TripId): Promise<Result<DriverTripSnapshot>>;
+  /**
+   * `GET /v1/driver/trips/current` (M5 §9) — a corrida à qual este motorista está ATRIBUÍDO agora
+   * (A3) e ainda não terminal, ou `null`. Mesmo papel do `current()` do passageiro: reabrir o app no
+   * ponto certo. Nunca `404` — ausência é `null`.
+   */
+  current(): Promise<Result<DriverTripSnapshot | null>>;
   /** `driver_en_route` → `driver_arrived`. */
   arrived(tripId: TripId, idempotencyKey: string): Promise<Result<DriverTripSnapshot>>;
   /**
@@ -117,6 +137,12 @@ export interface DriverTripPort extends TripRealtimePort {
    * `driver_en_route` a corrida VOLTA para a busca — o passageiro não perde o pedido. `409
    * conflict`: `invalid_transition` (fase terminal, ou o motorista não está atribuído a ela — A1)
    * ou `idempotency_key_reused`.
+   *
+   * **`passenger_no_show` tem uma janela (M5 §7):** só é aceito depois de
+   * `PASSENGER_NO_SHOW_WAIT_SECONDS` (5 min, `@vuumbora/domain`) em `driver_arrived`. Antes disso é
+   * `400 validation` (`fields.reason: 'too_early'`) — validação de ENTRADA (não conta como
+   * tentativa de cancelar, e fica FORA do cache de idempotência: a mesma chave segue valendo
+   * quando o prazo passar, mesmo padrão do código de embarque em `start`).
    */
   cancel(tripId: TripId, input: { readonly reason?: DriverCancelReason }, idempotencyKey: string): Promise<Result<{ readonly status: TripStatus }>>;
 }
@@ -187,3 +213,43 @@ export interface LocationFix {
 export interface DriverLocationPort {
   sendLocations(fixes: readonly LocationFix[]): Promise<Result<void>>;
 }
+
+/**
+ * `PUT /v1/driver/preferences` (M5 §9). `acceptsFavorite`: aceita a janela exclusiva do favorito
+ * (§3.3) antes da fila normal. `acceptsPets`: elegibilidade da categoria Pet (D-09, hoje desligada
+ * em produção) — preferência própria do motorista, nada a ver com `driver_category_eligibility`
+ * (essa é concedida pelo admin, categorias Conforto/Motorista mulher).
+ */
+export interface DriverPreferences {
+  readonly acceptsPets: boolean;
+  readonly acceptsFavorite: boolean;
+}
+
+export interface DriverPreferencesPort {
+  /** `400 validation` se `acceptsPets`/`acceptsFavorite` não forem booleanos. */
+  set(input: DriverPreferences): Promise<Result<DriverPreferences>>;
+}
+
+/**
+ * Só do motorista fica offline sozinho (N20) — motivo em §9. Mora aqui (não no arquivo neutro)
+ * pelo mesmo motivo de `OfferEvent`: só o motorista recebe este quadro.
+ */
+export interface DriverAvailabilityEvent {
+  readonly type: 'driver.availability';
+  readonly online: false;
+  readonly reason: 'missed_offers' | 'document_expired' | 'suspended';
+}
+
+/**
+ * Eventos de tempo real EXCLUSIVOS do motorista (M5 §4.2) — a oferta em si (`RideOffer`,
+ * `@vuumbora/domain/driver`) é por isso que esta união mora aqui, não no arquivo neutro. `OfferEvent`
+ * (já usado por `DriverOfferPort.subscribeOffers`) tem exatamente a mesma forma de
+ * `offer.created`/`offer.revoked` — reaproveitado aqui, não duplicado. Não inclui
+ * `RealtimeServerEvent`: `DriverRealtimeConnection` já a entrega sempre, por construção (ver
+ * `RealtimeConnection<TExtra>`, `../trip/types.ts`) — listar de novo aqui dobraria a união sem
+ * necessidade.
+ */
+export type DriverRealtimeServerEvent = OfferEvent | DriverAvailabilityEvent;
+
+/** A conexão de tempo real do app do MOTORISTA — ver `RealtimeConnection` (`../trip/types.ts`). */
+export type DriverRealtimeConnection = RealtimeConnection<DriverRealtimeServerEvent>;
