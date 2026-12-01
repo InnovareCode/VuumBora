@@ -139,3 +139,5 @@
 - [Admin: sonda confunde hover:border saturado com anel de mouse](bug_admin_sonda_anel_mouse_falso_positivo_hover_fill.md) — borda dispara, fundo tingido não.
 - [Admin: anel cortado na borda do viewport + ring em `<label>` invisível à sonda](bug_admin_anel_cortado_borda_viewport_e_ring_em_label.md) — `ring-inset` por componente, ring no `<input>` não no label.
 - [P13 — e-mail e telefone reais (AccountWithConsent)](project_passageiro_p13_email_telefone.md) — telefone null→"Não informado", e-mail verificado→"• Verificado".
+- [PP-8 — locationPort nativo (expo-location) e Copiar número (clipboardPort)](project_pp8_location_nativa_e_copiar_numero.md) — não verificado em aparelho real.
+- [Forçar falha de `window.open` pra testar fallback](feedback_forcar_falha_window_open_para_testar_fallback.md) — prova "Copiar número" num Chromium real sem gancho de dev.

@@ -14,3 +14,10 @@ Plano em docs/plano-m5.md (01/12/2026). Decisões que tomei e não devo reabrir 
 
 **Why:** critérios do S4 são duros (zero dupla em 1.000, p95 < 2 s); só o banco garante invariante com dois processos e repetição.
 **How to apply:** ao conferir C0 ou revisar o despacho, partir daqui. Ver [[project-contrato-corrida]] e [[project-sistema-real]]. Limite da Matrix da Mapbox (~60/min) é lembrança minha, NÃO conferida.
+
+**Conferência do C0 (01/12/2026):** veredito AJUSTAR antes do merge, com 4 itens aditivos:
+(1) `RealtimeConnection<TExtra extends { readonly type: string } = never>` emitindo `RealtimeServerEvent | TExtra` (o genérico solto exigia `as TEvent` sem garantia nenhuma);
+(2) o mock do passageiro tem de devolver `409 active_trip_exists` (I4): o `current()` por ponteiro só bate com o servidor se o mock impedir duas corridas ativas;
+(3) no-show: `PASSENGER_NO_SHOW_WAIT_SECONDS` no domínio, `arrivedAt` no `DriverTripSnapshot`, `400 fields.reason too_early` documentado e imposto no mock;
+(4) `rate()` no `PassengerRidePort` (o C9 começa contra o mock e a P10 precisa dele).
+Aceitei: `paymentMethodId: string` (a N17 é flag do servidor; o C4 recusa com 400 o que não for `'test'` e a store passa a usar `'test'`). Ficam para o C0b: porta admin de corrida (antes da parte admin do C4 e do C15), link compartilhado (C12), leitura das preferências (C11).
