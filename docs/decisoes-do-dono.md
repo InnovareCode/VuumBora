@@ -1050,3 +1050,10 @@ indicação, ele seguiu a recomendação da equipe.
 | # | Decisão | O que foi decidido |
 |---|---|---|
 | 7 e D-03 | Tarifa (base, km, minuto, mínimo, dinâmica e faixas da taxa) e gateway | **A equipe prepara, e o dono decide com os números na mão:** um simulador de tarifa e uma comparação de gateways com o custo do Pix numa corrida de R$ 15 a 30. Lembrete da Nova (PP-12): com tarifa pública e ganho exato na oferta, dá para estimar o km; refazer essa conta quando a tarifa sair. |
+
+### M5, o núcleo da corrida (01/12/2026)
+
+| # | Decisão | O que foi decidido |
+|---|---|---|
+| M5-3 | **Push com o app fechado** (Firebase/FCM) | **Cria depois.** A fatia C13 nasce pronta para receber o FCM (porta de push com adaptador), e o dono liga quando criar o projeto — ~15 min dele. Consequência aceita: **o M5 fecha sem push remoto**; enquanto isso a oferta chega pelo socket com o serviço em primeiro plano e notificação local, ou seja, **só com o motorista online e o app vivo**. Vira item do M7. |
+| M5-4 | **Para onde vai o alerta de SOS** (7h às 22h) | **WhatsApp e e-mail ao mesmo tempo**, mais o registro no painel. O 190 continua discado pelo app em qualquer caso. **Conferir antes de implementar:** (a) mandar WhatsApp **automático** não é o link `wa.me` que o app já usa — precisa da API oficial da Meta (Cloud API), com verificação da empresa e modelo de mensagem aprovado, e tem custo por mensagem; (b) a pessoa de Natal que atende o (84) 3113-2584 **aceita** receber alerta de emergência nesse número?; (c) qual e-mail recebe (`contato@vuumbora.com.br` ou outro). O e-mail e o painel funcionam no primeiro dia; o WhatsApp depende de (a) e (b). |

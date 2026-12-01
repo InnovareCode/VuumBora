@@ -360,8 +360,8 @@ se o tempo permitir (manuseio de token). O fechamento do M5 sem o campo é poss�
 |---|---|---|---|
 | 1 | **F06** — conta Expo e primeiro build Android (já pedido) | C14 (campo), prova do serviço em primeiro plano no C10 | Tudo o mais anda; o marco não fecha |
 | 2 | **Logística do campo:** dois Android (um Xiaomi/Samsung com economia agressiva), uma pessoa dirigindo como motorista de teste e outra como passageira, ~1 dia em Natal | C14 | — |
-| 3 | **Firebase (FCM)** para push com o app fechado — criar o projeto (~15 min) ou aceitar que o M5 feche sem push remoto (oferta chega pelo socket com o serviço em primeiro plano e notificação local) | C13 | M5 fecha sem push remoto; vira dívida do M7 |
-| 4 | **Quem recebe o alerta de SOS** das 7h às 22h (e-mail da operação? outro canal?) | C12 | Só o painel registra; o 190 é discado de qualquer jeito |
+| ~~3~~ | **DECIDIDO 01/12: cria depois.** A C13 nasce com a porta de push pronta para o FCM; o dono liga quando criar o projeto. **O M5 fecha sem push remoto** (vira item do M7) — a oferta só chega com o motorista online e o app vivo | C13 | — |
+| ~~4~~ | **DECIDIDO 01/12: WhatsApp e e-mail juntos**, mais o registro no painel. **Conferir antes de implementar:** WhatsApp automático exige a Cloud API da Meta (verificação da empresa, modelo aprovado, custo por mensagem) — não é o `wa.me` que o app já usa; a pessoa de Natal aceita receber alerta nesse número?; qual e-mail recebe. E-mail e painel funcionam no primeiro dia | C12 | — |
 | 5 | **N20:** motorista que deixa 2 ofertas vencerem fica offline sozinho? | C5 | Ligado, com aviso no app |
 | 6 | **Conforto:** carro Conforto também recebe VuumBora? E o critério do veículo Conforto | C5 | Sim recebe; Conforto só com marcação manual do admin |
 | 7 | **Compartilhar viagem** entra no M5 ou vai para o M7? | C12 | Entra, por último (é critério do S4 nos entregáveis, não no aceite) |
