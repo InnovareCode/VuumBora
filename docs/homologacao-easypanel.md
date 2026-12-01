@@ -64,6 +64,7 @@ produção usa em `MIGRATION_DATABASE_URL`).
 | Variável | Valor |
 |---|---|
 | `NODE_ENV` | `test` **← o passo mais fácil de esquecer.** A imagem Docker tem `ENV NODE_ENV=production` como padrão (mesmo Dockerfile da produção); sem sobrescrever aqui, `ALLOW_TEST_FARES`/`ALLOW_UNBILLED_TRIPS` voltam `false` mesmo que as duas variáveis abaixo estejam `true` — é a trava de `lib/homologation-flags.ts` funcionando, só que no lugar errado. Confirme com o passo 4. |
+| `PORT` | `3000` **← obrigatória.** Sem ela o servidor sobe na 80, o `HEALTHCHECK` do Dockerfile (que bate na 3000) falha, e o Traefik devolve 502 com o contêiner vivo. Ver a seção 5.2. |
 | `DATABASE_URL` | a `DATABASE_URL` do `vuumbora-hml-banco` (passo 1) |
 | `RUN_MIGRATIONS_ON_BOOT` | ausente (padrão `true` — aqui isso é o que você QUER: banco vazio, sem risco, migra sozinho no primeiro boot) |
 | `ALLOW_TEST_FARES` | `true` |
@@ -167,6 +168,35 @@ a borda só derruba o TCP). É o mesmo comportamento de borda que `hml.` veria
 se proxiada, mas o número de verdade para o domínio do VuumBora só vem do
 passo 5.1. De qualquer forma, o batimento de 20s do N13 fica bem confortável
 abaixo de qualquer um dos dois números (~100-125s).
+
+## 5.2 Resultado MEDIDO em 01/12/2026 (a pilha de verdade, não citação)
+
+Contra `wss://hml.vuumbora.com.br/v1/_r0/echo-ws`, Traefik puro (sem
+Cloudflare), com a pilha de homologação de pé:
+
+| Sonda | Resultado |
+|---|---|
+| `heartbeat ... 30` | **conexão viva por 30 min, 89 pings do servidor, sem queda** — critério de aceite do R0 BATIDO |
+| `reconnect ... 3` | **3/3 reconexões ok**, upgrade bom em todas, fechamento limpo `code=1000` |
+| `idle ... 180` | **sem corte em 180 s** — o Traefik puro aguenta pelo menos isso |
+
+Aceite do H0 na mesma data: `hml` devolveu
+`{"status":"ok","testFaresAllowed":true,"unbilledTripsAllowed":true}` e a
+produção, no mesmo minuto, `{"status":"ok","testFaresAllowed":false}`.
+
+### A armadilha que custou meia hora: `PORT`
+
+O `Dockerfile` tem `EXPOSE 3000` e um `HEALTHCHECK` que bate em
+`127.0.0.1:3000`, mas **sem a variável `PORT` o servidor sobe na 80**
+(padrão de `env.ts`). O contêiner então roda, migra o banco e fica
+escutando — e mesmo assim o Traefik devolve **502**, porque a verificação
+de saúde falha e ele se recusa a rotear para um contêiner não saudável. O
+log do contêiner não acusa nada: ele diz `Server listening` e pronto.
+
+**`PORT=3000` é obrigatória em qualquer serviço novo desta imagem.** Já
+está na tabela do passo 2 e em `.env.example`. Sintoma a reconhecer: 502
+no domínio E no domínio automático `*.easypanel.host`, com o contêiner
+vivo e consumindo memória.
 
 ## 6. Depois do teste
 
