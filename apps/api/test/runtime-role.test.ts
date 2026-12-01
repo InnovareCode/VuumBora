@@ -62,8 +62,16 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   document_requirements: [],
   document_types: [],
   driver_applications: ['INSERT', 'UPDATE'],
+  // 0028 (C2): candidatura/opt-in por categoria modifier — nasce e muda de estado, nunca é apagada.
+  driver_category_eligibility: ['INSERT', 'UPDATE'],
   // 0024 (D1): motorista, veículo e documento — a API cria e muda estado, nunca apaga (descarte é do operador).
   driver_documents: ['INSERT', 'UPDATE'],
+  // 0028 (C2): estado online registrado (N12) — o gatilho de saída (SECURITY DEFINER) zera; a API nunca apaga.
+  driver_online_state: ['INSERT', 'UPDATE'],
+  // 0028 (C2): UPSERT de preferências (acceptsPets/acceptsFavorite).
+  driver_preferences: ['INSERT', 'UPDATE'],
+  // 0028 (C2): posição "agora" (UNLOGGED) — UPSERT a cada ping; apagar é só o gatilho de saída do motorista.
+  driver_presence: ['INSERT', 'UPDATE'],
   driver_settings: [],
   drivers: ['INSERT', 'UPDATE'],
   email_settings: ['INSERT', 'UPDATE'],
@@ -79,6 +87,8 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   // Catálogo de versões dos Termos/Política (0021): a API só LÊ; quem publica é o operador (`npm run legal:publish`, credencial dona).
   legal_document_versions: [],
   login_attempts: ['INSERT'],
+  // 0029 (C2): favorito do passageiro (UM por vez) — set()/clear() são INSERT/UPDATE/DELETE diretos da API.
+  passenger_favorite_drivers: ['INSERT', 'UPDATE', 'DELETE'],
   refresh_token_families: ['INSERT', 'UPDATE'],
   refresh_tokens: ['INSERT', 'UPDATE'],
   // 0026 (G1): categorias (liga/desliga) e área de serviço — a API só LÊ; quem muda é o operador.
@@ -89,12 +99,20 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   trip_dispatch_exclusions: ['INSERT'],
   // 0027 (C1): auditoria de transição, append-only (I7) — mesmo padrão de admin_audit_log.
   trip_events: ['INSERT'],
+  // 0028 (C2): trilha amostrada da corrida — append-only; purga por idade é SECURITY DEFINER, não a API.
+  trip_location_points: ['INSERT'],
   // 0027 (C1): oferta de despacho — I1/I2 pelos índices únicos parciais; a aplicação muda o status (aceite/recusa/expira).
   trip_offers: ['INSERT', 'UPDATE'],
   // 0027 (C1): tentativa de PIN — só acrescenta; apagada pelo gatilho junto com o código.
   trip_pickup_attempts: ['INSERT'],
   // 0027 (C1): PIN de embarque — nasce no pedido; apagado pelo gatilho SECURITY DEFINER (nunca pela API).
   trip_pickup_codes: ['INSERT'],
+  // 0029 (C2): avaliação — append-only (gatilho bloqueia UPDATE/DELETE até para o dono).
+  trip_ratings: ['INSERT'],
+  // 0029 (C2): SOS — append-only, mesmo desenho de trip_events.
+  trip_safety_alerts: ['INSERT'],
+  // 0029 (C2): link de corrida compartilhada — imutável (share() repetido relê via UNIQUE(trip_id)).
+  trip_share_links: ['INSERT'],
   // 0027 (C1): o grafo de transição (I6) — catálogo, só o operador muda.
   trip_status_transitions: [],
   // 0027 (C1): a corrida — a API nunca apaga (trilha fiscal/auditoria; terminal é status, não DELETE).
@@ -307,6 +325,23 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await denied(`UPDATE idempotency_keys SET response_status = 200`);
     await denied(`DELETE FROM idempotency_keys`);
     await denied(`DELETE FROM jobs`);
+    // 0028 (C2): presença/elegibilidade — quem apaga a saída do motorista é o gatilho SECURITY DEFINER, não a API.
+    await denied(`DELETE FROM driver_online_state`);
+    await denied(`DELETE FROM driver_presence`);
+    await denied(`UPDATE trip_location_points SET mocked = true`);
+    await denied(`DELETE FROM trip_location_points`);
+    await denied(`DELETE FROM driver_category_eligibility`);
+    await denied(`DELETE FROM driver_preferences`);
+    // 0029 (C2): favorito, avaliação, SOS e link — só TRUNCATE sai do favorito; as outras três são append-only/imutáveis.
+    await denied(`TRUNCATE passenger_favorite_drivers`);
+    await denied(`UPDATE trip_ratings SET stars = 1`);
+    await denied(`DELETE FROM trip_ratings`);
+    await denied(`TRUNCATE trip_ratings`);
+    await denied(`UPDATE trip_safety_alerts SET raised_by_role = 'driver'`);
+    await denied(`DELETE FROM trip_safety_alerts`);
+    await denied(`TRUNCATE trip_safety_alerts`);
+    await denied(`UPDATE trip_share_links SET token = 'adulterado-adulterado-adulterado'`);
+    await denied(`DELETE FROM trip_share_links`);
   });
 });
 

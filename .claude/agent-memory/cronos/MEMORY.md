@@ -3,3 +3,4 @@
 - [VuumBora — identidade e auditoria (0010-0021)](vuumbora-identidade-e-auditoria.md) — auth, audit_log inviolavel, idade 18+ e aceite (0019), versoes legais/reaceite (0021), colisao de numeracao, PG local de teste
 - [VuumBora — geografia e preço (0026)](vuumbora-geografia-e-preco.md) — tarifa versionada com valid_to derivado, cotação imutável/purga, área sem PostGIS; CHECK em ordem alfabética, suíte limpa sem WIP alheio
 - [VuumBora — núcleo da corrida (0027, M5/C1)](vuumbora-nucleo-corrida.md) — I1-I7/N15, grafo semeado, I5 é padrão de app não só banco, fixture de motorista aprovado, transação aberta vazando entre testes
+- [VuumBora — presença e favorito (0028/0029, M5/C2)](vuumbora-presenca-e-favorito.md) — CHECK de implicação invertido, delete_account() vs. gatilho em status, favorito é 1:1 não N:N, UNLOGGED via catálogo
