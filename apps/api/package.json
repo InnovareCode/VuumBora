@@ -20,6 +20,7 @@
     "identity:retention": "node scripts/retention-identity.mjs",
     "documents:expiry": "node scripts/document-expiry.mjs",
     "quotes:purge": "node scripts/purge-fare-quotes.mjs",
+    "trips:anonymize-addresses": "node scripts/anonymize-trip-addresses.mjs",
     "legal:publish": "node scripts/publish-legal.mjs",
     "create-admin": "node scripts/create-admin.mjs",
     "reissue-2fa-enrollment": "node scripts/reissue-2fa-enrollment.mjs",
