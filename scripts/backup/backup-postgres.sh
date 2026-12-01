@@ -1,5 +1,5 @@
 #!/bin/sh
-# Backup do Postgres do VuumBora: dump -> verificacao -> (cifra) -> envio externo -> retencao.
+# Backup do Postgres do VuumBora: dump -> verificacao -> cifra -> envio externo -> retencao.
 #
 # Rodar:  DATABASE_URL=postgres://... sh scripts/backup/backup-postgres.sh
 # Em producao roda sozinho, 1x por dia, no servico `vuumbora-backup` (ver
@@ -8,8 +8,9 @@
 # Variaveis:
 #   DATABASE_URL         obrigatoria. String de conexao do banco a copiar.
 #   BACKUP_DIR           onde guardar a copia local (padrao: ./backups)
-#   BACKUP_PASSPHRASE    opcional mas RECOMENDADA: cifra o arquivo (AES-256) antes de
-#                        sair do servidor. O banco tem dado pessoal (LGPD).
+#   BACKUP_PASSPHRASE    OBRIGATORIA: cifra o arquivo (AES-256) antes de sair do
+#                        servidor. O banco tem dado pessoal (LGPD); sem ela o
+#                        script RECUSA rodar (ver docs/backup-e-restauracao.md).
 #   RCLONE_REMOTE        opcional. Destino externo, ex.: r2:vuumbora-backups/postgres
 #                        (o remote e configurado por RCLONE_CONFIG_* no ambiente).
 #   RETENTION_DAYS       dias de copias mantidas, local e remoto (padrao: 14)
@@ -22,6 +23,7 @@
 set -eu
 
 : "${DATABASE_URL:?DATABASE_URL nao definida}"
+: "${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE nao definida -- backup sem cifra nao e permitido (dado pessoal/LGPD). Defina a frase na aba Ambiente do servico vuumbora-backup no Easypanel (ver docs/backup-e-restauracao.md secao 5) e, para rodar manual, exporte a mesma variavel.}"
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -52,15 +54,10 @@ if [ "$SIZE" -lt 1024 ]; then
   exit 1
 fi
 
-OUT="$DUMP"
-if [ -n "${BACKUP_PASSPHRASE:-}" ]; then
-  OUT="${DUMP}.enc"
-  PASS="$BACKUP_PASSPHRASE" openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
-    -pass env:PASS -in "$DUMP" -out "$OUT"
-  rm -f "$DUMP"
-else
-  echo "[backup] AVISO: BACKUP_PASSPHRASE vazia, copia sem cifra" >&2
-fi
+OUT="${DUMP}.enc"
+PASS="$BACKUP_PASSPHRASE" openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+  -pass env:PASS -in "$DUMP" -out "$OUT"
+rm -f "$DUMP"
 
 if [ -n "${RCLONE_REMOTE:-}" ]; then
   echo "[backup] enviando para ${RCLONE_REMOTE}"

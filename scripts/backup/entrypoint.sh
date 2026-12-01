@@ -9,6 +9,7 @@
 set -eu
 
 : "${DATABASE_URL:?DATABASE_URL nao definida}"
+: "${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE nao definida -- defina na aba Ambiente deste servico (ver docs/backup-e-restauracao.md secao 5) antes de subir. Sem ela o backup nao roda.}"
 
 export -p >/etc/backup.env
 chmod 600 /etc/backup.env

@@ -4,6 +4,14 @@ Escrito em 21/11/2026 (Vulcano). Estado: **scripts prontos e restauração prova
 em Postgres local; nada foi ligado em produção ainda.** A ativação é a seção 5
 e depende do painel do Easypanel (ação do dono).
 
+**Atualização 01/12/2026:** `BACKUP_PASSPHRASE` virou obrigatória de fato.
+Antes, sem ela o script só avisava e seguia gravando o dump **sem cifra**
+(achado da auditoria de segurança, I-4). Agora `backup-postgres.sh` e
+`entrypoint.sh` recusam rodar sem a variável — nenhum arquivo sai do servidor
+sem cifra. Como a ativação em produção (seção 5) nunca foi concluída, não
+existe backup real gerado sem cifra em algum destino; o risco era só o de um
+primeiro backup real sair aberto quando o serviço fosse ligado.
+
 ## Por que existe
 
 O banco `vuumbora` guarda candidaturas de motoristas e a lista de espera: dado
