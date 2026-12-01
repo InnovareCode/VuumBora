@@ -1,24 +1,28 @@
 /**
  * Processo trabalhador (N11 do `docs/plano-m5.md`: "mesmo código,
- * `apps/api/dist/worker.js`, processo separado"). A fatia H0 pede este
- * serviço no ar em homologação; a fila de verdade (tabela `jobs`,
- * `FOR UPDATE SKIP LOCKED`, despertar por `LISTEN/NOTIFY`) é da fatia C3,
- * que depende da migração 0027 (C1) — nenhuma das duas existe ainda.
+ * `apps/api/dist/worker.js`, processo separado"). Fatia C3: fila real no
+ * Postgres (`src/jobs/queue.ts`, `FOR UPDATE SKIP LOCKED`), despertar por
+ * `LISTEN/NOTIFY` (`src/jobs/event-bus.ts`) e laço de execução com reentrega e
+ * desligamento ordenado (`src/jobs/runner.ts`).
  *
- * Este arquivo é o ESQUELETO que H0 precisa: sobe, confirma que fala com o
- * MESMO banco da API, fica vivo com heartbeat, encerra de forma ordenada.
- * Quando C3 nascer, o laço de trabalho entra dentro de `main()` — nenhuma
- * peça de infra muda (mesma imagem, mesmo Dockerfile, só o `CMD`:
- * `node dist/worker.js` em vez de `node dist/server.js`).
+ * O registro de handlers nasce VAZIO aqui: C4 (`trips/**`) e C5 (`dispatch/**`)
+ * são quem registra o que cada tipo de trabalho (`dispatch`, `expire_offer`,
+ * `search_timeout`) faz de fato. Até essas fatias existirem, nada enfileira
+ * esses trabalhos — este arquivo só fica de pé, pronto para processá-los no dia
+ * em que existirem.
  *
- * Importa `env.js` só para confirmar o boot (DATABASE_URL etc. válidos) —
- * o trabalhador não abre porta HTTP, não serve `/healthz`. O sinal de vida
- * dele para o Easypanel é o PROCESSO continuar rodando (sem healthcheck
- * HTTP configurado para este serviço — ver roteiro de H0).
+ * Importa `env.js` só para confirmar o boot (DATABASE_URL etc. válidos) e usa o
+ * MESMO pool de `db.js` que o servidor HTTP usa — o trabalhador não abre porta,
+ * não serve `/healthz`; o sinal de vida dele para o Easypanel é o PROCESSO
+ * continuar rodando (sem healthcheck HTTP configurado para este serviço — ver
+ * roteiro de H0).
  */
-import { checkDatabaseConnection, closePool } from './db.js';
+import { checkDatabaseConnection, closePool, pool } from './db.js';
 import { env } from './env.js';
+import { createJobRegistry } from './jobs/registry.js';
+import { runWorker } from './jobs/runner.js';
 
+const POLL_INTERVAL_MS = 5_000;
 const HEARTBEAT_MS = 60_000;
 
 async function main(): Promise<void> {
@@ -29,7 +33,17 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  console.log(`[worker] no ar (NODE_ENV=${env.NODE_ENV}). Fila real ainda não existe (fatia C3) — só heartbeat por enquanto.`);
+  const registry = createJobRegistry();
+  // registerTripJobs(registry) / registerDispatchJobs(registry) entram aqui quando C4/C5 nascerem.
+
+  console.log(`[worker] no ar (NODE_ENV=${env.NODE_ENV}).`);
+
+  const handle = runWorker({
+    pool,
+    databaseUrl: env.DATABASE_URL,
+    registry,
+    pollIntervalMs: POLL_INTERVAL_MS,
+  });
 
   const heartbeat = setInterval(() => {
     console.log(`[worker] heartbeat ${new Date().toISOString()}`);
@@ -38,6 +52,7 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`[worker] recebido ${signal}, encerrando...`);
     clearInterval(heartbeat);
+    await handle.stop();
     await closePool();
     process.exit(0);
   };

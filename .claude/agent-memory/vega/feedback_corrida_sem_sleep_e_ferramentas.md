@@ -1,6 +1,6 @@
 ---
 name: feedback-corrida-sem-sleep-e-ferramentas
-description: Teste de corrida com sleep mata mutante so as vezes (SF4 sobreviveu na suite da Iris); gates deterministicos; armadilhas do Bash/Windows (escape em heredoc, python3, API do HEAD com arvore suja)
+description: Teste de corrida com sleep mata mutante so as vezes (SF4 sobreviveu na suite da Iris); gates deterministicos; armadilhas do Bash/Windows (escape em heredoc, python3, API do HEAD com arvore suja, kill -TERM que nao mata)
 metadata:
   type: feedback
 ---
@@ -25,3 +25,19 @@ combinantes viraram caracteres INVISÍVEIS na regex (o código funciona, mas nin
 `tr` não pega (não são bytes de controle). Regra: depois de escrever qualquer escape Unicode, varrer por categoria
 (`unicodedata.category` em Cf, Mn, Cc) e reescrever o achado como escape com um `.py` que monte a barra com `chr(92)`.
 O teste de mutação acusou: o trecho da regex "não foi achado" porque no arquivo estava o caractere, não o escape.
+
+**`kill -TERM $PID` do git-bash NÃO mata um `node.exe` real no Windows — mesmo com `wait` devolvendo código 143 (01/12/2026, M5 C3).**
+Testei manualmente um processo filho (`node --import tsx test/helpers/job-worker-process.ts`) com `kill -TERM $CHILD && wait $CHILD` — o
+shell devolveu exit code 143 (parece morto), mas `tasklist` continuava mostrando o `node.exe` vivo (PID real diferente do que o bash
+reporta: a emulação POSIX do git-bash tem sua própria noção de PID, desalinhada do PID do Windows). O zumbi ficou escutando o MESMO
+`vuumbora_jobs`/Postgres de teste por **mais de uma hora**, entre sessões, e roubou ~75% dos jobs de um teste de 2-processos seguinte
+(contagem batia 40/40 `done` no banco, mas só ~9 linhas `PROCESSED` apareciam nos dois processos esperados — o 3º trabalhador invisível
+pegava o resto). Sinal de alerta: `done` no banco bate, mas a soma do que os processos que você está observando dizem ter feito não bate.
+**Como evitar:** (1) nunca confiar em `kill -TERM`/`wait` do git-bash para provar que um processo Node morreu — checar com
+`tasklist | grep node.exe` (ou `wmic process where "name='node.exe'" get ProcessId,CommandLine`) antes de seguir. (2) Para matar de
+verdade: `taskkill //PID <pid> //F` (barra DUPLA — `/PID` sozinho o git-bash expande para um caminho e o taskkill devolve "argumento
+inválido"). (3) Em teste automatizado que precisa desligar um processo filho de verdade (não produção, que já usa SIGTERM em Linux),
+prefira um protocolo que não dependa de sinal do SO: linha `STOP\n` por stdin, o filho lê e chama `process.exit()` sozinho — funciona
+igual nas duas plataformas (ver `test/helpers/job-worker-process.ts`). (4) Depois de QUALQUER teste manual com processo em background,
+`tasklist | grep node.exe` antes de considerar o ambiente limpo — principalmente antes de confiar num "deu 40/40" de um teste de
+concorrência com múltiplos processos reais.
