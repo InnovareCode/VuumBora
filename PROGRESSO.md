@@ -29,6 +29,13 @@ nesta máquina" e empurrou a prova das migrações para o CI. Há Postgres 18 in
 a equipe já usava. Resultado: a C2 foi para o `main` sem ninguém rodar nada, e quem
 achou o bug da FK foi o Vega, por acaso.
 
+**Lacuna aberta, não esquecer:** a migração 0031 anonimiza o endereço 5 anos depois da
+exclusão da conta, mas **nada chama a função ainda**. Sem um script de operação
+(`scripts/anonymize-trip-addresses.mjs` + entrada no `package.json`, simétrico ao que
+`purge_fare_quotes` já tem), nenhum endereço é anonimizado em produção, mesmo com a
+migração aplicada. Fica para depois que a C4 aterrissar — hoje o Vega está no mesmo
+`apps/api` e dois escrevendo no `package.json` se atropelam.
+
 **Próximo:** C4 (corrida no servidor) é o caminho crítico e destrava C5 e C6.
 
 ---
