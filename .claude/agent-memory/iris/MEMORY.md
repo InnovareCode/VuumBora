@@ -73,4 +73,6 @@
 - [PP-8 locationPort nativo + Copiar número (01/12/2026)](project_pp8_location_e_copiar_numero_qa.md) — APROVADO; fallback de window.open forçado e clipboard real provados, GPS nativo sem aparelho fica sem prova
 - [C9 P07-P10 passageiro QA (f51c125)](project_c9_p07_p10_qa.md) — REPROVADO: devPhase=failed deixa trip ativo no mock, active_trip_exists quebra "pedido novo"; favoritar/190/resumeActiveTrip provados de ponta a ponta
 - [Harness C9: pushState+popstate, CDP tel:, gancho de QA](feedback_harness_c9_devphase_e_navegacao_spa.md) — page.goto() mata sessao mock web; buraco recorrente em useDevRidePhaseOverride.ts
-- [M5-C10 oferta por relógio do servidor QA (9167563)](project_m5_c10_oferta_relogio_servidor_qa.md) — APROVADO; scroll do AppShell FUNCIONA (corrige alegação da Lyra); só texto-longo@320 corta o TEXTO; mutação própria confirma o contador
+- [M5-C10 oferta por relógio do servidor QA (9167563→155a329)](project_m5_c10_oferta_relogio_servidor_qa.md) — C10 e 3ª revalidação APROVADAS; fix intermediário C10b REPROVADO (achado fechado depois); sonda-rodape validada com 2 gaps reais pro rollout
+- [Revalidar fix: medir TODO devEstado, não só o reportado](feedback_medir_estado_por_estado_nao_so_o_reportado.md) — "mesma estrutura" é suposição, não prova; achei erro-rede sobreposto onde a Lyra não olhou
+- [Validar sonda nova como código: seletor + heurística](feedback_validar_sonda_como_codigo.md) — falso-negativo por nome (BottomTabBar não bate `-footer`), falso-positivo em lista legítima (testado com HTML sintético)

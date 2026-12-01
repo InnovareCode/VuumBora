@@ -17,6 +17,23 @@
 // estado de REPOUSO da página (sem `scrollBy`), a mesma régua usada para achar e provar a
 // correção da M06.
 //
+// ⚠️ DOIS LIMITES CONHECIDOS — leia antes de ligar esta sonda em outra tela (achados da Íris ao
+// validar a própria sonda, 01/12/2026; a mutação da Lyra provou só o caso que foi testado):
+//
+//  1. FALSO-NEGATIVO por seletor. `[data-testid$="-footer"]` NÃO casa a barra de abas
+//     (`testID="driver-tab-bar"`). Nas três telas do motorista com aba (início, histórico, perfil)
+//     a sonda acha ZERO rodapés e passa SEMPRE, em silêncio, mesmo com sobreposição real. Antes de
+//     usar lá, pegar também a barra de abas — ou, melhor, deixar de procurar por sufixo de nome e
+//     olhar o `footer` que foi passado ao `AppShell`.
+//  2. FALSO-POSITIVO por heurística. A sonda não distingue "está abaixo da dobra porque a lista
+//     ROLA de propósito" de "está preso atrás do fixo". Numa página sintética com 20 itens de
+//     lista, legítima, ela acusou 12 achados. Hoje é inofensivo (só a M06 declara `estadosDev` e
+//     ela não tem lista), mas vira enxurrada de ruído em qualquer tela de histórico. Uma saída:
+//     só contar elemento cujo TOPO já esteja dentro da viewport.
+//
+// Enquanto esses dois não forem resolvidos, esta sonda vale para a M06 e para telas parecidas —
+// não é rede de segurança geral ainda.
+//
 // `testIDsIgnorados` (regex): decorativo que JÁ FICA atrás do rodapé por design conhecido, sem
 // ninguém ter pedido correção (ex.: `MockBadge`, selo "oferta de demonstração" — baixo risco,
 // informativo, não crítico para a decisão do usuário). Mantém a sonda ÚTIL (sem ruído de algo já
