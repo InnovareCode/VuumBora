@@ -5,7 +5,8 @@
       "distribution": "internal",
       "environment": "development",
       "env": {
-        "VUUMBORA_BUILD_PROFILE": "development"
+        "VUUMBORA_BUILD_PROFILE": "development",
+        "NODE_ENV": "development"
       },
       "android": {
         "buildType": "apk"
@@ -15,7 +16,8 @@
       "distribution": "internal",
       "environment": "preview",
       "env": {
-        "VUUMBORA_BUILD_PROFILE": "preview"
+        "VUUMBORA_BUILD_PROFILE": "preview",
+        "NODE_ENV": "production"
       },
       "android": {
         "buildType": "apk"
@@ -25,7 +27,8 @@
       "distribution": "store",
       "environment": "production",
       "env": {
-        "VUUMBORA_BUILD_PROFILE": "production"
+        "VUUMBORA_BUILD_PROFILE": "production",
+        "NODE_ENV": "production"
       },
       "android": {
         "buildType": "app-bundle"
