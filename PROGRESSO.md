@@ -171,6 +171,13 @@ IP em claro na auditoria do admin. **Apps em React Native para Android e iOS**
 e deixa a decisão 17, contas de loja da Apple e do Google, como bloqueio de iPhone real).
 
 **Decisões em aberto (do dono)**
+- **"Preferências do passageiro" (M5-C0b, 01/12/2026):** a fatia pedia "leitura de
+  preferências do passageiro", mas esse conceito não existe em nenhum documento do
+  projeto (Vega vasculhou `plano-sistema*`, fichas de tela e conferências). O vão real
+  e verificável era o `DriverPreferencesPort` ter só `set()`, e foi o `get()` do
+  **motorista** que entrou (`0295b70`). Se a intenção era outra — por exemplo uma
+  preferência do passageiro guardada na conta, tipo "sempre preferir favorito", em vez
+  de sinalizador por pedido —, ela continua sem fazer. Decidir antes da C4.
 - Textos e versões dos Termos de Uso e da Política de Privacidade (o cadastro
   responde 503 sem `AUTH_TERMS_VERSION`/`AUTH_PRIVACY_VERSION`); documento
   único ou separado para motorista; prazo de guarda do hash do IP de aceite.
