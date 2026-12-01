@@ -171,6 +171,11 @@ IP em claro na auditoria do admin. **Apps em React Native para Android e iOS**
 e deixa a decisão 17, contas de loja da Apple e do Google, como bloqueio de iPhone real).
 
 **Decisões em aberto (do dono)**
+- **Validade do link de corrida compartilhada (M5-C2, 01/12/2026):** a migração 0029
+  nasceu com `expires_at` em `now() + 24h`. Esse teto é **suposição do Cronos**, não
+  decisão sua. A validade que a API realmente confere na leitura é "a corrida ainda
+  não terminou"; as 24h são só um limite de segurança por cima. Se quiser outro
+  número, muda o `DEFAULT` — não precisa de migração estrutural.
 - **"Preferências do passageiro" (M5-C0b, 01/12/2026):** a fatia pedia "leitura de
   preferências do passageiro", mas esse conceito não existe em nenhum documento do
   projeto (Vega vasculhou `plano-sistema*`, fichas de tela e conferências). O vão real
