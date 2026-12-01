@@ -11,6 +11,7 @@ import { useOnboarding } from '../../src/onboarding/useOnboarding';
 import { useSummaryAction } from '../../src/onboarding/useSummaryAction';
 import { canGoOnline, loadErrorSummary, notStartedSummary, summarizeVerification } from '../../src/onboarding/verificationModel';
 import { useSession } from '../../src/session/SessionProvider';
+import { setDriverAvailability } from '../../src/ride/driverRideClient';
 
 /**
  * M05 — Painel do motorista (Home), com o cartão de status do cadastro (M04) da fatia D6.
@@ -39,14 +40,24 @@ export default function DriverHomeScreen() {
   const mayGoOnline = view.status === 'ready' && canGoOnline(view.verification);
   const isOnline = mayGoOnline && online;
 
-  // Sem a rota de disponibilidade ainda (M5): simula a confirmação do servidor antes de comitar o novo estado — a
-  // chave e o CTA não mudam otimisticamente (MOTORISTA.md).
+  // C10: `PUT /v1/driver/availability` real do mock (`driverRideClient`) — a chave e o CTA não mudam
+  // otimisticamente (MOTORISTA.md): só comitam o novo estado depois da confirmação (aqui, síncrona
+  // o bastante para precisar do `setTimeout` continuar simulando a latência de rede).
   function handleToggleOnline(next: boolean) {
     if (togglingOnline) return;
     setTogglingOnline(true);
     setTimeout(() => {
-      setOnline(next);
-      setTogglingOnline(false);
+      void setDriverAvailability(next).then((result) => {
+        setTogglingOnline(false);
+        if (result.ok) {
+          setOnline(next);
+        } else {
+          // A Home só mostra este cartão quando `mayGoOnline` já é verdade (mesma regra do servidor),
+          // então um conflito aqui seria o estado ter mudado por fora — não comita, fica como estava.
+          // eslint-disable-next-line no-console -- não há tela de erro própria para este caso raro.
+          console.warn('[driver] setAvailability recusado', result.error);
+        }
+      });
     }, 600);
   }
 

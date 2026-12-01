@@ -20,7 +20,15 @@ import {
   useNetworkStatus,
   useSecondsUntil,
 } from '@vuumbora/ui';
-import { startNewOfferCycle } from '../../src/ride/driverRideClient';
+import {
+  acceptCurrentOffer,
+  declineCurrentOffer,
+  expireCurrentOffer,
+  forceOfferTakenForDev,
+  getServerClockOffsetMs,
+  startNewOfferCycle,
+  subscribeCurrentOffer,
+} from '../../src/ride/driverRideClient';
 import { OfferCountdown } from '../../src/components/ride/OfferCountdown';
 import { formatPickupDistance, formatPickupEta, formatTripDistanceRange, formatTripDurationRange } from '../../src/utils/offerFormat';
 
@@ -30,37 +38,6 @@ const SHORT_WINDOW_HEIGHT = 640;
 const AUTO_EXPIRE_AFTER_ZERO_MS = 3000;
 /** M06 §5: qualquer oferta revogada (tomada/expirada/cancelada) volta à M05 sozinha em 2 s. */
 const REVOKED_AUTO_CLOSE_MS = 2000;
-
-interface MockOffer {
-  readonly pickupNeighborhood: string;
-  readonly destinationNeighborhood: string;
-  readonly pickupDistanceM: number;
-  readonly pickupEtaS: number;
-  readonly tripDistanceRange: { readonly min: number; readonly max: number };
-  readonly tripDurationRange: { readonly min: number; readonly max: number };
-  readonly estimatedPayoutCents: number;
-}
-
-const DEFAULT_OFFER: MockOffer = {
-  pickupNeighborhood: 'Lagoa Nova',
-  destinationNeighborhood: 'Tirol',
-  pickupDistanceM: 1800,
-  pickupEtaS: 360,
-  tripDistanceRange: { min: 4000, max: 5000 },
-  tripDurationRange: { min: 600, max: 900 },
-  estimatedPayoutCents: 1890,
-};
-
-/** Pior caso de texto (ficha §5 "texto longo"): bairros compostos e valor de 4 dígitos. */
-const LONG_TEXT_OFFER: MockOffer = {
-  pickupNeighborhood: 'Parque das Nações, Parnamirim',
-  destinationNeighborhood: 'Cidade da Esperança',
-  pickupDistanceM: 2300,
-  pickupEtaS: 420,
-  tripDistanceRange: { min: 7000, max: 8000 },
-  tripDurationRange: { min: 1200, max: 1500 },
-  estimatedPayoutCents: 123456,
-};
 
 type DevState = 'aceitando' | 'tomada' | 'expirou' | 'cancelada' | 'zero' | 'erro-rede' | 'sem-rede' | 'texto-longo';
 
@@ -85,59 +62,87 @@ const REVOKED_MESSAGE: Record<'taken' | 'expired' | 'cancelled', string> = {
 
 /**
  * M06 — Nova corrida (oferta em tela cheia), sobre `docs/fichas-de-tela/M06-nova-corrida.md`.
- * O `NewRideOfferCard` (órfão desde a onda 2, `[[project_m05_onda2_painel_motorista]]`) virou esta
- * tela de verdade — o componente antigo foi removido (layout vertical de 3 cartões, não as 2
- * colunas dele; `formatPickupDistance`/`formatPickupEta` migraram para `src/utils/offerFormat.ts`).
  *
- * Sem rede nova: nenhum `DriverOfferPort` real é chamado aqui (pendência §10 da ficha, para quando
- * o despacho existir) — os dados são MOCK, tipados pelo contrato real (`RideOffer`,
- * `@vuumbora/domain/driver`, acréscimo PP-12: `tripDistanceM`/`tripDurationS` em faixa). Aceitar e
- * recusar simulam a confirmação do servidor com um `setTimeout` (sem otimismo, `MOTORISTA.md`),
- * mesmo padrão do `handleToggleOnline` da M05.
+ * **C10: contra o mock de verdade.** A oferta (bairros, distância, valor, `expiresAt`) vem de
+ * `startNewOfferCycle` — `DriverOfferPort.current()`/`control.offer` do mock
+ * (`@vuumbora/api-client/driver`), nunca mais um objeto local fabricado. Aceitar chama
+ * `offerPort.accept` de verdade; recusar chama `offerPort.decline`; revogação (tomada/expirada)
+ * chega pela MESMA assinatura (`subscribeOffers`) que um despacho real usaria — inclusive quando
+ * quem a disparou foi um `devEstado` (ver `driverRideClient.ts`, não há atalho que só mude estado
+ * local sem o mock saber, a armadilha que reprovou a C9).
+ *
+ * **O contador nunca é a fonte de verdade** (M06 §0): `expiresAt` é do SERVIDOR (mock); a tela só
+ * lê, corrigido pelo desvio entre o relógio do aparelho e o do servidor
+ * (`getServerClockOffsetMs`, medido uma vez por `auth.ok` da conexão de tempo real, M5 §4.2) — sem
+ * a correção, um aparelho com o relógio errado mostraria um tempo que não bate com a decisão real
+ * do servidor sobre quando a oferta morre.
  *
  * `?devEstado=` (`__DEV__`, removido do bundle de produção): força os estados que dependem do
  * servidor para a ferramenta de qualidade-tela fotografar sem esperar por um despacho real.
+ * `?devSkewMs=` (`__DEV__`): desvia o relógio do MOCK (não só a conta da tela) para provar a
+ * correção com um desvio real de até ±30 s.
  */
 export default function RideOfferScreen() {
-  const { devEstado } = useLocalSearchParams<{ devEstado?: string }>();
+  const { devEstado, devSkewMs: devSkewMsParam } = useLocalSearchParams<{ devEstado?: string; devSkewMs?: string }>();
   const forcedState = __DEV__ && isDevState(devEstado) ? devEstado : undefined;
+  const devSkewMs = __DEV__ && devSkewMsParam !== undefined ? Number(devSkewMsParam) || 0 : 0;
   const { height: windowHeight } = useWindowDimensions();
   const compactHeight = windowHeight < SHORT_WINDOW_HEIGHT;
   const online = useNetworkStatus();
 
-  // Uma oferta NOVA = um `tripId` NOVO no mock (`driverRideClient`) — síncrono no 1º render (não um
-  // `useEffect`), para já valer antes de qualquer toque em "Aceitar". Sem isto, uma 2ª corrida na
-  // MESMA sessão (voltar à M05 e receber outra oferta) reusava o `tripId` já `completed`/`in_progress`
-  // da primeira, e `arrived`/`start` quebravam com erro silencioso — achado real da Íris.
-  useState(startNewOfferCycle);
+  // Um ciclo NOVO = uma oferta REAL nova no mock (síncrono no 1º render, não um `useEffect`, para já
+  // valer antes de qualquer toque em "Aceitar"). `ttlMs`/`clockSkewMs`/`longText` só existem para o
+  // `devEstado`/`devSkewMs` — fora de DEV, cria a oferta padrão de 15 s.
+  const [offer] = useState(() =>
+    startNewOfferCycle({
+      clockSkewMs: devSkewMs,
+      ttlMs: forcedState === 'zero' ? -1 : OFFER_TTL_S * 1000,
+      longText: forcedState === 'texto-longo',
+    }),
+  );
 
-  const offerData = forcedState === 'texto-longo' ? LONG_TEXT_OFFER : DEFAULT_OFFER;
   const offline = forcedState === 'sem-rede' || !online;
-  const forcedRevokedReason =
-    forcedState === 'tomada' ? 'taken' : forcedState === 'expirou' ? 'expired' : forcedState === 'cancelada' ? 'cancelled' : undefined;
-
-  // Instante fixo no MONTE da tela (nunca recalculado a cada render) — `expiresAt` é o que manda,
-  // igual ao servidor de verdade (M06 §0: "o contador visual NÃO é fonte de verdade").
-  const [expiresAt] = useState(() => new Date(Date.now() + (forcedState === 'zero' ? -1000 : OFFER_TTL_S * 1000)).toISOString());
 
   const [accepting, setAccepting] = useState(forcedState === 'aceitando');
   const [declining, setDeclining] = useState(false);
   const [acceptNetworkError, setAcceptNetworkError] = useState(forcedState === 'erro-rede');
-  const [autoExpired, setAutoExpired] = useState(false);
+  const [revokedReason, setRevokedReason] = useState<'taken' | 'expired' | 'cancelled' | undefined>(
+    forcedState === 'cancelada' ? 'cancelled' : undefined,
+  );
+
+  // Corrige `expiresAt` pelo desvio medido do relógio do servidor — o MESMO instante que o mock usa
+  // para decidir expiração por baixo (`createRide`/`getServerClockOffsetMs`, `driverRideClient.ts`),
+  // nunca o `Date.now()` puro do aparelho. `useSecondsUntil` é a MESMA leitura que o `OfferCountdown`
+  // usa (por instante) — os dois nunca podem discordar sobre quando zerou.
+  const adjustedExpiresAt = new Date(Date.parse(offer.expiresAt) - getServerClockOffsetMs()).toISOString();
+  const secondsLeft = useSecondsUntil(Date.parse(adjustedExpiresAt));
+
+  // Revogação REAL (tomada por outro motorista, expirada) chega por aqui — a mesma assinatura que o
+  // despacho de verdade usaria. `?devEstado=tomada`/`expirou` só disparam o lado do MOCK (efeito
+  // abaixo); a tela nunca sabe que foi um atalho de dev que causou isso.
+  useEffect(() => {
+    return subscribeCurrentOffer((event) => {
+      if (event.type === 'offer.revoked' && event.offerId === offer.offerId) setRevokedReason(event.reason);
+    });
+  }, [offer.offerId]);
+
+  useEffect(() => {
+    if (forcedState === 'tomada') forceOfferTakenForDev();
+    else if (forcedState === 'expirou') expireCurrentOffer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só dispara pelo devEstado forçado no mount, não a cada render.
+  }, [forcedState]);
 
   // M06 §5 ("contador local em zero"): o anel chega a 0 e os botões CONTINUAM ativos (o servidor é
-  // quem decide, não o relógio local) — só depois de 3 s sem resposta nenhuma é que a tela fecha
-  // sozinha com "A oferta expirou.". `useSecondsUntil` é a MESMA leitura que o `OfferCountdown` usa
-  // (por instante, não por um `setInterval` próprio) — os dois nunca podem discordar sobre quando
-  // zerou.
-  const secondsLeft = useSecondsUntil(Date.parse(expiresAt));
+  // quem decide, não o relógio local) — só depois de 3 s sem resposta nenhuma a tela desiste.
+  // Nesta fatia (contra o mock) não existe o trabalho `expire_offer` rodando por fora: é o PRÓPRIO
+  // APP quem avisa o mock que o tempo acabou (`expireCurrentOffer`), e a revogação chega de volta
+  // pela MESMA assinatura de sempre — nunca um estado local paralelo.
   useEffect(() => {
-    if (secondsLeft > 0 || autoExpired || forcedRevokedReason || accepting || declining) return undefined;
-    const timer = setTimeout(() => setAutoExpired(true), AUTO_EXPIRE_AFTER_ZERO_MS);
+    if (secondsLeft > 0 || revokedReason || accepting || declining) return undefined;
+    const timer = setTimeout(expireCurrentOffer, AUTO_EXPIRE_AFTER_ZERO_MS);
     return () => clearTimeout(timer);
-  }, [secondsLeft, autoExpired, forcedRevokedReason, accepting, declining]);
+  }, [secondsLeft, revokedReason, accepting, declining]);
 
-  const revokedReason = forcedRevokedReason ?? (autoExpired ? 'expired' : undefined);
   const navigatedAwayRef = useRef(false);
 
   function goBackToPanel() {
@@ -146,10 +151,9 @@ export default function RideOfferScreen() {
     router.replace('/');
   }
 
-  // M06 §5: QUALQUER oferta revogada (tomada, expirada ou cancelada — forçada por `devEstado` ou
-  // pelo contador de verdade) volta à M05 sozinha depois de 2 s. Antes disso não sobrava NENHUMA
-  // saída: o rodapé sumia (`revokedReason ? undefined : <FooterActions>`) e a rota ficava presa em
-  // `/oferta` — achado real da Íris com `m06-saida.mjs`.
+  // M06 §5: QUALQUER oferta revogada (tomada, expirada ou cancelada) volta à M05 sozinha depois de
+  // 2 s. Antes disso não sobrava NENHUMA saída: o rodapé sumia (`revokedReason ? undefined :
+  // <FooterActions>`) e a rota ficava presa em `/oferta` — achado real da Íris com `m06-saida.mjs`.
   useEffect(() => {
     if (!revokedReason) return undefined;
     const timer = setTimeout(goBackToPanel, REVOKED_AUTO_CLOSE_MS);
@@ -158,8 +162,7 @@ export default function RideOfferScreen() {
   }, [revokedReason]);
 
   // Voltar do Android NÃO fecha a oferta enquanto ela está ATIVA (D-34): recusar é uma decisão, não
-  // um gesto acidental. Revogada, porém, o voltar passa a ser a MESMA saída do botão visível —
-  // travar o back aqui também (como antes) deixava a tela sem NENHUMA saída por teclado/hardware.
+  // um gesto acidental. Revogada, porém, o voltar passa a ser a MESMA saída do botão visível.
   useEffect(() => {
     if (Platform.OS !== 'android') return undefined;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -173,16 +176,29 @@ export default function RideOfferScreen() {
     if (forcedState || accepting || declining || offline || revokedReason) return;
     setAcceptNetworkError(false);
     setAccepting(true);
-    setTimeout(() => {
+    void acceptCurrentOffer().then((result) => {
       setAccepting(false);
-      router.replace('/corrida');
-    }, 900);
+      if (result.ok) {
+        router.replace('/corrida');
+        return;
+      }
+      if (result.error.kind === 'conflict' && result.error.reason === 'offer_taken') {
+        setRevokedReason('taken');
+      } else if (result.error.kind === 'conflict' && result.error.reason === 'offer_expired') {
+        setRevokedReason('expired');
+      } else {
+        // `not_found`/`idempotency_key_reused`: não deveriam acontecer por este caminho; melhor
+        // esforço, mesmo aviso de "tentando de novo" que o erro de rede já usa.
+        setAcceptNetworkError(true);
+      }
+    });
   }
 
   function handleDecline() {
     if (forcedState || accepting || declining) return;
     setDeclining(true);
-    setTimeout(() => router.replace('/'), 500); // idempotente: fecha mesmo sem confirmação do servidor
+    void declineCurrentOffer(); // idempotente: fecha mesmo sem esperar a confirmação do servidor
+    setTimeout(() => router.replace('/'), 500);
   }
 
   return (
@@ -223,7 +239,7 @@ export default function RideOfferScreen() {
         <NetworkBanner testID="oferta-network-banner" />
         <ScreenHeader
           title="Nova corrida"
-          rightSlot={<OfferCountdown expiresAt={expiresAt} totalSeconds={OFFER_TTL_S} testID="oferta-countdown" />}
+          rightSlot={<OfferCountdown expiresAt={adjustedExpiresAt} totalSeconds={OFFER_TTL_S} testID="oferta-countdown" />}
           testID="oferta-header"
         />
 
@@ -235,7 +251,7 @@ export default function RideOfferScreen() {
               </View>
               <View style={styles.etaTextBlock}>
                 <Text style={styles.etaTitle} numberOfLines={2}>
-                  {formatPickupEta(offerData.pickupEtaS)} · {formatPickupDistance(offerData.pickupDistanceM)} até o embarque
+                  {formatPickupEta(offer.pickupEtaS)} · {formatPickupDistance(offer.pickupDistanceM)} até o embarque
                 </Text>
                 <Text style={styles.etaSubtitle}>VuumBora</Text>
               </View>
@@ -248,7 +264,7 @@ export default function RideOfferScreen() {
               <View style={styles.routeTextBlock}>
                 <Text style={styles.routeLabel}>Embarque</Text>
                 <Text style={styles.routeValue} numberOfLines={2}>
-                  {offerData.pickupNeighborhood}
+                  {offer.pickup.neighborhood}
                 </Text>
               </View>
             </View>
@@ -257,18 +273,18 @@ export default function RideOfferScreen() {
               <View style={styles.routeTextBlock}>
                 <Text style={styles.routeLabel}>Destino</Text>
                 <Text style={styles.routeValue} numberOfLines={2}>
-                  {offerData.destinationNeighborhood}
+                  {offer.destination.neighborhood}
                 </Text>
               </View>
             </View>
             <Text style={styles.tripRange} numberOfLines={1}>
-              Viagem de {formatTripDistanceRange(offerData.tripDistanceRange)} · {formatTripDurationRange(offerData.tripDurationRange)}
+              Viagem de {formatTripDistanceRange(offer.tripDistanceM)} · {formatTripDurationRange(offer.tripDurationS)}
             </Text>
           </SurfaceRaised>
 
           <SurfaceRaised style={[styles.card, styles.valueCard]} testID="oferta-card-valor">
             <MoneyText
-              value={offerData.estimatedPayoutCents / 100}
+              value={offer.estimatedPayout.amountCents / 100}
               label="Ganho estimado"
               size={compactHeight ? 'heading' : 'display'}
               testID="oferta-valor"
