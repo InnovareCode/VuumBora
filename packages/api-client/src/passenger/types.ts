@@ -16,7 +16,7 @@
 import type { Money, Place, TripId, TripStatus } from '@vuumbora/domain';
 import type { FareEstimate } from '@vuumbora/domain/passenger';
 import type { Result } from '../index';
-import type { FavoriteDriver, TripBaseSnapshot, TripFailureReason, TripHistoryPage, TripRealtimePort } from '../trip/types';
+import type { FavoriteDriver, TripBaseSnapshot, TripFailureReason, TripHistoryPage, TripRealtimePort, TripSharePort } from '../trip/types';
 
 /** §5.3: oferta pequena = espera maior. NÃO bloqueia o pedido — só avisa antes (ver B1). */
 export type CategoryAvailability = 'high' | 'low' | 'none';
@@ -156,7 +156,7 @@ export interface PassengerTripHistoryEntry {
   readonly driver?: TripDriverSummary;
 }
 
-export interface PassengerRidePort extends TripRealtimePort {
+export interface PassengerRidePort extends TripRealtimePort, TripSharePort {
   /** Sem sessão de corrida ainda — só preço e disponibilidade por categoria. */
   quote(input: QuoteInput): Promise<Result<Quote>>;
   /**

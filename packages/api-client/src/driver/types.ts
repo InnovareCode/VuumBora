@@ -226,6 +226,14 @@ export interface DriverPreferences {
 }
 
 export interface DriverPreferencesPort {
+  /**
+   * `GET /v1/driver/preferences` (M5 §9, acréscimo C0b) — o que a tela de preferências carrega ao
+   * abrir. Faltava inteiramente na fatia C0 (só havia `set`): sem leitura, a tela não tem como
+   * mostrar o estado atual dos dois interruptores sem adivinhar — e "nasce `acceptsPets: false`"
+   * (D-09) é um detalhe do MOCK, não algo que a tela possa assumir do servidor real. Nunca falha
+   * por "preferência não definida ainda": todo motorista tem uma, com os padrões seguros do N17/D-09.
+   */
+  get(): Promise<Result<DriverPreferences>>;
   /** `400 validation` se `acceptsPets`/`acceptsFavorite` não forem booleanos. */
   set(input: DriverPreferences): Promise<Result<DriverPreferences>>;
 }

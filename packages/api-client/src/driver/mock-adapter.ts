@@ -674,6 +674,9 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
 
   // M5 §9: booleano é booleano — não há mais o que validar, mas a entrada do corpo não é confiável.
   const preferencesPort: DriverPreferencesPort = {
+    async get() {
+      return succeed(preferences);
+    },
     async set(input: DriverPreferences) {
       const acceptsPets: unknown = (input as { readonly acceptsPets?: unknown } | null | undefined)?.acceptsPets;
       const acceptsFavorite: unknown = (input as { readonly acceptsFavorite?: unknown } | null | undefined)?.acceptsFavorite;

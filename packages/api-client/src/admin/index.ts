@@ -8,17 +8,29 @@
  *   await port.approve(documentId, { expiresOn }, key);     // N4: pode aprovar a conta
  */
 export {
+  ADMIN_TRIP_ROLES,
   DOCUMENT_REVIEW_ERRORS,
   DOCUMENT_REVIEW_ROLES,
   FARE_ADMIN_ERRORS,
   FARE_ADMIN_ROLES,
+  ADMIN_TRIP_ERRORS,
   canManageFares,
+  canOperateTrips,
   canReviewDocuments,
 } from './types';
 export type {
+  AdminCancelTripInput,
+  AdminDriverCategoriesPort,
+  AdminDriverCategoryGrant,
   AdminDriverDetail,
   AdminDriverDocument,
   AdminRole,
+  AdminTripDetail,
+  AdminTripErrorCode,
+  AdminTripEvent,
+  AdminTripListInput,
+  AdminTripPort,
+  AdminTripSummary,
   ApproveDocumentInput,
   BoundingBox,
   CategoryFareRates,
@@ -40,8 +52,10 @@ export type {
   FareTableDraft,
   FareTableVersion,
   GeoJsonPolygon,
+  GrantableDriverCategory,
   RejectDocumentInput,
   ServiceArea,
+  SetDriverCategoryInput,
   SuspendDriverInput,
 } from './types';
 export type { DocumentRejection, DriverAddress, DriverCnh } from '../documents/types';
@@ -52,3 +66,5 @@ export { createMockDocumentReview } from './document-review-mock-adapter';
 export type { MockDocumentReview, MockDocumentReviewControl, MockDocumentReviewOptions } from './document-review-mock-adapter';
 export { createMockFareAdmin } from './fare-admin-mock-adapter';
 export type { MockFareAdmin, MockFareAdminControl, MockFareAdminOptions } from './fare-admin-mock-adapter';
+export { createMockAdminTrip } from './trip-mock-adapter';
+export type { AdminTripSeed, MockAdminAuditEntry, MockAdminTrip, MockAdminTripControl, MockAdminTripOptions } from './trip-mock-adapter';

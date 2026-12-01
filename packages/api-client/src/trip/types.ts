@@ -113,6 +113,56 @@ export interface FavoriteDriver {
 }
 
 /**
+ * Link de viagem compartilhada (M5 §9, fatia C12 do `plano-m5.md`; decisão 7 em §13: "Entra, por
+ * último"). Criado pelo passageiro (`POST /v1/trips/:id/share`, por isso a PORTA de criação mora em
+ * `PassengerRidePort`, não aqui) e válido **até o fim da corrida** — nunca depois. O TIPO fica
+ * neutro, junto de `SharedTripSnapshot`/`PublicShareViewPort`, porque quem LÊ o link
+ * (`GET /v1/share/:token`) não é nem passageiro nem motorista: é a página pública, fora dos dois
+ * apps (C12).
+ */
+export interface TripShareLink {
+  readonly token: string;
+  readonly url: string;
+  /** ISO 8601 — nunca depois do instante em que a corrida chegou a um estado terminal. */
+  readonly expiresAt: string;
+}
+
+/** `POST /v1/trips/:id/share` — mora em `PassengerRidePort` (`../passenger/types.ts`); o tipo aqui é só para `TripShareLink`/`SharedTripSnapshot` ficarem juntos. */
+export interface TripSharePort {
+  /**
+   * `404 not_found`: corrida inexistente ou não é de quem chama. Idempotente: repetir com a MESMA
+   * `idempotencyKey` devolve o MESMO link (nunca gera um token novo para a mesma corrida).
+   */
+  share(tripId: TripId, idempotencyKey: string): Promise<Result<TripShareLink>>;
+}
+
+/**
+ * O que a página PÚBLICA mostra (`GET /v1/share/:token`, sem login, C12) — nunca o passageiro,
+ * nunca o PIN de embarque, nunca telefone de ninguém. `driver`/`point` ausentes antes da atribuição
+ * ou depois que o motorista deixa de ser o atribuído (mesma regra A2 do snapshot do passageiro).
+ */
+export interface SharedTripSnapshot {
+  readonly status: TripStatus;
+  readonly driver?: { readonly firstName: string; readonly plate: string };
+  readonly point?: GeoPoint;
+}
+
+/**
+ * Leitura PÚBLICA do link — nenhuma conta por trás desta porta (nem passageiro, nem motorista; é
+ * por isso que ela não entra em `PassengerRidePort`/`DriverTripPort`). Mora separada de
+ * `TripSharePort` porque quem instancia cada uma é diferente: quem cria o link é o app do
+ * passageiro; quem lê é a página pública.
+ */
+export interface PublicShareViewPort {
+  /**
+   * `404 not_found`: token inexistente, link JÁ EXPIRADO (a corrida chegou a um estado terminal) ou
+   * nunca existiu — os três iguais, de propósito (não vaza qual dos três é, mesmo padrão de
+   * `favoriteConflict`/visibilidade A3 do resto do pacote).
+   */
+  view(token: string): Promise<Result<SharedTripSnapshot>>;
+}
+
+/**
  * Estado da conexão de tempo real (M5 §4.1/§4.2): **uma por app**, não uma por corrida — é o que
  * multiplexa `trip.status`/`trip.location` de toda corrida assinada, mais (no motorista)
  * `offer.created`/`offer.revoked`/`driver.availability`. `TripRealtimePort`/`DriverOfferPort`

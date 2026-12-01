@@ -11,11 +11,12 @@
  * e não depende deste pacote. Estes tipos não usam DOM nem React Native: o painel pode importá-los
  * direto, ou só espelhá-los. A escolha é de quem integra (D7).
  */
-import type { BoundingBox, GeoJsonPolygon, ServiceArea } from '@vuumbora/domain';
+import type { BoundingBox, GeoJsonPolygon, ServiceArea, TripId, TripStatus } from '@vuumbora/domain';
 import type { DriverDocumentStatus, VerificationStatus } from '@vuumbora/domain/driver';
 import type { CursorPage, Result } from '../index';
 import type { ErrorCatalog } from '../server-error';
 import type { DocumentRejection, DriverAddress, DriverCnh } from '../documents/types';
+import type { CancelActor } from '../trip/types';
 
 export type { BoundingBox, GeoJsonPolygon, ServiceArea };
 
@@ -28,6 +29,14 @@ export const DOCUMENT_REVIEW_ROLES: readonly AdminRole[] = ['dono', 'revisor_doc
 /** Quem mexe em tarifa e área de serviço. */
 export const FARE_ADMIN_ROLES: readonly AdminRole[] = ['dono'];
 
+/**
+ * Quem opera a corrida ao vivo (M5 §9/§12, fatia C0b): lista/cancela corrida, concede/revoga
+ * categoria de motorista. `docs/plano-m5.md` §9 marca as rotas `[operacao]`; `dono` entra também,
+ * mesmo padrão de `DOCUMENT_REVIEW_ROLES` (o papel mais alto nunca fica de fora de um papel mais
+ * específico).
+ */
+export const ADMIN_TRIP_ROLES: readonly AdminRole[] = ['dono', 'operacao'];
+
 /** Usabilidade (não mostrar a tela a quem não pode); quem protege de verdade é o 403 do servidor. */
 export function canReviewDocuments(role: AdminRole | null | undefined): boolean {
   return !!role && DOCUMENT_REVIEW_ROLES.includes(role);
@@ -35,6 +44,10 @@ export function canReviewDocuments(role: AdminRole | null | undefined): boolean 
 
 export function canManageFares(role: AdminRole | null | undefined): boolean {
   return !!role && FARE_ADMIN_ROLES.includes(role);
+}
+
+export function canOperateTrips(role: AdminRole | null | undefined): boolean {
+  return !!role && ADMIN_TRIP_ROLES.includes(role);
 }
 
 // ------------------------------------------------------------------ documentos (D5 / D7)
@@ -288,3 +301,115 @@ export const FARE_ADMIN_ERRORS = {
 } as const satisfies ErrorCatalog;
 
 export type FareAdminErrorCode = keyof typeof FARE_ADMIN_ERRORS;
+
+// ------------------------------------------------------------------ corrida administrativa (M5 §9, fatia C0b)
+
+/** `GET /v1/admin/trips?status=active&cursor&limit`. Hoje só existe o filtro `active` (padrão). */
+export interface AdminTripListInput {
+  readonly status?: 'active';
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+/** Item da lista — sem o detalhe da linha do tempo (isso só vem em `trip()`). */
+export interface AdminTripSummary {
+  readonly tripId: TripId;
+  readonly status: TripStatus;
+  readonly categorySlug: string;
+  /** ISO 8601 — quando a corrida foi pedida. */
+  readonly requestedAt: string;
+  readonly passengerFirstName: string;
+  /** Ausente antes da atribuição, ou depois de o motorista deixar de ser o atribuído (A2). */
+  readonly driverFirstName?: string;
+}
+
+/**
+ * Uma linha de `trip_events` (`docs/plano-m5.md` §10/I7): acréscimo puro, nunca editada ou
+ * apagada. `actor` reaproveita `CancelActor` (`@vuumbora/domain/trip-lifecycle`, via `../trip/types`)
+ * porque é a MESMA família de quem move uma corrida — admin/sistema incluídos (N18) — e não um
+ * vocabulário novo só para a trilha.
+ */
+export interface AdminTripEvent {
+  readonly at: string;
+  readonly fromStatus?: TripStatus;
+  readonly toStatus: TripStatus;
+  readonly actor: CancelActor;
+  readonly reason?: string;
+}
+
+/** `GET /v1/admin/trips/:id` — o resumo mais a linha do tempo inteira, mais antigo primeiro. */
+export interface AdminTripDetail extends AdminTripSummary {
+  readonly events: readonly AdminTripEvent[];
+}
+
+/** `POST /v1/admin/trips/:id/cancel`. O motivo é OBRIGATÓRIO (toda escrita de admin é auditada). */
+export interface AdminCancelTripInput {
+  /** 10 a 500 caracteres depois do trim — mesma régua de `SuspendDriverInput.reason`. */
+  readonly reason: string;
+}
+
+/**
+ * Corrida travada em `in_progress` bloqueava o passageiro para sempre antes do N18
+ * (`active_trip_exists`, `docs/plano-m5.md`) — esta porta é a saída administrativa. `cancel` usa a
+ * MESMA regra do domínio (`cancelTrip(status, 'admin')`, `@vuumbora/domain/trip-lifecycle`): um
+ * mock que decidisse por conta própria quais estados são cancelináveis poderia divergir do servidor
+ * e aprovar (ou recusar) algo que o banco nunca aceitaria — é o erro que a reprovação da rodada 1
+ * do C0 identificou noutra invariante (I4), e a razão de reusar o domínio aqui em vez de copiar a
+ * lista de estados.
+ */
+export interface AdminTripPort {
+  /** Mais antiga primeiro. `400 invalid_cursor`. */
+  activeTrips(input?: AdminTripListInput): Promise<Result<CursorPage<AdminTripSummary>>>;
+  /** `404 not_found`. Sem filtro de status — qualquer corrida, inclusive já terminal. */
+  trip(tripId: TripId): Promise<Result<AdminTripDetail>>;
+  /**
+   * `404 not_found` · `409 invalid_transition` (corrida já terminal — `completed`/`cancelled`/
+   * `failed`) · `409 idempotency_key_reused`. Idempotente: a MESMA chave com o mesmo corpo devolve
+   * a MESMA resposta (a corrida já cancelada por essa chamada).
+   */
+  cancel(tripId: TripId, input: AdminCancelTripInput, idempotencyKey: string): Promise<Result<AdminTripDetail>>;
+}
+
+/** Categoria que o admin pode conceder/revogar (§3.4 do `plano-m5.md`) — `vuumbora`/`pet`/`entrega` não entram aqui. */
+export type GrantableDriverCategory = 'conforto' | 'motorista_mulher';
+
+export interface SetDriverCategoryInput {
+  readonly categorySlug: GrantableDriverCategory;
+  readonly active: boolean;
+  /** 10 a 500 caracteres depois do trim — toda concessão/revogação é auditada com motivo. */
+  readonly reason: string;
+}
+
+export interface AdminDriverCategoryGrant {
+  readonly driverId: string;
+  readonly categorySlug: GrantableDriverCategory;
+  readonly active: boolean;
+  readonly reason: string;
+  /** ISO 8601 — da ÚLTIMA mudança desta categoria para este motorista (concessão ou revogação). */
+  readonly grantedAt: string;
+}
+
+/** `PUT /v1/admin/drivers/:id/categories` (M5 §9). */
+export interface AdminDriverCategoriesPort {
+  /** `404 not_found` (motorista inexistente) · `400 invalid_body` (`categorySlug` fora da lista) · `409 idempotency_key_reused`. */
+  set(driverId: string, input: SetDriverCategoryInput, idempotencyKey: string): Promise<Result<AdminDriverCategoryGrant>>;
+  /** `404 not_found`. Motorista sem nenhuma concessão: lista vazia, nunca erro. */
+  categories(driverId: string): Promise<Result<readonly AdminDriverCategoryGrant[]>>;
+}
+
+/** Catálogo FECHADO dos `code` de corrida administrativa e categoria de motorista. */
+export const ADMIN_TRIP_ERRORS = {
+  invalid_body: { status: 400, message: 'Dados inválidos.' },
+  invalid_cursor: { status: 400, message: 'Cursor de paginação inválido.' },
+  validation_failed: { status: 400, message: 'Informe o motivo (10 a 500 caracteres).', field: 'reason' },
+  idempotency_key_required: { status: 400, message: 'Informe o cabeçalho Idempotency-Key.' },
+  unauthorized: { status: 401, message: 'Sessão expirada.' },
+  forbidden: { status: 403, message: 'Seu papel não tem acesso a este recurso.' },
+  csrf_token_invalid: { status: 403, message: 'Token CSRF ausente ou inválido.' },
+  not_found: { status: 404, message: 'Não encontrado.' },
+  invalid_transition: { status: 409, message: 'Esta corrida já terminou.' },
+  idempotency_key_reused: { status: 409, message: 'Esta chave já foi usada com outro conteúdo.' },
+  unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
+} as const satisfies ErrorCatalog;
+
+export type AdminTripErrorCode = keyof typeof ADMIN_TRIP_ERRORS;

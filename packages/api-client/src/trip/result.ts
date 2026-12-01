@@ -80,3 +80,7 @@ export const rateConflict = (reason: RateConflictReason): ApiError => ({ kind: '
 /** `POST /v1/trips/:id/sos` e `POST /v1/driver/trips/:id/sos` (M5 §8). */
 export type SafetyConflictReason = 'idempotency_key_reused';
 export const safetyConflict = (reason: SafetyConflictReason): ApiError => ({ kind: 'conflict', reason });
+
+/** `POST /v1/trips/:id/share` (M5 §9/C12). */
+export type ShareConflictReason = 'idempotency_key_reused';
+export const shareConflict = (reason: ShareConflictReason): ApiError => ({ kind: 'conflict', reason });

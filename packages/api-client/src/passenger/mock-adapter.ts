@@ -40,6 +40,7 @@ import {
   quoteConflict,
   rateConflict,
   requestConflict,
+  shareConflict,
   succeed,
   tripsNotAvailable,
   validation,
@@ -47,11 +48,14 @@ import {
 import type {
   CancelActor,
   FavoriteDriver,
+  PublicShareViewPort,
   RealtimeConnection,
   SafetyPort,
+  SharedTripSnapshot,
   TripEvent,
   TripFailureReason,
   TripHistoryPage,
+  TripShareLink,
 } from '../trip/types';
 import type {
   CancelReason,
@@ -72,6 +76,13 @@ import type {
 import type { Result } from '../index';
 
 const DEFAULT_QUOTE_TTL_MS = 5 * 60 * 1000; // §5.6: proposta de 5 min
+/**
+ * Teto de validade do link ANTES de a corrida terminar (M5 §9/C12) — não é o que faz o link
+ * expirar de verdade: isso é `view()` recusando qualquer corrida em estado TERMINAL, calculado na
+ * hora da leitura. Este teto só existe para o campo `expiresAt` não devolver "nunca" enquanto a
+ * corrida segue em andamento por muito tempo.
+ */
+const SHARE_LINK_TTL_MS = 6 * 60 * 60 * 1000;
 
 interface CategoryFixture {
   readonly categoryId: string;
@@ -103,6 +114,8 @@ export interface MockPassengerRideOptions {
   readonly store?: TripStore;
   /** Gerador de id, injetável nos testes. Padrão: contador interno. */
   readonly nextId?: () => string;
+  /** Gerador do token de `share()` (M5 §9/C12), injetável nos testes. Padrão: contador interno. */
+  readonly nextShareToken?: () => string;
   /** Fora da área de serviço (§3.1 do anexo — pino fora de Natal). Padrão: nunca. */
   readonly isOutsideServiceArea?: (place: Place) => boolean;
   /**
@@ -156,6 +169,8 @@ export interface MockPassengerRide {
   readonly port: PassengerRidePort;
   readonly favoritePort: FavoriteDriverPort;
   readonly safetyPort: SafetyPort;
+  /** `GET /v1/share/:token` (M5 §9/C12) — a página PÚBLICA, sem login; `port.share()` é quem cria o link. */
+  readonly publicSharePort: PublicShareViewPort;
   /** `GET /v1/realtime` (M5 §4.2) — uma por app; ver `realtime-mock.ts`. */
   readonly realtimeConnection: RealtimeConnection;
   readonly control: MockPassengerRideControl;
@@ -201,6 +216,13 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
   const rateCache = createIdempotencyCache<Result<void>>();
   /** `rate()`: uma corrida avaliada não pode ser avaliada de novo (M5 §9). */
   const ratedTrips = new Set<TripId>();
+
+  // ---- link compartilhado (M5 §9/C12): um token por corrida, nunca trocado ----
+  let shareCounter = 0;
+  const nextShareToken = options.nextShareToken ?? (() => `share-${++shareCounter}`);
+  const shareCache = createIdempotencyCache<Result<TripShareLink>>();
+  const shareTokenByTrip = new Map<TripId, string>();
+  const tripByShareToken = new Map<string, TripId>();
 
   // ---- histórico (item 3, PP-12): rascunho por tripId desde o pedido, fechado quando a corrida termina ----
   interface HistoryDraft {
@@ -439,6 +461,37 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
     return result;
   }
 
+  /**
+   * `POST /v1/trips/:id/share` (M5 §9/C12). Mesmo padrão de `cancel()` (R6): a impressão inclui o
+   * `tripId`, para a MESMA chave usada em OUTRA corrida nunca devolver o link errado. Idempotente
+   * de verdade: a MESMA corrida sempre devolve o MESMO token, mesmo com chaves de idempotência
+   * diferentes em chamadas diferentes — é o link único da viagem, não "uma resposta por chave".
+   */
+  async function share(tripId: TripId, idempotencyKey: string): Promise<Result<TripShareLink>> {
+    const body = fingerprint({ tripId });
+    const cached = shareCache.get(idempotencyKey);
+    if (cached) return cached.fingerprint === body ? cached.result : failWith(shareConflict('idempotency_key_reused'));
+
+    const result = ((): Result<TripShareLink> => {
+      const record = store.get(tripId);
+      if (!record) return failWith(notFound());
+      let token = shareTokenByTrip.get(tripId);
+      if (!token) {
+        token = nextShareToken();
+        shareTokenByTrip.set(tripId, token);
+        tripByShareToken.set(token, tripId);
+      }
+      return succeed({
+        token,
+        url: `https://vuumbora.invalid/share/${encodeURIComponent(token)}`,
+        expiresAt: new Date(clock() + SHARE_LINK_TTL_MS).toISOString(),
+      });
+    })();
+
+    shareCache.set(idempotencyKey, body, result);
+    return result;
+  }
+
   function subscribe(tripId: TripId, onEvent: (event: TripEvent) => void): () => void {
     return store.subscribe(tripId, onEvent);
   }
@@ -538,14 +591,32 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
   // M5 §8: o passageiro sempre pode alertar pela PRÓPRIA corrida, enquanto ela existir neste mock.
   const safetyPort = createMockSafetyPort({ canAlert: (tripId) => store.get(tripId) !== undefined });
 
+  // M5 §9/C12: a página PÚBLICA (sem login) lida pelo token — nunca pelo tripId direto. Link morre
+  // (mesmo `404`, sem distinguir de "token nunca existiu") assim que a corrida chega a um estado
+  // TERMINAL — "até o fim da corrida", não até o teto de `expiresAt`.
+  const publicSharePort: PublicShareViewPort = {
+    async view(token: string): Promise<Result<SharedTripSnapshot>> {
+      const tripId = typeof token === 'string' ? tripByShareToken.get(token) : undefined;
+      if (!tripId) return failWith(notFound());
+      const record = store.get(tripId);
+      if (!record || isTerminalStatus(record.status)) return failWith(notFound());
+      const driver = driverSummaryFor(record);
+      return succeed({
+        status: record.status,
+        ...(driver ? { driver: { firstName: driver.firstName, plate: driver.plate } } : {}),
+      });
+    },
+  };
+
   // M5 §4.2: uma conexão por app, sobre a MESMA store — `trip.status`/`trip.location` de qualquer
   // corrida que o app assinar (o passageiro não tem `offer.*`/`driver.availability`, só o motorista).
   const { connection: realtimeConnection } = createMockRealtimeConnection({ clock, store, accountType: 'passenger' });
 
   return {
-    port: { quote, request, status, current, cancel, subscribe, history, rate },
+    port: { quote, request, status, current, cancel, subscribe, history, rate, share },
     favoritePort,
     safetyPort,
+    publicSharePort,
     realtimeConnection,
     control,
   };
