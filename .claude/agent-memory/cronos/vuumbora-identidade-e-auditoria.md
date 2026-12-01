@@ -73,3 +73,8 @@ Idade minima 18 anos (passageiro e motorista); versoes dos Termos/Privacidade AI
   ALLOWED_ORIGINS, entao arquivo inexistente nao serve mais — medido na 0024). Role de teste com `ALTER ROLE vuumbora_api LOGIN` (trust) para provar privilegio por conexao REAL, nao so
   SET ROLE. psql aplica cada .sql e schema_migrations precisa existir antes (0012 faz REVOKE nela).
   Runner: `DATABASE_URL=... node --import tsx test/helpers/run-migrate.ts` (cria o banco e migra, via prepararBanco).
+- **Armadilha medida (01/12/2026): `initdb -A trust --locale=C -U postgres` SEM `-E UTF8` nasceu `SQL_ASCII`** nesta
+  máquina (PG 18/Windows) — `length()` passou a contar BYTES, não caracteres. Sintoma: um teste de rótulo em NFC
+  (`quote-routes.test.ts`, "forma decomposta vira a composta") falhava com 503 `unavailable` (23514
+  `fare_quotes_labels_len`, 'é' de 2 bytes contando como 2 "caracteres") — não é bug de schema nem de app, é o
+  cluster de teste errado. Sempre `initdb ... -E UTF8` e confirmar com `SHOW server_encoding` antes de migrar.
