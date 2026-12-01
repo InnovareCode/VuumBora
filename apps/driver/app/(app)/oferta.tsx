@@ -243,7 +243,7 @@ export default function RideOfferScreen() {
           testID="oferta-header"
         />
 
-        <View style={[styles.cardsBlock, revokedReason && styles.cardsFaded]}>
+        <View style={[styles.cardsBlock, compactHeight && styles.cardsBlockCompact, revokedReason && styles.cardsFaded]}>
           <SurfaceRaised style={styles.card} testID="oferta-card-eta">
             <View style={styles.etaRow}>
               <View style={styles.vehicleIcon}>
@@ -282,11 +282,11 @@ export default function RideOfferScreen() {
             </Text>
           </SurfaceRaised>
 
-          <SurfaceRaised style={[styles.card, styles.valueCard]} testID="oferta-card-valor">
+          <SurfaceRaised style={[styles.card, styles.valueCard, compactHeight && styles.valueCardCompact]} testID="oferta-card-valor">
             <MoneyText
               value={offer.estimatedPayout.amountCents / 100}
               label="Ganho estimado"
-              size={compactHeight ? 'heading' : 'display'}
+              size={compactHeight ? 'title' : 'display'}
               testID="oferta-valor"
             />
           </SurfaceRaised>
@@ -303,6 +303,13 @@ export default function RideOfferScreen() {
 const styles = StyleSheet.create({
   content: { gap: theme.spacing['4'] },
   cardsBlock: { gap: theme.spacing['2'] },
+  // Achado da Íris (M06, 320×568 com bairro longo): o cartão "Ganho estimado" ficava
+  // atrás do rodapé fixo em repouso — 37px de sobreposição, medidos. `compactHeight`
+  // (altura < 640, só bate em 320×568 na matriz de dispositivos) aperta o vão entre os
+  // 3 cartões para sobrar altura antes do rodapé; o padding/tamanho do PRÓPRIO cartão
+  // de valor aperta ainda mais (ver `valueCardCompact`), sem tocar nos cartões de
+  // ETA/rota (não fazem parte do defeito, e têm o próprio texto a 2 linhas para caber).
+  cardsBlockCompact: { gap: theme.spacing['1'] },
   cardsFaded: { opacity: 0.4 },
   card: {
     borderRadius: theme.radius.lg,
@@ -331,4 +338,7 @@ const styles = StyleSheet.create({
   routeValue: { color: theme.role.textPrimary, ...textStyle('semibold', 'subtitle') },
   tripRange: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), marginTop: theme.spacing['1'] },
   valueCard: { alignItems: 'center' },
+  // Padding vertical menor (só neste cartão — `card` continua igual para ETA/rota) +
+  // `MoneyText size="title"` (ver JSX) é o que fecha a conta de altura em 320×568.
+  valueCardCompact: { paddingTop: theme.spacing['1'], paddingBottom: theme.spacing['1'], marginTop: -theme.spacing['1'] },
 });
