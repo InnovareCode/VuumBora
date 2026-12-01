@@ -55,6 +55,8 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   // 0024 (D1): catálogo da lista de documentos e configuração do motorista — a API só LÊ; quem muda é o operador.
   cities: [],
   devices: ['INSERT', 'UPDATE'],
+  // 0027 (C1): parâmetros de despacho por cidade — a API só LÊ; quem muda é o operador (sem deploy).
+  dispatch_settings: [],
   document_rejection_reasons: [],
   document_requirement_versions: [],
   document_requirements: [],
@@ -70,6 +72,10 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   // 0026 (G1): valores da tarifa só entram (no rascunho); a versão a API cria e publica (o gatilho limita o UPDATE ao rascunho).
   fare_rule_rates: ['INSERT'],
   fare_rule_versions: ['INSERT', 'UPDATE'],
+  // 0027 (C1): chave de idempotência — a API grava a resposta; nunca muda depois (replay é ler a linha).
+  idempotency_keys: ['INSERT'],
+  // 0027 (C1): fila de trabalhos — enfileira (INSERT) e reivindica/conclui/falha (UPDATE); nunca apaga.
+  jobs: ['INSERT', 'UPDATE'],
   // Catálogo de versões dos Termos/Política (0021): a API só LÊ; quem publica é o operador (`npm run legal:publish`, credencial dona).
   legal_document_versions: [],
   login_attempts: ['INSERT'],
@@ -79,6 +85,20 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   ride_categories: [],
   schema_migrations: [],
   service_areas: [],
+  // 0027 (C1): exclusão de despacho — nasce e não muda; quem apaga o PIN/tentativas é o gatilho SECURITY DEFINER.
+  trip_dispatch_exclusions: ['INSERT'],
+  // 0027 (C1): auditoria de transição, append-only (I7) — mesmo padrão de admin_audit_log.
+  trip_events: ['INSERT'],
+  // 0027 (C1): oferta de despacho — I1/I2 pelos índices únicos parciais; a aplicação muda o status (aceite/recusa/expira).
+  trip_offers: ['INSERT', 'UPDATE'],
+  // 0027 (C1): tentativa de PIN — só acrescenta; apagada pelo gatilho junto com o código.
+  trip_pickup_attempts: ['INSERT'],
+  // 0027 (C1): PIN de embarque — nasce no pedido; apagado pelo gatilho SECURITY DEFINER (nunca pela API).
+  trip_pickup_codes: ['INSERT'],
+  // 0027 (C1): o grafo de transição (I6) — catálogo, só o operador muda.
+  trip_status_transitions: [],
+  // 0027 (C1): a corrida — a API nunca apaga (trilha fiscal/auditoria; terminal é status, não DELETE).
+  trips: ['INSERT', 'UPDATE'],
   vehicles: ['INSERT', 'UPDATE'],
   waitlist_signups: ['INSERT'],
 };
@@ -199,6 +219,15 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     assert.equal(typeof (await pool.query<{ n: number }>('SELECT purge_fare_quotes(1) AS n')).rows[0]!.n, 'number', 'a API roda a purga');
   });
 
+  test('0027: purge_idempotency_keys só executa para o papel da API, e funciona com ele', async () => {
+    const grants = await owner.query<{ api: boolean; pub: boolean }>(
+      `SELECT has_function_privilege('vuumbora_api', 'purge_idempotency_keys(integer)', 'EXECUTE') AS api,
+              has_function_privilege('public', 'purge_idempotency_keys(integer)', 'EXECUTE') AS pub`,
+    );
+    assert.deepEqual(grants.rows[0], { api: true, pub: false }, 'EXECUTE só para o papel da API');
+    assert.equal(typeof (await pool.query<{ n: number }>('SELECT purge_idempotency_keys(1) AS n')).rows[0]!.n, 'number', 'a API roda a purga');
+  });
+
   test('a conexão do app é de fato o papel restrito', async () => {
     const who = await pool.query('SELECT current_user AS u');
     assert.equal(who.rows[0].u, 'vuumbora_api');
@@ -260,6 +289,24 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await denied(`UPDATE fare_quotes SET price_cents = 1`);
     await denied(`DELETE FROM fare_quotes`);
     await denied(`TRUNCATE fare_quotes`);
+    // 0027 (C1): núcleo da corrida — grafo e parâmetros são do operador; eventos, PIN e exclusão nunca mudam/apagam pela API.
+    await denied(`UPDATE trip_status_transitions SET to_status = 'completed'`);
+    await denied(`INSERT INTO trip_status_transitions (from_status, to_status) VALUES ('completed', 'requested')`);
+    await denied(`UPDATE dispatch_settings SET offer_ttl_seconds = 1`);
+    await denied(`DELETE FROM trips`);
+    await denied(`DELETE FROM trip_offers`);
+    await denied(`UPDATE trip_events SET reason = 'adulterado'`);
+    await denied(`DELETE FROM trip_events`);
+    await denied(`TRUNCATE trip_events`);
+    await denied(`UPDATE trip_dispatch_exclusions SET reason = 'declined'`);
+    await denied(`DELETE FROM trip_dispatch_exclusions`);
+    await denied(`UPDATE trip_pickup_codes SET code = '0000'`);
+    await denied(`DELETE FROM trip_pickup_codes`);
+    await denied(`UPDATE trip_pickup_attempts SET driver_id = gen_random_uuid()`);
+    await denied(`DELETE FROM trip_pickup_attempts`);
+    await denied(`UPDATE idempotency_keys SET response_status = 200`);
+    await denied(`DELETE FROM idempotency_keys`);
+    await denied(`DELETE FROM jobs`);
   });
 });
 

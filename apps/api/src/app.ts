@@ -3,6 +3,7 @@ import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyError, type FastifyInstance, type onRouteHookHandler } from 'fastify';
 import { pool } from './db.js';
 import { env } from './env.js';
@@ -14,6 +15,7 @@ import { twoFactorConfig } from './lib/two-factor-config.js';
 import { describeErrorForLog } from './lib/safe-error.js';
 import { documentStorageFromEnv, type DocumentStorageSetup } from './lib/document-storage-config.js';
 import { loadGeoConfig } from './lib/geo-config.js';
+import { loadHomologationFlags } from './lib/homologation-flags.js';
 import { createMapboxProvider } from './lib/mapbox.js';
 import { registerAuthRoutes } from './routes/auth-route.js';
 import { createSmtpMailer } from './services/mailer.js';
@@ -28,6 +30,7 @@ import { registerDriverRoutes } from './routes/driver-route.js';
 import { registerGeoRoutes, type GeoSetup } from './routes/geo-route.js';
 import { registerHealthRoute } from './routes/health-route.js';
 import { registerLegalRoutes } from './routes/legal-route.js';
+import { registerR0WsEchoRoute, shouldEnableR0WsEcho } from './routes/realtime-echo-route.js';
 import { registerWaitlistRoute } from './routes/waitlist-route.js';
 
 /**
@@ -72,18 +75,33 @@ export interface BuildAppOptions {
   readonly rootHooksForTest?: (app: FastifyInstance) => void;
 }
 
-/** Geografia a partir do ambiente: o Mapbox só existe com token; avisos com nome de variável, nunca valor. */
+/**
+ * Geografia a partir do ambiente: o Mapbox só existe com token; avisos com nome de variável, nunca valor.
+ *
+ * `config.allowTestFares` já vem de `lib/homologation-flags.ts` — em produção é SEMPRE `false`, mesmo que a variável
+ * de ambiente diga `true` (H0): não há mais um caminho onde a tarifa de teste cota em produção, só o aviso em
+ * `problems` (evento `geo_config_problems`) para ninguém colar a variável errada sem notar.
+ */
 function geoSetupFromEnv(app: FastifyInstance): GeoSetup {
   const { config, problems } = loadGeoConfig();
   if (problems.length > 0) app.log.warn({ event: 'geo_config_problems', reasons: problems });
-  if (config.allowTestFares && env.NODE_ENV === 'production') {
-    // Homologação pode precisar; produção com passageiro real, nunca (N8). Fica no log para ninguém esquecer ligado.
-    app.log.warn({ event: 'test_fares_allowed_in_production' });
-  }
   const provider = config.mapboxToken
     ? createMapboxProvider({ token: config.mapboxToken, profile: config.directionsProfile, timeoutMs: config.mapboxTimeoutMs })
     : null;
   return { config, provider };
+}
+
+/**
+ * `ALLOW_UNBILLED_TRIPS` (N17, H0): corrida sem cobrança, só em homologação. Mesma trava de
+ * `lib/homologation-flags.ts` — em produção é SEMPRE `false`. Hoje só alimenta `/healthz` (a rota de corrida é do C4,
+ * ainda não existe); quando a fatia C4 nascer, ela lê este MESMO módulo, nunca `process.env` direto.
+ */
+function unbilledTripsAllowedFromEnv(app: FastifyInstance): boolean {
+  const { flags, forcedOffInProduction } = loadHomologationFlags();
+  if (forcedOffInProduction.includes('ALLOW_UNBILLED_TRIPS')) {
+    app.log.warn({ event: 'homologation_flag_forced_off', flag: 'ALLOW_UNBILLED_TRIPS' });
+  }
+  return flags.allowUnbilledTrips;
 }
 
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
@@ -221,6 +239,17 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     },
   });
 
+  // Rota descartável da fatia R0 (prova do WebSocket atrás do proxy real) — dupla trava em
+  // `shouldEnableR0WsEcho`: nunca em produção, e fora dela só com ENABLE_R0_WS_ECHO=true explícito.
+  // Sem CORS/cookie/autenticação de propósito: não carrega dado sensível, é só eco de batimento.
+  // DEPOIS do `rateLimit` acima de propósito — hook de contexto raiz só alcança rota declarada
+  // depois dele (achado ao revisar: antes, esta rota ficava FORA do limite global).
+  if (shouldEnableR0WsEcho()) {
+    await app.register(fastifyWebsocket);
+    registerR0WsEchoRoute(app);
+    app.log.warn({ event: 'r0_ws_echo_route_enabled' });
+  }
+
   // Dois registros SEPARADOS de `@fastify/cors`, em dois contextos
   // ENCAPSULADOS (cada `app.register(async (instance) => {...})` cria um
   // filho isolado no Fastify) — achado do Órion (auditoria "Rodada 3",
@@ -250,7 +279,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       credentials: false,
     });
 
-    registerHealthRoute(instance, { ttlMs: env.HEALTHZ_CACHE_SECONDS * 1000, testFaresAllowed: geo.config.allowTestFares });
+    registerHealthRoute(instance, {
+      ttlMs: env.HEALTHZ_CACHE_SECONDS * 1000,
+      testFaresAllowed: geo.config.allowTestFares,
+      unbilledTripsAllowed: unbilledTripsAllowedFromEnv(instance),
+    });
     registerWaitlistRoute(instance);
     registerDriverApplicationRoute(instance);
     // Documentos legais (M-3): uma leitura da configuração serve ao catálogo público e ao aceite da identidade.

@@ -6,7 +6,9 @@
  *                            Ausente: busca, pino e cotação respondem 503 `geo_unavailable`; área e categorias seguem.
  *   QUOTE_SIGNING_SECRET     segredo do HMAC da cotação (N9), >= 32 caracteres. Ausente: cotar responde 503 `unavailable`.
  *   ALLOW_TEST_FARES         `true` deixa a tarifa de TESTE cotar (desenvolvimento e homologação). Qualquer outro valor = falso
- *                            (N8: em produção a tarifa de teste dá 503 `fare_not_configured`).
+ *                            (N8: em produção a tarifa de teste dá 503 `fare_not_configured`). Lida por
+ *                            `lib/homologation-flags.ts`, que FORÇA `false` em produção mesmo se a variável disser `true`
+ *                            (H0, 01/12/2026) — não é mais só um aviso de log.
  *   GEO_CACHE_TTL_SECONDS    prazo do cache das respostas do Mapbox, 0..600. PADRÃO 0 (desligado): os termos do Mapbox para
  *                            resultado temporário restringem guardá-lo; só liga por configuração explícita, depois da
  *                            decisão do dono sobre o plano/acordo com o Mapbox.
@@ -23,6 +25,7 @@
  *   MAPBOX_DIRECTIONS_PROFILE  driving-traffic (padrão: duração com trânsito) ou driving.
  */
 import type { GeoEngine } from './geo-budget.js';
+import { loadHomologationFlags } from './homologation-flags.js';
 
 export type DirectionsProfile = 'driving-traffic' | 'driving';
 
@@ -87,11 +90,18 @@ export function loadGeoConfig(source: Source = process.env): { readonly config: 
 
   const budget = (name: string, fallback: number) => integerIn(source, name, 0, 10_000_000, fallback, problems);
 
+  // `loadHomologationFlags` é o ponto único (também cobre ALLOW_UNBILLED_TRIPS, que não é assunto de geografia —
+  // só o aviso de ALLOW_TEST_FARES entra nos `problems` DESTE módulo).
+  const { flags: homologationFlags, forcedOffInProduction } = loadHomologationFlags(source);
+  if (forcedOffInProduction.includes('ALLOW_TEST_FARES')) {
+    problems.push('ALLOW_TEST_FARES: pedia true, mas NODE_ENV=production força false (H0 — nunca liga em produção)');
+  }
+
   return {
     config: {
       mapboxToken,
       quoteSigningSecret,
-      allowTestFares: trimmed(source, 'ALLOW_TEST_FARES') === 'true',
+      allowTestFares: homologationFlags.allowTestFares,
       searchCacheTtlMs: integerIn(source, 'GEO_CACHE_TTL_SECONDS', 0, 600, 0, problems) * 1000,
       searchPerMinute: integerIn(source, 'GEO_SEARCH_PER_MINUTE', 1, 10_000, 60, problems),
       searchPerDay: integerIn(source, 'GEO_SEARCH_PER_DAY', 1, 1_000_000, 600, problems),

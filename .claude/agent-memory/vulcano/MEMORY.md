@@ -15,3 +15,5 @@
 - [Plugins automáticos do Expo e permissões](expo-plugins-automaticos-e-permissoes.md) — módulo sem entrada em `plugins` ganha textos em inglês e RECORD_AUDIO/"always"; provar com introspect; `-w` não existe no contêiner da API.
 - [Usar pacote npm sem tocar package.json/lock: cache do npx](feedback_deps_sem_tocar_lockfile.md) — resolve-dep.mjs genérico; armadilha de revisão de navegador do Playwright.
 - [Portão de qualidade de tela estendido ao admin (Vite+React)](project_qualidade_tela_admin_vite.md) — Vite escuta "localhost" não 127.0.0.1; .env.local pode forçar modo http; sessão mock via sessionStorage+addInitScript.
+- [F06: diagnóstico pré-build Android](project_f06_diagnostico_build_android.md) — override novo não aplica com lock já travado (apagar entradas do lock); projectId não entra sozinho em app.config.ts dinâmico.
+- [M5 R0/H0: homologação e flags de teste](project_m5_r0_h0_homologacao_e_flags.md) — corte da Cloudflare medido (~125s), ALLOW_TEST_FARES só avisava (corrigido), banco de homologação precisa ser cluster Postgres separado, rate-limit global só alcança rota registrada depois dele.

@@ -443,12 +443,14 @@ describe('área e categorias (semente da 0026)', () => {
     assert.deepEqual(area.bbox, [-35.42, -6.02, -35.12, -5.66]);
   });
 
-  test('/healthz informa se a tarifa de teste pode cotar (só o booleano)', async () => {
+  test('/healthz informa se a tarifa de teste pode cotar (só o booleano) e o sinalizador de corrida sem cobrança (H0)', async () => {
+    // `unbilledTripsAllowed` vem de `lib/homologation-flags.ts` lendo o ambiente real do processo (ALLOW_UNBILLED_TRIPS),
+    // não do `config` de geografia injetado por este teste — por isso é sempre `false` aqui (ambiente de teste não liga).
     const allowed = await main.app.inject({ method: 'GET', url: '/healthz' });
-    assert.deepEqual(JSON.parse(allowed.body), { status: 'ok', testFaresAllowed: true });
+    assert.deepEqual(JSON.parse(allowed.body), { status: 'ok', testFaresAllowed: true, unbilledTripsAllowed: false });
     const t = await startGeoApp({ config: { allowTestFares: false } });
     const blocked = await t.app.inject({ method: 'GET', url: '/healthz' });
-    assert.deepEqual(JSON.parse(blocked.body), { status: 'ok', testFaresAllowed: false });
+    assert.deepEqual(JSON.parse(blocked.body), { status: 'ok', testFaresAllowed: false, unbilledTripsAllowed: false });
   });
 
   test('GET /v1/categories: só as LIGADAS, na ordem da tela, na forma do contrato', async () => {
