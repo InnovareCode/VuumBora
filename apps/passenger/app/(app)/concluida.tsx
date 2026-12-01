@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CheckCircle, LifeBuoy, Receipt, Star } from 'lucide-react-native';
+import { CheckCircle, Heart, LifeBuoy, Receipt, Star } from 'lucide-react-native';
 import {
   AppShell,
   FooterActions,
@@ -43,6 +43,10 @@ const COMMENT_MAX_LENGTH = 500;
  * só total + forma de pagamento, atrás de UMA linha "Ver comprovante" (§11.3); "Preciso de
  * ajuda" sem ação → `ListRow` real para `/ajuda` (§11.2); sem `ScreenHeader` (não há pra onde
  * voltar, D-32 da mesma régua das telas de corrida).
+ *
+ * M5 §9 (fatia C9): a avaliação chama `PassengerRidePort.rate()` de verdade (`submitRating` na
+ * store) — `favorite: true` favorita o motorista no MESMO golpe, sem chamada extra. Valor e
+ * comprovante continuam 100% FABRICADOS (sem `PaymentPort` real), por isso o `MockBadge`.
  */
 export default function TripCompletedScreen() {
   // `?devPhase=completed`: a captura de tela (`tools/qualidade-tela`) chega aqui sem passar
@@ -63,14 +67,17 @@ export default function TripCompletedScreen() {
 
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
+  const [favoriteChecked, setFavoriteChecked] = useState(false);
   const [receiptExpanded, setReceiptExpanded] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
+  const [toastMessage, setToastMessage] = useState('Avaliação enviada.');
+  const [submitting, setSubmitting] = useState(false);
 
   // `?devRated=1` (só com `devPhase=completed`): captura o estado "avaliada" sem precisar
   // simular o toque nas estrelas — mesmo espírito do `?devPhase`, SÓ `__DEV__`.
   useEffect(() => {
     if (!__DEV__ || devRated !== '1' || !receipt || ratingSubmitted) return;
-    submitRating(5, 'Ótima viagem!');
+    void submitRating(5, 'Ótima viagem!');
   }, [devRated, receipt, ratingSubmitted, submitRating]);
 
   useEffect(() => {
@@ -99,9 +106,12 @@ export default function TripCompletedScreen() {
   // formal demais pra pergunta de avaliação — "Roberto" basta.
   const driverFirstName = assignedDriver?.name.split(' ')[0] ?? 'o motorista';
 
-  function handleSubmitRating() {
-    if (stars === 0) return;
-    submitRating(stars, comment);
+  async function handleSubmitRating() {
+    if (stars === 0 || submitting) return;
+    setSubmitting(true);
+    const outcome = await submitRating(stars, comment, favoriteChecked);
+    setSubmitting(false);
+    setToastMessage(outcome === 'ok' ? 'Avaliação enviada.' : 'Não foi possível enviar sua avaliação agora. Tente de novo.');
     setToastVisible(true);
   }
 
@@ -123,8 +133,8 @@ export default function TripCompletedScreen() {
             <>
               <PrimaryButton
                 label="Enviar avaliação"
-                onPress={handleSubmitRating}
-                disabled={stars === 0}
+                onPress={() => void handleSubmitRating()}
+                disabled={stars === 0 || submitting}
                 accessibilityLabel={stars === 0 ? 'Enviar avaliação, indisponível: escolha de 1 a 5 estrelas' : 'Enviar avaliação da corrida'}
                 testID="submit-rating-button"
               />
@@ -169,6 +179,20 @@ export default function TripCompletedScreen() {
           <View style={styles.ratingSection}>
             <Text style={styles.sectionTitle}>Como foi a corrida com {driverFirstName}?</Text>
             <StarRating value={stars} onChange={setStars} size={32} icon={starIcon} accessibilityLabel="Avaliar a corrida de 1 a 5 estrelas" testID="rating-input" />
+            {assignedDriver ? (
+              // M5 §9: `rate({ favorite: true })` favorita o motorista no MESMO golpe da avaliação — não existe
+              // chamada separada aqui; o toque só guarda a escolha até "Enviar avaliação". `fullWidth`: `ratingSection`
+              // tem `alignItems: 'center'` (pros textos) — sem isto o cartão do `ListRow` encolheria pro conteúdo.
+              <View style={styles.fullWidth}>
+                <ListRow
+                  icon={<Heart size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+                  label={`Favoritar ${driverFirstName}`}
+                  toggle={{ value: favoriteChecked, onValueChange: setFavoriteChecked }}
+                  accessibilityLabel={`Favoritar ${driverFirstName} para corridas futuras`}
+                  testID="favorite-driver-toggle"
+                />
+              </View>
+            ) : null}
             {stars > 0 ? (
               <TextInput
                 label="Comentário (opcional)"
@@ -220,7 +244,7 @@ export default function TripCompletedScreen() {
         </View>
       </View>
 
-      <Toast message="Avaliação enviada." visible={toastVisible} onDismiss={() => setToastVisible(false)} testID="rating-sent-toast" />
+      <Toast message={toastMessage} visible={toastVisible} onDismiss={() => setToastVisible(false)} testID="rating-sent-toast" />
     </AppShell>
   );
 }

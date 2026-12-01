@@ -30,6 +30,7 @@ export default function RideScreen() {
   useDevRidePhaseOverride();
 
   const phase = useRideRequestStore((state) => state.phase);
+  const tripId = useRideRequestStore((state) => state.tripId);
   const origin = useRideRequestStore((state) => state.origin);
   const destination = useRideRequestStore((state) => state.destination);
   const requestedQuote = useRideRequestStore((state) => state.requestedQuote);
@@ -223,7 +224,7 @@ export default function RideScreen() {
           // "Ligar 190" no MESMO rodapé fixo da P08 (ressalva da Íris, portão da onda 4): dentro do painel que rola, a
           // faixa "Sem conexão" o empurrava para baixo da dobra a 320 — e sem rede é justamente quando ele mais importa.
           <FooterActions testID="in-progress-footer">
-            <EmergencyCallRow testID="in-progress-emergency-row" />
+            <EmergencyCallRow tripId={tripId} testID="in-progress-emergency-row" />
           </FooterActions>
         }
       >
@@ -273,7 +274,7 @@ export default function RideScreen() {
         // com o bloco do código de embarque, os dois ficavam abaixo da dobra em 320-390px no
         // estado "chegou" dentro do conteúdo que rola.
         <FooterActions testID="assigned-driver-footer">
-          <EmergencyCallRow testID="assigned-driver-emergency-row" />
+          <EmergencyCallRow tripId={tripId} testID="assigned-driver-emergency-row" />
           {cancellable ? (
             <>
               <DangerButton

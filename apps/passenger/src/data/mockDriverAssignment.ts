@@ -1,3 +1,5 @@
+import type { TripDriverSummary } from '@vuumbora/api-client/passenger';
+
 /**
  * Motorista atribuído de DEMONSTRAÇÃO (P08/P09) — sem `DriverMatchingPort` real
  * implementado ainda (pendência da Vega: o backend que de fato encontra e atribui um
@@ -27,3 +29,24 @@ export const MOCK_ASSIGNED_DRIVER: AssignedDriverInfo = {
   vehicleColor: 'Branco',
   plate: 'NTL4F27',
 };
+
+/**
+ * Reconstrói o motorista exibível a partir do `TripDriverSummary` do CONTRATO (M5 §9) — usado ao
+ * reabrir a corrida pela `current()` (C9), quando a tela não tem o objeto de demonstração completo
+ * à mão, só o que o snapshot do servidor trouxe. O contrato só promete `driverId`/`firstName`/
+ * `plate`; `vehicleModel`/`vehicleColor`/`rating` são OPCIONAIS nele (ainda não preenchidos pelo
+ * mock em todo `setDriverSummary`, ver `rideSimulator.ts`). Mesmo `driverId` do motorista de
+ * demonstração → devolve o objeto completo (nome inteiro, nota, veículo) em vez de truncar para o
+ * primeiro nome só porque o snapshot não carrega sobrenome.
+ */
+export function toAssignedDriverInfo(summary: TripDriverSummary): AssignedDriverInfo {
+  if (summary.driverId === MOCK_ASSIGNED_DRIVER.driverId) return MOCK_ASSIGNED_DRIVER;
+  return {
+    driverId: summary.driverId,
+    name: summary.firstName,
+    rating: summary.rating ?? MOCK_ASSIGNED_DRIVER.rating,
+    vehicleModel: summary.vehicleModel ?? 'Veículo não informado',
+    vehicleColor: summary.vehicleColor ?? '—',
+    plate: summary.plate,
+  };
+}

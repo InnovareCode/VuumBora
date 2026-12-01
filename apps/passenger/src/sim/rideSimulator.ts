@@ -31,6 +31,7 @@
  * No M5, `POST /v1/trips` recebe o `quoteId` + `signature` da cotação nova e esta ponte some.
  */
 import type { Place, TripId, TripStatus } from '@vuumbora/domain';
+import type { TripFailureReason } from '@vuumbora/api-client/trip';
 import { uuid } from 'expo';
 import { passengerRide } from '../ride/passengerRideClient';
 import { MOCK_ASSIGNED_DRIVER, type AssignedDriverInfo } from '../data/mockDriverAssignment';
@@ -48,6 +49,14 @@ export interface RideSimulationCallbacks {
   readonly onStatus: (status: TripStatus) => void;
   /** `port.request` recusou (cotação vencida, categoria desligada entre a cotação e o pedido, etc.). */
   readonly onRequestFailed: () => void;
+  /** `port.request` aceitou: o `tripId` real do mock, pra quem precisa dele depois (`rate`, `sos`, `current`). */
+  readonly onTripCreated: (tripId: TripId) => void;
+  /**
+   * A corrida chegou a `failed` (M5 §9/N14 — hoje só por `search_timeout`, fora desta fatia).
+   * Lido de `port.status()` no instante do evento, nunca inventado aqui — mesmo motivo do
+   * `pickupCode` em `onPickupCode`.
+   */
+  readonly onFailed: (reason: TripFailureReason | undefined) => void;
   readonly onDriverAssigned: (driver: AssignedDriverInfo, pickupEtaMinutes: number) => void;
   readonly onPickupEta: (minutes: number) => void;
   /** Código de embarque (D-12) lido de `port.status()`: o mock só o devolve de `driver_assigned` a `driver_arrived`. */
@@ -119,6 +128,37 @@ export function startRideSimulation(input: RideSimulationInput, callbacks: RideS
   });
 }
 
+/**
+ * Assina `status` de uma corrida JÁ existente no mock e repassa a `callbacks.onStatus`; ao ver
+ * `failed`, busca o motivo em `port.status()` (M5 §9/N14) e chama `callbacks.onFailed` — o evento
+ * de tempo real não carrega `failureReason` (só o snapshot, igual ao `pickupCode`).
+ */
+function subscribeStatus(tripId: TripId, myGeneration: number, callbacks: Pick<RideSimulationCallbacks, 'onStatus' | 'onFailed'>): () => void {
+  return passengerRide.port.subscribe(tripId, (event) => {
+    if (event.type !== 'status') return;
+    callbacks.onStatus(event.status);
+    if (event.status !== 'failed') return;
+    void passengerRide.port.status(tripId).then((result) => {
+      if (myGeneration !== generation) return;
+      callbacks.onFailed(result.ok ? result.data.failureReason : undefined);
+    });
+  });
+}
+
+/**
+ * Reabre a assinatura de uma corrida NÃO terminal que o `GET /v1/trips/current` (M5 §9) devolveu —
+ * a store já reconstruiu `phase`/`driver`/`pickupCode` a partir do snapshot; esta função só liga de
+ * novo o fio de eventos pra fase seguir viva daqui pra frente. Nunca agenda passo nenhum (ao
+ * contrário de `startRideSimulation`): quem fez a corrida progredir até aqui não foi este módulo
+ * reaberto agora, e forçar uma progressão nova duplicaria o avanço.
+ */
+export function resumeRideSubscription(tripId: TripId, callbacks: Pick<RideSimulationCallbacks, 'onStatus' | 'onFailed'>): void {
+  stopRideSimulation();
+  const myGeneration = generation;
+  activeTripId = tripId;
+  unsubscribe = subscribeStatus(tripId, myGeneration, callbacks);
+}
+
 /** Ponte até o M5 (ver o cabeçalho): o `quoteId` da cotação ANTIGA para a mesma categoria e o mesmo trajeto. */
 async function legacyQuoteIdFor(input: RideSimulationInput): Promise<string | undefined> {
   const legacy = await passengerRide.port.quote({ origin: input.origin, destination: input.destination });
@@ -144,13 +184,12 @@ async function bootstrap(input: RideSimulationInput, callbacks: RideSimulationCa
 
   const tripId = requested.data.tripId;
   activeTripId = tripId;
+  callbacks.onTripCreated(tripId);
   // Alcança a fase que a store JÁ mostra (`searching_driver`, aplicada de forma síncrona em
   // `requestRide` antes deste bootstrap terminar) — assina DEPOIS, pra não entregar um evento
   // `status: 'requested'` que faria a fase local andar pra trás por um instante.
   passengerRide.control.advance(tripId, 'searching_driver');
-  unsubscribe = passengerRide.port.subscribe(tripId, (event) => {
-    if (event.type === 'status') callbacks.onStatus(event.status);
-  });
+  unsubscribe = subscribeStatus(tripId, myGeneration, callbacks);
 
   scheduleStep(tripId, myGeneration, callbacks, 'driver_assigned', STEP_DELAY_MS, MOCK_ASSIGNED_DRIVER.driverId, () => {
     callbacks.onDriverAssigned(MOCK_ASSIGNED_DRIVER, 6);

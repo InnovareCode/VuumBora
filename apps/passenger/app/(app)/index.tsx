@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { Briefcase, Home as HomeIcon, Star } from 'lucide-react-native';
 import type { Place } from '@vuumbora/domain';
@@ -12,6 +12,7 @@ import { DestinationSearchBar } from '../../src/components/home/DestinationSearc
 import { QuickAccessGrid, type QuickAccessItem } from '../../src/components/home/QuickAccessGrid';
 import { MOCK_SAVED_PLACES } from '../../src/data/mockPlaces';
 import { useDevGeoParams } from '../../src/dev/devGeo';
+import { seedResumableTrip } from '../../src/dev/useDevResumeSeed';
 import { useCurrentLocationPlace, useLocationStore } from '../../src/location/useLocationStore';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
 import { useSession } from '../../src/session/SessionProvider';
@@ -32,11 +33,13 @@ function findSavedPlace(label: string) {
  */
 export default function PassengerHomeScreen() {
   useDevGeoParams('reverse');
+  const { devResume } = useLocalSearchParams<{ devResume?: string }>();
 
   const { mode: sessionMode } = useSession();
   const destination = useRideRequestStore((state) => state.destination);
   const setRoute = useRideRequestStore((state) => state.setRoute);
   const setDestination = useRideRequestStore((state) => state.setDestination);
+  const resumeActiveTrip = useRideRequestStore((state) => state.resumeActiveTrip);
 
   const locationStatus = useLocationStore((state) => state.status);
   const placeStatus = useLocationStore((state) => state.placeStatus);
@@ -52,6 +55,23 @@ export default function PassengerHomeScreen() {
   useEffect(() => {
     ensureLocationStarted();
   }, [ensureLocationStarted]);
+
+  // `GET /v1/trips/current` (M5 §9) — se o passageiro abre o app (ou volta pra Home) com uma
+  // corrida NÃO terminal ainda viva no servidor, reabre direto na tela certa em vez de deixar a
+  // pessoa achar que precisa pedir de novo. `hasCheckedResume` garante só UMA consulta por
+  // montagem desta tela (não a cada re-render). `?devResume=1` (só `__DEV__`) semeia essa corrida
+  // no mock ANTES da consulta — ver `useDevResumeSeed.ts`.
+  const hasCheckedResume = useRef(false);
+  useEffect(() => {
+    if (hasCheckedResume.current) return;
+    hasCheckedResume.current = true;
+    async function run() {
+      if (__DEV__ && devResume === '1') await seedResumableTrip();
+      const resumed = await resumeActiveTrip();
+      if (resumed) router.replace('/corrida');
+    }
+    void run();
+  }, [devResume, resumeActiveTrip]);
 
   /**
    * Atalho com lugar salvo: com a posição do aparelho, o trajeto já está completo e vai direto para a P05 (ficha §6).

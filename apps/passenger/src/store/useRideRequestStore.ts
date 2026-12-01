@@ -1,15 +1,18 @@
 import { create } from 'zustand';
-import { isQuoteExpired, type Place } from '@vuumbora/domain';
+import { isQuoteExpired, type Place, type TripId } from '@vuumbora/domain';
 import { canRequestRide, transitionRide, type PassengerTripPhase, type RideDraft } from '@vuumbora/domain/passenger';
 import type { ApiError } from '@vuumbora/api-client';
 import type { FareQuote, QuoteRoute, RideCategory } from '@vuumbora/api-client/passenger';
-import type { AssignedDriverInfo } from '../data/mockDriverAssignment';
+import type { TripFailureReason } from '@vuumbora/api-client/trip';
+import { toAssignedDriverInfo, type AssignedDriverInfo } from '../data/mockDriverAssignment';
 import { buildMockReceipt, type TripReceipt } from '../data/mockTripReceipt';
 import { geoPort, quotePort } from '../geo/geoClient';
 import { toQuotePoint } from '../geo/geoFormat';
 import { geoProblemKey } from '../geo/geoProblems';
 import { selectCategoryAfterQuote } from './quoteSelection';
-import { cancelActiveRide, startRideSimulation, stopRideSimulation } from '../sim/rideSimulator';
+import { passengerRide } from '../ride/passengerRideClient';
+import { cancelActiveRide, resumeRideSubscription, startRideSimulation, stopRideSimulation } from '../sim/rideSimulator';
+import { uuid } from 'expo';
 
 /**
  * Estado do PEDIDO/JORNADA DE CORRIDA, compartilhado entre Início (P03), Destino (P04), Categoria (P05), Confirmação
@@ -47,6 +50,9 @@ export type ConfirmQuoteOutcome =
   | { readonly status: 'error'; readonly error: ApiError }
   | { readonly status: 'no_quote' };
 
+/** `submitRating` chama o `rate()` real do contrato (M5 §9) — a tela decide o toast a partir disto. */
+export type SubmitRatingOutcome = 'ok' | 'error';
+
 export interface RideRequestState {
   readonly origin?: Place | undefined;
   readonly destination?: Place | undefined;
@@ -74,9 +80,17 @@ export interface RideRequestState {
   /** A cotação de fato usada no pedido: é dela que o comprovante tira o valor (preço fechado, D-06). */
   readonly requestedQuote?: FareQuote | undefined;
 
+  /**
+   * `tripId` da corrida ATUAL no mock do contrato (M5 §9) — nunca exibido em tela, só para chamar
+   * `rate()`/`sos()`/`share()` depois. Vem de `onTripCreated` (pedido novo) ou de `current()`
+   * (reabertura, `resumeActiveTrip`).
+   */
+  readonly tripId?: TripId | undefined;
   readonly assignedDriver?: AssignedDriverInfo | undefined;
   /** Código de embarque (D-12) do `snapshot.pickupCode`: só existe de `driver_assigned` a `driver_arrived`. */
   readonly pickupCode?: string | undefined;
+  /** Só em `status: 'failed'` (M5 §9/N14) — hoje só existe `'no_driver_found'`. */
+  readonly failureReason?: TripFailureReason | undefined;
   /** Minutos estimados até o EMBARQUE (P08) — simulado (o despacho é M5). */
   readonly pickupEtaMinutes?: number | undefined;
   /** Minutos estimados até o DESTINO (P09) — simulado (o despacho é M5). */
@@ -104,10 +118,23 @@ export interface RideRequestState {
   requestRide(): void;
   /** Cancela a corrida/busca e volta para o rascunho (mantém origem/destino/categoria/pagamento). */
   cancelSearch(): void;
-  /** Guarda a avaliação (sem backend real — ver especificacoes/PASSAGEIRO.md). */
-  submitRating(stars: number, comment?: string): void;
+  /**
+   * `POST /v1/trips/:id/rating` (M5 §9) — `favorite: true` favorita o motorista no mesmo golpe
+   * (nenhuma chamada extra: o contrato já faz isso). Sem `tripId` (defensivo, não devia acontecer
+   * em `completed`), não chama o servidor e devolve `'error'`.
+   */
+  submitRating(stars: number, comment?: string, favorite?: boolean): Promise<SubmitRatingOutcome>;
   /** Depois da P10: limpa a jornada concluída e volta pro rascunho pra uma nova corrida. */
   startNewRide(): void;
+  /**
+   * `GET /v1/trips/current` (M5 §9) — pergunta ao mock se este passageiro tem corrida NÃO
+   * terminal e, se tiver, reconstrói `phase`/`tripId`/`assignedDriver`/`pickupCode`/
+   * `failureReason` a partir do snapshot e liga de novo a assinatura de eventos
+   * (`resumeRideSubscription`). Devolve `true` só quando havia corrida pra reabrir — quem chama
+   * decide a navegação (`/corrida`). Nunca pisa num `phase` que já não é `draft` (corrida local já
+   * em andamento não é sobrescrita por uma consulta ao servidor).
+   */
+  resumeActiveTrip(): Promise<boolean>;
 }
 
 /** Invalida uma resposta de cotação que chegou depois de uma mais nova já ter sido pedida. */
@@ -254,8 +281,10 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       phase: toSearching.state,
       requestedQuote: selectedQuote,
       priceUpdated: false,
+      tripId: undefined,
       assignedDriver: undefined,
       pickupCode: undefined,
+      failureReason: undefined,
       pickupEtaMinutes: undefined,
       tripEtaMinutes: undefined,
       tripProgressPercent: 0,
@@ -270,10 +299,13 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
         onStatus: (status) => set({ phase: status }),
         onRequestFailed: () => {
           // `port.request` recusou — vai pra `failed` (transição válida a partir de `searching_driver`) em vez de ficar
-          // preso numa busca que nunca vai avançar.
+          // preso numa busca que nunca vai avançar. Sem `tripId` (a corrida não chegou a existir no mock), não há
+          // `failureReason` de servidor — é um motivo local, diferente de N14.
           const toFailed = transitionRide(get().phase, 'failed');
-          if (toFailed.ok) set({ phase: toFailed.state });
+          if (toFailed.ok) set({ phase: toFailed.state, failureReason: undefined });
         },
+        onTripCreated: (tripId) => set({ tripId }),
+        onFailed: (reason) => set({ failureReason: reason }),
         onDriverAssigned: (driver, pickupEtaMinutes) => set({ assignedDriver: driver, pickupEtaMinutes }),
         onPickupEta: (minutes) => set({ pickupEtaMinutes: minutes }),
         onPickupCode: (code) => set({ pickupCode: code }),
@@ -293,8 +325,10 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
     cancelActiveRide();
     set({
       phase: 'draft',
+      tripId: undefined,
       assignedDriver: undefined,
       pickupCode: undefined,
+      failureReason: undefined,
       pickupEtaMinutes: undefined,
       tripEtaMinutes: undefined,
       tripProgressPercent: 0,
@@ -302,12 +336,18 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
     });
   },
 
-  submitRating: (stars, comment) => {
+  submitRating: async (stars, comment, favorite) => {
+    const { tripId } = get();
     const trimmed = comment?.trim();
+    // Defensivo (não devia acontecer em `completed`): sem `tripId`, não há corrida pra avaliar no servidor.
+    if (!tripId) return 'error';
+    const result = await passengerRide.port.rate(tripId, { stars, ...(favorite !== undefined ? { favorite } : {}) }, uuid.v4());
+    if (!result.ok) return 'error';
     set({
       rating: { stars, ...(trimmed ? { comment: trimmed } : {}) },
       ratingSubmitted: true,
     });
+    return 'ok';
   },
 
   startNewRide: () => {
@@ -323,8 +363,10 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       priceUpdated: false,
       requestedQuote: undefined,
       phase: 'draft',
+      tripId: undefined,
       assignedDriver: undefined,
       pickupCode: undefined,
+      failureReason: undefined,
       pickupEtaMinutes: undefined,
       tripEtaMinutes: undefined,
       tripProgressPercent: 0,
@@ -332,6 +374,28 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       rating: undefined,
       ratingSubmitted: false,
     });
+  },
+
+  resumeActiveTrip: async () => {
+    // Nunca pisa numa corrida local já em andamento — só vale a partir do rascunho (app recém-aberto).
+    if (get().phase !== 'draft') return false;
+    const result = await passengerRide.port.current();
+    if (!result.ok || !result.data) return false;
+    const snapshot = result.data;
+    if (get().phase !== 'draft') return false; // a store pode ter avançado enquanto a consulta ia e voltava
+
+    set({
+      phase: snapshot.status,
+      tripId: snapshot.tripId,
+      assignedDriver: snapshot.driver ? toAssignedDriverInfo(snapshot.driver) : undefined,
+      pickupCode: snapshot.pickupCode,
+      failureReason: snapshot.failureReason,
+    });
+    resumeRideSubscription(snapshot.tripId, {
+      onStatus: (status) => set({ phase: status }),
+      onFailed: (reason) => set({ failureReason: reason }),
+    });
+    return true;
   },
 }));
 

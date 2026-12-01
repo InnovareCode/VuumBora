@@ -54,8 +54,17 @@ export const SearchingPanel = memo(function SearchingPanel({
         <Text style={styles.outcomeTitle} accessibilityRole="header">
           Nenhum motorista disponível agora
         </Text>
-        <Text style={styles.outcomeSupport}>Tente de novo em alguns minutos.</Text>
-        <PrimaryButton label="Tentar de novo" onPress={onRetry} accessibilityLabel="Tentar pedir corrida de novo" testID="retry-request-button" />
+        <Text style={styles.outcomeSupport}>
+          Ninguém aceitou o pedido nessa categoria. Tente outra categoria ou volte a pedir em alguns minutos.
+        </Text>
+        {/* N15 (`docs/plano-m5.md`): não existe "trocar categoria" na MESMA corrida — isto manda pra P05, que cota e pede
+            de novo. Rótulo explícito (não "Tentar de novo") pra deixar claro que é um pedido NOVO. */}
+        <PrimaryButton
+          label="Cotar outra categoria"
+          onPress={onRetry}
+          accessibilityLabel="Cotar outra categoria de corrida"
+          testID="retry-request-button"
+        />
         <LinkButton label="Voltar ao início" onPress={onBackHome} accessibilityLabel="Voltar para a tela inicial" testID="back-home-link" />
       </View>
     );

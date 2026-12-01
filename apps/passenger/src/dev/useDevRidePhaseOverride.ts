@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
 import { useLocalSearchParams } from 'expo-router';
+import type { TripStatus } from '@vuumbora/domain';
 import { MOCK_SAVED_PLACES } from '../data/mockPlaces';
 import { MOCK_ASSIGNED_DRIVER } from '../data/mockDriverAssignment';
 import { buildMockReceipt } from '../data/mockTripReceipt';
+import { passengerRide } from '../ride/passengerRideClient';
 import { useRideRequestStore } from '../store/useRideRequestStore';
 import { stopRideSimulation } from '../sim/rideSimulator';
 import { devSampleOrigin } from './devGeo';
@@ -72,16 +74,27 @@ function applyDevPhase(phase: DevRidePhaseParam): void {
     case 'completed': {
       // P10 (`concluida.tsx`) chama este MESMO hook — precisa do recibo que `onCompleted` da
       // store monta de verdade (`buildMockReceipt` a partir da cotação REALMENTE pedida).
-      const requested = useRideRequestStore.getState().requestedQuote;
+      const { requestedQuote, tripId } = useRideRequestStore.getState();
+      if (tripId) {
+        // `?devRated=1` chama `submitRating` de verdade (M5 §9) — só funciona se a MESMA corrida
+        // do mock também estiver em `completed` (senão `rate()` devolve `not_completed`). Anda a
+        // cadeia real do grafo (`trip-lifecycle.ts`) em vez de pular — `control.advance` recusa
+        // qualquer passo fora dela, igual faria o domínio.
+        const path: readonly TripStatus[] = ['driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress', 'completed'];
+        for (const to of path) passengerRide.control.advance(tripId, to, to === 'driver_assigned' ? MOCK_ASSIGNED_DRIVER.driverId : undefined);
+      }
       useRideRequestStore.setState({
         phase: 'completed',
         assignedDriver: MOCK_ASSIGNED_DRIVER,
-        receipt: requested ? buildMockReceipt(requested.priceCents) : undefined,
+        receipt: requestedQuote ? buildMockReceipt(requestedQuote.priceCents) : undefined,
       });
       return;
     }
     case 'failed':
-      useRideRequestStore.setState({ phase: 'failed', assignedDriver: undefined });
+      // M5 §9/N14: hoje só existe este motivo (busca esgotada sem motorista) — o atalho de
+      // captura fixa o mesmo valor que `rideSimulator.ts` leria de `port.status()` num `failed`
+      // real, pra P07 mostrar a MESMA oferta de "cotar outra categoria" que o contrato produz.
+      useRideRequestStore.setState({ phase: 'failed', assignedDriver: undefined, failureReason: 'no_driver_found' });
       return;
     case 'cancelled':
       useRideRequestStore.setState({ phase: 'cancelled' });
@@ -106,6 +119,28 @@ function waitForQuote(timeoutMs = 4000): Promise<void> {
     const check = () => {
       const { quoteStatus } = useRideRequestStore.getState();
       if (quoteStatus === 'ready' || quoteStatus === 'error' || Date.now() > deadline) {
+        resolve();
+        return;
+      }
+      setTimeout(check, 30);
+    };
+    check();
+  });
+}
+
+/**
+ * Espera `onTripCreated` (`rideSimulator.ts`) marcar `tripId` na store, antes de `stopRideSimulation`
+ * congelar a simulação — sem isto, o `tripId` nunca chega (a corrida criada pelo `bootstrap` ainda
+ * está em voo quando a chamada seguinte mudaria a `generation` e o faria desistir em silêncio). Com
+ * `tripId`, a P10 (avaliação/favorito) e o "Ligar 190" desta captura chamam o MESMO contrato que o
+ * app chamaria de verdade, não ficam sem efeito.
+ */
+function waitForTripId(timeoutMs = 4000): Promise<void> {
+  return new Promise((resolve) => {
+    const deadline = Date.now() + timeoutMs;
+    const check = () => {
+      const { tripId } = useRideRequestStore.getState();
+      if (tripId !== undefined || Date.now() > deadline) {
         resolve();
         return;
       }
@@ -143,6 +178,8 @@ export function useDevRidePhaseOverride(): void {
       const afterQuote = useRideRequestStore.getState();
       if (afterQuote.quoteStatus !== 'ready' || afterQuote.fareQuotes.length === 0) return;
       afterQuote.requestRide();
+      await waitForTripId();
+      if (cancelled) return;
       stopRideSimulation();
       if (cancelled) return;
       applyDevPhase(phaseToApply);
