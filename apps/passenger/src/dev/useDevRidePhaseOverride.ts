@@ -81,7 +81,23 @@ function applyDevPhase(phase: DevRidePhaseParam): void {
         // cadeia real do grafo (`trip-lifecycle.ts`) em vez de pular — `control.advance` recusa
         // qualquer passo fora dela, igual faria o domínio.
         const path: readonly TripStatus[] = ['driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress', 'completed'];
-        for (const to of path) passengerRide.control.advance(tripId, to, to === 'driver_assigned' ? MOCK_ASSIGNED_DRIVER.driverId : undefined);
+        for (const to of path) {
+          passengerRide.control.advance(tripId, to, to === 'driver_assigned' ? MOCK_ASSIGNED_DRIVER.driverId : undefined);
+          if (to === 'driver_assigned') {
+            // Achado da Íris: sem isto, `historyEntries` fecha SEM `driver` (o mock só anexa o
+            // resumo por este chamado, nunca sozinho) — `rate({favorite:true})` acha a corrida,
+            // mas não acha QUEM favoritar, e o atalho de captura "mentia" (no fluxo real, com os
+            // timers de `rideSimulator.ts` rodando, `setDriverSummary` já era chamado e funcionava).
+            passengerRide.control.setDriverSummary(tripId, {
+              driverId: MOCK_ASSIGNED_DRIVER.driverId,
+              firstName: MOCK_ASSIGNED_DRIVER.name.split(' ')[0] ?? MOCK_ASSIGNED_DRIVER.name,
+              plate: MOCK_ASSIGNED_DRIVER.plate,
+              vehicleModel: MOCK_ASSIGNED_DRIVER.vehicleModel,
+              vehicleColor: MOCK_ASSIGNED_DRIVER.vehicleColor,
+              rating: MOCK_ASSIGNED_DRIVER.rating,
+            });
+          }
+        }
       }
       useRideRequestStore.setState({
         phase: 'completed',
@@ -90,12 +106,18 @@ function applyDevPhase(phase: DevRidePhaseParam): void {
       });
       return;
     }
-    case 'failed':
-      // M5 §9/N14: hoje só existe este motivo (busca esgotada sem motorista) — o atalho de
-      // captura fixa o mesmo valor que `rideSimulator.ts` leria de `port.status()` num `failed`
-      // real, pra P07 mostrar a MESMA oferta de "cotar outra categoria" que o contrato produz.
+    case 'failed': {
+      // M5 §9/N14: hoje só existe este motivo (busca esgotada sem motorista). Achado da Íris: sem
+      // `control.fail` a corrida do MOCK ficava presa em `searching_driver` enquanto a tela
+      // mostrava `failed` só localmente — "Cotar outra categoria" então batia em `409
+      // active_trip_exists` (I4: só uma corrida não-terminal por passageiro), porque pro mock a
+      // corrida antiga ainda estava viva. `control.fail` termina ELA de verdade (mesma validação
+      // de `search_timeout`), e só então `currentTripId` do mock conta como terminal.
+      const { tripId } = useRideRequestStore.getState();
+      if (tripId) passengerRide.control.fail(tripId, 'no_driver_found');
       useRideRequestStore.setState({ phase: 'failed', assignedDriver: undefined, failureReason: 'no_driver_found' });
       return;
+    }
     case 'cancelled':
       useRideRequestStore.setState({ phase: 'cancelled' });
       return;

@@ -71,3 +71,5 @@
 - [F1 anéis de foco admin + F2 contrato /me (30/11/2026)](project_f1_aneis_foco_admin_e_f2_contrato_me_qa.md) — ambas APROVADAS; sonda 32/32 + Tab/hover reais; mutação prova vazamento de PII pego pelo teste
 - [boxShadow "inset" confirma ring-inset sem pixel](feedback_boxshadow_inset_confirma_ring_inset_sem_pixel.md) — atalho pra geometria do anel; contraste continua exigindo pixel real
 - [PP-8 locationPort nativo + Copiar número (01/12/2026)](project_pp8_location_e_copiar_numero_qa.md) — APROVADO; fallback de window.open forçado e clipboard real provados, GPS nativo sem aparelho fica sem prova
+- [C9 P07-P10 passageiro QA (f51c125)](project_c9_p07_p10_qa.md) — REPROVADO: devPhase=failed deixa trip ativo no mock, active_trip_exists quebra "pedido novo"; favoritar/190/resumeActiveTrip provados de ponta a ponta
+- [Harness C9: pushState+popstate, CDP tel:, gancho de QA](feedback_harness_c9_devphase_e_navegacao_spa.md) — page.goto() mata sessao mock web; buraco recorrente em useDevRidePhaseOverride.ts

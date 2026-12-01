@@ -10,6 +10,7 @@ import { geoPort, quotePort } from '../geo/geoClient';
 import { toQuotePoint } from '../geo/geoFormat';
 import { geoProblemKey } from '../geo/geoProblems';
 import { selectCategoryAfterQuote } from './quoteSelection';
+import { canResumeActiveTrip } from './resumeGuard';
 import { passengerRide } from '../ride/passengerRideClient';
 import { cancelActiveRide, resumeRideSubscription, startRideSimulation, stopRideSimulation } from '../sim/rideSimulator';
 import { uuid } from 'expo';
@@ -378,11 +379,12 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
 
   resumeActiveTrip: async () => {
     // Nunca pisa numa corrida local já em andamento — só vale a partir do rascunho (app recém-aberto).
-    if (get().phase !== 'draft') return false;
+    // `canResumeActiveTrip` é testada à parte (`test/resumeGuard.test.mjs`, sem montar store/mock).
+    if (!canResumeActiveTrip(get().phase)) return false;
     const result = await passengerRide.port.current();
     if (!result.ok || !result.data) return false;
     const snapshot = result.data;
-    if (get().phase !== 'draft') return false; // a store pode ter avançado enquanto a consulta ia e voltava
+    if (!canResumeActiveTrip(get().phase)) return false; // a store pode ter avançado enquanto a consulta ia e voltava
 
     set({
       phase: snapshot.status,
