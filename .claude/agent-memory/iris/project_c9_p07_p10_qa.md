@@ -1,8 +1,29 @@
 ---
 name: project-c9-p07-p10-qa
-description: QA da fatia C9 (P07-P10 do passageiro, commit f51c125) — REPROVADO por bug real no atalho ?devPhase=failed; favoritar/190/resumeActiveTrip comprovados de ponta a ponta
+description: QA da fatia C9 (P07-P10 do passageiro) — f51c125 REPROVADO, d571805 APROVADO (fix revalidado clicando de verdade + teste de regressao provado por mutacao)
 metadata:
   type: project
+---
+
+**Revalidação em d571805 (mesmo dia) — APROVADO.** A Lyra corrigiu os dois achados:
+1. `case 'failed'` agora chama `passengerRide.control.fail(tripId, 'no_driver_found')` (não o
+   `control.advance(tripId,'failed')` que eu tinha testado na mão) — escolha MELHOR que a minha:
+   `control.fail` é a função dedicada (mesmo papel do `search_timeout`), grava `failureReason` no
+   registro ANTES do `setStatus`, com a mesma validação de domínio. Revalidei clicando o fluxo
+   INTEIRO (`?devPhase=failed` → "Cotar outra categoria" → categoria → confirmar → pedir): sem
+   409, tripId novo (`mock-6` ≠ `mock-3`), e confirmei que o trip antigo já estava
+   `{status:'failed', failureReason:'no_driver_found'}` no mock ANTES do clique.
+2. `case 'completed'` agora chama `control.setDriverSummary()` dentro do loop — revalidei: mesmo
+   via `?devPhase=completed` direto, `favoritePort.get()` agora devolve o motorista certo.
+3. Guarda extraída para `src/store/resumeGuard.ts` (`canResumeActiveTrip`) + 3 testes em
+   `test/resumeGuard.test.mjs`. Rodei a suíte (10/10) e MUTEI eu mesma (`return true` na guarda) —
+   2 dos 3 testes falham de verdade, confirmando o que ela alegou. Revalidei a corrida de
+   microtask (tentei quebrar de novo com a guarda nova) e o caminho feliz/recusa fora de draft:
+   os três continuam se sustentando depois do refactor.
+Favoritar/avaliação pelo fluxo 100% real (sem devPhase) e "Ligar 190" eram independentes dessas
+mudanças — revalidei só o favoritar (continua ok) e não repeti o 190 (nada tocou
+`EmergencyCallRow`).
+
 ---
 
 Validei commit `f51c125` (zona `apps/passenger`), os 4 pontos que a Lyra deixou sem clicar.
@@ -48,8 +69,10 @@ verdade: disparei `resumeActiveTrip()` com `phase: 'draft'` e, no MESMO tick ant
 meio-tempo. Caminho feliz (resume de verdade) também confirmado: reconstrói `phase`/`tripId`/
 `assignedDriver` certos a partir do snapshot do servidor.
 
-**Pendência registrada:** `apps/passenger/test/` só tem `quoteSelection.test.mjs` — ZERO teste de
-regressão pra `resumeActiveTrip` ou `submitRating`, como a própria Lyra avisou. Nenhum dos dois
-tem cobertura permanente ainda.
+**Pendência original:** `apps/passenger/test/` só tinha `quoteSelection.test.mjs` — ZERO teste de
+regressão pra `resumeActiveTrip` ou `submitRating`, como a própria Lyra avisou. **Fechada em
+d571805 pra `resumeActiveTrip`** (guarda extraída + 3 testes, mutação provada por mim). `submitRating`
+continua sem teste de regressão — pendência menor, não bloqueante (comportamento provado ao vivo
+duas vezes, mas sem rede de segurança pro futuro).
 
 Ver [[feedback-harness-c9-devphase-e-navegacao-spa]].

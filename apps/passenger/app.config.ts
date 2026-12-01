@@ -17,6 +17,10 @@ const config: ExpoConfig = {
     // Confirmado pelo dono em 22/11/2026 (DN-07, docs/decisoes-do-dono.md): mudar depois exige app novo na loja.
     bundleIdentifier: 'com.vuumbora.passenger',
     supportsTablet: false,
+    // Declara que o app nao usa criptografia fora das isencoes padrao — evita a pergunta de conformidade
+    // de exportacao a cada submissao. Definir a chave aqui e seguro: os plugins do Expo que tambem a
+    // gerenciam conferem `ios.infoPlist` antes de agir (F08, docs/ios-quando-comprar.md).
+    infoPlist: { ITSAppUsesNonExemptEncryption: false },
   },
   android: {
     // Confirmado pelo dono em 22/11/2026 (DN-07).
