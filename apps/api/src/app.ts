@@ -32,6 +32,7 @@ import { registerHealthRoute } from './routes/health-route.js';
 import { registerLegalRoutes } from './routes/legal-route.js';
 import { registerR0WsEchoRoute, shouldEnableR0WsEcho } from './routes/realtime-echo-route.js';
 import { registerWaitlistRoute } from './routes/waitlist-route.js';
+import { registerAdminTripRoutes, registerDriverTripRoutes, registerPassengerTripRoutes } from './trips/index.js';
 
 /**
  * Corta a querystring antes de logar. O pino registra `req.url` inteiro em
@@ -279,10 +280,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       credentials: false,
     });
 
+    // Uma leitura só (N17/H0): healthz e o núcleo da corrida (abaixo) nunca podem divergir sobre a flag.
+    const allowUnbilledTrips = unbilledTripsAllowedFromEnv(instance);
     registerHealthRoute(instance, {
       ttlMs: env.HEALTHZ_CACHE_SECONDS * 1000,
       testFaresAllowed: geo.config.allowTestFares,
-      unbilledTripsAllowed: unbilledTripsAllowedFromEnv(instance),
+      unbilledTripsAllowed: allowUnbilledTrips,
     });
     registerWaitlistRoute(instance);
     registerDriverApplicationRoute(instance);
@@ -295,6 +298,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerDriverRoutes(instance, { legal, documents });
     // Busca, área, categorias e cotação do passageiro (M4, fatias G3/G4): Bearer de conta, mesma família pública.
     registerGeoRoutes(instance, geo);
+    // Núcleo da corrida (M5, fatia C4): Bearer de conta, mesma família pública. N17: fora da homologação,
+    // `POST /v1/trips` responde 503.
+    registerPassengerTripRoutes(instance, { pool, log: instance.log, legal, allowUnbilledTrips });
+    registerDriverTripRoutes(instance, { pool, log: instance.log });
   });
 
   // `prefix: '/v1/admin'` não é só estética: `@fastify/cors` registra uma
@@ -340,6 +347,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerAdminUserActivationRoute(instance, {
       config: { rateLimit: { max: env.ADMIN_LOGIN_RATE_LIMIT_MAX, timeWindow: env.ADMIN_LOGIN_RATE_LIMIT_WINDOW_MINUTES * 60 * 1000, keyGenerator: routeRateLimitKey } },
     });
+    // Operação ao vivo da corrida (M5, fatia C4, N18): dono/operacao.
+    registerAdminTripRoutes(instance, { pool, log: instance.log });
   }, { prefix: '/v1/admin' });
 
   return app;

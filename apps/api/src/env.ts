@@ -135,6 +135,13 @@ const schema = z.object({
   /** Teto por CONTA de pedidos de URL de envio de documento (`POST /v1/driver/documents/upload-url`) por hora. */
   DRIVER_UPLOAD_URLS_PER_HOUR: z.coerce.number().int().positive().default(30),
 
+  /**
+   * Rotas de corrida do passageiro e do motorista (`/v1/trips*`, `/v1/driver/trips*`, M5 fatia C4): cota própria
+   * POR ROTA, por minuto, por IPv4 ou /64 IPv6 — mesmo padrão de `DRIVER_ROUTES_RATE_LIMIT_MAX` (acima do que uma
+   * pessoa usa de verdade; o que protege de martelo é isolar o balde desta rota do balde global).
+   */
+  TRIP_ROUTES_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
+
   /** Rota separada (`/v1/driver-applications`) — limite próprio, mesmo padrão da lista de espera. */
   DRIVER_APPLICATION_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
   DRIVER_APPLICATION_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(10),

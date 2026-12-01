@@ -99,6 +99,22 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'GET /v1/categories': { kind: 'account-exempt', reason: 'categorias ligadas: leitura de catálogo, não cria compromisso' },
   'POST /v1/quotes': { kind: 'account-exempt', reason: 'cotação é preço, não pedido: o compromisso é o POST /v1/trips (M5), que consome a cotação' },
   'GET /v1/quotes/:id': { kind: 'account-exempt', reason: 'leitura da própria cotação: não cria compromisso' },
+
+  // Núcleo da corrida (M5, fatia C4). `POST /v1/trips` é o PEDIDO em si — a primeira rota de compromisso
+  // de verdade do passageiro (consome a cotação, abre a busca). As demais só leem ou encerram uma corrida
+  // já existente — "nunca em rota que mexe em viagem em andamento... concluir, cancelar" (hooks/require-current-consent.ts).
+  'POST /v1/trips': { kind: 'account-gated' },
+  'GET /v1/trips/:id': { kind: 'account-exempt', reason: 'leitura da própria corrida: não cria compromisso' },
+  'GET /v1/trips/current': { kind: 'account-exempt', reason: 'leitura da própria corrida: não cria compromisso' },
+  'GET /v1/trips': { kind: 'account-exempt', reason: 'histórico: leitura, não cria compromisso' },
+  'POST /v1/trips/:id/cancel': { kind: 'account-exempt', reason: 'cancelar é o oposto de um compromisso novo' },
+  'GET /v1/driver/trips/:id': { kind: 'account-exempt', reason: 'leitura da corrida já atribuída: não cria compromisso' },
+  'GET /v1/driver/trips/current': { kind: 'account-exempt', reason: 'leitura da corrida já atribuída: não cria compromisso' },
+  'GET /v1/driver/trips': { kind: 'account-exempt', reason: 'histórico: leitura, não cria compromisso' },
+  'POST /v1/driver/trips/:id/arrived': { kind: 'account-exempt', reason: 'continuação de corrida já aceita (fora de C4, a aceita é o despacho/C5): não é compromisso novo' },
+  'POST /v1/driver/trips/:id/start': { kind: 'account-exempt', reason: 'continuação de corrida já aceita: não é compromisso novo' },
+  'POST /v1/driver/trips/:id/complete': { kind: 'account-exempt', reason: 'concluir corrida: nunca bloqueado por aceite pendente (mesmo espírito do comentário do portão)' },
+  'POST /v1/driver/trips/:id/cancel': { kind: 'account-exempt', reason: 'cancelar/devolver corrida: nunca bloqueado por aceite pendente' },
 };
 
 /** Fases em que uma função pode autenticar a requisição, na ordem em que o Fastify as roda. */

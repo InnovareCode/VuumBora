@@ -38,3 +38,4 @@
 - [M5 C0 — contrato da corrida (01/12)](project_m5_c0_contrato_corrida.md) — N18, current()x3, RealtimeConnection genérico sem extends, paymentMethodId não travado, SafetyPort/FavoriteDriverPort
 - [M5 C0b — o contrato que faltou (01/12)](project_m5_c0b_contrato_corrida_faltante.md) — AdminTripPort (N18 pela porta), DriverPreferencesPort.get(), TripSharePort/PublicShareViewPort; armadilha notFound() sem .code
 - [M5 C3 — fila de trabalhos e trabalhador (01/12)](project_m5_c3_fila_trabalhador.md) — SKIP LOCKED+transação longa, EventBus.ready, timer pendurado, prova com 2 processos reais + mutação
+- [M5 C4 — núcleo da corrida no servidor (02/12)](project_m5_c4_nucleo_corrida_servidor.md) — bug real de SAVEPOINT (23505 esperado poluindo a transação), idempotência admin não cabe na FK de accounts, receita completa de prova
