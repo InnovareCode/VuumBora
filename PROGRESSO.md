@@ -4,6 +4,38 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta e estimativa por etapa: [`docs/cronograma.md`](docs/cronograma.md)** (27/11/2026; os vereditos de 30/11 não mudaram a ordem das etapas).
 
+## Estado em 01/12/2026: dívidas curtas fechadas e o M5 começou
+
+**PP-8 fechado (`284ecef`), o último item solto da Etapa 3.** `locationPort.ts` do passageiro usa o `expo-location` de
+verdade (antes só respondia `unavailable`): permissão lida sem perguntar, posição guardada de até 60 s na leitura
+automática, prazo manual de 10 s, os quatro estados do contrato. "Copiar número" da P14 saiu de "só web" com o
+`expo-clipboard` atrás do `clipboardPort` (porta com versão web). Íris APROVADO com **mutação de prova** e leitura real
+da área de transferência em Chromium. **Sem prova:** GPS em aparelho — os 4 estados da P03 ficam para o build do F06.
+
+**M5 (S4) desenhado pela Nova: [`docs/plano-m5.md`](docs/plano-m5.md)** — 17 fatias (R0, H0, C0 a C15), caminho crítico
+C1 → C3 → C4 → C5 → C8. A garantia de **zero atribuição dupla fica no banco**, não no código: quatro índices únicos
+parciais (uma oferta pendente por corrida, uma por motorista, uma corrida ativa por motorista e uma por passageiro),
+aceite em dois `UPDATE` condicionais na mesma transação e gatilho recusando transição fora do grafo. Oferta: uma por vez,
+15 s de validade, 3 min de busca.
+
+**Decisões técnicas ratificadas pelo Atlas em 01/12:**
+- **N12 — `LISTEN/NOTIFY` do Postgres no lugar do Redis** (revisa o §13.2 do `plano-sistema.md`). O argumento antigo era
+  "o Redis já entra pelo pub/sub"; a Nova conferiu o `package.json` e isso **nunca virou código**. O `NOTIFY` é
+  transacional (o aviso nunca chega antes da verdade) e não acrescenta peça nova. Gatilho escrito para trazer o Redis:
+  p95 do aviso ao socket > 200 ms, ou > 1.000 motoristas online, ou segunda máquina de API — barato porque passa por uma
+  porta `EventBus` com um adaptador só.
+- **N18 — `in_progress → cancelled` só para admin/sistema.** Lacuna da F08: corrida travada em andamento bloqueava o
+  passageiro para sempre (`active_trip_exists`). A cobrança nesse caso é do M6.
+- **N19 — chegada/conclusão longe do ponto não bloqueiam no M5**: a distância vai para `trip_events.metadata` como sinal
+  de risco. Bloquear com GPS ruim em rua estreita trancaria a corrida. Dívida consciente.
+
+**Tempo real:** WebSocket **só** servidor → app; todo comando por REST com `Idempotency-Key`; posição sobe por HTTP em
+lote com fila persistente no aparelho (a trilha não ganha buraco por queda de rede — só se o Android matar a captura,
+que é o risco R1 e é o que o critério de campo mede).
+
+**A conferir (a Nova marcou como lembrança, não fato):** limite da Matrix do Mapbox (~60/min), corte de conexão ociosa da
+Cloudflare (~100 s) e se o serviço em primeiro plano do Android dispensa a permissão de localização em segundo plano.
+
 ## Estado em 30/11/2026: a fila da equipe esvaziou — o projeto espera o dono
 
 **Cinco missões fechadas hoje, todas com veredito APROVADO da Íris e nenhuma reprovação na primeira passada** (diferente

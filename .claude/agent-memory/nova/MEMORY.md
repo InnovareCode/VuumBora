@@ -6,3 +6,4 @@
 - [Gateway D-03](project_gateway_d03.md) — MP padrão se C1-C4, Pagar.me Flex a cotar, Asaas fora (Pix R$ 2,15 fixo); split sempre em centavos fixos (2026-11-22)
 - [Pesquisa web sem WebSearch](feedback_pesquisa_web_sem_ferramenta.md) — ferramentas web falham aqui; node fetch + DuckDuckGo HTML, `.md` no ReadMe, desescapar MP
 - [Plano M3/M4](project_plano_m3_m4.md) — N1-N9: documentos como dado, vínculo por e-mail, sem PostGIS, tarifa de teste bloqueada em prod, Magalu br-se1 (2026-11-27)
+- [Plano M5](project_plano_m5.md) — N10-N22: invariantes no banco, fila+NOTIFY no Postgres (revisa §13.2), WS só de descida, fatias R0/H0/C0-C15 (2026-12-01)
