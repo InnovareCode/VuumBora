@@ -90,7 +90,14 @@ const config: ExpoConfig = {
   },
   extra: {
     profile: 'passenger',
+    eas: {
+      // Projeto EAS criado em 01/12/2026 sob a conta de organizacao
+      // `innovarecodes-team`. O `eas init` NAO escreve em config dinamica
+      // (.ts): o id vem impresso por ele e e colado aqui a mao.
+      projectId: '64e81693-819e-41d7-a9fc-461681030366',
+    },
   },
+  owner: 'innovarecodes-team',
 };
 
 export default config;
