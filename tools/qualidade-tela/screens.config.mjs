@@ -548,6 +548,11 @@ export const TELAS = [
     pranchaArquivo: 'alvo_motorista_2026-11-22.png',
     // Ficha M06 §Alvo visual: recorte "Solicitação de Corrida", 1053,14,1281,462 + folga de 8px.
     recortePrancha: { x0: 1045, y0: 6, x1: 1289, y1: 470 },
+    // `sonda-rodape` (01/12/2026, rede permanente pro defeito "cartão de valor atrás do rodapé
+    // fixo" — já voltou 2x por causas diferentes): todo `?devEstado=` que a tela aceita, para o
+    // `oferta-card-valor` nunca mais nascer escondido atrás do `oferta-footer`/`oferta-revogada-
+    // footer` em repouso, em NENHUM deles. Ver `isDevState` em `app/(app)/oferta.tsx`.
+    estadosDev: ['padrao', 'aceitando', 'tomada', 'expirou', 'cancelada', 'zero', 'erro-rede', 'sem-rede', 'texto-longo'],
   },
   {
     id: 'M07',

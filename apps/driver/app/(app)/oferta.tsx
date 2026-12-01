@@ -110,6 +110,15 @@ export default function RideOfferScreen() {
     forcedState === 'cancelada' ? 'cancelled' : undefined,
   );
 
+  // Achado da Íris (2º ciclo, mesma M06): o aperto do `compactHeight` sozinho resolvia o bairro
+  // longo, mas não o RODAPÉ ficando mais alto — `acceptNetworkError` insere o `InlineAlert` DENTRO
+  // do `FooterActions` (não é um atalho só de dev: é o caminho real de "aceitar falhou por rede
+  // instável", o momento em que o motorista MAIS precisa ver o ganho antes de decidir de novo).
+  // `tallFooter` reage à CAUSA (a presença do alerta no rodapé), não a uma altura medida — hoje é a
+  // única coisa que engorda o rodapé nesta tela; se isso mudar no futuro, a sonda nova
+  // (`probes/ofertaValorAcimaDoRodape.mjs`) pega antes de virar reprovação de novo.
+  const tallFooter = compactHeight && acceptNetworkError;
+
   // Corrige `expiresAt` pelo desvio medido do relógio do servidor — o MESMO instante que o mock usa
   // para decidir expiração por baixo (`createRide`/`getServerClockOffsetMs`, `driverRideClient.ts`),
   // nunca o `Date.now()` puro do aparelho. `useSecondsUntil` é a MESMA leitura que o `OfferCountdown`
@@ -243,8 +252,15 @@ export default function RideOfferScreen() {
           testID="oferta-header"
         />
 
-        <View style={[styles.cardsBlock, compactHeight && styles.cardsBlockCompact, revokedReason && styles.cardsFaded]}>
-          <SurfaceRaised style={styles.card} testID="oferta-card-eta">
+        <View
+          style={[
+            styles.cardsBlock,
+            compactHeight && styles.cardsBlockCompact,
+            tallFooter && styles.cardsBlockTallFooter,
+            revokedReason && styles.cardsFaded,
+          ]}
+        >
+          <SurfaceRaised style={[styles.card, tallFooter && styles.cardTallFooter]} testID="oferta-card-eta">
             <View style={styles.etaRow}>
               <View style={styles.vehicleIcon}>
                 <Car size={24} color={theme.role.textSecondary} strokeWidth={1.75} />
@@ -258,7 +274,7 @@ export default function RideOfferScreen() {
             </View>
           </SurfaceRaised>
 
-          <SurfaceRaised style={styles.card} testID="oferta-card-rota">
+          <SurfaceRaised style={[styles.card, tallFooter && styles.cardTallFooter]} testID="oferta-card-rota">
             <View style={styles.routeRow}>
               <View style={[styles.dot, { backgroundColor: tokens.color.map.pickup }]} />
               <View style={styles.routeTextBlock}>
@@ -282,11 +298,14 @@ export default function RideOfferScreen() {
             </Text>
           </SurfaceRaised>
 
-          <SurfaceRaised style={[styles.card, styles.valueCard, compactHeight && styles.valueCardCompact]} testID="oferta-card-valor">
+          <SurfaceRaised
+            style={[styles.card, styles.valueCard, compactHeight && styles.valueCardCompact, tallFooter && styles.valueCardTallFooter]}
+            testID="oferta-card-valor"
+          >
             <MoneyText
               value={offer.estimatedPayout.amountCents / 100}
               label="Ganho estimado"
-              size={compactHeight ? 'title' : 'display'}
+              size={tallFooter ? 'subtitle' : compactHeight ? 'title' : 'display'}
               testID="oferta-valor"
             />
           </SurfaceRaised>
@@ -310,6 +329,11 @@ const styles = StyleSheet.create({
   // de valor aperta ainda mais (ver `valueCardCompact`), sem tocar nos cartões de
   // ETA/rota (não fazem parte do defeito, e têm o próprio texto a 2 linhas para caber).
   cardsBlockCompact: { gap: theme.spacing['1'] },
+  // 2º achado da Íris: o `compactHeight` sozinho não bastava quando o RODAPÉ também cresce
+  // (`InlineAlert` de erro de rede dentro do `FooterActions`, ver `tallFooter`) — aperta mais um
+  // degrau: zero vão entre os 3 cartões, e o padding vertical dos 3 (não só o de valor) também cede,
+  // já que o vão do `cardsBlockCompact` sozinho não sobra o bastante pra compensar o rodapé maior.
+  cardsBlockTallFooter: { gap: 0 },
   cardsFaded: { opacity: 0.4 },
   card: {
     borderRadius: theme.radius.lg,
@@ -319,6 +343,7 @@ const styles = StyleSheet.create({
     padding: theme.spacing['4'],
     gap: theme.spacing['2'],
   },
+  cardTallFooter: { paddingTop: theme.spacing['2'], paddingBottom: theme.spacing['2'] },
   etaRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
   vehicleIcon: {
     width: 48,
@@ -341,4 +366,7 @@ const styles = StyleSheet.create({
   // Padding vertical menor (só neste cartão — `card` continua igual para ETA/rota) +
   // `MoneyText size="title"` (ver JSX) é o que fecha a conta de altura em 320×568.
   valueCardCompact: { paddingTop: theme.spacing['1'], paddingBottom: theme.spacing['1'], marginTop: -theme.spacing['1'] },
+  // `tallFooter`: zero padding vertical (o `cardTallFooter` acima já reduziu, este some de vez só
+  // no cartão de valor) + sem o `marginTop` da compacta normal (o vão já é 0 por `cardsBlockTallFooter`).
+  valueCardTallFooter: { paddingTop: 0, paddingBottom: 0, marginTop: 0 },
 });

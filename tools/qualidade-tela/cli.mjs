@@ -10,6 +10,7 @@ import { BASELINE_DIR, SAIDA_DIR } from './lib/paths.mjs';
 import { capturarMatriz } from './lib/capture.mjs';
 import { compararMatriz } from './lib/compare.mjs';
 import { rodarSondasNaMatriz } from './lib/run-sondas.mjs';
+import { rodarSondaRodapeNaMatriz } from './lib/run-sonda-rodape.mjs';
 import { montarLadoALado } from './lib/side-by-side.mjs';
 
 const [, , comando, ...resto] = process.argv;
@@ -96,6 +97,20 @@ async function cmdSondas(opt) {
   console.log(`[qualidade-tela] sondas rodadas em ${resumo.length} combinações; resumo em ${saidaDir}/resumo-sondas.json`);
 }
 
+async function cmdSondaRodape(opt) {
+  const telas = filtrarTelas(opt);
+  const saidaDir = opt.saida ? path.resolve(opt.saida) : path.join(SAIDA_DIR, 'sondas');
+  const resumo = await rodarSondaRodapeNaMatriz({ telas, tamanhos: TAMANHOS, saidaDir });
+  const comAchado = resumo.filter((r) => r.achados.length > 0);
+  console.log(`[qualidade-tela] sonda-rodape: ${resumo.length} combinações (tela x devEstado x tamanho), resumo em ${saidaDir}/resumo-sonda-rodape.json`);
+  for (const r of comAchado) {
+    for (const a of r.achados) {
+      console.log(`[qualidade-tela] ACHADO ${r.id} devEstado=${r.estadoDev} ${r.tamanho.largura}x${r.tamanho.altura}: "${a.testID}" ${a.overlapPx}px atrás de "${a.rodapeTestID}"`);
+    }
+  }
+  if (comAchado.length > 0) process.exitCode = 1;
+}
+
 async function cmdLadoALado(opt) {
   const telas = filtrarTelas(opt);
   const capturaDir = opt.capturas ? path.resolve(opt.capturas) : path.join(SAIDA_DIR, 'capturas');
@@ -175,6 +190,11 @@ Comandos:
   sondas [--telas ...] [--app ...]
                              estilo, geometria, texto, contraste e foco (§14.3) — também sobe o
                              servidor dev de cada app (ex.: "sondas --app=admin" só o admin)
+  sonda-rodape [--telas ...] [--app ...]
+                             "conteúdo nomeado atrás do rodapé fixo, em repouso" — varre
+                             tela.estadosDev (todo ?devEstado= que a tela aceita) x 4 tamanhos.
+                             Só roda nas telas que declaram "estadosDev" em screens.config.mjs
+                             (hoje: M06). Sai com código 1 se achar alguma sobreposição.
   lado-a-lado [--telas ...] [--app ...]
                              G-07b: recorte da prancha + captura 390x844 lado a lado
   autoteste                  controle negativo: injeta uma mudança visual e prova que o comparador detecta
@@ -198,6 +218,7 @@ try {
     case 'linha-base': await cmdLinhaBase(opt); break;
     case 'comparar': await cmdComparar(opt); break;
     case 'sondas': await cmdSondas(opt); break;
+    case 'sonda-rodape': await cmdSondaRodape(opt); break;
     case 'lado-a-lado': await cmdLadoALado(opt); break;
     case 'autoteste': await cmdAutoteste(); break;
     case 'autoteste-links': await cmdAutotesteLinks(); break;

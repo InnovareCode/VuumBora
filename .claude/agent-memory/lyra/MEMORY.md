@@ -141,4 +141,5 @@
 - [P13 — e-mail e telefone reais (AccountWithConsent)](project_passageiro_p13_email_telefone.md) — telefone null→"Não informado", e-mail verificado→"• Verificado".
 - [PP-8 — locationPort nativo (expo-location) e Copiar número (clipboardPort)](project_pp8_location_nativa_e_copiar_numero.md) — não verificado em aparelho real.
 - [Forçar falha de `window.open` pra testar fallback](feedback_forcar_falha_window_open_para_testar_fallback.md) — prova "Copiar número" num Chromium real sem gancho de dev.
-- [M06: valor atrás do rodapé fixo a 320px com texto longo](bug_m06_valor_atras_rodape_320.md) — só `compactHeight`; corrigido isolado no cartão de valor + cardsBlock.
+- [M06: valor atrás do rodapé fixo a 320px com texto longo](bug_m06_valor_atras_rodape_320.md) — 2 ciclos (bairro longo, depois rodapé mais alto); sonda permanente `sonda-rodape`.
+- [Sonda `sobreposicoes` só compara irmãos tocáveis do mesmo pai](feedback_sonda_geometria_sobreposicoes_so_mesmo_pai.md) — por que nunca pegaria "atrás do rodapé fixo".
