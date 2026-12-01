@@ -171,6 +171,13 @@ IP em claro na auditoria do admin. **Apps em React Native para Android e iOS**
 e deixa a decisão 17, contas de loja da Apple e do Google, como bloqueio de iPhone real).
 
 **Decisões em aberto (do dono)**
+- **Endereço de origem e destino sobrevive à exclusão da conta (M5-C2b, 01/12/2026):**
+  hoje `trips` guarda rótulo, endereço e coordenadas de origem e destino **para
+  sempre**, sem anonimização quando o usuário exclui a conta. Isso é o precedente da
+  0022 (excluir é anonimizar a identificação, não apagar o histórico), e a base legal
+  passa a ser obrigação legal / disputa de cobrança, não consentimento. Se o jurídico
+  quiser anonimizar o endereço também, é migração nova — e aí precisa decidir o que
+  sobra para uma eventual disputa. Ninguém decidiu isso; está registrado, não resolvido.
 - **Validade do link de corrida compartilhada (M5-C2, 01/12/2026):** a migração 0029
   nasceu com `expires_at` em `now() + 24h`. Esse teto é **suposição do Cronos**, não
   decisão sua. A validade que a API realmente confere na leitura é "a corrida ainda
