@@ -80,6 +80,9 @@ export function replayFetch(source: ReplaySource = 'synthetic'): ReplayFetch {
 /** Configuração de geografia dos testes (token de mentira, segredo de teste, tarifa de teste liberada), com ajustes. */
 export function testGeoConfig(overrides: Partial<GeoConfig> = {}): GeoConfig {
   const { config } = loadGeoConfig({
+    // `loadHomologationFlags` (H0) le o NODE_ENV DESTA fonte, nao do processo: ausente = producao (falha fechada),
+    // e ai ALLOW_TEST_FARES volta false e toda cotacao de tarifa de teste da 503 fare_not_configured.
+    NODE_ENV: 'test',
     MAPBOX_SERVER_TOKEN: FAKE_TOKEN,
     QUOTE_SIGNING_SECRET: 'segredo-de-teste-da-cotacao-0123456789abcdef',
     ALLOW_TEST_FARES: 'true',
