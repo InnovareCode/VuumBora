@@ -4,6 +4,35 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta e estimativa por etapa: [`docs/cronograma.md`](docs/cronograma.md)** (27/11/2026; os vereditos de 30/11 não mudaram a ordem das etapas).
 
+## Estado em 01/12/2026 (fim do dia): a Onda 1 e metade da Onda 2 do M5
+
+**Fechado hoje, tudo em `main` com CI verde:**
+
+| Fatia | Entrega | Prova |
+|---|---|---|
+| **R0** | socket atrás do Traefik | 30 min vivo, 89 pings, sem queda; 3/3 reconexões; sem corte em 180 s ocioso |
+| **H0** | pilha de homologação | `hml.vuumbora.com.br` com as flags ligadas e produção recusando, no mesmo minuto |
+| **C0 / C0b** | contrato da corrida | api-client 532/532, domain 97/97 |
+| **C1 / C2 / C2b** | migrações 0027–0030 | suíte da API **783/783** contra Postgres real, rodada pelo Atlas |
+| **C3** | fila e trabalhador | dois processos reais do SO, 40 trabalhos, zero duplicata — com morte de mutante |
+| **C9** | P07–P10 do passageiro | **APROVADO** pela Íris clicando, depois de uma reprovação |
+| **F06 / F06b** | primeiros APKs Android | dois builds verdes no EAS, 20 min cada |
+| **F08** | iOS pronto sem a conta Apple | perfis validados contra o schema oficial |
+
+**Três armadilhas da mesma família, no mesmo dia** — o ambiente não declarando o que
+o código espera: `PORT` ausente no Easypanel (502 com o contêiner vivo), `NODE_ENV`
+ausente no `eas.json` (nossa própria trava disparando no EAS) e `NODE_ENV` ausente na
+fonte injetada dos testes (21 vermelhos no CI). Nos três, o código estava certo.
+
+**Erro de orquestração registrado:** o Atlas repetiu a tarde toda que "não há Postgres
+nesta máquina" e empurrou a prova das migrações para o CI. Há Postgres 18 instalado, e
+a equipe já usava. Resultado: a C2 foi para o `main` sem ninguém rodar nada, e quem
+achou o bug da FK foi o Vega, por acaso.
+
+**Próximo:** C4 (corrida no servidor) é o caminho crítico e destrava C5 e C6.
+
+---
+
 ## Estado em 01/12/2026: dívidas curtas fechadas e o M5 começou
 
 **PP-8 fechado (`284ecef`), o último item solto da Etapa 3.** `locationPort.ts` do passageiro usa o `expo-location` de
