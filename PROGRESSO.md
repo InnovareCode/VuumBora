@@ -4,6 +4,45 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta e estimativa por etapa: [`docs/cronograma.md`](docs/cronograma.md)** (27/11/2026; os vereditos de 30/11 não mudaram a ordem das etapas).
 
+## Estado em 02/12/2026 (manhã): a corrida é medida por nós, não pela Mapbox (M5-9)
+
+O dono autorizou a saída do travamento contratual do Mapbox que **não depende da Mapbox**.
+`trips.final_distance_m` deixou de copiar o resultado da Directions: agora é medido do
+rastro real do motorista (`trip_location_points`, 0028) entre `started_at` e
+`completed_at`, e `final_duration_s` é o nosso relógio. **O preço não mudou** — o
+passageiro paga o valor acordado na cotação (D-06), provado por teste.
+
+- Migração **0036** (+ rollback): `final_distance_source` (`measured_gps` |
+  `insufficient_track` | `implausible_track`), com CHECK que torna impossível no banco
+  salvar origem e valor se contradizendo. Regra N23: sem rastro em que confiar, o campo
+  fica NULL e a coluna diz por quê.
+- Dois defeitos achados na conferência e corrigidos na mesma rodada:
+  1. **O teto de 500 km prendia a corrida.** `final_distance_m` tem CHECK
+     `BETWEEN 0 AND 500000` na 0027; medindo rastro a soma é livre, e o UPDATE recusado
+     abortava a transação, deixando a corrida presa em `in_progress`. A Íris provou
+     quebrando a guarda de propósito: o `POST /complete` caiu com 503.
+  2. **A precisão do GPS nunca chegava pela rota.** O filtro de 75 m estava documentado e
+     nunca agia, porque `POST /v1/driver/locations` gravava `accuracy_m` fixo em NULL.
+     Corrigido nas quatro camadas.
+- **Causa de (2):** aquela rota não tinha nenhum teste de integração — os testes da trilha
+  inserem pontos por SQL direto. Primeiro teste pela porta da frente agora existe, com
+  prova por mutação.
+
+Conferido por mim (Atlas), não aceito de relato: **872 testes / 230 suítes / 0 falhas** em
+cluster Postgres limpo com as 36 migrações, e `npm run check` exit 0 nos 8 pacotes.
+
+### O que continua em aberto nesta frente
+- **Metade da exposição ao Mapbox segue de pé:** `fare_quotes.distance_m/duration_s`
+  guardam o resultado da Directions por até 30 dias para sustentar o preço acordado. Caso
+  diferente do histórico — ali o número é a base do combinado com o passageiro. Saídas
+  ainda não desenhadas.
+- **A licença comercial do app do motorista** (ponto (b) do M5-9) continua pendente do dono:
+  não é implementação, é conversa com a Mapbox ou leitura jurídica.
+- **A distância medida é auto-declarada pelo aparelho do motorista** e hoje não vale
+  dinheiro nenhum (o preço vem da cotação e a coluna não é lida em rota nenhuma). Passa a
+  valer no dia em que o repasse variável (D-23) ou uma disputa olhar essa coluna — as
+  pré-condições estão fora do git, em `docs/privado/`.
+
 ## Estado em 01/12/2026 (noite): o caminho crítico do M5 está vencido
 
 O servidor já faz uma corrida inteira de ponta a ponta: recebe o pedido, **escolhe qual
