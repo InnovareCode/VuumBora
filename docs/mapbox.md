@@ -181,6 +181,17 @@ validar contraste dos labels sobre o mapa) é trabalho de direção de arte, nã
 de infraestrutura — fica para Apolo/o dono decidirem o visual; esta seção só
 confirma que o caminho técnico existe e é o mesmo de hoje (trocar uma string).
 
+## Atribuição (logo) — exigida mesmo sem exibir o mapa deles
+
+A cotação (`src/geo/geoClient.ts` → `apps/api/src/services/quote-service.ts` → `lib/mapbox.ts`) usa a
+Directions API do Mapbox para preço/rota — os termos exigem o LOGO "displayed prominently next to the
+Mapbox service" mesmo quando a tela não mostra o mapa deles (texto de copyright pode ser omitido nesse
+caso, o logo não). Componente `MapboxAttribution` (`packages/ui/src/MapboxAttribution.tsx`), usado no
+fim do conteúdo de `apps/passenger/app/(app)/categoria.tsx` (P05) e `confirmacao.tsx` (P06). Detalhe
+completo (por que um SVG só funciona em claro/escuro, prova medida) em
+`.claude/agent-memory/lyra/project_mapbox_attribution_p05_p06.md`. **Pendência:** `apps/driver` ainda
+não tem tela de cotação/rota própria — quando ganhar uma, precisa do mesmo tratamento.
+
 ## Observação (fora do escopo desta entrega)
 
 `npm run check` passa limpo nas partes tocadas aqui (`apps/passenger`,

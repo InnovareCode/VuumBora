@@ -13,6 +13,7 @@ import {
   LinkButton,
   ListRow,
   LoadingSkeleton,
+  MapboxAttribution,
   MetricCard,
   MoneyText,
   NetworkBanner,
@@ -486,6 +487,20 @@ export default function CatalogScreen() {
       </CatalogSection>
 
       <CatalogSection
+        title="MapboxAttribution"
+        description="Logo oficial do Mapbox (Directions API da cotação, P05/P06) — nunca recolorido. Mesmo desenho funciona sobre fundo escuro (uso real) e claro (`onLight` só troca o TEXTO)."
+      >
+        <CatalogRow label="Padrão (fundo escuro)" stacked>
+          <MapboxAttribution testID="catalog-mapbox-attribution" />
+        </CatalogRow>
+        <CatalogRow label="onLight (fundo claro)" stacked>
+          <View style={styles.lightSwatch}>
+            <MapboxAttribution onLight testID="catalog-mapbox-attribution-on-light" />
+          </View>
+        </CatalogRow>
+      </CatalogSection>
+
+      <CatalogSection
         title="Demonstração ao vivo"
         description="Sem chamada de API real — só prova que carregamento e sucesso funcionam de fato (não é estático)."
       >
@@ -544,6 +559,15 @@ const styles = StyleSheet.create({
     padding: theme.spacing['2'],
   },
   narrowBox: { width: 220 },
+  // Fundo CLARO de uso real no app (gradiente/fundo do CTA amarelo) — mesmo token que justifica a
+  // existência da prop `onLight` do MockBadge; não é um branco genérico inventado só pra esta demo.
+  lightSwatch: {
+    alignSelf: 'flex-start',
+    backgroundColor: theme.role.ctaBackground,
+    borderRadius: theme.radius.md,
+    paddingVertical: theme.spacing['3'],
+    paddingHorizontal: theme.spacing['4'],
+  },
   toastSlot: { alignItems: 'center', minHeight: 40, justifyContent: 'center' },
   // SEM `overflow:'hidden'` de propósito: o anel de foco do PrimaryButton (C-13/ButtonCore) é
   // desenhado POR FORA da caixa do botão — um contêiner com overflow cortaria o anel em algum

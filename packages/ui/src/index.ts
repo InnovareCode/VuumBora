@@ -176,3 +176,6 @@ export type { DeviceAccountType } from './device/sessionKeys';
 export type { GuardedSessionStorage } from './device/sessionVault';
 export { VerifiedTextView } from './VerifiedTextView';
 export type { VerifiedTextViewProps } from './VerifiedTextView';
+
+export { MapboxAttribution } from './MapboxAttribution';
+export type { MapboxAttributionProps } from './MapboxAttribution';

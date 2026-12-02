@@ -10,6 +10,7 @@ import {
   InlineAlert,
   LinkButton,
   LoadingSkeleton,
+  MapboxAttribution,
   MockBadge,
   MoneyText,
   NetworkBanner,
@@ -255,6 +256,11 @@ export default function ConfirmationScreen() {
             ))}
           </View>
         </View>
+
+        {/* Mapbox exige o logo sempre que a Directions API dele participa do que a tela mostra (preço/rota da
+            cotação, `docs/mapbox.md`) — mesmo sem exibir o mapa deles aqui. Fim do conteúdo da tela, mesmo
+            posicionamento do exemplo oficial ("fim da lista de instruções"). */}
+        <MapboxAttribution testID="confirmation-mapbox-attribution" />
       </View>
     </AppShell>
   );

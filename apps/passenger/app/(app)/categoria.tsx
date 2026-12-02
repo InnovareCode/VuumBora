@@ -9,6 +9,7 @@ import {
   InlineAlert,
   ListRow,
   LoadingSkeleton,
+  MapboxAttribution,
   MockBadge,
   NetworkBanner,
   PrimaryButton,
@@ -295,6 +296,11 @@ export default function CategoryScreen() {
               ) : null}
             </View>
           )}
+
+          {/* Mapbox exige o logo sempre que a Directions API dele participa do que a tela mostra (preço/rota da
+              cotação, `docs/mapbox.md`) — mesmo sem exibir o mapa deles aqui. Fim do conteúdo do painel, mesmo
+              posicionamento do exemplo oficial ("fim da lista de instruções"). */}
+          <MapboxAttribution testID="category-mapbox-attribution" />
         </View>
       </View>
     </AppShell>
