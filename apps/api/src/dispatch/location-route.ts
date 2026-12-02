@@ -52,6 +52,9 @@ const fixSchema = z.object({
   point: z.object({ latitude: z.number().finite().min(-90).max(90), longitude: z.number().finite().min(-180).max(180) }),
   heading: z.number().finite().min(0).max(360).optional(),
   speedMps: z.number().finite().min(0).optional(),
+  // Faixa igual ao CHECK `trip_location_points_accuracy_range`/`driver_presence` (0028): o corpo nunca
+  // pode propor um valor que o banco recusaria depois.
+  accuracyM: z.number().finite().min(0).max(100_000).optional(),
   at: z.string().trim().min(1),
   mocked: z.boolean(),
 });
@@ -63,7 +66,7 @@ function toLocationFixes(fixes: readonly z.infer<typeof fixSchema>[]): readonly 
   for (const fix of fixes) {
     const at = new Date(fix.at);
     if (Number.isNaN(at.getTime())) return null;
-    parsed.push({ lat: fix.point.latitude, lng: fix.point.longitude, heading: fix.heading ?? null, accuracyM: null, mocked: fix.mocked, at });
+    parsed.push({ lat: fix.point.latitude, lng: fix.point.longitude, heading: fix.heading ?? null, accuracyM: fix.accuracyM ?? null, mocked: fix.mocked, at });
   }
   return parsed;
 }

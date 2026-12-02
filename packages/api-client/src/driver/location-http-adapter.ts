@@ -18,6 +18,7 @@ const fixBody = (fix: LocationFix) => ({
   point: { latitude: fix.point.latitude, longitude: fix.point.longitude },
   ...(fix.heading !== undefined ? { heading: fix.heading } : {}),
   ...(fix.speedMps !== undefined ? { speedMps: fix.speedMps } : {}),
+  ...(fix.accuracyM !== undefined ? { accuracyM: fix.accuracyM } : {}),
   at: fix.at,
   mocked: fix.mocked,
 });

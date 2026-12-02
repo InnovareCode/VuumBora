@@ -72,6 +72,7 @@ function isValidFix(value: unknown): value is LocationFix {
   if (!isGeoPoint(v['point']) || typeof v['at'] !== 'string' || typeof v['mocked'] !== 'boolean') return false;
   if (v['heading'] !== undefined && typeof v['heading'] !== 'number') return false;
   if (v['speedMps'] !== undefined && typeof v['speedMps'] !== 'number') return false;
+  if (v['accuracyM'] !== undefined && typeof v['accuracyM'] !== 'number') return false;
   return true;
 }
 

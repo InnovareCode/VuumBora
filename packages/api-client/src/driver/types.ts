@@ -210,6 +210,13 @@ export interface LocationFix {
   readonly point: GeoPoint;
   readonly heading?: number;
   readonly speedMps?: number;
+  /**
+   * Raio de incerteza do aparelho, em metros (o `accuracy` do `expo-location`). Ausente quando a
+   * plataforma não informa. O servidor USA isto: ponto com precisao pior que o limiar entra na trilha
+   * (serve para visualizacao) mas fica FORA da medicao da distancia da corrida
+   * (`distance-measurement.ts`) — nao mandar o campo desliga essa defesa.
+   */
+  readonly accuracyM?: number;
   /** ISO 8601: instante da leitura do GPS (pode chegar atrasado). */
   readonly at: string;
   readonly mocked: boolean;
