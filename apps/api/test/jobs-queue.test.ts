@@ -7,7 +7,7 @@
 import './helpers/setup.js';
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
-import { enqueueJob, claimAndRun, publishEvent, createPostgresEventBus, JOBS_CHANNEL } from '../src/jobs/index.js';
+import { enqueueJob, enqueueOrRescheduleJob, claimAndRun, publishEvent, createPostgresEventBus, JOBS_CHANNEL } from '../src/jobs/index.js';
 import type { JobHandler, JobKind } from '../src/jobs/types.js';
 import { env } from '../src/env.js';
 import { pool, prepareDatabase, shutdown } from './helpers/harness.js';
@@ -182,6 +182,63 @@ describe('claimAndRun — reivindica, processa, e nunca reprocessa o mesmo traba
     // Depois de liberado, o mesmo trabalho pode ser reivindicado normalmente.
     const after = await claimAndRun(pool, registryOf({ dispatch: async () => undefined }));
     assert.equal(after, 'worked');
+  });
+});
+
+describe('reagendamento do PRÓPRIO trabalho enquanto ele ainda está rodando (bug real, 0038)', () => {
+  // Achado pelo arnês de carga da Íris: `dispatch-job.ts`/`expire-job.ts` reagendam o MESMO kind+trip_id
+  // DENTRO da transação que `claimAndRun` já abriu para reivindicar o trabalho que está chamando. O estado
+  // que importa é o de DEPOIS que `claimAndRun` retorna — é exatamente aí que a correção ingênua (ou a
+  // ausência de correção) passa verde: a linha original vira `done` e, sem a 0038, o reagendamento nunca
+  // teria sobrevivido (colidia com a própria linha em execução).
+  test('enqueueJob dentro do handler sobrevive ao `done` do trabalho original', async () => {
+    const trip = await makeTrip();
+    await enqueueOne(trip, 'dispatch');
+
+    const outcome = await claimAndRun(
+      pool,
+      registryOf({
+        dispatch: async (_job, client) => {
+          // Mesmo padrão de `dispatch-job.ts` ("sem candidato, reagenda em 5s"): mesmo kind, mesmo trip_id
+          // do trabalho que o PRÓPRIO claimAndRun está processando agora.
+          await enqueueJob(client, { kind: 'dispatch', tripId: trip, runAt: new Date(Date.now() + 5_000) });
+        },
+      }),
+    );
+    assert.equal(outcome, 'worked');
+
+    const rows = (
+      await pool.query<{ status: string; run_at: Date }>(
+        `SELECT status, run_at FROM jobs WHERE kind = 'dispatch' AND trip_id = $1 ORDER BY run_at`,
+        [trip],
+      )
+    ).rows;
+    assert.equal(rows.length, 2, 'a linha original (done) E o reagendamento (pending) têm de sobreviver — nunca só a done');
+    assert.equal(rows[0]!.status, 'done', 'a linha reivindicada originalmente termina done');
+    assert.equal(rows[1]!.status, 'pending', 'o reagendamento fica pending, livre para o próximo claimAndRun');
+    assert.ok(rows[1]!.run_at.getTime() > Date.now(), 'run_at do reagendamento tem de ficar no futuro, nunca se perder');
+  });
+
+  test('enqueueOrRescheduleJob dentro do handler também sobrevive (a armadilha do DO UPDATE na própria linha)', async () => {
+    const trip = await makeTrip();
+    await enqueueOne(trip, 'expire_offer');
+
+    const outcome = await claimAndRun(
+      pool,
+      registryOf({
+        expire_offer: async (_job, client) => {
+          await enqueueOrRescheduleJob(client, { kind: 'expire_offer', tripId: trip, runAt: new Date(Date.now() + 5_000) });
+        },
+      }),
+    );
+    assert.equal(outcome, 'worked');
+
+    const rows = (
+      await pool.query<{ status: string }>(`SELECT status FROM jobs WHERE kind = 'expire_offer' AND trip_id = $1 ORDER BY run_at`, [trip])
+    ).rows;
+    assert.equal(rows.length, 2, 'DO UPDATE não pode pegar a própria linha em execução — tem de sobrar uma nova');
+    assert.equal(rows.filter((r) => r.status === 'done').length, 1);
+    assert.equal(rows.filter((r) => r.status === 'pending').length, 1, 'exatamente um expire_offer livre sobra, nunca zero');
   });
 });
 

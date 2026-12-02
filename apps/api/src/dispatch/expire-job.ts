@@ -1,8 +1,8 @@
 /**
  * Trabalho `expire_offer` (M5, fatia C5 — `docs/plano-m5.md` §2.2/§3.2 passo 4/N20/N21). Agendado por
  * `dispatch-job.ts` para `offer.expiresAt` (via `enqueueOrRescheduleJob`, `jobs/queue.ts`): cada oferta NOVA
- * substitui o prazo da anterior, nunca convive com dois `expire_offer` pendentes na mesma corrida (o índice
- * `jobs_one_pending_per_trip_kind`, 0027, só permite um).
+ * substitui o prazo da anterior, nunca convive com dois `expire_offer` pendentes LIVRES na mesma corrida (o
+ * índice `jobs_one_free_pending_per_trip_kind`, 0038, só permite um).
  */
 import type { PoolClient } from 'pg';
 import { applyTripTransition, getTripById, insertDispatchExclusion } from '../trips/repository.js';

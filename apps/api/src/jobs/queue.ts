@@ -1,8 +1,9 @@
 /**
  * Fila de trabalhos no Postgres (N11, `docs/plano-m5.md` §3.2/§10). `enqueueJob`
- * nasce na MESMA transação que muda a corrida — o índice único parcial da 0027
- * (`jobs_one_pending_per_trip_kind`, `UNIQUE (kind, trip_id) WHERE status = 'pending'`)
- * garante que nunca há dois trabalhos do mesmo tipo pendentes para a mesma corrida.
+ * nasce na MESMA transação que muda a corrida — o índice único parcial da 0038
+ * (`jobs_one_free_pending_per_trip_kind`, `UNIQUE (kind, trip_id) WHERE status = 'pending'
+ * AND locked_at IS NULL`) garante que nunca há dois trabalhos do mesmo tipo LIVRES
+ * (não reivindicados) pendentes para a mesma corrida.
  *
  * `claimAndRun` é o coração da invariante "dois trabalhadores nunca executam o
  * mesmo trabalho": reivindica e PROCESSA um trabalho dentro da MESMA transação,
@@ -12,6 +13,17 @@
  * I1/I2 usam para a oferta de corrida (§3.1). Se o processo cair no meio, a
  * transação nunca comita, a conexão morre, o Postgres libera o lock e a linha
  * continua `pending` — outro trabalhador (ou o mesmo, depois de reiniciar) a pega.
+ *
+ * **Bug real corrigido na 0038:** enquanto um trabalho está rodando, a linha dele
+ * continua `status = 'pending'` (só `locked_at` muda, via `UPDATE` logo após a
+ * reivindicação) — ANTES da 0038, isso fazia o índice tratar "pendente esperando"
+ * e "pendente em execução" como a MESMA coisa, e um handler que reagenda o PRÓPRIO
+ * tipo/corrida (ex.: `dispatch-job.ts` sem candidato) colidia com si mesmo e o
+ * reagendamento era descartado em silêncio (`DO NOTHING`)/sobrescrito depois pelo
+ * `UPDATE ... status = 'done' WHERE id = $1` de `claimAndRun` (`DO UPDATE` teria o
+ * MESMO efeito — mesma linha, mesmo `id`). `locked_at IS NULL` no índice exclui a
+ * linha em voo do universo do conflito: o reagendamento cria uma linha NOVA, livre,
+ * que sobrevive ao `done` da original.
  */
 import type { Pool, PoolClient } from 'pg';
 import { publishEvent } from './event-bus.js';
@@ -28,7 +40,7 @@ export async function enqueueJob(client: PoolClient, input: EnqueueJobInput): Pr
   const result = await client.query<{ id: string }>(
     `INSERT INTO jobs (kind, trip_id, payload, run_at)
      VALUES ($1, $2, $3::jsonb, COALESCE($4, now()))
-     ON CONFLICT (kind, trip_id) WHERE status = 'pending' DO NOTHING
+     ON CONFLICT (kind, trip_id) WHERE status = 'pending' AND locked_at IS NULL DO NOTHING
      RETURNING id`,
     [input.kind, input.tripId ?? null, JSON.stringify(input.payload ?? {}), input.runAt ?? null],
   );
@@ -41,21 +53,27 @@ export async function enqueueJob(client: PoolClient, input: EnqueueJobInput): Pr
 }
 
 /**
- * Igual a `enqueueJob`, mas SUBSTITUI o trabalho pendente do mesmo tipo/corrida em vez de desistir
+ * Igual a `enqueueJob`, mas SUBSTITUI o trabalho pendente LIVRE do mesmo tipo/corrida em vez de desistir
  * (`ON CONFLICT ... DO UPDATE`, não `DO NOTHING`). Criado para C5 (`dispatch/**`): `expire_offer` tem
- * exatamente UM trabalho pendente por corrida no índice (`jobs_one_pending_per_trip_kind`, 0027), mas cada
- * OFERTA nova precisa do PRÓPRIO prazo — sem isto, a 2ª oferta da mesma corrida (depois de uma recusa)
- * nunca ganharia `expire_offer`: o `enqueueJob` comum veria o trabalho da 1ª oferta ainda pendente
+ * exatamente UM trabalho pendente livre por corrida no índice (`jobs_one_free_pending_per_trip_kind`, 0038),
+ * mas cada OFERTA nova precisa do PRÓPRIO prazo — sem isto, a 2ª oferta da mesma corrida (depois de uma
+ * recusa) nunca ganharia `expire_offer`: o `enqueueJob` comum veria o trabalho da 1ª oferta ainda pendente
  * (agendado para o prazo JÁ CONSUMIDO/irrelevante) e não encaixaria o novo, e a oferta B nunca expiraria
  * sozinha. Reagenda o MESMO trabalho (`attempts`/`last_error` zerados: é um prazo novo, não uma retentativa
  * da entrega anterior) e publica `NOTIFY` de novo (N12: o novo `run_at` pode ser antes do que o worker já
  * tinha em memória).
+ *
+ * `locked_at IS NULL` no predicado do `ON CONFLICT` (0038) é o que impede este `DO UPDATE` de pegar a linha
+ * que está EM EXECUÇÃO (mesmo tipo/corrida, chamando isto de dentro do próprio handler): se pegasse a
+ * mesma linha em voo, `claimAndRun` a marcaria `done` pelo `id` capturado na reivindicação ao terminar,
+ * apagando o reagendamento — por isso o conflito só pode alvejar uma linha LIVRE; se não houver nenhuma,
+ * o `INSERT` cria uma nova, que convive com a em execução até esta virar `done`.
  */
 export async function enqueueOrRescheduleJob(client: PoolClient, input: EnqueueJobInput): Promise<EnqueueResult> {
   const result = await client.query<{ id: string }>(
     `INSERT INTO jobs (kind, trip_id, payload, run_at)
      VALUES ($1, $2, $3::jsonb, COALESCE($4, now()))
-     ON CONFLICT (kind, trip_id) WHERE status = 'pending'
+     ON CONFLICT (kind, trip_id) WHERE status = 'pending' AND locked_at IS NULL
      DO UPDATE SET payload = EXCLUDED.payload, run_at = EXCLUDED.run_at, attempts = 0, last_error = NULL
      RETURNING id`,
     [input.kind, input.tripId ?? null, JSON.stringify(input.payload ?? {}), input.runAt ?? null],
