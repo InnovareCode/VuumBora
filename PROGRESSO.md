@@ -34,8 +34,12 @@ tiveram); o C7 não tem prova contra Postgres/API real; `rate()` e `share()` seg
 rota no servidor. Os quatro "importantes" do Órion sobre C5+C6 estão registrados — um
 deles é a pré-condição de privacidade de uma categoria que já nasce desligada.
 
-**Próximo:** C5b (disponibilidade e faixa de tempo na cotação), com o Vega. Depois,
-C8 em diante.
+**Fechado depois, na madrugada de 02/12:** C5b (disponibilidade e faixa de tempo),
+**na tela** (decisão M5-8 completa, não só no servidor); a atribuição obrigatória do
+Mapbox; o endurecimento do canal de localização que a auditoria da C5b achou; e um
+"flake" de três rodadas que era defeito determinístico de 1 em 16. Suíte em 852/852.
+
+**Próximo:** C8 em diante. Pendente do dono: a licença do Mapbox (decisão M5-9).
 
 ---
 
