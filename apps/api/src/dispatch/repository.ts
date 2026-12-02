@@ -1,0 +1,403 @@
+/**
+ * Acesso a dados do despacho (M5, fatia C5 — `docs/plano-m5.md` §3, §5, §9, §10). Mesma separação de
+ * `trips/repository.ts`: SQL aqui, regra em `dispatch-job.ts`/`offer-service.ts`/`availability-service.ts`.
+ *
+ * Reusa (importa, nunca edita) `trips/repository.ts` para a ÚNICA porta de escrita de `trips.status`
+ * (`applyTripTransition`) — o aceite de oferta (`searching_driver -> driver_assigned`) e o fim da busca
+ * (`-> failed`) passam por ali, não por uma segunda função aqui (comentário da própria `repository.ts` da
+ * C4: "nasce aqui, não em dispatch/**, para não haver duas portas de escrita em trips.status").
+ */
+import type { Pool, PoolClient } from 'pg';
+import type { DispatchSettingsRow, TripOfferRow, TripOfferStatus } from './types.js';
+
+type Queryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
+
+const DEFAULT_SETTINGS: DispatchSettingsRow = { offerTtlSeconds: 15, searchTimeoutSeconds: 180, initialRadiusKm: 3, maxRadiusKm: 10 };
+
+export async function findDispatchSettings(db: Queryable, cityCode: string): Promise<DispatchSettingsRow> {
+  const result = await db.query<{ offer_ttl_seconds: number; search_timeout_seconds: number; initial_radius_km: string; max_radius_km: string }>(
+    `SELECT offer_ttl_seconds, search_timeout_seconds, initial_radius_km, max_radius_km FROM dispatch_settings WHERE city_code = $1`,
+    [cityCode],
+  );
+  const row = result.rows[0];
+  if (!row) return DEFAULT_SETTINGS;
+  return {
+    offerTtlSeconds: row.offer_ttl_seconds,
+    searchTimeoutSeconds: row.search_timeout_seconds,
+    initialRadiusKm: Number(row.initial_radius_km),
+    maxRadiusKm: Number(row.max_radius_km),
+  };
+}
+
+export async function listExcludedDriverIds(db: Queryable, tripId: string): Promise<readonly string[]> {
+  const result = await db.query<{ driver_id: string }>(`SELECT driver_id FROM trip_dispatch_exclusions WHERE trip_id = $1`, [tripId]);
+  return result.rows.map((row) => row.driver_id);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Candidatos (§3.2 passo 1, §3.3, §3.4)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface CandidateRow {
+  readonly driverId: string;
+  readonly lat: number;
+  readonly lng: number;
+  readonly onlineSince: Date;
+}
+
+/**
+ * `MODIFIER` (`motorista_mulher`, `pet`) exige linha `active` em `driver_category_eligibility` (§3.4) — é a
+ * única parte do filtro condicionada pela categoria pedida.
+ *
+ * **Lacuna conhecida (registrada no handoff para Cronos/Atlas):** o §3.4 do plano descreve "Conforto só com
+ * marcação manual do admin" em `driver_category_eligibility`, mas o gatilho da 0028
+ * (`driver_category_eligibility_guard`) só aceita categoria `modifier` naquela tabela — hoje não existe
+ * NENHUMA coluna em `vehicles`/`drivers` para marcar um veículo Conforto, nem o gatilho aceitaria a linha
+ * mesmo que existisse. Até a Cronos resolver isso (coluna nova ou tabela), `base_tier` (`vuumbora` E
+ * `conforto`) é elegível automaticamente aqui (qualquer motorista `approved` com veículo `active`) — dívida
+ * CONSCIENTE, documentada, não um esquecimento.
+ */
+const MODIFIER_CATEGORIES: ReadonlySet<string> = new Set(['motorista_mulher', 'pet']);
+
+/** Caixa delimitadora em graus a partir de um raio em km (N7: sem PostGIS, aproximação suficiente para Natal). */
+function boundingBoxDegrees(lat: number, lng: number, radiusKm: number): { minLat: number; maxLat: number; minLng: number; maxLng: number } {
+  const dLat = radiusKm / 111;
+  const dLng = radiusKm / (111 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)));
+  return { minLat: lat - dLat, maxLat: lat + dLat, minLng: lng - dLng, maxLng: lng + dLng };
+}
+
+/** Haversine em SQL (N7: sem PostGIS) — mesma fórmula de `domain/geo-search.ts#haversineM`, em metros. */
+const HAVERSINE_SQL = `
+  6371000 * 2 * asin(sqrt(
+    power(sin(radians(p.lat - $1) / 2), 2)
+    + cos(radians($1)) * cos(radians(p.lat)) * power(sin(radians(p.lng - $2) / 2), 2)
+  ))
+`;
+
+export interface FindCandidatesInput {
+  readonly tripId: string;
+  readonly categorySlug: string;
+  readonly originLat: number;
+  readonly originLng: number;
+  readonly radiusKm: number;
+  readonly excludeDriverIds: readonly string[];
+  readonly limit: number;
+}
+
+/**
+ * Motoristas candidatos (§3.2 passo 1): online, posição com `fix_at` há menos de 30 s, `approved` com
+ * veículo `active`, sem oferta pendente, sem corrida ativa (I2/I3 já impediriam no INSERT — filtrar aqui
+ * evita gastar uma chamada de Matrix com quem não pode receber a oferta), fora da exclusão desta corrida,
+ * elegível à categoria, dentro da caixa. Os 10 mais próximos em linha reta (a Matrix refina o passo 2).
+ */
+export async function findCandidates(db: Queryable, input: FindCandidatesInput): Promise<readonly CandidateRow[]> {
+  const box = boundingBoxDegrees(input.originLat, input.originLng, input.radiusKm);
+  const requiresEligibility = MODIFIER_CATEGORIES.has(input.categorySlug);
+  const result = await db.query<{ driver_id: string; lat: number; lng: number; online_since: Date }>(
+    `SELECT d.account_id AS driver_id, p.lat, p.lng, s.updated_at AS online_since
+       FROM driver_online_state s
+       JOIN driver_presence p ON p.driver_id = s.driver_id
+       JOIN drivers d ON d.account_id = s.driver_id
+      WHERE s.online = TRUE
+        AND p.fix_at > now() - interval '30 seconds'
+        AND p.lat BETWEEN $3 AND $4 AND p.lng BETWEEN $5 AND $6
+        AND d.status = 'approved'
+        AND EXISTS (SELECT 1 FROM vehicles v WHERE v.driver_id = d.account_id AND v.status = 'active')
+        AND NOT EXISTS (SELECT 1 FROM trip_offers o WHERE o.driver_id = d.account_id AND o.status = 'pending')
+        AND NOT EXISTS (
+              SELECT 1 FROM trips t2
+               WHERE t2.driver_id = d.account_id AND t2.status IN ('driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress'))
+        AND d.account_id <> ALL($7::uuid[])
+        AND NOT EXISTS (SELECT 1 FROM trip_dispatch_exclusions x WHERE x.trip_id = $8 AND x.driver_id = d.account_id)
+        AND ($9::boolean = FALSE OR EXISTS (
+              SELECT 1 FROM driver_category_eligibility e WHERE e.driver_id = d.account_id AND e.category_slug = $10 AND e.status = 'active'))
+      ORDER BY ${HAVERSINE_SQL} ASC
+      LIMIT $11`,
+    [
+      input.originLat, input.originLng,
+      box.minLat, box.maxLat, box.minLng, box.maxLng,
+      input.excludeDriverIds,
+      input.tripId,
+      requiresEligibility,
+      input.categorySlug,
+      input.limit,
+    ],
+  );
+  return result.rows.map((row) => ({ driverId: row.driver_id, lat: row.lat, lng: row.lng, onlineSince: row.online_since }));
+}
+
+export interface FindFavoriteCandidateInput {
+  readonly tripId: string;
+  readonly passengerId: string;
+  readonly categorySlug: string;
+  readonly excludeDriverIds: readonly string[];
+}
+
+/**
+ * O favorito do passageiro, SE ele passa pelo mesmo filtro de `findCandidates` MAIS `accepts_favorite`
+ * (§3.3) — `null` se não há favorito, ou se ele não qualifica agora (custo zero, segue a fila normal). O
+ * teto de tempo até o embarque (≤ 10 min, ≤ 2× o do mais próximo) é decidido por quem chama, com a MESMA
+ * estimativa (Matrix/haversine) usada para o resto da fila — não aqui, que é só leitura de candidato.
+ */
+export async function findFavoriteCandidate(db: Queryable, input: FindFavoriteCandidateInput): Promise<CandidateRow | null> {
+  const requiresEligibility = MODIFIER_CATEGORIES.has(input.categorySlug);
+  const result = await db.query<{ driver_id: string; lat: number; lng: number; online_since: Date }>(
+    `SELECT d.account_id AS driver_id, p.lat, p.lng, s.updated_at AS online_since
+       FROM passenger_favorite_drivers f
+       JOIN driver_online_state s ON s.driver_id = f.driver_id
+       JOIN driver_presence p ON p.driver_id = s.driver_id
+       JOIN drivers d ON d.account_id = s.driver_id
+       -- LEFT (nunca JOIN): a linha de driver_preferences nasce sob demanda (GET/PUT, fatia C11) — um
+       -- motorista que nunca abriu a tela de preferências não tem linha ainda, e o padrão seguro do
+       -- próprio contrato (packages/api-client/src/driver/types.ts, DriverPreferences) é acceptsFavorite
+       -- = true (§3.3: 'nasce TRUE'). Com JOIN comum, TODO motorista sem linha sumiria da janela do
+       -- favorito — achado real ao testar (nenhum motorista de teste tinha a linha).
+       LEFT JOIN driver_preferences pr ON pr.driver_id = d.account_id
+      WHERE f.passenger_id = $1
+        AND s.online = TRUE
+        AND p.fix_at > now() - interval '30 seconds'
+        AND COALESCE(pr.accepts_favorite, TRUE) = TRUE
+        AND d.status = 'approved'
+        AND EXISTS (SELECT 1 FROM vehicles v WHERE v.driver_id = d.account_id AND v.status = 'active')
+        AND NOT EXISTS (SELECT 1 FROM trip_offers o WHERE o.driver_id = d.account_id AND o.status = 'pending')
+        AND NOT EXISTS (
+              SELECT 1 FROM trips t2
+               WHERE t2.driver_id = d.account_id AND t2.status IN ('driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress'))
+        AND NOT EXISTS (SELECT 1 FROM trip_dispatch_exclusions x WHERE x.trip_id = $2 AND x.driver_id = d.account_id)
+        AND ($3::boolean = FALSE OR EXISTS (
+              SELECT 1 FROM driver_category_eligibility e WHERE e.driver_id = d.account_id AND e.category_slug = $4 AND e.status = 'active'))
+      LIMIT 1`,
+    [input.passengerId, input.tripId, requiresEligibility, input.categorySlug],
+  );
+  const row = result.rows[0];
+  // `excludeDriverIds` é conferido em JS (lista curta, raramente > 1 dígito) — evita mais um parâmetro posicional.
+  if (!row || input.excludeDriverIds.includes(row.driver_id)) return null;
+  return { driverId: row.driver_id, lat: row.lat, lng: row.lng, onlineSince: row.online_since };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Ofertas (§2.2, §3, trip_offers da 0027)
+// ---------------------------------------------------------------------------------------------------------------------
+
+function mapOfferRow(row: {
+  id: string; trip_id: string; driver_id: string; status: TripOfferStatus; is_favorite: boolean;
+  decline_reason: string | null; revoked_reason: 'cancelled' | 'expired' | null; created_at: Date; expires_at: Date; responded_at: Date | null;
+}): TripOfferRow {
+  return {
+    id: row.id, tripId: row.trip_id, driverId: row.driver_id, status: row.status, isFavorite: row.is_favorite,
+    declineReason: row.decline_reason, revokedReason: row.revoked_reason, createdAt: row.created_at, expiresAt: row.expires_at, respondedAt: row.responded_at,
+  };
+}
+
+const OFFER_COLUMNS = 'id, trip_id, driver_id, status, is_favorite, decline_reason, revoked_reason, created_at, expires_at, responded_at';
+
+export type InsertOfferResult = { readonly kind: 'ok'; readonly offer: TripOfferRow } | { readonly kind: 'conflict' };
+
+/**
+ * I1/I2 (§3.1) protegem o `INSERT`: se a corrida já tem oferta pendente, ou o motorista já tem uma (outra
+ * corrida escolheu-o primeiro), o `unique_violation` (23505) vira `{kind:'conflict'}` — quem chama tenta o
+ * próximo candidato da fila, sem derrubar o trabalho. SAVEPOINT em volta (mesma lição da C4, bug 1): sem
+ * ele, o 23505 esperado deixaria a transação ABORTADA para o resto do `dispatch-job`.
+ */
+export async function insertOffer(client: PoolClient, input: { readonly tripId: string; readonly driverId: string; readonly isFavorite: boolean; readonly ttlSeconds: number }): Promise<InsertOfferResult> {
+  await client.query('SAVEPOINT insert_offer');
+  try {
+    const result = await client.query(
+      `INSERT INTO trip_offers (trip_id, driver_id, is_favorite, expires_at) VALUES ($1, $2, $3, now() + ($4::double precision * interval '1 second'))
+       RETURNING ${OFFER_COLUMNS}`,
+      [input.tripId, input.driverId, input.isFavorite, input.ttlSeconds],
+    );
+    await client.query('RELEASE SAVEPOINT insert_offer');
+    return { kind: 'ok', offer: mapOfferRow(result.rows[0] as never) };
+  } catch (err) {
+    await client.query('ROLLBACK TO SAVEPOINT insert_offer');
+    const pg = err as { readonly code?: string };
+    if (pg.code === '23505') return { kind: 'conflict' };
+    throw err;
+  }
+}
+
+export async function findOfferById(db: Queryable, offerId: string): Promise<TripOfferRow | null> {
+  const result = await db.query(`SELECT ${OFFER_COLUMNS} FROM trip_offers WHERE id = $1`, [offerId]);
+  return result.rows[0] ? mapOfferRow(result.rows[0] as never) : null;
+}
+
+export async function lockOfferById(client: PoolClient, offerId: string): Promise<TripOfferRow | null> {
+  const result = await client.query(`SELECT ${OFFER_COLUMNS} FROM trip_offers WHERE id = $1 FOR UPDATE`, [offerId]);
+  return result.rows[0] ? mapOfferRow(result.rows[0] as never) : null;
+}
+
+export async function findPendingOfferForDriver(db: Queryable, driverId: string): Promise<TripOfferRow | null> {
+  const result = await db.query(`SELECT ${OFFER_COLUMNS} FROM trip_offers WHERE driver_id = $1 AND status = 'pending'`, [driverId]);
+  return result.rows[0] ? mapOfferRow(result.rows[0] as never) : null;
+}
+
+export async function findPendingOfferForTrip(db: Queryable, tripId: string): Promise<TripOfferRow | null> {
+  const result = await db.query(`SELECT ${OFFER_COLUMNS} FROM trip_offers WHERE trip_id = $1 AND status = 'pending'`, [tripId]);
+  return result.rows[0] ? mapOfferRow(result.rows[0] as never) : null;
+}
+
+/** `0` linhas = já não estava `pending` (outro caminho resolveu primeiro) — idempotente, quem chama decide o que fazer. */
+export async function markOfferAccepted(client: PoolClient, offerId: string, driverId: string): Promise<boolean> {
+  const result = await client.query(
+    `UPDATE trip_offers SET status = 'accepted' WHERE id = $1 AND driver_id = $2 AND status = 'pending' AND expires_at > clock_timestamp()`,
+    [offerId, driverId],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
+export async function markOfferDeclined(client: PoolClient, offerId: string, driverId: string, reason: string | null): Promise<boolean> {
+  const result = await client.query(
+    `UPDATE trip_offers SET status = 'declined', decline_reason = $3 WHERE id = $1 AND driver_id = $2 AND status = 'pending'`,
+    [offerId, driverId, reason],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
+export async function markOfferExpired(client: PoolClient, offerId: string): Promise<boolean> {
+  const result = await client.query(`UPDATE trip_offers SET status = 'expired' WHERE id = $1 AND status = 'pending'`, [offerId]);
+  return (result.rowCount ?? 0) > 0;
+}
+
+export async function markOfferRevoked(client: PoolClient, offerId: string, reason: 'cancelled' | 'expired'): Promise<boolean> {
+  const result = await client.query(`UPDATE trip_offers SET status = 'revoked', revoked_reason = $2 WHERE id = $1 AND status = 'pending'`, [offerId, reason]);
+  return (result.rowCount ?? 0) > 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Disponibilidade e presença (§5, §9, N12, N20 — migração 0028)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export async function hasPendingOfferForDriver(db: Queryable, driverId: string): Promise<boolean> {
+  const result = await db.query(`SELECT 1 FROM trip_offers WHERE driver_id = $1 AND status = 'pending'`, [driverId]);
+  return (result.rowCount ?? 0) > 0;
+}
+
+/** §3.2 passo 4: "se já tem oferta pendente, sai sem fazer nada" — lido de `trip_offers` (I1), não de `trips.current_offer_id`. */
+export async function hasPendingOfferForTrip(db: Queryable, tripId: string): Promise<boolean> {
+  const result = await db.query(`SELECT 1 FROM trip_offers WHERE trip_id = $1 AND status = 'pending'`, [tripId]);
+  return (result.rowCount ?? 0) > 0;
+}
+
+export async function findFavoriteDriverId(db: Queryable, passengerId: string): Promise<string | null> {
+  const result = await db.query<{ driver_id: string }>(`SELECT driver_id FROM passenger_favorite_drivers WHERE passenger_id = $1`, [passengerId]);
+  return result.rows[0]?.driver_id ?? null;
+}
+
+/** Quando a busca ATUAL começou (pode ter sido refeita: devolução do motorista reabre uma janela nova, §7) — usado para o raio crescente (§3.2 passo 1). `null` = quem chama cai para `requestedAt` (aproximação aceita: ver nota do handoff). */
+export async function findSearchStartedAt(db: Queryable, tripId: string): Promise<Date | null> {
+  const result = await db.query<{ search_started_at: Date | null }>(`SELECT search_started_at FROM trips WHERE id = $1`, [tripId]);
+  return result.rows[0]?.search_started_at ?? null;
+}
+
+export interface DriverOnlineStateRow {
+  readonly online: boolean;
+  readonly consecutiveMissedOffers: number;
+  readonly offlineReason: 'missed_offers' | 'document_expired' | 'suspended' | null;
+}
+
+/**
+ * `online=TRUE` confia em quem chama já ter conferido `driver_availability_blockers()` (mesma checagem de
+ * `services/driver-onboarding-service.ts#setAvailability`) — o gatilho da 0028 confere de novo (defesa em
+ * profundidade), mas aqui não tentamos distinguir QUAL bloqueio pela mensagem do erro: quem chama decide
+ * ANTES, e se um bug chegasse a violar isso mesmo assim, o `23514` sobe como erro interno (503), nunca como
+ * corrida silenciosamente deixada online.
+ */
+export async function upsertDriverOnlineState(client: PoolClient, driverId: string, online: boolean): Promise<DriverOnlineStateRow> {
+  const result = await client.query<{ online: boolean; consecutive_missed_offers: number; offline_reason: 'missed_offers' | 'document_expired' | 'suspended' | null }>(
+    `INSERT INTO driver_online_state (driver_id, online) VALUES ($1, $2)
+     ON CONFLICT (driver_id) DO UPDATE SET online = EXCLUDED.online, offline_reason = CASE WHEN EXCLUDED.online THEN NULL ELSE driver_online_state.offline_reason END
+     RETURNING online, consecutive_missed_offers, offline_reason`,
+    [driverId, online],
+  );
+  const row = result.rows[0]!;
+  return { online: row.online, consecutiveMissedOffers: row.consecutive_missed_offers, offlineReason: row.offline_reason };
+}
+
+/** Posição "agora" do motorista (§5) — usada para exibir distância/ETA até o embarque numa oferta já existente (resposta de `accept`/`current()`), sem gastar outra chamada à Matrix (`haversineEstimate` já basta para exibição). */
+export async function findDriverPresence(db: Queryable, driverId: string): Promise<{ readonly lat: number; readonly lng: number } | null> {
+  const result = await db.query<{ lat: number; lng: number }>(`SELECT lat, lng FROM driver_presence WHERE driver_id = $1`, [driverId]);
+  const row = result.rows[0];
+  return row ? { lat: row.lat, lng: row.lng } : null;
+}
+
+export interface LocationFixInput {
+  readonly lat: number;
+  readonly lng: number;
+  readonly heading: number | null;
+  readonly accuracyM: number | null;
+  readonly mocked: boolean;
+  readonly at: Date;
+}
+
+/** "Agora" do motorista (§5) — chamado ao ligar (`PUT /v1/driver/availability`) e a cada lote de posição. */
+export async function upsertDriverPresence(client: PoolClient, driverId: string, fix: LocationFixInput): Promise<void> {
+  await client.query(
+    `INSERT INTO driver_presence (driver_id, lat, lng, heading, accuracy_m, mocked, fix_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (driver_id) DO UPDATE SET lat = EXCLUDED.lat, lng = EXCLUDED.lng, heading = EXCLUDED.heading,
+       accuracy_m = EXCLUDED.accuracy_m, mocked = EXCLUDED.mocked, fix_at = EXCLUDED.fix_at, received_at = now()
+     WHERE driver_presence.fix_at <= EXCLUDED.fix_at`,
+    [driverId, fix.lat, fix.lng, fix.heading, fix.accuracyM, fix.mocked, fix.at],
+  );
+}
+
+/**
+ * A trilha DURÁVEL da corrida (§5: "um ponto a cada >= 10s pelo `at`"; dedup por `(driver_id, at)`). Pontos
+ * fora da janela aceita (gatilho `trip_location_points_guard`, 0028) são DESCARTADOS em silêncio — um lote
+ * de GPS maltratado não pode derrubar o lote inteiro, nem contar como erro do app.
+ */
+export async function insertTripLocationPoints(client: PoolClient, tripId: string, driverId: string, fixes: readonly LocationFixInput[]): Promise<number> {
+  let inserted = 0;
+  for (const fix of fixes) {
+    try {
+      await client.query('SAVEPOINT insert_location_point');
+      const result = await client.query(
+        `INSERT INTO trip_location_points (trip_id, driver_id, lat, lng, heading, accuracy_m, mocked, at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (driver_id, at) DO NOTHING`,
+        [tripId, driverId, fix.lat, fix.lng, fix.heading, fix.accuracyM, fix.mocked, fix.at],
+      );
+      await client.query('RELEASE SAVEPOINT insert_location_point');
+      inserted += result.rowCount ?? 0;
+    } catch (err) {
+      await client.query('ROLLBACK TO SAVEPOINT insert_location_point');
+      const pg = err as { readonly code?: string };
+      if (pg.code !== '22007') throw err; // só engole "fora da janela aceita"; qualquer outro erro sobe
+    }
+  }
+  return inserted;
+}
+
+/** A corrida NÃO terminal atribuída a este motorista agora, ou `null` — para decidir se o lote grava trilha também. */
+export async function findActiveTripIdForDriver(db: Queryable, driverId: string): Promise<string | null> {
+  const result = await db.query<{ id: string }>(
+    `SELECT id FROM trips WHERE driver_id = $1 AND status IN ('driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress') LIMIT 1`,
+    [driverId],
+  );
+  return result.rows[0]?.id ?? null;
+}
+
+/**
+ * N20: duas ofertas perdidas SEGUIDAS tiram o motorista do ar. `forcedOffline` avisa quem chama (job de
+ * `expire_offer`) para publicar `driver.availability` quando o tempo real (C6) estiver no ar.
+ */
+export async function incrementMissedOffersAndMaybeForceOffline(client: PoolClient, driverId: string, threshold: number): Promise<{ readonly consecutiveMissedOffers: number; readonly forcedOffline: boolean }> {
+  const result = await client.query<{ consecutive_missed_offers: number; online: boolean }>(
+    `UPDATE driver_online_state SET consecutive_missed_offers = consecutive_missed_offers + 1 WHERE driver_id = $1 RETURNING consecutive_missed_offers, online`,
+    [driverId],
+  );
+  const row = result.rows[0];
+  if (!row) return { consecutiveMissedOffers: 0, forcedOffline: false };
+  if (row.online && row.consecutive_missed_offers >= threshold) {
+    await client.query(`UPDATE driver_online_state SET online = FALSE, offline_reason = 'missed_offers' WHERE driver_id = $1`, [driverId]);
+    return { consecutiveMissedOffers: row.consecutive_missed_offers, forcedOffline: true };
+  }
+  return { consecutiveMissedOffers: row.consecutive_missed_offers, forcedOffline: false };
+}
+
+/** O motorista respondeu a tempo (aceitou ou recusou): a sequência de "perdidas" zera. */
+export async function resetMissedOffers(client: PoolClient, driverId: string): Promise<void> {
+  await client.query(`UPDATE driver_online_state SET consecutive_missed_offers = 0 WHERE driver_id = $1 AND consecutive_missed_offers <> 0`, [driverId]);
+}
+
+export { MODIFIER_CATEGORIES };

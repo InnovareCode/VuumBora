@@ -115,6 +115,19 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'POST /v1/driver/trips/:id/start': { kind: 'account-exempt', reason: 'continuação de corrida já aceita: não é compromisso novo' },
   'POST /v1/driver/trips/:id/complete': { kind: 'account-exempt', reason: 'concluir corrida: nunca bloqueado por aceite pendente (mesmo espírito do comentário do portão)' },
   'POST /v1/driver/trips/:id/cancel': { kind: 'account-exempt', reason: 'cancelar/devolver corrida: nunca bloqueado por aceite pendente' },
+
+  // M5, fatia C5 (despacho): ofertas e posição não criam compromisso NOVO — a oferta já nasce de uma
+  // corrida que o passageiro pediu (compromisso dela é o `POST /v1/trips`, já `account-gated`).
+  'GET /v1/driver/offers/current': { kind: 'account-exempt', reason: 'leitura da própria oferta pendente: não cria compromisso' },
+  'POST /v1/driver/offers/:id/accept': { kind: 'account-exempt', reason: 'aceite de corrida já pedida pelo passageiro: não é compromisso novo do motorista com o passageiro' },
+  'POST /v1/driver/offers/:id/decline': { kind: 'account-exempt', reason: 'recusar é o oposto de um compromisso novo' },
+  'POST /v1/driver/locations': { kind: 'account-exempt', reason: 'envio de posição: telemetria contínua, não cria compromisso' },
+
+  // Tempo real (M5, fatia C6): a autenticação acontece DENTRO do primeiro quadro WebSocket (§4.2), nunca
+  // no `Authorization` HTTP do upgrade — por desenho (token fora da URL/headers, que vão para log de
+  // proxy). `requireAccount` nunca roda nesta rota; sem upgrade de verdade (como o `app.inject` da
+  // sondagem usa), `@fastify/websocket` responde 404 por conta própria, nunca 401.
+  'GET /v1/realtime': { kind: 'public' },
 };
 
 /** Fases em que uma função pode autenticar a requisição, na ordem em que o Fastify as roda. */

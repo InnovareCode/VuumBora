@@ -32,7 +32,10 @@ import { registerHealthRoute } from './routes/health-route.js';
 import { registerLegalRoutes } from './routes/legal-route.js';
 import { registerR0WsEchoRoute, shouldEnableR0WsEcho } from './routes/realtime-echo-route.js';
 import { registerWaitlistRoute } from './routes/waitlist-route.js';
+import { registerRealtimeRoute } from './realtime/index.js';
 import { registerAdminTripRoutes, registerDriverTripRoutes, registerPassengerTripRoutes } from './trips/index.js';
+import { registerDispatchOfferRoutes } from './dispatch/offer-route.js';
+import { registerDispatchLocationRoutes } from './dispatch/location-route.js';
 
 /**
  * Corta a querystring antes de logar. O pino registra `req.url` inteiro em
@@ -245,8 +248,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // Sem CORS/cookie/autenticação de propósito: não carrega dado sensível, é só eco de batimento.
   // DEPOIS do `rateLimit` acima de propósito — hook de contexto raiz só alcança rota declarada
   // depois dele (achado ao revisar: antes, esta rota ficava FORA do limite global).
+  // O plugin de WebSocket passa a ser registrado SEMPRE: a fatia C6 (tempo real) depende dele em
+  // produção, e a rota descartável do R0 continua ligando só sob a dupla trava abaixo.
+  await app.register(fastifyWebsocket);
   if (shouldEnableR0WsEcho()) {
-    await app.register(fastifyWebsocket);
     registerR0WsEchoRoute(app);
     app.log.warn({ event: 'r0_ws_echo_route_enabled' });
   }
@@ -302,6 +307,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     // `POST /v1/trips` responde 503.
     registerPassengerTripRoutes(instance, { pool, log: instance.log, legal, allowUnbilledTrips });
     registerDriverTripRoutes(instance, { pool, log: instance.log });
+    // Despacho (M5, fatia C5): oferta do motorista e envio de posição. Mesma família pública (Bearer, sem cookie).
+    registerDispatchOfferRoutes(instance, { pool, log: instance.log });
+    registerDispatchLocationRoutes(instance, { pool, log: instance.log });
+    // Tempo real (M5, fatia C6): o upgrade HTTP é público de propósito — a autenticação acontece no
+    // PRIMEIRO quadro do socket, nunca no HTTP, e nada sensível trafega antes do `auth.ok`.
+    registerRealtimeRoute(instance, { pool, log: instance.log });
   });
 
   // `prefix: '/v1/admin'` não é só estética: `@fastify/cors` registra uma

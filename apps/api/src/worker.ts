@@ -5,11 +5,9 @@
  * `LISTEN/NOTIFY` (`src/jobs/event-bus.ts`) e laço de execução com reentrega e
  * desligamento ordenado (`src/jobs/runner.ts`).
  *
- * O registro de handlers nasce VAZIO aqui: C4 (`trips/**`) e C5 (`dispatch/**`)
- * são quem registra o que cada tipo de trabalho (`dispatch`, `expire_offer`,
- * `search_timeout`) faz de fato. Até essas fatias existirem, nada enfileira
- * esses trabalhos — este arquivo só fica de pé, pronto para processá-los no dia
- * em que existirem.
+ * C4 (`trips/**`) não precisou de handler aqui (os trabalhos `dispatch`/`search_timeout` que ela enfileira
+ * só ganham handler nesta fatia). **C5 (`dispatch/**`) registra os três tipos** (`dispatch`, `expire_offer`,
+ * `search_timeout`) — ver `registry.register(...)` dentro de `main()`, abaixo.
  *
  * Importa `env.js` só para confirmar o boot (DATABASE_URL etc. válidos) e usa o
  * MESMO pool de `db.js` que o servidor HTTP usa — o trabalhador não abre porta,
@@ -19,8 +17,37 @@
  */
 import { checkDatabaseConnection, closePool, pool } from './db.js';
 import { env } from './env.js';
+import { createDispatchJobHandler, type DispatchJobDeps } from './dispatch/dispatch-job.js';
+import { handleExpireOfferJob } from './dispatch/expire-job.js';
+import { handleSearchTimeoutJob } from './dispatch/search-timeout-job.js';
+import { MatrixMinuteBudget } from './dispatch/matrix.js';
 import { createJobRegistry } from './jobs/registry.js';
 import { runWorker } from './jobs/runner.js';
+import { loadGeoConfig } from './lib/geo-config.js';
+import { GEO_CITY_CODE } from './services/geo-service.js';
+
+/**
+ * O MESMO Mapbox (token/perfil) de `app.ts#geoSetupFromEnv`, lido aqui de novo porque o trabalhador é um
+ * PROCESSO separado (sem acesso ao que o servidor HTTP montou). `null` = sem token configurado: toda
+ * estimativa do despacho cai para haversine (`dispatch-job.ts`), nunca derruba o boot.
+ */
+function dispatchJobDepsFromEnv(): DispatchJobDeps {
+  const { config, problems } = loadGeoConfig();
+  if (problems.length > 0) console.warn(`[worker] geo_config_problems: ${problems.join('; ')}`);
+  if (!config.mapboxToken) {
+    console.warn('[worker] MAPBOX_SERVER_TOKEN ausente — despacho usa só a estimativa por haversine (N7).');
+    return { cityCode: GEO_CITY_CODE, matrix: null };
+  }
+  return {
+    cityCode: GEO_CITY_CODE,
+    matrix: {
+      token: config.mapboxToken,
+      profile: config.directionsProfile,
+      timeoutMs: env.DISPATCH_MATRIX_TIMEOUT_MS,
+      budget: new MatrixMinuteBudget(env.DISPATCH_MATRIX_PER_MINUTE),
+    },
+  };
+}
 
 const POLL_INTERVAL_MS = 5_000;
 const HEARTBEAT_MS = 60_000;
@@ -34,7 +61,9 @@ async function main(): Promise<void> {
   }
 
   const registry = createJobRegistry();
-  // registerTripJobs(registry) / registerDispatchJobs(registry) entram aqui quando C4/C5 nascerem.
+  registry.register('dispatch', createDispatchJobHandler(dispatchJobDepsFromEnv()));
+  registry.register('expire_offer', handleExpireOfferJob);
+  registry.register('search_timeout', handleSearchTimeoutJob);
 
   console.log(`[worker] no ar (NODE_ENV=${env.NODE_ENV}).`);
 

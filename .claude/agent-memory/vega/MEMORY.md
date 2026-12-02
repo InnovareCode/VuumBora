@@ -40,3 +40,8 @@
 - [M5 C3 — fila de trabalhos e trabalhador (01/12)](project_m5_c3_fila_trabalhador.md) — SKIP LOCKED+transação longa, EventBus.ready, timer pendurado, prova com 2 processos reais + mutação
 - [M5 C4 — núcleo da corrida no servidor (02/12)](project_m5_c4_nucleo_corrida_servidor.md) — bug real de SAVEPOINT (23505 esperado poluindo a transação), idempotência admin não cabe na FK de accounts, receita completa de prova
 - [M5 C4 — auditoria Órion I-1/I-2 (01/12)](project_m5_c4_auditoria_orion_i1_i2.md) — quote.isTest nunca checado, replay admin sem comparar reason, como fabricar cotação real em teste sem quebrar o resto da suíte
+- [M5 C5 — despacho completo (01/12)](project_m5_c5_despacho.md) — 2 bugs reais (driver_preferences LEFT JOIN, trigger de missed_offers/migração 0033), armadilha de área de serviço nos testes, expires_at imutável, enqueueOrRescheduleJob
+- [M5 C6 — WebSocket de verdade (02/12)](project_m5_c6_websocket_realtime.md) — NOTIFY nasce de gatilho (0032, não app.ts), visibilidade R1 numa comparação, EventBus.onReconnect, receita de teste WS real
+- [TS não narra `authConfig` em `function` aninhada hoisted](feedback_ts_narrowing_por_closure_hoisted.md) — rebatizar numa `const` nova após o guarda, ou usar arrow em vez de `function`
+- [EventBus.subscribe concorrente trava o fechamento](feedback_eventbus_subscribe_concorrente_trava_fechamento.md) — LISTEN concorrente + close() no meio = socket half-close permanente, suíte trava sem erro; corrigido com fila serializada
+- [M5 C7 — adaptadores http reais da corrida](project_m5_c7_adaptadores_http.md) — createRealtimeConnection+resync/polling, nullable/headers no authed-requester, fields no server-error, gap real de quote()/rate()/share(), timers pendurados travam node:test

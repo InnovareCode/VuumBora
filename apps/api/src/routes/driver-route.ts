@@ -34,6 +34,7 @@ import type { DocumentStorageSetup } from '../lib/document-storage-config.js';
 import { rateLimitKey } from '../lib/ip-bucket.js';
 import type { LegalConfig } from '../lib/legal-config.js';
 import * as service from '../services/driver-onboarding-service.js';
+import { setAvailabilityPersisted } from '../dispatch/availability-service.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import { contextOf } from './auth-http.js';
 
@@ -56,6 +57,8 @@ const ERRORS = {
   invalid_transition: [409, 'Este documento já foi analisado.'],
   driver_not_approved: [409, 'Seu cadastro ainda não está aprovado para ficar online.'],
   document_expired: [409, 'Um documento obrigatório venceu. Envie a versão atualizada para ficar online.'],
+  /** M5 §9 (acréscimo C5): desligar com uma oferta de corrida pendente é recusado. */
+  offer_pending: [409, 'Você tem uma oferta de corrida esperando resposta. Aceite ou recuse antes de ficar offline.'],
   file_too_large: [413, 'O arquivo passa de 10 MB.'],
   invalid_cpf: [422, 'CPF inválido.'],
   cnh_without_ear: [422, 'A CNH precisa ter a observação EAR (exerce atividade remunerada).'],
@@ -233,7 +236,9 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     const input = parseAvailabilityBody(request.body);
     if (!input) return refuse(request, reply, 'driver_availability_refused', 'invalid_body');
     try {
-      const outcome = await service.setAvailability(pool, request.authAccount!.accountId, input.online);
+      // M5 (fatia C5, `dispatch/availability-service.ts`): agora PERSISTE o estado (antes só aplicava a
+      // regra do M3) — `driver_online_state`/`driver_presence` (migração 0028).
+      const outcome = await setAvailabilityPersisted(pool, request.authAccount!.accountId, input.online, input.point);
       if (outcome.kind !== 'ok') return refuse(request, reply, 'driver_availability_refused', outcome.kind);
       return ok(reply, { phase: outcome.phase });
     } catch (err) {

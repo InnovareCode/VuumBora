@@ -40,6 +40,31 @@ export async function enqueueJob(client: PoolClient, input: EnqueueJobInput): Pr
   return { id };
 }
 
+/**
+ * Igual a `enqueueJob`, mas SUBSTITUI o trabalho pendente do mesmo tipo/corrida em vez de desistir
+ * (`ON CONFLICT ... DO UPDATE`, não `DO NOTHING`). Criado para C5 (`dispatch/**`): `expire_offer` tem
+ * exatamente UM trabalho pendente por corrida no índice (`jobs_one_pending_per_trip_kind`, 0027), mas cada
+ * OFERTA nova precisa do PRÓPRIO prazo — sem isto, a 2ª oferta da mesma corrida (depois de uma recusa)
+ * nunca ganharia `expire_offer`: o `enqueueJob` comum veria o trabalho da 1ª oferta ainda pendente
+ * (agendado para o prazo JÁ CONSUMIDO/irrelevante) e não encaixaria o novo, e a oferta B nunca expiraria
+ * sozinha. Reagenda o MESMO trabalho (`attempts`/`last_error` zerados: é um prazo novo, não uma retentativa
+ * da entrega anterior) e publica `NOTIFY` de novo (N12: o novo `run_at` pode ser antes do que o worker já
+ * tinha em memória).
+ */
+export async function enqueueOrRescheduleJob(client: PoolClient, input: EnqueueJobInput): Promise<EnqueueResult> {
+  const result = await client.query<{ id: string }>(
+    `INSERT INTO jobs (kind, trip_id, payload, run_at)
+     VALUES ($1, $2, $3::jsonb, COALESCE($4, now()))
+     ON CONFLICT (kind, trip_id) WHERE status = 'pending'
+     DO UPDATE SET payload = EXCLUDED.payload, run_at = EXCLUDED.run_at, attempts = 0, last_error = NULL
+     RETURNING id`,
+    [input.kind, input.tripId ?? null, JSON.stringify(input.payload ?? {}), input.runAt ?? null],
+  );
+  const id = result.rows[0]?.id ?? null;
+  if (id) await publishEvent(client, JOBS_CHANNEL);
+  return { id };
+}
+
 interface ClaimRow {
   id: string;
   kind: JobKind;

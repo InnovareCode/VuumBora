@@ -1,4 +1,4 @@
-export { enqueueJob, claimAndRun, JOBS_CHANNEL, DEFAULT_MAX_ATTEMPTS } from './queue.js';
+export { enqueueJob, enqueueOrRescheduleJob, claimAndRun, JOBS_CHANNEL, DEFAULT_MAX_ATTEMPTS } from './queue.js';
 export type { EnqueueResult, ClaimOutcome, ClaimAndRunOptions } from './queue.js';
 export { createJobRegistry, JobRegistry } from './registry.js';
 export { createPostgresEventBus, publishEvent } from './event-bus.js';

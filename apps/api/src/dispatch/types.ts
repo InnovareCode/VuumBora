@@ -1,0 +1,57 @@
+/**
+ * Tipos internos do despacho (M5, fatia C5 — `docs/plano-m5.md` §3). Mesma regra de `trips/types.ts`: nunca
+ * importa `@vuumbora/api-client` (consumido pelos APPS, não pela API); o contrato campo a campo é
+ * `packages/api-client/src/driver/types.ts` (`DriverOfferPort`, `RideOffer`).
+ */
+
+export interface DispatchSettingsRow {
+  readonly offerTtlSeconds: number;
+  readonly searchTimeoutSeconds: number;
+  readonly initialRadiusKm: number;
+  readonly maxRadiusKm: number;
+}
+
+/** Motorista candidato (§3.2 passo 1): já filtrado por online, posição recente, categoria, exclusão e vaga livre. */
+export interface CandidateDriverRow {
+  readonly driverId: string;
+  readonly lat: number;
+  readonly lng: number;
+  /** `driver_online_state.updated_at` — desempate "quem está há mais tempo sem corrida" (§3.2 passo 3). */
+  readonly onlineSince: Date;
+}
+
+/** Um lugar na fila ordenada (§3.2 passo 2/3) — o que fica guardado em `jobs.payload` por até 20 s. */
+export interface QueueEntry {
+  readonly driverId: string;
+  readonly isFavorite: boolean;
+  /** Metros, estimativa ou Matrix — nunca arredondado aqui (a oferta arredonda ao montar `RideOffer`). */
+  readonly pickupDistanceM: number;
+  readonly pickupEtaS: number;
+}
+
+/** Forma de `jobs.payload` para o trabalho `dispatch` (JSONB — todo campo precisa sobreviver a `JSON.stringify`/`parse`). */
+export interface DispatchJobPayload {
+  readonly queue?: readonly QueueEntry[];
+  /** ISO 8601 — quando a fila foi calculada; vencida (> `QUEUE_CACHE_MS`), passo 1/2 rodam de novo. */
+  readonly queuedAt?: string;
+}
+
+/** Forma de `jobs.payload` para o trabalho `expire_offer` — sempre amarrado a UMA oferta específica. */
+export interface ExpireOfferJobPayload {
+  readonly offerId: string;
+}
+
+export type TripOfferStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'revoked';
+
+export interface TripOfferRow {
+  readonly id: string;
+  readonly tripId: string;
+  readonly driverId: string;
+  readonly status: TripOfferStatus;
+  readonly isFavorite: boolean;
+  readonly declineReason: string | null;
+  readonly revokedReason: 'cancelled' | 'expired' | null;
+  readonly createdAt: Date;
+  readonly expiresAt: Date;
+  readonly respondedAt: Date | null;
+}

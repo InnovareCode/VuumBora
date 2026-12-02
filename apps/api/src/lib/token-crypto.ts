@@ -22,6 +22,17 @@ export interface AccessClaims {
   readonly sid: string;
 }
 
+/**
+ * O que `verifyAccessToken` devolve: `AccessClaims` + o `exp` que SÓ existe depois de assinado (não dá
+ * para pedir a quem vai ASSINAR um token para informar a própria expiração — ela nasce de `ttlSeconds`
+ * dentro de `signAccessToken`). C6 usa `exp` para `auth.ok.tokenExpiresAt` e para fechar o socket sozinho
+ * se o app não reautenticar a tempo.
+ */
+export interface VerifiedAccessClaims extends AccessClaims {
+  /** expiração, epoch SEGUNDOS (igual ao `exp` do JWT). */
+  readonly exp: number;
+}
+
 const HEADER = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
 const ISSUER = 'vuumbora-api';
 
@@ -38,7 +49,7 @@ export function signAccessToken(secret: string, claims: AccessClaims, ttlSeconds
 }
 
 /** `null` para qualquer defeito (formato, algoritmo, assinatura, expiração) — o chamador não distingue. */
-export function verifyAccessToken(secret: string, token: string, nowMs = Date.now()): AccessClaims | null {
+export function verifyAccessToken(secret: string, token: string, nowMs = Date.now()): VerifiedAccessClaims | null {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const [header, payload, signature] = parts as [string, string, string];
@@ -52,7 +63,7 @@ export function verifyAccessToken(secret: string, token: string, nowMs = Date.no
     if (data['iss'] !== ISSUER) return null;
     if (typeof data['exp'] !== 'number' || data['exp'] * 1000 <= nowMs) return null;
     if (typeof data['sub'] !== 'string' || typeof data['sid'] !== 'string') return null;
-    return { sub: data['sub'], sid: data['sid'] };
+    return { sub: data['sub'], sid: data['sid'], exp: data['exp'] };
   } catch {
     return null;
   }

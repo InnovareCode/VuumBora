@@ -1,0 +1,186 @@
+/**
+ * Lógica de negócio da OFERTA (M5, fatia C5 — `docs/plano-m5.md` §2.2, §3, §9 `DriverOfferPort`). Camadas:
+ * rota (`offer-route.ts`) → este serviço → `repository.ts` (SQL) + `trips/repository.ts` (importado, nunca
+ * editado — a única porta de escrita de `trips.status`, I5).
+ */
+import type { FastifyBaseLogger } from 'fastify';
+import type { Pool, PoolClient } from 'pg';
+import { toApproximatePlace, toTripRange } from '@vuumbora/domain';
+import { applyTripTransition, findQuoteRouteAndPrice, getTripById, insertDispatchExclusion, insertTripEvent, lockTripById } from '../trips/repository.js';
+import { findActiveVehicle } from '../repositories/driver-repository.js';
+import { IdempotencyKeyReusedError, withIdempotency } from '../trips/idempotency.js';
+import { enqueueJob } from '../jobs/index.js';
+import { haversineEstimate } from './matrix.js';
+import {
+  findDriverPresence,
+  findOfferById,
+  findPendingOfferForDriver,
+  lockOfferById,
+  markOfferAccepted,
+  markOfferDeclined,
+  resetMissedOffers,
+} from './repository.js';
+import type { TripOfferRow } from './types.js';
+
+export interface OfferServiceDeps {
+  readonly pool: Pool;
+  readonly log: FastifyBaseLogger;
+}
+
+/** `RideOffer` (`@vuumbora/domain/driver`) montado na mão — este pacote não importa `@vuumbora/api-client` (mesma regra de `trips/types.ts`). */
+export interface RideOfferDto {
+  readonly offerId: string;
+  readonly tripId: string;
+  readonly expiresAt: string;
+  readonly estimatedPayout: { readonly amountCents: number; readonly currency: 'BRL' };
+  readonly pickup: ReturnType<typeof toApproximatePlace>;
+  readonly pickupDistanceM: number;
+  readonly pickupEtaS: number;
+  readonly destination: ReturnType<typeof toApproximatePlace>;
+  readonly categoryId: string;
+  readonly tripDistanceM: ReturnType<typeof toTripRange>['distanceM'];
+  readonly tripDurationS: ReturnType<typeof toTripRange>['durationS'];
+}
+
+const PICKUP_DISTANCE_ROUND_M = 100;
+const PICKUP_ETA_ROUND_S = 60;
+const round = (value: number, step: number) => Math.round(value / step) * step;
+
+/** `null` = a corrida (ou a cotação) já não existe — `current()`/`accept` tratam como oferta que não vale mais. */
+async function buildRideOfferDto(pool: Pool, offer: TripOfferRow): Promise<RideOfferDto | null> {
+  const trip = await getTripById(pool, offer.tripId);
+  if (!trip) return null;
+  const quote = await findQuoteRouteAndPrice(pool, trip.fareQuoteId);
+  const presence = await findDriverPresence(pool, offer.driverId);
+  // Distância/ETA de EXIBIÇÃO (não a usada para escolher o motorista no despacho): haversine é suficiente e
+  // não gasta orçamento da Matrix a cada vez que o app pede `current()` de novo.
+  const pickupEstimate = presence ? haversineEstimate(presence, { lat: trip.origin.lat, lng: trip.origin.lng }) : { distanceM: 0, durationS: 0 };
+  const range = toTripRange(quote?.distanceM ?? 0, quote?.durationS ?? 0);
+  return {
+    offerId: offer.id,
+    tripId: trip.id,
+    expiresAt: offer.expiresAt.toISOString(),
+    estimatedPayout: { amountCents: quote?.priceCents ?? 0, currency: 'BRL' },
+    pickup: toApproximatePlace({ label: trip.origin.label, address: trip.origin.address, point: { latitude: trip.origin.lat, longitude: trip.origin.lng }, ...(trip.origin.neighborhood ? { neighborhood: trip.origin.neighborhood } : {}) }),
+    pickupDistanceM: round(pickupEstimate.distanceM, PICKUP_DISTANCE_ROUND_M),
+    pickupEtaS: round(pickupEstimate.durationS, PICKUP_ETA_ROUND_S),
+    destination: toApproximatePlace({ label: trip.destination.label, address: trip.destination.address, point: { latitude: trip.destination.lat, longitude: trip.destination.lng }, ...(trip.destination.neighborhood ? { neighborhood: trip.destination.neighborhood } : {}) }),
+    categoryId: trip.categorySlug,
+    tripDistanceM: range.distanceM,
+    tripDurationS: range.durationS,
+  };
+}
+
+export async function getCurrentOffer(pool: Pool, driverId: string): Promise<RideOfferDto | null> {
+  const offer = await findPendingOfferForDriver(pool, driverId);
+  if (!offer) return null;
+  return buildRideOfferDto(pool, offer);
+}
+
+export type AcceptOutcome =
+  | { readonly kind: 'ok'; readonly tripId: string }
+  | { readonly kind: 'not_found' }
+  | { readonly kind: 'offer_expired' }
+  | { readonly kind: 'offer_taken' }
+  | { readonly kind: 'idempotency_key_reused' }
+  | { readonly kind: 'unavailable' };
+
+/**
+ * I5 (§3.1): dois `UPDATE` condicionais na mesma transação, NA ORDEM do próprio plano — primeiro a oferta
+ * (`trip_offers`), só então a corrida (`trips`). O gatilho `trip_offers_guard` nunca deixa um `status`
+ * terminal voltar a mudar — por isso a oferta tem de ser a ÚLTIMA coisa capaz de falhar por concorrência
+ * "normal" (I1/I2 já garantiram, antes do aceite, que não existe disputa de dois motoristas pela mesma
+ * oferta). O `UPDATE` de `trips` depois dela é defensivo: cobre o caso (gap conhecido, ver handoff) de a
+ * corrida ter saído de `searching_driver` por cancelamento SEM revogar a oferta pendente — aí a oferta já
+ * ficou `accepted` mas a corrida não muda; devolve `offer_expired` e fica como dado órfão, nunca como
+ * atribuição incorreta (a corrida continua com o status real dela).
+ */
+export async function acceptOffer(deps: OfferServiceDeps, driverId: string, offerId: string, idempotencyKey: string): Promise<AcceptOutcome> {
+  const client = await deps.pool.connect();
+  try {
+    await client.query('BEGIN');
+    const outcome = await withIdempotency<{ kind: string; tripId?: string }>(
+      client,
+      { accountId: driverId, route: 'POST /v1/driver/offers/:id/accept', idempotencyKey, requestBody: { offerId } },
+      async () => {
+        const offer = await lockOfferById(client, offerId);
+        if (!offer || offer.driverId !== driverId) return { status: 404, body: { kind: 'not_found' } };
+        if (offer.status === 'accepted') return { status: 409, body: { kind: 'offer_taken' } };
+        if (offer.status !== 'pending') return { status: 409, body: { kind: 'offer_expired' } };
+
+        const accepted = await markOfferAccepted(client, offer.id, driverId);
+        if (!accepted) return { status: 409, body: { kind: 'offer_expired' } }; // venceu o prazo entre o lock e aqui (clock_timestamp)
+
+        const vehicle = await findActiveVehicle(client, driverId);
+        if (!vehicle) {
+          deps.log.warn({ event: 'offer_accept_no_active_vehicle', offerId });
+          return { status: 409, body: { kind: 'offer_expired' } };
+        }
+
+        const trip = await lockTripById(client, offer.tripId);
+        const updatedTrip = trip
+          ? await applyTripTransition(client, {
+              tripId: trip.id,
+              from: ['searching_driver'],
+              to: 'driver_assigned',
+              set: { driver_id: driverId, vehicle_id: vehicle.id, matched_at: new Date().toISOString(), matched_via: offer.isFavorite ? 'favorite' : 'dispatch', current_offer_id: null },
+            })
+          : null;
+        if (!updatedTrip) {
+          // Gap conhecido (ver comentário da função): a corrida não estava mais em `searching_driver`. A
+          // OFERTA já ficou `accepted` (não dá para desfazer, gatilho) — dado órfão documentado, não atribuição errada.
+          deps.log.warn({ event: 'offer_accept_trip_not_searching', offerId, tripId: offer.tripId });
+          return { status: 409, body: { kind: 'offer_expired' } };
+        }
+        await insertTripEvent(client, { tripId: trip!.id, fromStatus: 'searching_driver', toStatus: 'driver_assigned', actorType: 'driver', actorId: driverId, idempotencyKey });
+        await resetMissedOffers(client, driverId);
+        return { status: 200, body: { kind: 'ok', tripId: trip!.id } };
+      },
+    );
+    await client.query('COMMIT');
+    return outcome.body as AcceptOutcome;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    if (err instanceof IdempotencyKeyReusedError) return { kind: 'idempotency_key_reused' };
+    deps.log.error({ event: 'offer_accept_failed_internal', message: err instanceof Error ? err.message : String(err) });
+    return { kind: 'unavailable' };
+  } finally {
+    client.release();
+  }
+}
+
+export type DeclineReason = 'too_far' | 'low_payout' | 'wrong_direction' | 'other';
+
+export type DeclineOutcome = { readonly kind: 'ok' } | { readonly kind: 'unavailable' };
+
+/**
+ * Idempotente por contrato (`DriverOfferPort.decline`): recusar de novo, ou uma oferta que já não vale mais
+ * (outro caminho resolveu primeiro), nunca falha nem conta como erro — por isso NÃO passa por
+ * `withIdempotency` (não há "replay com corpo diferente" que faça sentido recusar aqui).
+ */
+export async function declineOffer(deps: OfferServiceDeps, driverId: string, offerId: string, reason: DeclineReason | undefined): Promise<DeclineOutcome> {
+  const client = await deps.pool.connect();
+  try {
+    await client.query('BEGIN');
+    const declined = await markOfferDeclined(client, offerId, driverId, reason ?? null);
+    if (declined) {
+      const offer = await findOfferById(client, offerId);
+      if (offer) {
+        await insertDispatchExclusion(client, offer.tripId, driverId, 'declined');
+        // N21: recusa de oferta de FAVORITO não conta na taxa de aceitação — o dado (`is_favorite`) já está
+        // gravado na linha para quem for calcular essa métrica depois (não implementada nesta fatia).
+        await resetMissedOffers(client, driverId); // respondeu a tempo: zera a sequência de "perdidas" (N20)
+        await applyTripTransition(client, { tripId: offer.tripId, from: ['searching_driver'], to: 'searching_driver', set: { current_offer_id: null } });
+        await enqueueJob(client, { kind: 'dispatch', tripId: offer.tripId });
+      }
+    }
+    await client.query('COMMIT');
+    return { kind: 'ok' };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    deps.log.error({ event: 'offer_decline_failed_internal', message: err instanceof Error ? err.message : String(err) });
+    return { kind: 'unavailable' };
+  } finally {
+    client.release();
+  }
+}

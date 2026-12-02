@@ -142,6 +142,14 @@ const schema = z.object({
    */
   TRIP_ROUTES_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
 
+  /**
+   * `GET /v1/realtime` (M5 fatia C6): cota do UPGRADE (nova conexão), por minuto, por IPv4 ou /64 IPv6 — NÃO é o
+   * limite de quadros por conexão já aberta (esse é fixo em código, `REALTIME_MAX_FRAMES_PER_SECOND` do protocolo,
+   * §4.2: "4429 quadros demais"). Baixo de propósito: reconectar é raro (a porta já tem recuo exponencial,
+   * §4.2); muitas tentativas de upgrade na mesma janela é sintoma de cliente em loop, não uso normal.
+   */
+  REALTIME_ROUTES_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
+
   /** Rota separada (`/v1/driver-applications`) — limite próprio, mesmo padrão da lista de espera. */
   DRIVER_APPLICATION_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
   DRIVER_APPLICATION_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(10),
@@ -188,6 +196,26 @@ const schema = z.object({
   ADMIN_TOTP_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
   /** Validade do desafio entre a senha e o código (também cobre ler o QR no enrolamento). */
   ADMIN_LOGIN_CHALLENGE_TTL_MINUTES: z.coerce.number().int().positive().default(10),
+
+  /**
+   * Rotas de despacho do motorista (`/v1/driver/offers/*`, `/v1/driver/locations`, M5 fatia C5): cota própria
+   * POR ROTA, por minuto, por IPv4 ou /64 IPv6 — mesmo padrão de `TRIP_ROUTES_RATE_LIMIT_MAX`.
+   */
+  DISPATCH_ROUTES_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
+  /** Teto POR CONTA de `POST /v1/driver/locations` por minuto (§9: "429 por conta", não por IP — CGNAT). */
+  DISPATCH_LOCATIONS_PER_MINUTE: z.coerce.number().int().positive().default(20),
+
+  /**
+   * Teto por chamada à Matrix da Mapbox no despacho (§3.2, passo 2): estourou o tempo, a estimativa cai para
+   * haversine × 1,4 (N7, sem PostGIS) — nunca bloqueia a oferta esperando o Mapbox.
+   */
+  DISPATCH_MATRIX_TIMEOUT_MS: z.coerce.number().int().min(100).max(5000).default(800),
+  /**
+   * Teto GLOBAL de chamadas à Matrix por MINUTO (risco do §14: limite de requisições da Mapbox, "de memória
+   * ~60/min — conferir na documentação"). Em memória, por processo do TRABALHADOR (mesma limitação assumida de
+   * `lib/geo-budget.ts`, que é diário): estourou, a rodada de despacho inteira usa a estimativa por haversine.
+   */
+  DISPATCH_MATRIX_PER_MINUTE: z.coerce.number().int().positive().default(55),
 });
 
 export type Env = Readonly<z.infer<typeof schema>>;
