@@ -121,7 +121,15 @@ describe('adaptador local: o envio amarra tipo, tamanho e conteúdo (como o S3)'
     assert.equal(await put(signed.url, { ...signed.headers, 'Content-Type': 'image/png' }), 403, 'content-type diferente');
     const { ['x-amz-checksum-sha256']: _checksum, ...withoutChecksum } = signed.headers;
     assert.equal(await put(signed.url, withoutChecksum), 403, 'sem o cabeçalho assinado');
-    assert.equal(await put(signed.url.replace(/X-Local-Signature=[0-9a-f]/, 'X-Local-Signature=0'), signed.headers), 403, 'assinatura adulterada');
+    // A adulteracao TEM que mudar o caractere, nao escrever um valor fixo: trocar o primeiro
+    // hexadecimal por '0' era inocuo quando ele JA era '0' — a URL saia identica, a assinatura
+    // continuava valida, o envio dava 200 e este assert falhava. Um em dezesseis, intermitente.
+    const assinaturaAdulterada = signed.url.replace(
+      /X-Local-Signature=([0-9a-f])/,
+      (_todo, primeiro) => `X-Local-Signature=${primeiro === '0' ? '1' : '0'}`,
+    );
+    assert.notEqual(assinaturaAdulterada, signed.url, 'a adulteracao precisa mudar a URL, senao o assert abaixo nao prova nada');
+    assert.equal(await put(assinaturaAdulterada, signed.headers), 403, 'assinatura adulterada');
     assert.equal(await put(signed.url.replace('0202', '0203'), signed.headers), 403, 'URL de outra chave');
     assert.equal(await local.inspect(key), null);
   });
