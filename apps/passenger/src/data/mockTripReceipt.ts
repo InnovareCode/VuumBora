@@ -9,18 +9,8 @@ import type { Money } from '@vuumbora/domain';
  * linhas "por distância/por tempo" que existiam aqui eram cifras inventadas pelo app (aceite D2 do `plano-m3-m4.md`) e
  * saíram; a P10 já mostrava só total e forma de pagamento.
  */
-export interface TripReceiptLine {
-  readonly label: string;
-  readonly amount: Money;
-}
-
 export interface TripReceipt {
   readonly total: Money;
-  /**
-   * Só o histórico de exemplo (`mockTripHistory.ts`, P11, fora da fatia G6) ainda preenche linhas de composição. A
-   * corrida pedida no app nunca tem: o valor é o preço fechado da cotação, sem composição inventada.
-   */
-  readonly lines?: readonly TripReceiptLine[];
 }
 
 /** Comprovante a partir do preço fechado da cotação pedida, em centavos. */

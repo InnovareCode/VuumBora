@@ -11,20 +11,23 @@ import {
   useKeyboardFocusRing,
   type StatusBadgeVariant,
 } from '@vuumbora/ui';
-import type { TripHistoryStatus } from '../../data/mockTripHistory';
+/** Terminal da `PassengerTripHistoryEntry` (`TripStatus` inteiro é mais amplo; `history()` só devolve estes três). */
+export type TripHistoryCardStatus = 'completed' | 'cancelled' | 'failed';
 
 export interface TripHistoryCardProps {
   readonly destinationLabel: string;
   readonly dateLabel: string;
   readonly amountLabel: string;
-  readonly status: TripHistoryStatus;
+  readonly status: TripHistoryCardStatus;
   readonly onPress: () => void;
   readonly testID?: string;
 }
 
-const STATUS: Record<TripHistoryStatus, { readonly label: string; readonly variant: StatusBadgeVariant }> = {
+const STATUS: Record<TripHistoryCardStatus, { readonly label: string; readonly variant: StatusBadgeVariant }> = {
   completed: { label: 'Concluída', variant: 'success' },
   cancelled: { label: 'Cancelada', variant: 'danger' },
+  /** Busca terminou sem motorista (`TripFailureReason: 'no_driver_found'`) — nunca aparecia no mock antigo. */
+  failed: { label: 'Sem motorista', variant: 'danger' },
 };
 
 /**

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { Car } from 'lucide-react-native';
 import {
   AppShell,
   EmptyState,
   ErrorState,
+  LinkButton,
   LoadingSkeleton,
   MockBadge,
   NetworkBanner,
@@ -12,64 +14,48 @@ import {
   ScreenHeader,
   SecondaryButton,
   SegmentedControl,
+  textStyle,
   theme,
+  useNetworkStatus,
 } from '@vuumbora/ui';
 import { formatMoneyBRL } from '../../src/utils/money';
+import { formatTripHistoryDate } from '../../src/utils/time';
 import { TripHistoryCard } from '../../src/components/history/TripHistoryCard';
-import { MOCK_TRIP_HISTORY, type TripHistoryPeriod } from '../../src/data/mockTripHistory';
+import { useTripHistory, type TripHistoryPeriodFilter, type TripHistoryDevState } from '../../src/ride/useTripHistory';
 
-type TripFilter = 'all' | TripHistoryPeriod;
-type LoadStatus = 'loading' | 'error' | 'ready';
-
-const FILTERS: readonly { readonly value: TripFilter; readonly label: string }[] = [
+const FILTERS: readonly { readonly value: TripHistoryPeriodFilter; readonly label: string }[] = [
   { value: 'all', label: 'Todas' },
   { value: 'currentMonth', label: 'Mês atual' },
   { value: 'previous', label: 'Anteriores' },
 ];
 
-/** Carga simulada (sem `TripHistoryPort` real, ficha §10/§11.1): dá tempo real de ver o esqueleto. */
-const SIMULATED_LOAD_MS = 500;
-
 /**
- * P11 — Histórico de viagens (lista), `docs/fichas-de-tela/P11-historico.md`, onda 5 do padrão
- * premium. Lacunas corrigidas (ficha §11): filtro em chip que rola → `SegmentedControl` (C-16,
- * já em `packages/ui`, item 1); carregando/erro de carga que não existiam → simulados aqui
- * mesmo sem porta real (item 2); carro amarelo da linha → corrigido em `TripHistoryCard`
- * (D-30, item 3).
+ * P11 — Histórico de viagens (lista), `docs/fichas-de-tela/P11-historico.md`. Fatia C9b: trocou
+ * `MOCK_TRIP_HISTORY` (array fixo de 5 viagens) por `passengerRide.port.history()` de verdade
+ * (`useTripHistory`, já trocado por modo mock/http na C9) — filtro de período vai para o SERVIDOR
+ * (`from`/`to`, ficha §2.1: "não filtra só a página carregada"), não mais um `.filter` local.
  *
- * `?devEstado=carregando|erro` (só `__DEV__`, removido do bundle de produção): captura dos
- * estados que não têm porta real para provocar de verdade — mesmo padrão de `?devAprovado=false`
- * (M05) e `?devSeed=1` (P05/P06).
+ * O mock de corrida começa VAZIO (só enche com corridas feitas NESTA sessão) — o estado vazio não é
+ * exceção aqui, é o caso comum em mock; por isso ganhou ícone e descrição (ficha §5), não só um título.
  *
- * **"Carregando mais" e "Erro ao carregar mais" (ficha §5) ficam n/a**, com motivo: a lista é um
- * array fixo de 5 viagens (`MOCK_TRIP_HISTORY`), sem paginação nenhuma — não existe "mais" para
- * carregar até o `TripHistoryPort` real (`GET /v1/trips?cursor`) existir.
+ * `?devEstado=carregando|erro` (só `__DEV__`, removido do bundle de produção) continua forçando os dois
+ * estados sem porta real — mesmo padrão de antes, só que agora força DENTRO do hook (`useTripHistory`),
+ * que decide ANTES de chamar `history()`.
  */
 export default function TripHistoryScreen() {
   const { devEstado } = useLocalSearchParams<{ devEstado?: string }>();
-  const [filter, setFilter] = useState<TripFilter>('all');
-  const [status, setStatus] = useState<LoadStatus>('loading');
+  const online = useNetworkStatus();
+  const [filter, setFilter] = useState<TripHistoryPeriodFilter>('all');
+  const devState: TripHistoryDevState = __DEV__ && (devEstado === 'carregando' || devEstado === 'erro') ? devEstado : undefined;
 
-  const load = useCallback(() => {
-    if (__DEV__ && devEstado === 'erro') {
-      setStatus('error');
-      return undefined;
-    }
-    if (__DEV__ && devEstado === 'carregando') {
-      setStatus('loading');
-      return undefined;
-    }
-    setStatus('loading');
-    const timer = setTimeout(() => setStatus('ready'), SIMULATED_LOAD_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [devEstado]);
+  const { status, items, nextCursor, loadingMore, loadMoreError, fromMock, retry, loadMore } = useTripHistory(filter, devState);
 
-  useEffect(() => load(), [load]);
-
-  const trips = useMemo(
-    () => (filter === 'all' ? MOCK_TRIP_HISTORY : MOCK_TRIP_HISTORY.filter((trip) => trip.period === filter)),
-    [filter]
+  const emptyCopy = useMemo(
+    () => ({
+      currentMonth: { title: 'Nenhuma viagem neste mês', description: 'Veja todas as suas viagens.' },
+      previous: { title: 'Nenhuma viagem anterior', description: 'Veja todas as suas viagens.' },
+    }),
+    [],
   );
 
   return (
@@ -82,11 +68,11 @@ export default function TripHistoryScreen() {
         <SegmentedControl
           options={FILTERS}
           value={filter}
-          onChange={(value) => setFilter(value as TripFilter)}
+          onChange={(value) => setFilter(value as TripHistoryPeriodFilter)}
           accessibilityLabel="Filtrar por período"
           testID="trip-history-filter"
         />
-        <MockBadge label="histórico de exemplo" testID="trip-history-mock-badge" />
+        {status === 'ready' && fromMock ? <MockBadge label="histórico de exemplo" testID="trip-history-mock-badge" /> : null}
 
         {status === 'loading' ? (
           <View style={styles.list} testID="trip-history-loading">
@@ -95,25 +81,58 @@ export default function TripHistoryScreen() {
         ) : status === 'error' ? (
           <ErrorState
             title="Não foi possível carregar suas viagens."
-            onRetry={load}
+            onRetry={retry}
             retryLabel="Tentar de novo"
             testID="trip-history-error"
           />
-        ) : trips.length === 0 ? (
-          <EmptyStateForFilter filter={filter} onChangeFilter={setFilter} />
+        ) : items.length === 0 ? (
+          filter === 'all' ? (
+            <EmptyState
+              title="Nenhuma viagem ainda"
+              description="Suas corridas aparecem aqui depois da primeira viagem."
+              icon={({ size, color }) => <Car size={size} color={color} strokeWidth={1.75} />}
+              action={<PrimaryButton label="Pedir uma corrida" onPress={() => router.push('/')} testID="trip-history-empty-cta" />}
+              testID="trip-history-empty"
+            />
+          ) : (
+            <EmptyState
+              title={emptyCopy[filter].title}
+              description={emptyCopy[filter].description}
+              action={<SecondaryButton label="Ver todas" onPress={() => setFilter('all')} testID="trip-history-empty-filter-cta" />}
+              testID="trip-history-empty-filter"
+            />
+          )
         ) : (
           <View style={styles.list} testID="trip-history-list">
-            {trips.map((trip) => (
+            {items.map((trip) => (
               <TripHistoryCard
-                key={trip.id}
-                destinationLabel={trip.destinationLabel}
-                dateLabel={trip.dateLabel}
-                amountLabel={formatMoneyBRL(trip.receipt.total)}
-                status={trip.status}
-                onPress={() => router.push({ pathname: '/historico-detalhe', params: { id: trip.id } })}
-                testID={`trip-history-card-${trip.id}`}
+                key={trip.tripId}
+                destinationLabel={trip.destination.label}
+                dateLabel={formatTripHistoryDate(trip.requestedAt)}
+                amountLabel={trip.fare ? formatMoneyBRL(trip.fare) : trip.cancellationFee ? formatMoneyBRL(trip.cancellationFee) : '—'}
+                status={trip.status === 'completed' ? 'completed' : trip.status === 'cancelled' ? 'cancelled' : 'failed'}
+                onPress={() => router.push({ pathname: '/historico-detalhe', params: { id: trip.tripId } })}
+                testID={`trip-history-card-${trip.tripId}`}
               />
             ))}
+            {nextCursor !== undefined ? (
+              <View style={styles.loadMore} testID="trip-history-load-more">
+                {loadMoreError ? (
+                  <View style={styles.loadMoreError}>
+                    <Text style={styles.loadMoreErrorText}>Não foi possível carregar mais.</Text>
+                    <LinkButton label="Tentar de novo" role="button" onPress={loadMore} testID="trip-history-load-more-retry" />
+                  </View>
+                ) : (
+                  <SecondaryButton
+                    label="Carregar mais"
+                    onPress={loadMore}
+                    loading={loadingMore}
+                    disabled={!online}
+                    testID="trip-history-load-more-button"
+                  />
+                )}
+              </View>
+            ) : null}
           </View>
         )}
       </View>
@@ -121,32 +140,10 @@ export default function TripHistoryScreen() {
   );
 }
 
-interface EmptyStateForFilterProps {
-  readonly filter: TripFilter;
-  readonly onChangeFilter: (filter: TripFilter) => void;
-}
-
-function EmptyStateForFilter({ filter, onChangeFilter }: EmptyStateForFilterProps) {
-  if (filter === 'all') {
-    return (
-      <EmptyState
-        title="Nenhuma viagem ainda"
-        description="Suas corridas aparecem aqui depois da primeira viagem."
-        action={<PrimaryButton label="Pedir uma corrida" onPress={() => router.push('/')} testID="trip-history-empty-cta" />}
-        testID="trip-history-empty"
-      />
-    );
-  }
-  return (
-    <EmptyState
-      title={filter === 'currentMonth' ? 'Nenhuma viagem neste mês' : 'Nenhuma viagem anterior'}
-      action={<SecondaryButton label="Ver todas" onPress={() => onChangeFilter('all')} testID="trip-history-empty-filter-cta" />}
-      testID="trip-history-empty-filter"
-    />
-  );
-}
-
 const styles = StyleSheet.create({
   content: { gap: theme.spacing['4'] },
   list: { gap: theme.spacing['3'] },
+  loadMore: { paddingTop: theme.spacing['1'] },
+  loadMoreError: { alignItems: 'center', gap: theme.spacing['1'] },
+  loadMoreErrorText: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
 });

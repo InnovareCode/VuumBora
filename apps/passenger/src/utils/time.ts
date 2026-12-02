@@ -16,3 +16,28 @@ export function formatElapsedClock(totalSeconds: number): string {
 export function formatClockTime(date: Date): string {
   return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
+
+const SHORT_MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'] as const;
+
+function isSameLocalDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+/**
+ * Data do histórico (P11, ficha §7): "Hoje, {hh:mm}" · "Ontem, {hh:mm}" · "{d} {mês abreviado}, {hh:mm}" dentro do
+ * mesmo ano · "{d} {mês}, {hh:mm} de {aaaa}" em ano anterior. `iso` é `requestedAt`/`endedAt` do contrato
+ * (`PassengerTripHistoryEntry`), sempre com fuso — exibição apenas, nunca usado para calcular período.
+ */
+export function formatTripHistoryDate(iso: string): string {
+  const date = new Date(iso);
+  const now = new Date();
+  const time = formatClockTime(date);
+  if (isSameLocalDay(date, now)) return `Hoje, ${time}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (isSameLocalDay(date, yesterday)) return `Ontem, ${time}`;
+  const day = date.getDate().toString().padStart(2, '0');
+  const month = SHORT_MONTHS[date.getMonth()];
+  if (date.getFullYear() === now.getFullYear()) return `${day} ${month}, ${time}`;
+  return `${day} ${month} de ${date.getFullYear()}, ${time}`;
+}
