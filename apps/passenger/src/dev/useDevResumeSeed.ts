@@ -15,8 +15,14 @@ import { devSampleOrigin } from './devGeo';
  * explícita o `current()` pode rodar antes deste `request()` existir (os dois só têm `await`
  * internos — quem chegou primeiro ao próximo `await` vence a fila de microtasks, não quem foi
  * chamado primeiro).
+ *
+ * SÓ existe `control` em modo `mock` (M5/C9) — em `http` esta função não tem como fabricar uma
+ * corrida sem o despacho real responder, então não faz nada (o `?devResume=1` simplesmente não
+ * teria efeito; quem quiser provar a reabertura contra uma API local precisa de uma corrida real
+ * já em andamento no servidor).
  */
 export async function seedResumableTrip(): Promise<void> {
+  if (passengerRide.mode !== 'mock') return;
   const destination = MOCK_SAVED_PLACES[2];
   if (!destination) return;
   const quoted = await passengerRide.port.quote({ origin: devSampleOrigin(), destination });

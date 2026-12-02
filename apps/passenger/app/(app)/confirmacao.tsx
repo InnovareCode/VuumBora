@@ -28,6 +28,7 @@ import { PaymentMethodOption } from '../../src/components/confirmation/PaymentMe
 import { MOCK_PAYMENT_METHODS } from '../../src/data/mockPaymentMethods';
 import { useDevGeoParams } from '../../src/dev/devGeo';
 import { useDevRideSeed } from '../../src/dev/useDevRideSeed';
+import { passengerRide } from '../../src/ride/passengerRideClient';
 import { formatDistanceM, formatDurationS } from '../../src/geo/geoFormat';
 import { describeGeoProblem, type GeoProblemView } from '../../src/geo/geoProblems';
 import { goBackOr } from '../../src/navigation/goBack';
@@ -145,7 +146,9 @@ export default function ConfirmationScreen() {
           : missing.length > 0
             ? `falta escolher ${missing.join(', ')}`
             : 'escolha uma categoria';
-  const selo = quote?.isTestFare ? 'tarifa de teste' : 'corrida de demonstração';
+  // M5/C9: só é "demonstração" em modo mock. Em `http` com tarifa de homologação (N8), o selo é
+  // "tarifa de teste" — real, mas sem cobrança de verdade; em produção (tarifa real), nenhum selo.
+  const selo = passengerRide.mode === 'mock' ? 'corrida de demonstração' : quote?.isTestFare ? 'tarifa de teste' : undefined;
 
   return (
     <AppShell
@@ -238,8 +241,9 @@ export default function ConfirmationScreen() {
             testID="confirmation-payment"
           />
         </SurfaceRaised>
-        {/* Um selo só, embaixo do cartão (ficha §2). Com tarifa de teste, é ELA que precisa ficar clara. */}
-        <MockBadge label={selo} testID={quote?.isTestFare ? 'confirmation-test-fare-badge' : 'confirmation-mock-badge'} />
+        {/* Um selo só, embaixo do cartão (ficha §2). Com tarifa de teste, é ELA que precisa ficar clara.
+            Sem selo (`undefined`): modo `http` com tarifa real — nada fabricado para sinalizar. */}
+        {selo ? <MockBadge label={selo} testID={quote?.isTestFare ? 'confirmation-test-fare-badge' : 'confirmation-mock-badge'} /> : null}
 
         <View style={styles.section}>
           <SectionHeader title="Forma de pagamento" testID="payment-section-header" />

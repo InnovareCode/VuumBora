@@ -9,7 +9,8 @@ import { formatClockTime, formatEtaMinutes } from '../../utils/time';
 export interface InProgressPanelProps {
   readonly driver: AssignedDriverInfo;
   readonly destinationAddress?: string | undefined;
-  readonly tripProgressPercent: number;
+  /** `undefined` em modo `http` (M5/C9): nenhum sinal real de posição/distância percorrida nesta fatia. */
+  readonly tripProgressPercent?: number | undefined;
   readonly tripEtaMinutes?: number | undefined;
   readonly testID?: string;
 }
@@ -51,13 +52,18 @@ export const InProgressPanel = memo(function InProgressPanel({
 
       <DriverInfoCard driver={driver} variant="compact" testID="assigned-driver-compact-card" />
 
-      <TripProgressBar
-        percent={tripProgressPercent}
-        accessibilityLabel={`Progresso da viagem até ${destinationAddress ?? 'o destino'}, ${Math.round(tripProgressPercent)}%`}
-        testID="trip-progress-bar"
-      />
-
-      <MockBadge label="trajeto e posição simulados" testID="in-progress-mock-badge" />
+      {/* Sem sinal real de posição/progresso ainda (modo `http`, M5/C9): nada fabricado — a barra e o
+          selo "simulado" só existem quando o progresso É de demonstração (modo mock). */}
+      {tripProgressPercent !== undefined ? (
+        <>
+          <TripProgressBar
+            percent={tripProgressPercent}
+            accessibilityLabel={`Progresso da viagem até ${destinationAddress ?? 'o destino'}, ${Math.round(tripProgressPercent)}%`}
+            testID="trip-progress-bar"
+          />
+          <MockBadge label="trajeto e posição simulados" testID="in-progress-mock-badge" />
+        </>
+      ) : null}
     </View>
   );
 });

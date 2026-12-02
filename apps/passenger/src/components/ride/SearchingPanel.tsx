@@ -22,6 +22,8 @@ export interface SearchingPanelProps {
   readonly driverCancelledNotice: boolean;
   readonly onRetry: () => void;
   readonly onBackHome: () => void;
+  /** `passengerRide.mode === 'mock'` (M5/C9) — só então a busca é de demonstração; em `http` é real. */
+  readonly simulated: boolean;
   readonly testID?: string;
 }
 
@@ -46,6 +48,7 @@ export const SearchingPanel = memo(function SearchingPanel({
   driverCancelledNotice,
   onRetry,
   onBackHome,
+  simulated,
   testID,
 }: SearchingPanelProps) {
   if (status === 'failed') {
@@ -125,7 +128,7 @@ export const SearchingPanel = memo(function SearchingPanel({
           </>
         ) : null}
       </SurfaceRaised>
-      <MockBadge label="busca de motorista simulada" testID="searching-mock-badge" />
+      {simulated ? <MockBadge label="busca de motorista simulada" testID="searching-mock-badge" /> : null}
     </View>
   );
 });

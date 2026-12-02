@@ -92,11 +92,12 @@ export interface RideRequestState {
   readonly pickupCode?: string | undefined;
   /** Só em `status: 'failed'` (M5 §9/N14) — hoje só existe `'no_driver_found'`. */
   readonly failureReason?: TripFailureReason | undefined;
-  /** Minutos estimados até o EMBARQUE (P08) — simulado (o despacho é M5). */
+  /** Minutos estimados até o EMBARQUE (P08) — só existe no modo mock (ver `RideSimulationCallbacks.onDriverAssigned`). */
   readonly pickupEtaMinutes?: number | undefined;
-  /** Minutos estimados até o DESTINO (P09) — simulado (o despacho é M5). */
+  /** Minutos estimados até o DESTINO (P09) — só existe no modo mock (sem posição/progresso real nesta fatia). */
   readonly tripEtaMinutes?: number | undefined;
-  readonly tripProgressPercent: number;
+  /** `undefined` = sem progresso conhecido (modo `http`: nenhum sinal real de posição/distância percorrida ainda). */
+  readonly tripProgressPercent?: number | undefined;
   readonly receipt?: TripReceipt | undefined;
   readonly rating?: AssignedRating | undefined;
   readonly ratingSubmitted: boolean;
@@ -181,7 +182,7 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
   priceUpdated: false,
   categoryUnavailable: false,
   categoryInfo: [],
-  tripProgressPercent: 0,
+  tripProgressPercent: undefined,
   ratingSubmitted: false,
 
   setOrigin: (place) => {
@@ -288,14 +289,16 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       failureReason: undefined,
       pickupEtaMinutes: undefined,
       tripEtaMinutes: undefined,
-      tripProgressPercent: 0,
+      tripProgressPercent: undefined,
       receipt: undefined,
       rating: undefined,
       ratingSubmitted: false,
     });
 
     startRideSimulation(
-      { categorySlug: selectedQuote.categorySlug, origin, destination, paymentMethodId },
+      // `quoteId` é da cotação ASSINADA (G6) que a P06 acabou de confirmar — só o caminho `http` usa
+      // (ver `rideSimulator.ts::bootstrapHttp`); o caminho mock pede a sua própria cotação (ponte F08).
+      { categorySlug: selectedQuote.categorySlug, origin, destination, paymentMethodId, quoteId: selectedQuote.quoteId },
       {
         onStatus: (status) => set({ phase: status }),
         onRequestFailed: () => {
@@ -332,7 +335,7 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       failureReason: undefined,
       pickupEtaMinutes: undefined,
       tripEtaMinutes: undefined,
-      tripProgressPercent: 0,
+      tripProgressPercent: undefined,
       receipt: undefined,
     });
   },
@@ -370,7 +373,7 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       failureReason: undefined,
       pickupEtaMinutes: undefined,
       tripEtaMinutes: undefined,
-      tripProgressPercent: 0,
+      tripProgressPercent: undefined,
       receipt: undefined,
       rating: undefined,
       ratingSubmitted: false,
@@ -396,6 +399,18 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
     resumeRideSubscription(snapshot.tripId, {
       onStatus: (status) => set({ phase: status }),
       onFailed: (reason) => set({ failureReason: reason }),
+      // A corrida reaberta pode continuar avançando (despacho real, ou `control` de um atalho de
+      // captura) — "fechar e abrir não pode perder a corrida" (C9) vale também para motorista/código
+      // atribuídos DEPOIS da reabertura, não só para a fase.
+      onDriverAssigned: (driver, pickupEtaMinutes) => set({ assignedDriver: driver, pickupEtaMinutes }),
+      onPickupCode: (code) => set({ pickupCode: code }),
+      onCompleted: () => {
+        // Só monta recibo se esta MESMA sessão do app já conhece a cotação pedida (`requestedQuote`
+        // nasce em `requestRide`, não sobrevive a um restart de processo) — sem ela, não há preço para
+        // reconstruir sem fabricar um valor (o snapshot do servidor não carrega tarifa, M5 §9).
+        const requested = get().requestedQuote;
+        if (requested) set({ receipt: buildMockReceipt(requested.priceCents) });
+      },
     });
     return true;
   },

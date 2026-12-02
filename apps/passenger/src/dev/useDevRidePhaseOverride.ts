@@ -48,6 +48,9 @@ const MOCK_ASSIGNED_DRIVER_PICKUP_ETA: Record<'driver_assigned' | 'driver_en_rou
 const DEV_PICKUP_CODE = '4821';
 
 function applyDevPhase(phase: DevRidePhaseParam): void {
+  // SÓ existe `control` em modo mock (M5/C9) — `useDevRidePhaseOverride` já devolve antes de chamar
+  // isto em `http` (ver o `useEffect` abaixo), este `return` é só o cinto-e-suspensório do TS.
+  if (passengerRide.mode !== 'mock') return;
   switch (phase) {
     case 'searching_driver':
       return; // já é o estado logo depois de `requestRide()` + `stopRideSimulation()`
@@ -183,6 +186,9 @@ export function useDevRidePhaseOverride(): void {
 
   useEffect(() => {
     if (!__DEV__ || !devPhase || !isDevRidePhaseParam(devPhase)) return;
+    // SÓ existe `control` em modo mock (M5/C9) — em `http` não há como forçar uma fase sem o
+    // despacho real responder, então `?devPhase=` simplesmente não tem efeito.
+    if (passengerRide.mode !== 'mock') return;
     // Capturado numa constante com o tipo já estreitado: dentro da função assíncrona abaixo
     // (declarada depois da guarda), o TypeScript não propaga o estreitamento de `devPhase`
     // feito no `if` — ele só vale no escopo síncrono imediato.

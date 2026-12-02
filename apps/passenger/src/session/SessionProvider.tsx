@@ -12,6 +12,7 @@ import { AppState } from 'react-native';
 import type { SessionState } from '@vuumbora/api-client/identity';
 import { identity } from '../identity/identityClient';
 import { useAuthFlowStore } from '../identity/authFlowStore';
+import { passengerRide } from '../ride/passengerRideClient';
 
 /**
  * Sessão do passageiro = a sessão do cliente de identidade (`identity.session`, `@vuumbora/api-client`): quem tem o
@@ -76,6 +77,15 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       setServerUnconfirmed(false);
       useAuthFlowStore.getState().clearAll();
     }
+  }, [status]);
+
+  // M5/C9: a conexão de tempo real da corrida (SÓ existe em modo `http`, ver `passengerRideClient.ts`) liga
+  // com a sessão e desliga ao sair — nunca antes de haver sessão (o servidor exige o quadro `auth` logo
+  // depois de abrir o socket) nem depois (`close()` é definitivo: não reconecta sozinho).
+  useEffect(() => {
+    if (passengerRide.mode !== 'http') return;
+    if (status === 'signedIn') passengerRide.realtime.connect();
+    else passengerRide.realtime.close();
   }, [status]);
 
   const signOut = useCallback(async () => {

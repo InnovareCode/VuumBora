@@ -115,6 +115,13 @@ Não existe mais escape para identidade simulada fora de `development` (`VUUMBOR
 foi removido na F02/B4, 22/11/2026) — nenhuma variável de ambiente libera `preview`/`production` com mock. Detalhes e
 arquivos: `docs/mapbox.md`, seção "Perfil de build e telas de desenvolvimento".
 
+**A corrida (`apps/passenger`, M5 fatia C9) segue o MESMO desenho, com `VUUMBORA_RIDE`** no lugar de
+`VUUMBORA_IDENTITY` (`src/ride/mode.ts`/`mode.mock.ts`/`mode.http.ts`): `development` usa o simulador local
+(`src/sim/rideSimulator.ts`) por padrão; `VUUMBORA_RIDE=http` no ambiente real testa contra uma API local;
+`preview`/`production` SEMPRE caem em `http`, sem escape (mesma guarda, `assertRideModeIsHttp`). As duas variáveis
+são independentes: dá para ter identidade `http` com corrida `mock` ou vice-versa — cada uma decide o seu próprio
+`./mode`.
+
 ## `eas submit` travado fora de `production`
 
 `eas.json` só declara `submit.production` (Android e iOS); `eas submit --profile development|preview` falha porque o

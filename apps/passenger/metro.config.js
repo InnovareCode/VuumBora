@@ -178,6 +178,31 @@ function identityModeFileExists(target) {
   return fs.existsSync(path.join(__dirname, 'src', 'identity', `${target}.ts`));
 }
 
+// ───────────────────────────────────────────────────────────────────────────────────────────────
+// Modo da CORRIDA (M5, fatia C9) — MESMO desenho da identidade acima, outro par de arquivos
+// (`src/ride/mode.ts`/`mode.mock.ts`/`mode.http.ts`), outra variável (`VUUMBORA_RIDE`). `development`:
+// `./mode.mock` (o simulador local de `src/sim/rideSimulator.ts` progride a corrida — é o que a F09/Íris
+// precisam para `?devPhase=`/`?devResume=1`). `preview`/`production`: SEMPRE `./mode.http`, sem escape —
+// corrida simulada não fala com motorista nenhum numa build que sai do laptop.
+// ───────────────────────────────────────────────────────────────────────────────────────────────
+const RIDE_MODULE_SPECIFIER = './mode';
+const RIDE_CLIENT_FILE_ABS = path.join(__dirname, 'src', 'ride', 'passengerRideClient.ts');
+
+function resolveRideModeTarget(profile, env) {
+  if (profile === 'preview' || profile === 'production') return 'mode.http';
+
+  const explicit = filled(env.VUUMBORA_RIDE);
+  if (explicit === undefined) return 'mode.mock';
+  if (explicit !== 'http' && explicit !== 'mock') {
+    throw new Error(`VUUMBORA_RIDE="${explicit}" é inválida. Use "http" ou "mock" (ausente = mock).`);
+  }
+  return explicit === 'http' ? 'mode.http' : 'mode.mock';
+}
+
+function rideModeFileExists(target) {
+  return fs.existsSync(path.join(__dirname, 'src', 'ride', `${target}.ts`));
+}
+
 /**
  * Guarda de identidade (F02/B4): build `preview` OU `production` cujo resolver NÃO aponte `./mode` para
  * `./mode.http` ABORTA, sem escape (mesmo desenho do `failBuildOnMockApi` de apps/admin/vite.config.ts). O
@@ -192,6 +217,15 @@ function assertIdentityModeIsHttp(target, profile) {
     `Build "${profile}" abortada: o resolver de identidade apontaria "./mode" para "./${target}.ts", não ` +
       '"./mode.http.ts". Preview e production não podem levar identidade simulada — sem escape: ' +
       'VUUMBORA_ALLOW_MOCK_IDENTITY_IN_PRODUCTION não existe mais (F02).',
+  );
+}
+
+/** Espelho de `assertIdentityModeIsHttp` para a corrida (M5, fatia C9) — mesmo motivo, sem escape. */
+function assertRideModeIsHttp(target, profile) {
+  if (target === 'mode.http') return;
+  throw new Error(
+    `Build "${profile}" abortada: o resolver de corrida apontaria "./mode" (src/ride) para "./${target}.ts", não ` +
+      '"./mode.http.ts". Preview e production não podem levar corrida simulada.',
   );
 }
 
@@ -237,13 +271,22 @@ if (!identityModeFileExists(identityModeTarget)) {
   );
 }
 
+const rideModeTarget = resolveRideModeTarget(profile, buildEnv);
+if (!rideModeFileExists(rideModeTarget)) {
+  throw new Error(`src/ride/${rideModeTarget}.ts não existe — o resolver de corrida não tem para onde redirecionar "./mode".`);
+}
+
 const config = getDefaultConfig(__dirname);
 
-// Intercepta SÓ o pedido "./mode" feito por identityClient.ts; tudo o mais segue a resolução padrão do Metro
-// (`context.resolveRequest` é o algoritmo default — delegar para ele em vez de reimplementar resolução).
+// Intercepta SÓ os pedidos "./mode" feitos por identityClient.ts e por passengerRideClient.ts; tudo o mais
+// segue a resolução padrão do Metro (`context.resolveRequest` é o algoritmo default — delegar para ele em
+// vez de reimplementar resolução).
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === IDENTITY_MODULE_SPECIFIER && path.normalize(context.originModulePath) === IDENTITY_CLIENT_FILE_ABS) {
     return context.resolveRequest(context, `./${identityModeTarget}`, platform);
+  }
+  if (moduleName === RIDE_MODULE_SPECIFIER && path.normalize(context.originModulePath) === RIDE_CLIENT_FILE_ABS) {
+    return context.resolveRequest(context, `./${rideModeTarget}`, platform);
   }
   return context.resolveRequest(context, moduleName, platform);
 };
@@ -253,6 +296,8 @@ if (profile === 'preview' || profile === 'production') {
   // (abaixo). Preview é o que o dono instala no aparelho para testar de verdade.
   assertIdentityModeIsHttp(identityModeTarget, profile);
   assertApiUrlIsHttps(buildEnv, profile);
+  // M5/C9: mesma guarda para a corrida — preview/production não podem levar o simulador local.
+  assertRideModeIsHttp(rideModeTarget, profile);
 }
 
 if (profile === 'production') {

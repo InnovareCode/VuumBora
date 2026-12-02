@@ -12,6 +12,8 @@ export interface AssignedDriverPanelProps {
   readonly driver: AssignedDriverInfo;
   readonly pickupEtaMinutes?: number | undefined;
   readonly waitingSeconds: number;
+  /** `passengerRide.mode === 'mock'` (M5/C9) — só então o motorista é de demonstração; em `http` é real. */
+  readonly simulated: boolean;
   /**
    * PIN de embarque (D-12, decidido pelo dono em 22/11/2026): `PassengerTripSnapshot.pickupCode`,
    * que o contrato só entrega de `driver_assigned` a `driver_arrived`. Nunca fabricado aqui: sem
@@ -57,6 +59,7 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
   pickupEtaMinutes,
   waitingSeconds,
   embarkCode,
+  simulated,
   testID,
 }: AssignedDriverPanelProps) {
   return (
@@ -87,7 +90,7 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
 
       <DriverInfoCard driver={driver} testID="assigned-driver-card" />
 
-      <MockBadge label="corrida simulada" testID="assigned-driver-mock-badge" />
+      {simulated ? <MockBadge label="corrida simulada" testID="assigned-driver-mock-badge" /> : null}
     </View>
   );
 });

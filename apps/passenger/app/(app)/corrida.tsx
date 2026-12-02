@@ -12,6 +12,8 @@ import { AssignedDriverPanel, type AssignedDriverSubphase } from '../../src/comp
 import { InProgressPanel } from '../../src/components/ride/InProgressPanel';
 import { SearchingPulse } from '../../src/components/search/SearchingPulse';
 import { useDevRidePhaseOverride, isDevRidePhaseParam } from '../../src/dev/useDevRidePhaseOverride';
+import { passengerRide } from '../../src/ride/passengerRideClient';
+import { useRideConnectionWarning } from '../../src/ride/useRideConnectionWarning';
 import { useElapsedSeconds } from '../../src/utils/useElapsedSeconds';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
 
@@ -45,6 +47,12 @@ export default function RideScreen() {
 
   const [confirmVisible, setConfirmVisible] = useState(false);
   const online = useNetworkStatus();
+  // M5/C9: a busca, o motorista atribuído e o progresso só são DE DEMONSTRAÇÃO em modo mock — em
+  // `http` a corrida é real e os selos `MockBadge` correspondentes somem.
+  const simulated = passengerRide.mode === 'mock';
+  // "Sem conexão" por queda do CANAL de tempo real (servidor reiniciou, sessão substituída) — diferente de
+  // `online` (conectividade do aparelho). Nunca dispara em modo mock (sem canal de verdade).
+  const connectionWarning = useRideConnectionWarning();
 
   // "O motorista cancelou, estamos procurando outro" (ficha P07 §5): detectado comparando a
   // fase ANTERIOR (tinha motorista atribuído) com a ATUAL (voltou para `searching_driver`) —
@@ -134,6 +142,7 @@ export default function RideScreen() {
             driverCancelledNotice={false}
             onRetry={handleRetry}
             onBackHome={handleBackHome}
+            simulated={simulated}
             testID="ride-outcome-panel"
           />
         </RideMapLayout>
@@ -163,7 +172,7 @@ export default function RideScreen() {
         }
       >
         <RideMapLayout
-          mapAccessibilityLabel={`Mapa ilustrativo (mock) da rota de ${origin?.address ?? 'sua localização atual'} até ${destination?.address ?? 'o destino'}`}
+          mapAccessibilityLabel={`Mapa ilustrativo${simulated ? ' (mock)' : ''} da rota de ${origin?.address ?? 'sua localização atual'} até ${destination?.address ?? 'o destino'}`}
           mapContent={
             <>
               <View style={mapStyles.searchRouteLine} pointerEvents="none" />
@@ -176,7 +185,7 @@ export default function RideScreen() {
             </>
           }
         >
-          <NetworkBanner testID="ride-network-banner" />
+          <NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />
           <SearchingPanel
             status="searching"
             origin={origin}
@@ -187,6 +196,7 @@ export default function RideScreen() {
             driverCancelledNotice={driverCancelledNotice}
             onRetry={handleRetry}
             onBackHome={handleBackHome}
+            simulated={simulated}
             testID="searching-panel"
           />
         </RideMapLayout>
@@ -248,7 +258,7 @@ export default function RideScreen() {
             </>
           }
         >
-          <NetworkBanner testID="ride-network-banner" />
+          <NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />
           <InProgressPanel
             driver={assignedDriver}
             destinationAddress={destination?.address}
@@ -316,13 +326,14 @@ export default function RideScreen() {
           )
         }
       >
-        <NetworkBanner testID="ride-network-banner" />
+        <NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />
         <AssignedDriverPanel
           subphase={subphase}
           driver={assignedDriver}
           pickupEtaMinutes={pickupEtaMinutes}
           embarkCode={pickupCode}
           waitingSeconds={waitingSeconds}
+          simulated={simulated}
           testID="assigned-driver-panel"
         />
       </RideMapLayout>

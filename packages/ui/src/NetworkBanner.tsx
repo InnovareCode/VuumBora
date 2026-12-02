@@ -7,6 +7,13 @@ import { useNetworkStatus } from './useNetworkStatus';
 
 export interface NetworkBannerProps {
   readonly testID?: string;
+  /**
+   * Mostra a faixa mesmo com o aparelho ONLINE (M5/C9) — ex.: o canal de tempo real da corrida caiu
+   * (servidor reiniciou, sessão substituída), mas a internet do aparelho está de pé. Quem decide isto é
+   * quem chama (ex.: `useRideConnectionWarning`, `apps/passenger`); este componente só soma as duas
+   * condições com "ou". Padrão `false`/ausente: comportamento IDÊNTICO ao de antes desta prop existir.
+   */
+  readonly forceVisible?: boolean;
 }
 
 /**
@@ -21,9 +28,9 @@ export interface NetworkBannerProps {
  * navegador (`browserOnline.ts`), e a faixa aparece nos dois motores. Em aparelho
  * (iOS/Android, sem DOM) vale só o módulo nativo do NetInfo — continua sem prova em aparelho.
  */
-export const NetworkBanner = memo(function NetworkBanner({ testID }: NetworkBannerProps) {
+export const NetworkBanner = memo(function NetworkBanner({ testID, forceVisible }: NetworkBannerProps) {
   const online = useNetworkStatus();
-  if (online) return null;
+  if (online && !forceVisible) return null;
   return (
     <View style={styles.root} testID={testID} role="status" accessibilityLiveRegion="polite">
       <Text style={styles.text} numberOfLines={2}>
