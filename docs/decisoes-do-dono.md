@@ -1042,7 +1042,7 @@ indicação, ele seguiu a recomendação da equipe.
 | DN-05 | Risco residual do achado médio da rodada 3c (ataque distribuído degrada o login) | **Aceito para a publicação fechada**, com os números medidos no relatório privado. Reavaliar antes de abrir o cadastro ao público. |
 | D-13 | Onde guardar documentos e backups | **No Brasil, cifrado**, com link de acesso que expira em 5 minutos. |
 | 9 | Verificação de documentos | **Revisão humana no painel** (papel "Revisor de documentos"), prazo publicado ao motorista e motivos de recusa numa lista fechada. |
-| D-08 / D-09 | Motorista mulher, Pet e Entrega | **Ocultas até o parecer jurídico.** Nascem prontas e desligadas. |
+| D-08 / D-09 | Motorista mulher, Pet e Entrega | **Ocultas até o parecer jurídico.** Nascem prontas e desligadas. **Além do parecer, há uma pré-condição técnica de privacidade** para o dia de LIGAR, registrada fora do repositório (`docs/privado/pre-condicao-ligar-categorias-de-nicho.md`) porque o repositório é público. Não bloqueia nada hoje; ler antes de ligar. |
 | D-11 | Seguro APP | **Decidir com o advogado e o corretor.** É obrigatório antes do beta. |
 
 ### Tarifa e gateway
