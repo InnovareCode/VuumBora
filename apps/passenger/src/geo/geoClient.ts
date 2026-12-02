@@ -24,6 +24,7 @@ import { catalogError, NETWORK_FAILURE, type ApiError, type Result } from '@vuum
 import {
   createMockPassengerGeo,
   GEO_QUOTE_ERRORS,
+  type CategoryAvailability,
   type FareQuotePort,
   type GeoPort,
   type GeoQuoteErrorCode,
@@ -79,8 +80,51 @@ export const geoPort: GeoPort = {
   categories: guarded('categories', mock.geoPort.categories),
 };
 
+/**
+ * SÓ `__DEV__`: este mock de baixo nível sempre devolve `availability: 'unknown'`/`pickupEtaRangeS: null` (ele não
+ * simula despacho/supply, ver comentário em `createQuotes` do `geo-mock-adapter.ts`). A C5b real já calcula isso no
+ * servidor (M5), mas a P05 precisa das QUATRO telas para prova — este override fica no app, não no contrato, e só
+ * reescreve a RESPOSTA do mock (nunca o `packages/api-client`).
+ */
+export type DevEtaScenario = 'alta' | 'baixa' | 'nenhuma';
+const DEV_ETA_AVAILABILITY: Record<DevEtaScenario, CategoryAvailability> = { alta: 'high', baixa: 'low', nenhuma: 'none' };
+const DEV_ETA_RANGE_S: Record<DevEtaScenario, { readonly min: number; readonly max: number } | null> = {
+  alta: { min: 240, max: 420 }, // "chega em 4 a 7 min"
+  baixa: { min: 720, max: 1200 }, // "chega em 12 a 20 min"
+  nenhuma: null,
+};
+export const DEV_ETA_SCENARIOS: readonly DevEtaScenario[] = ['alta', 'baixa', 'nenhuma'];
+
+let devEtaScenario: DevEtaScenario | undefined;
+
+/** Só `__DEV__` (chamado por `useDevGeoParams` a partir de `?devEta=`). */
+export function devSetEtaScenario(scenario: DevEtaScenario | undefined): void {
+  if (!__DEV__) return;
+  devEtaScenario = scenario;
+}
+
+async function createQuotesDev(...args: Parameters<FareQuotePort['createQuotes']>): ReturnType<FareQuotePort['createQuotes']> {
+  const result = await guarded('createQuotes', mock.quotePort.createQuotes)(...args);
+  if (!__DEV__ || !result.ok || !devEtaScenario) return result;
+  const availability = DEV_ETA_AVAILABILITY[devEtaScenario];
+  const pickupEtaRangeS = DEV_ETA_RANGE_S[devEtaScenario];
+  return {
+    ...result,
+    data: {
+      ...result.data,
+      quotes: result.data.quotes.map((quote, index) => ({
+        ...quote,
+        availability,
+        // 2ª categoria da lista: mesma disponibilidade, SEM faixa — prova o caso "categoria de nicho" (N23): dado
+        // conhecido sem tempo estimado, tratado como normal (a linha some), não como erro.
+        pickupEtaRangeS: index === 1 ? null : pickupEtaRangeS,
+      })),
+    },
+  };
+}
+
 export const quotePort: FareQuotePort = {
-  createQuotes: guarded('createQuotes', mock.quotePort.createQuotes),
+  createQuotes: createQuotesDev,
   getQuote: guarded('getQuote', mock.quotePort.getQuote),
 };
 

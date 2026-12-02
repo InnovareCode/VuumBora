@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Check, type LucideIcon } from 'lucide-react-native';
+import { Check, Clock, type LucideIcon } from 'lucide-react-native';
 import { radioSpaceKeyProps } from '../../lib/radioSpaceKey';
 import { SurfaceRaised, VehicleIllustration, focusRingStyle, theme, textStyle, tabularNums, useKeyboardFocusRing, type VehicleIllustrationVariant } from '@vuumbora/ui';
 
@@ -30,10 +30,14 @@ export interface RideCategoryCardProps {
   readonly vehicleVariant?: VehicleIllustrationVariant;
   /**
    * Legenda curta da categoria (ex.: "Carro para o dia a dia."), do servidor (`GET /v1/categories`). Ausente enquanto
-   * as categorias não chegaram. Fatia G6: o "chega em N min" saiu — o contrato do M4 não tem tempo até o embarque
-   * (isso é do despacho, M5), e o app não inventa número.
+   * as categorias não chegaram. O "chega em N min" voltou na C5b — não aqui, ver `etaLabel` abaixo.
    */
   readonly detail?: string | undefined;
+  /**
+   * Disponibilidade/tempo até o embarque desta categoria (C5b, `categoryEtaLabel`): "chega em 4 a 7 min" ou "sem
+   * motorista estimado agora". `undefined` some a linha por completo — nem placeholder, nem "calculando".
+   */
+  readonly etaLabel?: string | undefined;
   /** Preço FECHADO da cotação (ex.: "R$ 15,37", D-06). */
   readonly priceLabel: string;
   /** Rótulo lido junto do preço: "preço de teste" quando a tarifa é de teste. */
@@ -49,6 +53,7 @@ export const RideCategoryCard = memo(function RideCategoryCard({
   icon: Icon,
   vehicleVariant,
   detail,
+  etaLabel,
   priceLabel,
   priceDescription,
   selected,
@@ -59,7 +64,7 @@ export const RideCategoryCard = memo(function RideCategoryCard({
   const showVehicleArt = width >= VEHICLE_ART_BREAKPOINT;
 
   // "Selecionado" sai do rótulo: quem anuncia o estado é o `aria-checked` (o leitor diz "marcado").
-  const accessibilityLabel = `${name}${detail ? `, ${detail}` : ''}, ${priceDescription} ${priceLabel}`;
+  const accessibilityLabel = `${name}${detail ? `, ${detail}` : ''}${etaLabel ? `, ${etaLabel}` : ''}, ${priceDescription} ${priceLabel}`;
   const { focusVisible, focusProps } = useKeyboardFocusRing();
 
   return (
@@ -95,6 +100,18 @@ export const RideCategoryCard = memo(function RideCategoryCard({
             <Text style={styles.detail} numberOfLines={2}>
               {detail}
             </Text>
+          ) : null}
+          {etaLabel ? (
+            // Tom NEUTRO mesmo para "sem motorista estimado agora": a régua do dono proíbe soar como erro ou
+            // proibição (o pedido continua aceito nesse caso) — por isso nunca a cor de aviso/perigo aqui.
+            <View style={styles.etaRow}>
+              <Clock size={12} color={theme.role.textSecondary} strokeWidth={2} style={styles.etaIcon} />
+              {/* 2 linhas, igual ao `detail`: "sem motorista estimado agora" não cabe em 1 linha a partir de
+                  320pt — cortava no meio (achado medindo esta tela, ver memória de UI do mesmo bug em P05). */}
+              <Text style={styles.eta} numberOfLines={2}>
+                {etaLabel}
+              </Text>
+            </View>
           ) : null}
         </View>
         <View style={styles.trailing}>
@@ -161,5 +178,9 @@ const styles = StyleSheet.create({
   },
   name: { color: theme.role.textPrimary, ...textStyle('semibold', 'caption') },
   detail: { color: theme.role.textMuted, ...textStyle('regular', 'caption') },
+  etaRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 1 },
+  // 2pt pra alinhar o topo do ícone com a 1ª linha do texto (a caixa do `Clock` é mais alta que o x-height).
+  etaIcon: { marginTop: 2 },
+  eta: { flex: 1, color: theme.role.textSecondary, ...textStyle('regular', 'caption') },
   price: { color: theme.role.textPrimary, ...textStyle('bold', 'small'), ...tabularNums },
 });

@@ -30,7 +30,7 @@ import { describeGeoProblem } from '../../src/geo/geoProblems';
 import { goBackOr } from '../../src/navigation/goBack';
 import { useSession } from '../../src/session/SessionProvider';
 import { selectedFareQuote, useRideRequestStore } from '../../src/store/useRideRequestStore';
-import { categoryDescription, categoryName, formatQuotePrice } from '../../src/utils/rideQuoteFormatting';
+import { categoryDescription, categoryEtaLabel, categoryName, formatQuotePrice } from '../../src/utils/rideQuoteFormatting';
 
 /**
  * P05 — Categoria e preço (`docs/fichas-de-tela/P05-categoria-e-orcamento.md`). Fluxo: P04 → aqui → P06.
@@ -254,6 +254,7 @@ export default function CategoryScreen() {
                     icon={visual.icon}
                     {...(visual.vehicleVariant ? { vehicleVariant: visual.vehicleVariant } : {})}
                     detail={categoryDescription(quote.categorySlug, categoryInfo)}
+                    etaLabel={categoryEtaLabel(quote)}
                     priceLabel={formatQuotePrice(quote)}
                     priceDescription={quote.isTestFare ? 'preço de teste' : 'preço'}
                     selected={categoryId === quote.categorySlug}

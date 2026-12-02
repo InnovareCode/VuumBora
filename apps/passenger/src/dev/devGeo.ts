@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import type { Place } from '@vuumbora/domain';
 import { GEO_QUOTE_ERRORS } from '@vuumbora/api-client/passenger';
-import { devFailNextGeo, type DevGeoFailure, type GeoOperation } from '../geo/geoClient';
+import { devFailNextGeo, devSetEtaScenario, DEV_ETA_SCENARIOS, type DevEtaScenario, type DevGeoFailure, type GeoOperation } from '../geo/geoClient';
 import { currentLocationPlace } from '../geo/geoFormat';
 import type { LocationPort } from '../location/locationPort.types';
 import { setDevLocationPort } from '../location/useLocationStore';
@@ -37,6 +37,12 @@ function parseDevGeoFailure(value: string | string[] | undefined): DevGeoFailure
   return Object.prototype.hasOwnProperty.call(GEO_QUOTE_ERRORS, value) ? (value as DevGeoFailure) : undefined;
 }
 
+/** `?devEta=alta|baixa|nenhuma` (C5b): força a disponibilidade/faixa da cotação, só para a prova das 4 telas da P05. */
+function parseDevEtaScenario(value: string | string[] | undefined): DevEtaScenario | undefined {
+  if (!__DEV__ || typeof value !== 'string') return undefined;
+  return (DEV_ETA_SCENARIOS as readonly string[]).includes(value) ? (value as DevEtaScenario) : undefined;
+}
+
 const never = <T,>(): Promise<T> => new Promise<T>(() => undefined);
 
 function devLocationPort(scenario: DevLocationScenario): LocationPort {
@@ -68,7 +74,7 @@ export function devSampleOrigin(): Place {
  * outros efeitos da tela: efeitos rodam na ordem em que são declarados.
  */
 export function useDevGeoParams(operation: GeoOperation): void {
-  const { devLocal, devGeoErro } = useLocalSearchParams<{ devLocal?: string; devGeoErro?: string }>();
+  const { devLocal, devGeoErro, devEta } = useLocalSearchParams<{ devLocal?: string; devGeoErro?: string; devEta?: string }>();
   useEffect(() => {
     if (!__DEV__) return;
     const scenario = parseDevLocation(devLocal);
@@ -76,6 +82,7 @@ export function useDevGeoParams(operation: GeoOperation): void {
     const failure = parseDevGeoFailure(devGeoErro);
     // A busca da P04 faz duas chamadas (`address` e `place`): o cenário derruba as duas, senão a tela mostraria a lista parcial.
     if (failure) devFailNextGeo(operation, failure, operation === 'search' ? 2 : 1);
+    if (operation === 'createQuotes') devSetEtaScenario(parseDevEtaScenario(devEta));
     // Só na montagem: o cenário é da URL com que a tela abriu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

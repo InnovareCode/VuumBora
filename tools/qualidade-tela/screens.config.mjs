@@ -125,6 +125,11 @@ export const TELAS = [
   { id: 'P05-nao-operamos', app: 'passageiro', nome: 'categoria-fare-not-configured', rota: '/categoria?devSeed=1&devGeoErro=fare_not_configured', estados: [ESTADOS.PADRAO] },
   { id: 'P05-erro', app: 'passageiro', nome: 'categoria-rota-indisponivel', rota: '/categoria?devSeed=1&devGeoErro=route_unavailable', estados: [ESTADOS.PADRAO] },
   { id: 'P05-fora-da-area', app: 'passageiro', nome: 'categoria-fora-da-area', rota: '/categoria?devSeed=1&devGeoErro=outside_service_area', estados: [ESTADOS.PADRAO] },
+  // C5b (disponibilidade/tempo até o embarque, decisão M5-8): `P05` (sem `devEta`) já mostra o estado `unknown`
+  // (o mock de baixo nível nunca calcula isto, ver `geoClient.ts`); os três abaixo forçam os demais via `?devEta=`.
+  { id: 'P05-eta-alta', app: 'passageiro', nome: 'categoria-eta-alta', rota: '/categoria?devSeed=1&devEta=alta', estados: [ESTADOS.PADRAO] },
+  { id: 'P05-eta-baixa', app: 'passageiro', nome: 'categoria-eta-baixa', rota: '/categoria?devSeed=1&devEta=baixa', estados: [ESTADOS.PADRAO] },
+  { id: 'P05-eta-nenhuma', app: 'passageiro', nome: 'categoria-eta-nenhuma', rota: '/categoria?devSeed=1&devEta=nenhuma', estados: [ESTADOS.PADRAO] },
   {
     id: 'P06',
     app: 'passageiro',
