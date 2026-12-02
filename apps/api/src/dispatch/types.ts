@@ -9,7 +9,12 @@ export interface DispatchSettingsRow {
   readonly searchTimeoutSeconds: number;
   readonly initialRadiusKm: number;
   readonly maxRadiusKm: number;
-  /** C5b (N23, 0034): candidatos dentro de `maxRadiusKm` pra classificar `availability: 'high'` na cotação. */
+  /**
+   * C5b pós-auditoria (0035): raio usado só pela COTAÇÃO (`estimate-supply.ts`) — nunca `maxRadiusKm` (ver
+   * comentário da migração 0035: isso exporia um alcance maior que o despacho real usa nos primeiros segundos).
+   */
+  readonly supplyRadiusKm: number;
+  /** C5b (N23, 0034): candidatos dentro de `supplyRadiusKm` pra classificar `availability: 'high'` na cotação. */
   readonly supplyHighMinDrivers: number;
   /** C5b (N23, 0034): largura somada ao tempo do candidato mais próximo pra formar o máximo de `pickupEtaRangeS`. */
   readonly supplyEtaRangeWidthS: number;

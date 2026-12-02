@@ -402,6 +402,17 @@ describe('cotação', () => {
     assert.ok(Number(limited.headers['retry-after']) >= 1);
   });
 
+  test('teto dedicado de rajada por minuto (QUOTE_SUPPLY_PROBE_PER_MINUTE), SEPARADO do genérico — mitigação de trilateração via availability', async () => {
+    // quotesPerMinute segue no padrão alto de teste (10000, testGeoConfig): se o 429 ainda assim acontecer na 2ª
+    // chamada, é o teto DEDICADO quem recusou — prova de que ele existe e funciona de verdade, não é um alias.
+    const t = await startQuoteApp({ config: { quoteSupplyProbePerMinute: 1 } });
+    const p = await sessionOn(t.app);
+    assert.equal((await quote(t.app, p.token, { origin: MIDWAY, destination: PRAIA_SHOPPING })).status, 200);
+    const limited = await quote(t.app, p.token, { origin: MIDWAY, destination: PRAIA_SHOPPING });
+    assertRefused(limited, 'rate_limited');
+    assert.ok(Number(limited.headers['retry-after']) >= 1);
+  });
+
   test('nenhum rótulo nem coordenada vai para o log', async () => {
     const t = await startQuoteApp();
     const p = await sessionOn(t.app);

@@ -15,6 +15,14 @@
  *   GEO_SEARCH_PER_MINUTE / GEO_SEARCH_PER_DAY     buscas por conta (padrão 60 por minuto, 600 por dia).
  *   GEO_REVERSE_PER_MINUTE / GEO_REVERSE_PER_DAY   pinos por conta (padrão 30 por minuto, 300 por dia).
  *   QUOTES_PER_MINUTE / QUOTES_PER_DAY             cotações por conta (padrão 20 por minuto, 150 por dia).
+ *   QUOTE_SUPPLY_PROBE_PER_MINUTE  teto POR MINUTO dedicado, BEM abaixo do QUOTES_PER_MINUTE genérico (padrão 6).
+ *                            Mitigação pós-auditoria (Órion, 01/12/2026 — `estimate-supply.ts`/pergunta 1):
+ *                            repetir a cotação deslocando a origem entre células vizinhas e observando onde
+ *                            `availability` muda de rótulo é uma técnica de trilateração — barata, sem criar
+ *                            corrida, sem custo. O uso normal do app cota 1 a poucas vezes por minuto (troca de
+ *                            origem/destino); uma varredura de célula em célula precisa de muito mais que isso
+ *                            na mesma janela. O teto DIÁRIO genérico (QUOTES_PER_DAY) já existia; este é
+ *                            especificamente sobre a RAJADA por minuto, que é o que o ataque precisa.
  *   GEO_DAILY_BUDGET_GEOCODING / _SEARCHBOX / _REVERSE / _DIRECTIONS
  *                            teto GLOBAL de chamadas ao Mapbox por dia (de Natal), por motor (padrões 2000, 1000, 1000,
  *                            3000; 0 desliga o motor). Acima dele o motor para até o dia seguinte: 503 `geo_unavailable` e o
@@ -43,6 +51,8 @@ export interface GeoConfig {
   readonly reversePerDay: number;
   readonly quotesPerMinute: number;
   readonly quotesPerDay: number;
+  /** Teto dedicado, bem abaixo de `quotesPerMinute` — mitigação de trilateração via `availability` (ver cabeçalho). */
+  readonly quoteSupplyProbePerMinute: number;
   /** Teto diário GLOBAL de chamadas ao Mapbox, por motor. */
   readonly dailyBudget: Readonly<Record<GeoEngine, number>>;
   readonly routesIpRateLimitMax: number;
@@ -109,6 +119,7 @@ export function loadGeoConfig(source: Source = process.env): { readonly config: 
       reversePerDay: integerIn(source, 'GEO_REVERSE_PER_DAY', 1, 1_000_000, 300, problems),
       quotesPerMinute: integerIn(source, 'QUOTES_PER_MINUTE', 1, 10_000, 20, problems),
       quotesPerDay: integerIn(source, 'QUOTES_PER_DAY', 1, 1_000_000, 150, problems),
+      quoteSupplyProbePerMinute: integerIn(source, 'QUOTE_SUPPLY_PROBE_PER_MINUTE', 1, 10_000, 6, problems),
       dailyBudget: {
         geocoding: budget('GEO_DAILY_BUDGET_GEOCODING', 2000),
         searchbox: budget('GEO_DAILY_BUDGET_SEARCHBOX', 1000),

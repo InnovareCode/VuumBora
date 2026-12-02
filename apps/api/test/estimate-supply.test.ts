@@ -6,9 +6,11 @@
  *   - a faixa de tempo nasce de `haversineEstimate` (nunca a Matrix — não há token nos testes, e mesmo que
  *     houvesse, `estimate-supply.ts` nunca importa `fetchPickupEstimates`);
  *   - categoria de NICHO nunca devolve faixa (privacidade, N23), mesmo com candidato de verdade;
- *   - os limiares (`supply_high_min_drivers`, `supply_eta_range_width_s`) são LIDOS do banco, não
- *     constantes — PROVA POR MUTAÇÃO: muda a linha de `dispatch_settings` e a classificação muda com ela,
- *     para os MESMOS motoristas/posições;
+ *   - os limiares (`supply_high_min_drivers`, `supply_eta_range_width_s`, `supply_radius_km`) são LIDOS do
+ *     banco, não constantes — PROVA POR MUTAÇÃO: muda a linha de `dispatch_settings` e a classificação muda
+ *     com ela, para os MESMOS motoristas/posições;
+ *   - o RAIO padrão da cotação (0035, pós-auditoria do Órion) é o INICIAL do despacho (3km), nunca o MÁXIMO
+ *     (10km) — candidato fora do raio padrão não aparece, mesmo dentro do max_radius_km;
  *   - cache por célula + categoria (30s, relógio controlado) e nunca-lança (falha/timeout cai em
  *     `unknown`/`null`, nunca sobe exceção).
  */
@@ -197,6 +199,31 @@ async function estimateWidth(origin: { lat: number; lng: number }, pool: pg.Pool
   const result = await estimator.estimate('natal', 'vuumbora', origin);
   return result.pickupEtaRangeS!;
 }
+
+describe('raio da cotação (0035, pós-auditoria): o padrão é o INICIAL do despacho (3km), nunca o MÁXIMO (10km)', () => {
+  test('candidato a ~5,5km (fora do supply_radius_km padrão, dentro do max_radius_km): none por padrão; aparece se o operador subir o raio', async () => {
+    const origin = freshOrigin();
+    const driver = await driverWithVehicle('supply-radius');
+    await goOnlineAt(driver.driverId, origin.lat + 0.05, origin.lng); // ~5,55km ao norte em linha reta
+
+    const seeded = (await owner.query<{ n: string }>(`SELECT supply_radius_km AS n FROM dispatch_settings WHERE city_code = 'natal'`)).rows[0]!.n;
+    assert.equal(Number(seeded), 3, 'pré-condição: a semente da 0035 é o raio INICIAL do despacho (3km), não o máximo (10km)');
+
+    const estimatorDefault = createSupplyEstimator(apiPool);
+    const resultDefault = await estimatorDefault.estimate('natal', 'vuumbora', origin);
+    assert.deepEqual(resultDefault, { availability: 'none', pickupEtaRangeS: null }, 'fora do raio padrão de 3km, o candidato a 5,5km não deveria aparecer — se aparecer, o raio ainda é o máximo (10km)');
+
+    await owner.query(`UPDATE dispatch_settings SET supply_radius_km = 10 WHERE city_code = 'natal'`);
+    try {
+      // Estimador NOVO (cache por célula vazio, mesma razão das outras provas por mutação deste arquivo).
+      const estimatorWider = createSupplyEstimator(apiPool);
+      const resultWider = await estimatorWider.estimate('natal', 'vuumbora', origin);
+      assert.equal(resultWider.availability, 'low', 'com o raio subido para 10km, o MESMO candidato deveria aparecer — se não aparecer, o raio está hardcoded');
+    } finally {
+      await owner.query(`UPDATE dispatch_settings SET supply_radius_km = 3 WHERE city_code = 'natal'`);
+    }
+  });
+});
 
 describe('privacidade (N23): categoria de NICHO nunca devolve faixa', () => {
   test('pet com candidato elegível de verdade: availability sai, pickupEtaRangeS é SEMPRE null', async () => {

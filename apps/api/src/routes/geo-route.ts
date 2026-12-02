@@ -20,8 +20,10 @@
  *
  * Limites: por IP em cada rota (`GEO_ROUTES_RATE_LIMIT_MAX`/min, antes da autenticação, que consulta o banco) e POR CONTA
  * dentro da rota, por minuto E por dia (busca, pino e cotação: `GEO_SEARCH_PER_*`, `GEO_REVERSE_PER_*`, `QUOTES_PER_*`) → 429
- * `rate_limited` com `Retry-After`. `kind=any` é UMA chamada (conta uma vez no limite). Acima de tudo, o teto DIÁRIO GLOBAL por
- * motor do Mapbox (`lib/geo-budget.ts`): esgotado, 503 `geo_unavailable` e o evento `geo_budget_exhausted` no log.
+ * `rate_limited` com `Retry-After`. `kind=any` é UMA chamada (conta uma vez no limite). A cotação ainda tem um TERCEIRO teto,
+ * dedicado e bem mais apertado por minuto (`QUOTE_SUPPLY_PROBE_PER_MINUTE`) — mitigação de trilateração via `availability`
+ * (ver `dispatch/estimate-supply.ts`). Acima de tudo, o teto DIÁRIO GLOBAL por motor do Mapbox (`lib/geo-budget.ts`): esgotado,
+ * 503 `geo_unavailable` e o evento `geo_budget_exhausted` no log.
  *
  * Aceite pendente (M-3): nada aqui cria compromisso (o compromisso é o pedido da corrida, M5): exceções declaradas em
  * `test/consent-gate-coverage.test.ts`.
@@ -148,7 +150,10 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
   const windows = (perMinute: number, perDay: number) => [new AccountRateLimiter(perMinute, 60_000, clock), new AccountRateLimiter(perDay, DAY_MS, clock)];
   const searchLimiters = windows(config.searchPerMinute, config.searchPerDay);
   const reverseLimiters = windows(config.reversePerMinute, config.reversePerDay);
-  const quoteLimiters = windows(config.quotesPerMinute, config.quotesPerDay);
+  // O terceiro limiter (por minuto, bem mais apertado) é dedicado à mitigação de trilateração via
+  // `availability`/`estimate-supply.ts` — ver `lib/geo-config.ts` (QUOTE_SUPPLY_PROBE_PER_MINUTE). Some aos
+  // dois genéricos (minuto, dia): `overLimit` confere TODOS antes de consumir qualquer um.
+  const quoteLimiters = [...windows(config.quotesPerMinute, config.quotesPerDay), new AccountRateLimiter(config.quoteSupplyProbePerMinute, 60_000, clock)];
 
   /** Confere TODAS as janelas da conta e só então consome uma chamada em cada; recusada = 429 com `Retry-After`. */
   function overLimit(request: FastifyRequest, reply: FastifyReply, limiters: readonly AccountRateLimiter[], event: string): Failure | null {

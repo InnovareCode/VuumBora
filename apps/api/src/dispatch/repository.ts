@@ -14,15 +14,19 @@ type Queryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
 
 const DEFAULT_SETTINGS: DispatchSettingsRow = {
   offerTtlSeconds: 15, searchTimeoutSeconds: 180, initialRadiusKm: 3, maxRadiusKm: 10,
+  // Sem linha em dispatch_settings (cidade não semeada): o padrão seguro é o MESMO raio inicial do despacho,
+  // nunca o máximo — mesma razão da 0035.
+  supplyRadiusKm: 3,
   supplyHighMinDrivers: 2, supplyEtaRangeWidthS: 180,
 };
 
 export async function findDispatchSettings(db: Queryable, cityCode: string): Promise<DispatchSettingsRow> {
   const result = await db.query<{
     offer_ttl_seconds: number; search_timeout_seconds: number; initial_radius_km: string; max_radius_km: string;
-    supply_high_min_drivers: number; supply_eta_range_width_s: number;
+    supply_radius_km: string; supply_high_min_drivers: number; supply_eta_range_width_s: number;
   }>(
-    `SELECT offer_ttl_seconds, search_timeout_seconds, initial_radius_km, max_radius_km, supply_high_min_drivers, supply_eta_range_width_s
+    `SELECT offer_ttl_seconds, search_timeout_seconds, initial_radius_km, max_radius_km, supply_radius_km,
+            supply_high_min_drivers, supply_eta_range_width_s
        FROM dispatch_settings WHERE city_code = $1`,
     [cityCode],
   );
@@ -33,6 +37,7 @@ export async function findDispatchSettings(db: Queryable, cityCode: string): Pro
     searchTimeoutSeconds: row.search_timeout_seconds,
     initialRadiusKm: Number(row.initial_radius_km),
     maxRadiusKm: Number(row.max_radius_km),
+    supplyRadiusKm: Number(row.supply_radius_km),
     supplyHighMinDrivers: row.supply_high_min_drivers,
     supplyEtaRangeWidthS: row.supply_eta_range_width_s,
   };

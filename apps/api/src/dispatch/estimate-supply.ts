@@ -19,6 +19,11 @@
  *     `supplyEtaRangeWidthS` (dado do operador, `dispatch_settings`, 0034) — mesmo espírito de
  *     `CategoryQuote.pickupEtaRangeS` (`packages/api-client/src/passenger/types.ts`): mesmo com um mapa
  *     pago o número exato mentiria (o despacho é sequencial e ignora recusas pelo caminho).
+ *   - Raio de busca: `dispatch_settings.supply_radius_km` (0035, pós-auditoria do Órion) — NUNCA
+ *     `max_radius_km` (10 km, o raio que o despacho real só alcança no PIOR caso, depois de 180s procurando
+ *     sem sucesso). Uma cotação com esse alcance é imediata, gratuita e repetível — um canal de localização
+ *     que o despacho de verdade jamais exporia tão rápido. Padrão igual ao raio INICIAL do despacho (3 km);
+ *     o CHECK da 0035 impede configurar acima de `max_radius_km`.
  *   - Privacidade: categoria de NICHO (`MODIFIER_CATEGORIES` — `motorista_mulher`, `pet`) tem pouca gente;
  *     uma faixa de tempo deixaria o único motorista "achável" por tentativa e erro. Essas categorias saem
  *     só com `availability`, NUNCA `pickupEtaRangeS` (sempre `null`). Pendência registrada para o Órion
@@ -99,7 +104,7 @@ export function createSupplyEstimator(pool: Pool, options: SupplyEstimatorOption
       categorySlug,
       originLat: cell.lat,
       originLng: cell.lng,
-      radiusKm: settings.maxRadiusKm,
+      radiusKm: settings.supplyRadiusKm,
       excludeDriverIds: [],
       limit: CANDIDATE_SAMPLE_LIMIT,
     });
