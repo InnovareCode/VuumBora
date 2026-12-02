@@ -111,14 +111,17 @@ describe('createPassengerRideHttpAdapter: fio (método, caminho, Idempotency-Key
     assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/trips?cursor=c1&limit=10');
   });
 
-  test('quote(): mapeia /v1/quotes para Quote.categories (preço real; disponibilidade/ETA sem fonte vira unknown/null, N23)', async () => {
+  test('quote(): mapeia /v1/quotes para Quote.categories (preço real; availability/pickupEtaRangeS repassados do servidor, C5b/N23)', async () => {
     const { impl, calls } = fakeFetch(() => ({
       status: 200,
       body: {
         ok: true,
         data: {
           route: { distanceM: 5200, durationS: 900, polyline: 'xyz' },
-          quotes: [{ quoteId: 'q1', categorySlug: 'vuumbora', priceCents: 1890, currency: 'BRL', fareVersionId: 'fv1', isTestFare: true, expiresAt: '2026-12-01T11:00:00-03:00', signature: 'sig' }],
+          quotes: [{
+            quoteId: 'q1', categorySlug: 'vuumbora', priceCents: 1890, currency: 'BRL', fareVersionId: 'fv1', isTestFare: true, expiresAt: '2026-12-01T11:00:00-03:00', signature: 'sig',
+            pickupEtaRangeS: { min: 240, max: 420 }, availability: 'high',
+          }],
         },
       },
     }));
@@ -132,10 +135,31 @@ describe('createPassengerRideHttpAdapter: fio (método, caminho, Idempotency-Key
       estimate: { kind: 'estimate', total: { amountCents: 1890, currency: 'BRL' } },
       distanceM: 5200,
       durationS: 900,
-      pickupEtaRangeS: null,
-      availability: 'unknown',
+      pickupEtaRangeS: { min: 240, max: 420 },
+      availability: 'high',
     });
     assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/quotes');
+  });
+
+  test('quote(): categoria de nicho (sem faixa, servidor manda null/unknown) repassa igual, sem inventar dado', async () => {
+    const { impl } = fakeFetch(() => ({
+      status: 200,
+      body: {
+        ok: true,
+        data: {
+          route: { distanceM: 5200, durationS: 900, polyline: 'xyz' },
+          quotes: [{
+            quoteId: 'q2', categorySlug: 'pet', priceCents: 2190, currency: 'BRL', fareVersionId: 'fv1', isTestFare: true, expiresAt: '2026-12-01T11:00:00-03:00', signature: 'sig',
+            pickupEtaRangeS: null, availability: 'unknown',
+          }],
+        },
+      },
+    }));
+    const place = { label: 'Casa', address: 'Rua A, 1', point: { latitude: -5.791234, longitude: -35.211234 } };
+    const result = await createPassengerRideHttpAdapter(options(impl)).quote({ origin: place, destination: place });
+    assert.ok(result.ok);
+    assert.equal(result.data.categories[0]?.pickupEtaRangeS, null);
+    assert.equal(result.data.categories[0]?.availability, 'unknown');
   });
 
   test('quote({kind:"delivery"}): nunca chama a rede — Entrega está desligada (§13.3)', async () => {

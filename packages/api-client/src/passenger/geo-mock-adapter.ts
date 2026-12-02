@@ -299,6 +299,11 @@ export function createMockPassengerGeo(options: MockPassengerGeoOptions = {}): M
         isTestFare: fareVersion.isTest,
         expiresAt,
         signature,
+        // Este mock de baixo nível (`FareQuotePort`) não simula despacho/supply — mesma regra de N23
+        // ("sem fonte de dado" = `unknown`/`null`); quem quer um número plausível de demonstração usa
+        // `PassengerRidePort` (`mock-adapter.ts`, fixtures `high`/`low` com faixa real).
+        pickupEtaRangeS: null,
+        availability: 'unknown',
       };
       quotes.set(quoteId, quote);
       created.push(quote);

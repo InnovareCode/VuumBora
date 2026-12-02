@@ -9,6 +9,10 @@ export interface DispatchSettingsRow {
   readonly searchTimeoutSeconds: number;
   readonly initialRadiusKm: number;
   readonly maxRadiusKm: number;
+  /** C5b (N23, 0034): candidatos dentro de `maxRadiusKm` pra classificar `availability: 'high'` na cotação. */
+  readonly supplyHighMinDrivers: number;
+  /** C5b (N23, 0034): largura somada ao tempo do candidato mais próximo pra formar o máximo de `pickupEtaRangeS`. */
+  readonly supplyEtaRangeWidthS: number;
 }
 
 /** Motorista candidato (§3.2 passo 1): já filtrado por online, posição recente, categoria, exclusão e vaga livre. */

@@ -36,6 +36,7 @@ import { parseReverseQuery, parseSearchQuery } from '../domain/geo-search.js';
 import { isQuoteId, parseQuoteBody } from '../domain/quote-input.js';
 import { makeRequireAccount } from '../hooks/require-account.js';
 import { requirePassengerAccount } from '../hooks/require-passenger-account.js';
+import { createSupplyEstimator } from '../dispatch/estimate-supply.js';
 import { AccountRateLimiter } from '../lib/account-rate-limit.js';
 import { GeoDailyBudget, withDailyBudget } from '../lib/geo-budget.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
@@ -140,7 +141,8 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
   const anyAccount = { preHandler: [requireAccount] };
   const passengerOnly = { preHandler: [requireAccount, requirePassengerAccount] };
   const geo = createGeoService({ db: pool, provider, config, log: app.log });
-  const quotes = createQuoteService({ pool, provider, config, geo, log: app.log });
+  const supply = createSupplyEstimator(pool, setup.now !== undefined ? { now: setup.now } : {});
+  const quotes = createQuoteService({ pool, provider, config, geo, log: app.log, supply });
   // Por conta: minuto (rajada) e dia (cota). A janela do dia é de 24 h a partir da primeira chamada.
   const clock = setup.now ?? Date.now;
   const windows = (perMinute: number, perDay: number) => [new AccountRateLimiter(perMinute, 60_000, clock), new AccountRateLimiter(perDay, DAY_MS, clock)];

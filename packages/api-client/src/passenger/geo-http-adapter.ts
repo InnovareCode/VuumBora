@@ -50,6 +50,17 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
+const AVAILABILITY_VALUES = new Set(['high', 'low', 'none', 'unknown']);
+
+/** `undefined` = forma errada (quem chama trata como `bad_response`, igual ao resto do parser). `null` é válido (sem faixa). */
+function parsePickupEtaRange(value: unknown): { readonly min: number; readonly max: number } | null | undefined {
+  if (value === null) return null;
+  if (!isRecord(value)) return undefined;
+  const { min, max } = value;
+  if (!isNonNegativeInteger(min) || !isNonNegativeInteger(max) || max < min) return undefined;
+  return { min, max };
+}
+
 function parseSearchResult(value: unknown): GeoSearchResult | null {
   if (!isRecord(value)) return null;
   const { id, label, sublabel, lat, lng, source } = value;
@@ -102,10 +113,13 @@ function parseCategories(data: unknown): readonly RideCategory[] | null {
 
 function parseQuote(value: unknown): FareQuote | null {
   if (!isRecord(value)) return null;
-  const { quoteId, categorySlug, priceCents, currency, fareVersionId, isTestFare, expiresAt, signature } = value;
+  const { quoteId, categorySlug, priceCents, currency, fareVersionId, isTestFare, expiresAt, signature, pickupEtaRangeS, availability } = value;
   if (!isText(quoteId) || quoteId === '' || !isText(categorySlug) || !isNonNegativeInteger(priceCents) || currency !== 'BRL') return null;
   if (!isText(fareVersionId) || typeof isTestFare !== 'boolean' || !isText(expiresAt) || Number.isNaN(Date.parse(expiresAt)) || !isText(signature) || signature === '') return null;
-  return { quoteId, categorySlug, priceCents, currency, fareVersionId, isTestFare, expiresAt, signature };
+  if (typeof availability !== 'string' || !AVAILABILITY_VALUES.has(availability)) return null;
+  const range = parsePickupEtaRange(pickupEtaRangeS);
+  if (range === undefined) return null;
+  return { quoteId, categorySlug, priceCents, currency, fareVersionId, isTestFare, expiresAt, signature, pickupEtaRangeS: range, availability: availability as FareQuote['availability'] };
 }
 
 function parseQuoteResult(data: unknown): FareQuoteResult | null {

@@ -35,6 +35,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Pool } from 'pg';
+import { UNKNOWN_SUPPLY_ESTIMATE, type SupplyAvailability, type SupplyEstimate, type SupplyEstimator } from '../dispatch/estimate-supply.js';
 import { computeFare, isFareVersionQuotable, isPointInServiceArea, MIN_ROUTE_DISTANCE_M, QUOTE_TTL_SECONDS } from '../domain/geo-fare-rules.js';
 import type { LatLng } from '../domain/geo-search.js';
 import type { GeoConfig } from '../lib/geo-config.js';
@@ -69,6 +70,10 @@ export interface IssuedQuote {
   readonly isTestFare: boolean;
   readonly expiresAt: string;
   readonly signature: string;
+  /** C5b (N23): `null` quando não há dado nenhum para estimar (timeout/falha/categoria de nicho) — nunca minuto exato. */
+  readonly pickupEtaRangeS: { readonly min: number; readonly max: number } | null;
+  /** C5b (N23): `'unknown'` quando `estimateSupply` falhou, estourou o tempo, ou (`getQuote`) a cotação já foi emitida antes — nunca recalculado na releitura. */
+  readonly availability: SupplyAvailability;
 }
 
 export interface QuotedRoute {
@@ -89,6 +94,8 @@ export interface QuoteServiceDeps {
   readonly config: GeoConfig;
   readonly geo: GeoService;
   readonly log: FastifyBaseLogger;
+  /** C5b (N23): `availability`/`pickupEtaRangeS` por categoria — roda em PARALELO com a Directions, nunca atrasa nem derruba a cotação. */
+  readonly supply: SupplyEstimator;
 }
 
 export interface QuoteService {
@@ -103,13 +110,18 @@ function isRetryableRace(err: unknown): boolean {
   return pg.code === '23514' && pg.constraint !== undefined && RETRYABLE_CONSTRAINTS.has(pg.constraint);
 }
 
+/** Mesmo filtro em `issue()` e antes da Directions (para disparar `estimateSupply` nas categorias certas) — nunca duplicado com regras diferentes. */
+function selectRates(fare: CurrentFare, categorySlugs: readonly string[] | undefined): CurrentFare['rates'] {
+  const wanted = categorySlugs ? new Set(categorySlugs) : undefined;
+  return fare.rates.filter((rate) => !wanted || wanted.has(rate.categorySlug));
+}
+
 export function createQuoteService(deps: QuoteServiceDeps): QuoteService {
   const quotable = (fare: CurrentFare | null): fare is CurrentFare => fare !== null && isFareVersionQuotable(fare, { allowTestFares: deps.config.allowTestFares });
 
   /** Grava as cotações de `fare` numa transação. Devolve as emitidas (lista vazia se nenhuma categoria sobrou). */
-  async function issue(accountId: string, input: CreateQuotesInput, fare: CurrentFare, route: QuotedRoute, secret: string): Promise<IssuedQuote[]> {
-    const wanted = input.categorySlugs ? new Set(input.categorySlugs) : undefined;
-    const rates = fare.rates.filter((rate) => !wanted || wanted.has(rate.categorySlug));
+  async function issue(accountId: string, input: CreateQuotesInput, fare: CurrentFare, route: QuotedRoute, secret: string, supplyBySlug: ReadonlyMap<string, SupplyEstimate>): Promise<IssuedQuote[]> {
+    const rates = selectRates(fare, input.categorySlugs);
     if (rates.length === 0) return [];
 
     const client = await deps.pool.connect();
@@ -123,6 +135,9 @@ export function createQuoteService(deps: QuoteServiceDeps): QuoteService {
         const fareResult = computeFare(rate, { distanceM: route.distanceM, durationS: route.durationS });
         const quoteId = randomUUID();
         const signature = signQuote(secret, { quoteId, categorySlug: rate.categorySlug, priceCents: fareResult.totalCents, fareVersionId: fare.versionId, expiresAt: expiresAtIso });
+        // Categoria sem entrada no mapa (ex.: tarifa mudou no RETRY e habilitou algo novo, entre a leitura
+        // da supply e a gravação): nunca um valor plausível — cai no mesmo `unknown`/`null` de falha/timeout.
+        const supply = supplyBySlug.get(rate.categorySlug) ?? UNKNOWN_SUPPLY_ESTIMATE;
         rows.push({
           id: quoteId,
           accountId,
@@ -150,6 +165,8 @@ export function createQuoteService(deps: QuoteServiceDeps): QuoteService {
           isTestFare: fare.isTest,
           expiresAt: expiresAtIso,
           signature,
+          pickupEtaRangeS: supply.pickupEtaRangeS,
+          availability: supply.availability,
         });
       }
       await insertQuotes(client, rows);
@@ -177,10 +194,20 @@ export function createQuoteService(deps: QuoteServiceDeps): QuoteService {
     const area = await deps.geo.serviceArea();
     if (!area || !isPointInServiceArea(input.origin, area) || !isPointInServiceArea(input.destination, area)) return { kind: 'outside_service_area' };
 
+    // C5b (N23): dispara `estimateSupply` por categoria EM PARALELO com a Directions — nunca em série (ela
+    // já não chama o Mapbox, mas ainda bate no banco; ganhar o tempo da Directions é de graça). Nunca
+    // lança (o próprio `estimate()` captura falha/timeout em `unknown`/`null`), então o `Promise.all`
+    // abaixo só pode rejeitar pelo lado da Directions — o `catch` continua tratando exclusivamente dela.
+    const categorySlugsToEstimate = selectRates(fare, input.categorySlugs).map((rate) => rate.categorySlug);
     let route: QuotedRoute;
+    let supplyBySlug: ReadonlyMap<string, SupplyEstimate>;
     try {
-      const raw = await provider.directions(input.origin, input.destination);
+      const [raw, supplyEntries] = await Promise.all([
+        provider.directions(input.origin, input.destination),
+        Promise.all(categorySlugsToEstimate.map(async (slug) => [slug, await deps.supply.estimate(GEO_CITY_CODE, slug, input.origin)] as const)),
+      ]);
       route = { distanceM: Math.round(raw.distanceM), durationS: Math.max(1, Math.round(raw.durationS)), polyline: raw.polyline };
+      supplyBySlug = new Map(supplyEntries);
     } catch (err) {
       if (!(err instanceof GeoProviderError)) throw err;
       if (err.reason === 'budget_exhausted') return { kind: 'geo_unavailable' }; // o evento do teto já saiu, uma vez por dia
@@ -192,7 +219,7 @@ export function createQuoteService(deps: QuoteServiceDeps): QuoteService {
 
     for (let attempt = 1; ; attempt++) {
       try {
-        const quotes = await issue(accountId, input, fare, route, secret);
+        const quotes = await issue(accountId, input, fare, route, secret, supplyBySlug);
         return { kind: 'ok', route, quotes };
       } catch (err) {
         if (!isRetryableRace(err) || attempt >= 2) throw err;
@@ -208,6 +235,11 @@ export function createQuoteService(deps: QuoteServiceDeps): QuoteService {
     if (!stored) return { kind: 'not_found' };
     // O instante da validade já é vencido (`now >= expiresAt`), no relógio do banco — a mesma regra de `isQuoteExpired`.
     if (stored.databaseNow.getTime() >= stored.expiresAt.getTime()) return { kind: 'quote_expired' };
+    // C5b: `availability`/`pickupEtaRangeS` NUNCA foram gravados em `fare_quotes` (info decorativa de
+    // pré-pedido, fora do preço fechado/assinado) — a releitura recalcula ao vivo, com a MESMA origem
+    // gravada. `estimate()` nunca lança (regra dura de `estimate-supply.ts`): falha/timeout aqui também
+    // cai em `unknown`/`null`, nunca derruba a leitura da cotação.
+    const supply = await deps.supply.estimate(GEO_CITY_CODE, stored.categorySlug, { lat: stored.originLat, lng: stored.originLng });
     return {
       kind: 'ok',
       quote: {
@@ -219,6 +251,8 @@ export function createQuoteService(deps: QuoteServiceDeps): QuoteService {
         isTestFare: stored.isTest,
         expiresAt: stored.expiresAt.toISOString(),
         signature: stored.signature,
+        pickupEtaRangeS: supply.pickupEtaRangeS,
+        availability: supply.availability,
       },
     };
   }

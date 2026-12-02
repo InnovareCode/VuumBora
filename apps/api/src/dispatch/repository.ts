@@ -12,11 +12,18 @@ import type { DispatchSettingsRow, TripOfferRow, TripOfferStatus } from './types
 
 type Queryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
 
-const DEFAULT_SETTINGS: DispatchSettingsRow = { offerTtlSeconds: 15, searchTimeoutSeconds: 180, initialRadiusKm: 3, maxRadiusKm: 10 };
+const DEFAULT_SETTINGS: DispatchSettingsRow = {
+  offerTtlSeconds: 15, searchTimeoutSeconds: 180, initialRadiusKm: 3, maxRadiusKm: 10,
+  supplyHighMinDrivers: 2, supplyEtaRangeWidthS: 180,
+};
 
 export async function findDispatchSettings(db: Queryable, cityCode: string): Promise<DispatchSettingsRow> {
-  const result = await db.query<{ offer_ttl_seconds: number; search_timeout_seconds: number; initial_radius_km: string; max_radius_km: string }>(
-    `SELECT offer_ttl_seconds, search_timeout_seconds, initial_radius_km, max_radius_km FROM dispatch_settings WHERE city_code = $1`,
+  const result = await db.query<{
+    offer_ttl_seconds: number; search_timeout_seconds: number; initial_radius_km: string; max_radius_km: string;
+    supply_high_min_drivers: number; supply_eta_range_width_s: number;
+  }>(
+    `SELECT offer_ttl_seconds, search_timeout_seconds, initial_radius_km, max_radius_km, supply_high_min_drivers, supply_eta_range_width_s
+       FROM dispatch_settings WHERE city_code = $1`,
     [cityCode],
   );
   const row = result.rows[0];
@@ -26,6 +33,8 @@ export async function findDispatchSettings(db: Queryable, cityCode: string): Pro
     searchTimeoutSeconds: row.search_timeout_seconds,
     initialRadiusKm: Number(row.initial_radius_km),
     maxRadiusKm: Number(row.max_radius_km),
+    supplyHighMinDrivers: row.supply_high_min_drivers,
+    supplyEtaRangeWidthS: row.supply_eta_range_width_s,
   };
 }
 

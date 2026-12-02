@@ -211,7 +211,10 @@ function connectCollecting(port: number): Collected {
     }
   });
   ws.addEventListener('close', (ev) => {
-    closeInfo = { code: (ev as CloseEvent).code, reason: (ev as CloseEvent).reason };
+    // `CloseEvent` e tipo de DOM: NAO existe no lib do Node, e o tsconfig de teste do
+    // apps/api nao carrega "dom". Por isso o tipo vai estrutural — e so o que lemos aqui.
+    const closed = ev as unknown as { readonly code: number; readonly reason: string };
+    closeInfo = { code: closed.code, reason: closed.reason };
     for (const resolve of closeWaiters.splice(0)) resolve(closeInfo);
   });
 

@@ -235,6 +235,11 @@ describe('cotação', () => {
       assert.equal(issued.signature, signQuote(SECRET, issued));
       assert.ok(quoteSignatureMatches(issued.signature, issued.signature));
       assert.ok(!quoteSignatureMatches(issued.signature, signQuote(SECRET, { ...issued, priceCents: issued.priceCents - 1 })), 'o preço está na assinatura');
+      // C5b (N23): nenhum motorista online nesta suíte — `estimateSupply` roda de verdade (mesmo banco) e
+      // devolve 'none'/null, nunca derruba a cotação (prova fina de wiring; a prova funda mora em
+      // estimate-supply.test.ts).
+      assert.equal(issued.availability, 'none', 'sem motorista online, availability deveria ser none');
+      assert.equal(issued.pickupEtaRangeS, null);
     }
 
     const rows = await owner.query(

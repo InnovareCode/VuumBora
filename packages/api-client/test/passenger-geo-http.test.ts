@@ -35,6 +35,7 @@ const ok = (data: unknown) => ({ status: 200, body: { ok: true, data } });
 const QUOTE = {
   quoteId: '6f1d3c2a-0000-4000-8000-000000000001', categorySlug: 'vuumbora', priceCents: 2250, currency: 'BRL',
   fareVersionId: '6f1d3c2a-0000-4000-8000-0000000000aa', isTestFare: true, expiresAt: '2026-11-27T20:05:00.000Z', signature: 'a'.repeat(43),
+  pickupEtaRangeS: { min: 240, max: 420 }, availability: 'high',
 };
 const MIDWAY = { lat: -5.811, lng: -35.2065, label: 'Midway Mall' };
 const PRAIA = { lat: -5.871, lng: -35.1825, label: 'Praia Shopping' };
@@ -122,11 +123,19 @@ describe('createPassengerGeoHttpAdapter', () => {
     assert.ok(created.ok && created.origin === 'real');
     assert.deepEqual(created.ok && created.data.quotes[0], QUOTE);
 
+    // C5b: `pickupEtaRangeS: null` é FORMA VÁLIDA (sem fonte de dado — falha/timeout/categoria de nicho), não erro.
+    const niche = fakeFetch(() => ok({ route: { distanceM: 9000, durationS: 1200, polyline: 'abc' }, quotes: [{ ...QUOTE, pickupEtaRangeS: null, availability: 'unknown' }] }));
+    const nicheResult = await createPassengerGeoHttpAdapter(options(niche.impl)).quotePort.createQuotes({ origin: MIDWAY, destination: PRAIA });
+    assert.ok(nicheResult.ok);
+    assert.deepEqual(nicheResult.ok && nicheResult.data.quotes[0]?.pickupEtaRangeS, null);
+
     const malformed: unknown[] = [
       { route: { distanceM: 9000.5, durationS: 1200, polyline: 'abc' }, quotes: [] },
       { route: { distanceM: 9000, durationS: 1200, polyline: 'abc' }, quotes: [{ ...QUOTE, currency: 'USD' }] },
       { route: { distanceM: 9000, durationS: 1200, polyline: 'abc' }, quotes: [{ ...QUOTE, priceCents: 22.35 }] },
       { route: { distanceM: 9000, durationS: 1200, polyline: 'abc' }, quotes: [{ ...QUOTE, expiresAt: 'amanhã' }] },
+      { route: { distanceM: 9000, durationS: 1200, polyline: 'abc' }, quotes: [{ ...QUOTE, availability: 'medium' }] }, // C5b: fora do catálogo de CategoryAvailability
+      { route: { distanceM: 9000, durationS: 1200, polyline: 'abc' }, quotes: [{ ...QUOTE, pickupEtaRangeS: { min: 420, max: 240 } }] }, // C5b: faixa invertida
       '<html>login do wi-fi</html>',
     ];
     for (const data of malformed) {

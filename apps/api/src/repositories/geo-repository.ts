@@ -145,14 +145,19 @@ export interface StoredQuote {
   readonly signature: string;
   /** Relógio do banco no momento da leitura (decide se venceu). */
   readonly databaseNow: Date;
+  /** C5b: origem gravada — `getQuote` recalcula `estimateSupply` ao vivo (info decorativa, nunca assinada/congelada). */
+  readonly originLat: number;
+  readonly originLng: number;
 }
 
 /** A cotação DESTA conta (de outra conta = `null`, igual a inexistente). */
 export async function findQuote(db: Queryable, quoteId: string, accountId: string): Promise<StoredQuote | null> {
   const result = await db.query<{
     id: string; category_slug: string; price_cents: number; fare_version_id: string; is_test: boolean; expires_at: Date; signature: string; now: Date;
+    origin_lat: number; origin_lng: number;
   }>(
-    `SELECT q.id, q.category_slug, q.price_cents, q.fare_version_id, v.is_test, q.expires_at, q.signature, clock_timestamp() AS now
+    `SELECT q.id, q.category_slug, q.price_cents, q.fare_version_id, v.is_test, q.expires_at, q.signature, clock_timestamp() AS now,
+            q.origin_lat, q.origin_lng
        FROM fare_quotes q JOIN fare_rule_versions v ON v.id = q.fare_version_id
       WHERE q.id = $1 AND q.account_id = $2`,
     [quoteId, accountId],
@@ -168,5 +173,7 @@ export async function findQuote(db: Queryable, quoteId: string, accountId: strin
     expiresAt: row.expires_at,
     signature: row.signature,
     databaseNow: row.now,
+    originLat: row.origin_lat,
+    originLng: row.origin_lng,
   };
 }

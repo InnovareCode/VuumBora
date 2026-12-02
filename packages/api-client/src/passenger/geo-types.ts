@@ -13,6 +13,7 @@
 import type { ServiceArea } from '@vuumbora/domain';
 import type { Result } from '../index';
 import type { ErrorCatalog } from '../server-error';
+import type { CategoryAvailability } from './types';
 
 export type { ServiceArea };
 
@@ -114,6 +115,13 @@ export interface FareQuote {
   /** ISO 8601. Depois disso, `409 quote_expired` (`isQuoteExpired`, `@vuumbora/domain`). */
   readonly expiresAt: string;
   readonly signature: string;
+  /**
+   * C5b (N23, 02/12/2026): faixa, nunca minuto exato. `null` = sem dado para estimar (falha/timeout do
+   * servidor, categoria de nicho — privacidade — ou releitura de uma cotação já emitida, `getQuote`).
+   */
+  readonly pickupEtaRangeS: { readonly min: number; readonly max: number } | null;
+  /** C5b (N23): `'unknown'` nos mesmos casos de `pickupEtaRangeS: null`. */
+  readonly availability: CategoryAvailability;
 }
 
 export interface FareQuoteResult {

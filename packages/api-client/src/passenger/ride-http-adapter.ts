@@ -3,15 +3,14 @@
  * `apps/api/src/trips/passenger-route.ts`. Mesmos erros do mock (`createMockPassengerRidePort`) via
  * `apiErrorFromServerReply` + `../trip/trip-errors.ts`.
  *
- * **`quote()` — N23 (decisão da Nova, 02/12/2026): campo sem fonte vira `'unknown'`/`null`, nunca um
- * valor plausível com cara de medido.** `PassengerRidePort.quote()` promete `availability`/
- * `pickupEtaRangeS` POR CATEGORIA — mas o único endpoint real que calcula preço (`POST /v1/quotes`, M4
- * G3/G4) nunca computou os dois: ele devolve preço, rota e assinatura, nada de disponibilidade nem ETA
- * de embarque (isso dependeria do despacho olhar candidatos ANTES de a corrida existir — fica para a
- * fatia C5b). Esta função usa `/v1/quotes` para tudo que É real (preço, `quoteId`, validade, rota,
- * assinatura) e devolve `availability: 'unknown'`/`pickupEtaRangeS: null` para o que não é — nunca
- * `'high'`/uma faixa inventada. A Matrix fica FORA da cotação de propósito (teto de chamadas por
- * minuto é o MESMO do despacho, caminho crítico — ver JSDoc de `CategoryQuote.pickupEtaRangeS`).
+ * **`quote()` — N23 (decisão da Nova, 02/12/2026; fatia C5b em 02/12/2026): `availability`/
+ * `pickupEtaRangeS` agora vêm do SERVIDOR** (`POST /v1/quotes`, `estimateSupply`,
+ * `apps/api/src/dispatch/estimate-supply.ts`) — repassados campo a campo de `FareQuote`
+ * (`geo-types.ts`), nunca recalculados aqui. O servidor já garante a regra de N23 (campo sem fonte de
+ * dado — falha, timeout ou categoria de nicho — vira `'unknown'`/`null`, nunca um valor plausível com
+ * cara de medido); este adaptador só é o encanamento. A Matrix fica FORA da cotação de propósito (teto
+ * de chamadas por minuto é o MESMO do despacho, caminho crítico — ver JSDoc de
+ * `CategoryQuote.pickupEtaRangeS`).
  *
  * `rate()`/`share()` (avaliação, favorito, link compartilhado) **não têm rota real ainda** (fatias C11/
  * C12, confirmado: nenhuma rota `/rating`, `/favorite-driver`, `/share` existe em `apps/api/src/trips/**`
@@ -186,8 +185,8 @@ export function createPassengerRideHttpAdapter(options: PassengerRideHttpOptions
         estimate: { kind: 'estimate', total: { amountCents: fareQuote.priceCents, currency: fareQuote.currency } },
         distanceM: result.data.route.distanceM,
         durationS: result.data.route.durationS,
-        pickupEtaRangeS: null,
-        availability: 'unknown',
+        pickupEtaRangeS: fareQuote.pickupEtaRangeS,
+        availability: fareQuote.availability,
       }));
       return { ok: true, data: { categories }, origin: result.origin };
     },
