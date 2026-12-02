@@ -205,6 +205,28 @@ export async function findQuoteRouteAndPrice(db: Queryable, fareQuoteId: string)
   return row ? { priceCents: Number(row.price_cents), distanceM: Number(row.distance_m), durationS: Number(row.duration_s) } : null;
 }
 
+interface TripTrackPointRow {
+  readonly lat: number;
+  readonly lng: number;
+  readonly accuracy_m: number | null;
+  readonly mocked: boolean;
+  readonly at: Date;
+}
+
+/**
+ * Rastro da corrida (`trip_location_points`, 0028) restrito à janela `started_at..completed_at` —
+ * `completeTrip` (`driver-service.ts`) usa isto para medir `final_distance_m` de verdade (0036), não
+ * mais copiar da Mapbox. Fora desta janela entra trilha de FASES anteriores (driver_assigned/en_route),
+ * que é deslocamento até o embarque, não a corrida em si.
+ */
+export async function findTripLocationPointsForDistance(db: Queryable, tripId: string, from: Date, to: Date): Promise<readonly TripTrackPointRow[]> {
+  const result = await db.query<TripTrackPointRow>(
+    `SELECT lat, lng, accuracy_m, mocked, at FROM trip_location_points WHERE trip_id = $1 AND at BETWEEN $2 AND $3 ORDER BY at`,
+    [tripId, from.toISOString(), to.toISOString()],
+  );
+  return result.rows;
+}
+
 export async function searchTimeoutSecondsForCity(db: Queryable, cityCode: string): Promise<number> {
   const result = await db.query<{ search_timeout_seconds: number }>(`SELECT search_timeout_seconds FROM dispatch_settings WHERE city_code = $1`, [cityCode]);
   return result.rows[0]?.search_timeout_seconds ?? 180;

@@ -22,6 +22,7 @@ import pg from 'pg';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import type { AdminRole } from '../src/domain/admin.js';
+import { haversineMeters, MAX_PLAUSIBLE_DISTANCE_M, MAX_SPEED_MPS } from '../src/trips/distance-measurement.js';
 import { prepararBanco } from '../src/migrate.js';
 import { startAdminSession } from '../src/services/admin-auth-service.js';
 import { pool as apiPool, shutdown } from './helpers/harness.js';
@@ -407,6 +408,153 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     assert.equal(stillVisible.status, 200);
     const finalPassengerSnapshot = await call(app, 'GET', `/v1/trips/${tripId}`, { bearer: passenger.accessToken });
     assert.equal(finalPassengerSnapshot.body.data.pickupCode, undefined);
+  });
+
+  /**
+   * Leva uma corrida até `in_progress` pela rota de verdade (mesmo caminho do teste acima) e backdata
+   * `started_at` 5 minutos — só para abrir espaço real para uma trilha de alguns pontos entre `started_at`
+   * e o `completed_at` que o `/complete` vai gravar a seguir. UPDATE direto por fora da transição de
+   * status (trips_guard só valida mudança de STATUS) — nenhuma regra de negócio é contornada.
+   */
+  async function setupRunningTrip(startedAgoSeconds = 300): Promise<{ tripId: string; driverId: string; driverToken: string }> {
+    const { passenger, driver, vehicleId } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+    await advanceTo(tripId, ['driver_assigned', 'driver_en_route'], driver.account.id, vehicleId);
+    await call(app, 'POST', `/v1/driver/trips/${tripId}/arrived`, { bearer: driver.accessToken, idempotencyKey: randomUUID() });
+    const code = await pickupCodeOf(tripId);
+    const started = await call(app, 'POST', `/v1/driver/trips/${tripId}/start`, { bearer: driver.accessToken, idempotencyKey: randomUUID(), body: { pickupCode: code } });
+    assert.equal(started.status, 200);
+    await owner.query(`UPDATE trips SET started_at = now() - ($2 || ' seconds')::interval WHERE id = $1`, [tripId, startedAgoSeconds]);
+    return { tripId, driverId: driver.account.id, driverToken: driver.accessToken };
+  }
+
+  /**
+   * Insere um ponto da trilha PULANDO o gatilho de janela (0028: até 30s no futuro, até 10min no passado) —
+   * só para fabricar, de propósito, um rastro cuja SOMA passa de 500km (N23/implausible_track). Mesma
+   * técnica de `quote-purge.test.ts#age` (`SET LOCAL session_replication_role = replica`, credencial dona):
+   * sem isto não dá para ter dois pontos "at" distantes o bastante no tempo para uma soma plausível (a
+   * velocidade teria de ficar sob MAX_SPEED_MPS) sem violar o próprio gatilho que a 0028 impõe em toda
+   * inserção normal.
+   */
+  async function insertFarTrackPointBypassingGuard(tripId: string, driverId: string, p: { lat: number; lng: number; agoSeconds: number }): Promise<void> {
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('SET LOCAL session_replication_role = replica');
+      await c.query(
+        `INSERT INTO trip_location_points (trip_id, driver_id, lat, lng, accuracy_m, mocked, at)
+         VALUES ($1, $2, $3, $4, 10, false, now() - ($5 || ' seconds')::interval)`,
+        [tripId, driverId, p.lat, p.lng, p.agoSeconds],
+      );
+      await c.query('COMMIT');
+    } finally {
+      c.release();
+    }
+  }
+
+  async function insertTrackPoint(tripId: string, driverId: string, p: { lat: number; lng: number; agoSeconds: number; accuracyM?: number | null; mocked?: boolean }): Promise<void> {
+    await owner.query(
+      `INSERT INTO trip_location_points (trip_id, driver_id, lat, lng, accuracy_m, mocked, at)
+       VALUES ($1, $2, $3, $4, $5, $6, now() - ($7 || ' seconds')::interval)`,
+      [tripId, driverId, p.lat, p.lng, p.accuracyM ?? 10, p.mocked ?? false, p.agoSeconds],
+    );
+  }
+
+  async function finalTripRow(tripId: string) {
+    const result = await owner.query<{ final_distance_m: number | null; final_distance_source: string | null; final_duration_s: number | null; final_price_cents: number | null }>(
+      `SELECT final_distance_m, final_distance_source, final_duration_s, final_price_cents FROM trips WHERE id = $1`,
+      [tripId],
+    );
+    return result.rows[0]!;
+  }
+
+  describe('medição NOSSA de final_distance_m/final_duration_s (0036) — não mais cópia da Mapbox', () => {
+    test('rastro bom: mede do rastro real, preço continua o da cotação (1500, não o da medição)', async () => {
+      const { tripId, driverId, driverToken } = await setupRunningTrip();
+      // 5 pontos de ORIGIN a DESTINATION, ~60s entre cada (velocidade bem dentro do plausível) — todos dentro
+      // da janela aceita pelo gatilho de trip_location_points (0028: até 10min no passado) e da janela
+      // started_at..completed_at que `findTripLocationPointsForDistance` filtra.
+      const waypoints = [0, 0.25, 0.5, 0.75, 1].map((t) => ({ lat: ORIGIN.lat + (DESTINATION.lat - ORIGIN.lat) * t, lng: ORIGIN.lng + (DESTINATION.lng - ORIGIN.lng) * t }));
+      const agoSeconds = [240, 180, 120, 60, 5];
+      for (let i = 0; i < waypoints.length; i += 1) {
+        await insertTrackPoint(tripId, driverId, { ...waypoints[i]!, agoSeconds: agoSeconds[i]! });
+      }
+      let expectedDistanceM = 0;
+      for (let i = 1; i < waypoints.length; i += 1) expectedDistanceM += haversineMeters(waypoints[i - 1]!, waypoints[i]!);
+      expectedDistanceM = Math.round(expectedDistanceM);
+
+      const completed = await call(app, 'POST', `/v1/driver/trips/${tripId}/complete`, { bearer: driverToken, idempotencyKey: randomUUID() });
+      assert.equal(completed.status, 200);
+
+      const row = await finalTripRow(tripId);
+      assert.equal(row.final_distance_source, 'measured_gps');
+      assert.equal(row.final_distance_m, expectedDistanceM);
+      assert.equal(row.final_price_cents, 1500, 'preço é o da cotação, nunca o da medição');
+      // ~300s (started_at foi backdatado 5min), NUNCA 600 (o duration_s da cotação, que era o valor antigo).
+      assert.ok(row.final_duration_s !== null && row.final_duration_s >= 290 && row.final_duration_s <= 420, `final_duration_s inesperado: ${row.final_duration_s}`);
+      assert.notEqual(row.final_duration_s, 600, 'não pode mais copiar o duration_s da cotação');
+    });
+
+    test('rastro vazio: final_distance_m fica NULL com origem insufficient_track; preço não muda', async () => {
+      const { tripId, driverToken } = await setupRunningTrip();
+      const completed = await call(app, 'POST', `/v1/driver/trips/${tripId}/complete`, { bearer: driverToken, idempotencyKey: randomUUID() });
+      assert.equal(completed.status, 200);
+      const row = await finalTripRow(tripId);
+      assert.equal(row.final_distance_m, null);
+      assert.equal(row.final_distance_source, 'insufficient_track');
+      assert.equal(row.final_price_cents, 1500);
+    });
+
+    test('rastro de 1 ponto: insuficiente para medir deslocamento; preço não muda', async () => {
+      const { tripId, driverId, driverToken } = await setupRunningTrip();
+      await insertTrackPoint(tripId, driverId, { lat: ORIGIN.lat, lng: ORIGIN.lng, agoSeconds: 60 });
+      const completed = await call(app, 'POST', `/v1/driver/trips/${tripId}/complete`, { bearer: driverToken, idempotencyKey: randomUUID() });
+      assert.equal(completed.status, 200);
+      const row = await finalTripRow(tripId);
+      assert.equal(row.final_distance_m, null);
+      assert.equal(row.final_distance_source, 'insufficient_track');
+      assert.equal(row.final_price_cents, 1500);
+    });
+
+    test('ponto mocked é descartado da medição: sobra 1 ponto usável, fica insufficient_track; preço não muda', async () => {
+      const { tripId, driverId, driverToken } = await setupRunningTrip();
+      await insertTrackPoint(tripId, driverId, { lat: ORIGIN.lat, lng: ORIGIN.lng, agoSeconds: 120 });
+      await insertTrackPoint(tripId, driverId, { lat: DESTINATION.lat, lng: DESTINATION.lng, agoSeconds: 60, mocked: true });
+      const completed = await call(app, 'POST', `/v1/driver/trips/${tripId}/complete`, { bearer: driverToken, idempotencyKey: randomUUID() });
+      assert.equal(completed.status, 200);
+      const row = await finalTripRow(tripId);
+      assert.equal(row.final_distance_m, null);
+      assert.equal(row.final_distance_source, 'insufficient_track');
+      assert.equal(row.final_price_cents, 1500);
+    });
+
+    test('rastro soma acima de 500km: implausible_track, distância NULA, e a corrida FECHA (não trava em in_progress)', async () => {
+      // started_at bem mais no passado que os outros testes deste bloco — precisa de espaço de tempo real
+      // entre os dois pontos para a soma (>500km) não ser descartada como salto implausível (§ distance-
+      // measurement.ts: velocidade = distância / tempo tem de ficar sob MAX_SPEED_MPS).
+      const startedAgoSeconds = 5 * 3600;
+      const { tripId, driverId, driverToken } = await setupRunningTrip(startedAgoSeconds);
+      const FAR = { lat: ORIGIN.lat - 5.4, lng: ORIGIN.lng }; // ~600km ao sul de ORIGIN, mesma longitude.
+      const farDistanceM = haversineMeters(ORIGIN, FAR);
+      const secondPointAgoSeconds = 120;
+      const dtSeconds = startedAgoSeconds - secondPointAgoSeconds;
+      assert.ok(farDistanceM > MAX_PLAUSIBLE_DISTANCE_M, `fixture do teste precisa somar mais que o teto, somou ${farDistanceM}`);
+      assert.ok(farDistanceM / dtSeconds < MAX_SPEED_MPS, 'fixture do teste precisa ficar plausível em velocidade, senão prova insufficient_track em vez de implausible_track');
+
+      await insertFarTrackPointBypassingGuard(tripId, driverId, { ...ORIGIN, agoSeconds: startedAgoSeconds });
+      await insertFarTrackPointBypassingGuard(tripId, driverId, { ...FAR, agoSeconds: secondPointAgoSeconds });
+
+      const completed = await call(app, 'POST', `/v1/driver/trips/${tripId}/complete`, { bearer: driverToken, idempotencyKey: randomUUID() });
+      assert.equal(completed.status, 200, JSON.stringify(completed.body));
+      assert.equal(completed.body.data.status, 'completed', 'a corrida tem de FECHAR mesmo com medição implausível — nunca travar em in_progress (o CHECK de 0 a 500000km recusaria o UPDATE com o valor medido)');
+
+      const row = await finalTripRow(tripId);
+      assert.equal(row.final_distance_m, null);
+      assert.equal(row.final_distance_source, 'implausible_track');
+      assert.equal(row.final_price_cents, 1500, 'preço continua o da cotação, nunca afetado pela medição implausível');
+    });
   });
 
   test('erro 429 rate_limited: 5 tentativas erradas de PIN travam a próxima', async () => {

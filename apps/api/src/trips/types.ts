@@ -7,6 +7,7 @@
  * forma de banco e a forma de resposta.
  */
 import type { TripStatus } from '@vuumbora/domain';
+import type { DistanceSource } from './distance-measurement.js';
 
 export type { TripStatus };
 
@@ -47,6 +48,8 @@ export interface TripDbRow {
   readonly final_price_cents: number | null;
   readonly final_distance_m: number | null;
   readonly final_duration_s: number | null;
+  /** Origem de `final_distance_m` (0036) — ver `DistanceSource`; `null` = corrida completada antes da 0036. */
+  readonly final_distance_source: DistanceSource | null;
   readonly engaged_seconds: number | null;
   readonly created_at: Date;
 }
@@ -77,6 +80,7 @@ export interface TripRecord {
   readonly finalPriceCents: number | null;
   readonly finalDistanceM: number | null;
   readonly finalDurationS: number | null;
+  readonly finalDistanceSource: DistanceSource | null;
   readonly engagedSeconds: number | null;
   readonly createdAt: Date;
 }
@@ -107,6 +111,7 @@ export function mapTripRow(row: TripDbRow): TripRecord {
     finalPriceCents: row.final_price_cents,
     finalDistanceM: row.final_distance_m,
     finalDurationS: row.final_duration_s,
+    finalDistanceSource: row.final_distance_source,
     engagedSeconds: row.engaged_seconds,
     createdAt: row.created_at,
   };

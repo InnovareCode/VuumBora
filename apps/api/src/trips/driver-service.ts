@@ -10,10 +10,12 @@ import { decodeCursor } from '../domain/pagination.js';
 import { IdempotencyKeyReusedError, withIdempotency } from './idempotency.js';
 import { toDriverHistoryEntry, toDriverSnapshot, type DriverTripHistoryEntryDto, type DriverTripSnapshotDto } from './mapping.js';
 import { countPickupAttempts, findPickupCode, insertPickupAttempt } from './pickup-code-repository.js';
+import { measureTripDistance, type TrackPoint } from './distance-measurement.js';
 import {
   applyTripTransition,
   findPassengerSummary,
   findQuoteRouteAndPrice,
+  findTripLocationPointsForDistance,
   getCurrentTripForDriver,
   getTripById,
   historyForDriver,
@@ -150,17 +152,31 @@ export async function completeTrip(deps: DriverTripServiceDeps, driverId: string
   return runDriverTransition(deps, driverId, tripId, 'POST /v1/driver/trips/:id/complete', idempotencyKey, { tripId }, async (trip, client) => {
     if (trip.status !== 'in_progress') return 'invalid_transition';
     const quote = await findQuoteRouteAndPrice(client, trip.fareQuoteId);
-    const startedAtMs = trip.startedAt?.getTime() ?? Date.now();
-    const engagedSeconds = Math.max(0, Math.round((Date.now() - startedAtMs) / 1000));
+    // `completedAt` é UM relógio só para tudo nesta transição (coluna gravada E cálculo de duração) —
+    // dois `Date.now()` separados podiam divergir por milissegundos entre si.
+    const completedAt = new Date();
+    const startedAt = trip.startedAt ?? completedAt; // defensivo: `in_progress` sempre tem started_at (startTrip o grava).
+    const engagedSeconds = Math.max(0, Math.round((completedAt.getTime() - startedAt.getTime()) / 1000));
+
+    // Medição NOSSA (N23/0036): final_distance_m não é mais cópia da Mapbox Directions — é o rastro real
+    // (trip_location_points, 0028) entre started_at e completed_at. Sem rastro suficiente, fica NULL e
+    // final_distance_source diz por quê (ver distance-measurement.ts).
+    const trackRows = await findTripLocationPointsForDistance(client, trip.id, startedAt, completedAt);
+    const track: TrackPoint[] = trackRows.map((row) => ({ lat: row.lat, lng: row.lng, at: row.at, accuracyM: row.accuracy_m, mocked: row.mocked }));
+    const measured = measureTripDistance(track);
+
     const updated = await applyTripTransition(client, {
       tripId: trip.id,
       from: ['in_progress'],
       to: 'completed',
       set: {
-        completed_at: new Date().toISOString(),
+        completed_at: completedAt.toISOString(),
+        // final_price_cents NUNCA muda por conta da medição — o passageiro paga o preço ACORDADO na cotação (D-06).
         final_price_cents: quote?.priceCents ?? 0,
-        final_distance_m: quote?.distanceM ?? 0,
-        final_duration_s: quote?.durationS ?? 0,
+        final_distance_m: measured.distanceM,
+        final_distance_source: measured.source,
+        // final_duration_s agora é completed_at - started_at (nosso relógio), não o da cotação.
+        final_duration_s: engagedSeconds,
         engaged_seconds: engagedSeconds,
       },
     });
