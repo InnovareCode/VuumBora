@@ -464,13 +464,11 @@ export const TELAS = [
     app: 'passageiro',
     nome: 'historico-detalhe',
     // Ficha P11 §2.2: "o detalhe não tem recorte; herda o cartão-linha e o valor em destaque".
-    // ⚠ QUEBRADO desde a C9b (02/12): o comprovante deixou de ler o array fixo de exemplo e passou a
-    // ler o cache em memória que `/historico` preenche — e NÃO existe endpoint de comprovante por id
-    // (`GET /v1/trips/:id` existe, mas devolve o snapshot de status: sem origem, destino, valor nem
-    // distância). Logo este `id` não existe mais e a captura isolada cai em "viagem não encontrada".
-    // Quem for consertar: o roteiro precisa passar por `/historico` antes, ou pedir uma corrida de
-    // verdade na sessão e usar o id dela. Até lá, NÃO trate o print desta tela como válido.
-    rota: '/historico-detalhe?id=trip-1',
+    // CONSERTADO na C9c: o comprovante agora lê `GET /v1/trips/:id/receipt` de verdade — mas o mock
+    // da corrida começa VAZIO (`historico.tsx`), então um `id` fixo na URL não existe nesta sessão.
+    // `?devSeed=1` (`src/dev/useDevHistorySeed.ts`, SÓ __DEV__) cria e completa uma corrida de
+    // verdade no mock e usa o `tripId` gerado — mesmo caminho de `?devResume=1`/`?devPhase=`.
+    rota: '/historico-detalhe?devSeed=1',
     estados: [ESTADOS.PADRAO, ESTADOS.SEM_REDE],
   },
   {

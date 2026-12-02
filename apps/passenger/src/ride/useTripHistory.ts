@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiError } from '@vuumbora/api-client';
 import type { PassengerTripHistoryEntry } from '@vuumbora/api-client/passenger';
 import { passengerRide } from './passengerRideClient';
-import { cacheTripHistoryEntries } from './tripHistoryCache';
 
 /** Período da P11 (ficha §2.1) — vai para o servidor como `from`/`to`, nunca filtra a página já carregada. */
 export type TripHistoryPeriodFilter = 'all' | 'currentMonth' | 'previous';
@@ -74,7 +73,6 @@ export function useTripHistory(
         setState({ status: 'error', items: [], loadingMore: false, fromMock: false, error: result.error });
         return;
       }
-      cacheTripHistoryEntries(result.data.items, result.origin === 'mock');
       setState({
         status: 'ready',
         items: result.data.items,
@@ -103,7 +101,6 @@ export function useTripHistory(
         setState((prev) => ({ ...prev, loadingMore: false, loadMoreError: result.error }));
         return;
       }
-      cacheTripHistoryEntries(result.data.items, result.origin === 'mock');
       setState((prev) => {
         const { loadMoreError, nextCursor, ...rest } = prev;
         return {
