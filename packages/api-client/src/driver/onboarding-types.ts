@@ -163,6 +163,8 @@ export const DRIVER_AVAILABILITY_ERRORS = {
   driver_not_approved: { status: 409, message: 'Seu cadastro ainda não está aprovado para ficar online.' },
   document_expired: { status: 409, message: 'Um documento obrigatório venceu. Envie a versão atualizada para ficar online.' },
   consent_outdated: { status: 409, message: 'Os Termos ou a Política mudaram. Leia a versão atual e aceite de novo.' },
+  /** M5 §9 (acréscimo C5): desligar com uma oferta de corrida pendente é recusado — responda a oferta primeiro. */
+  offer_pending: { status: 409, message: 'Você tem uma oferta de corrida esperando resposta. Aceite ou recuse antes de ficar offline.' },
   rate_limited: { status: 429, message: 'Muitas tentativas. Aguarde um pouco.' },
   unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
 } as const satisfies ErrorCatalog;

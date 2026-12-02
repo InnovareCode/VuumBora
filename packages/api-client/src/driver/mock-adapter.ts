@@ -594,6 +594,8 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
    * ficar offline (senão trava o app no meio do turno, sem saída).
    */
   async function setAvailability(input: DriverAvailabilityInput): Promise<Result<{ readonly phase: DriverPhase }>> {
+    // M5 §9 (acréscimo C5): desligar com oferta pendente é recusado — mesma regra do servidor real.
+    if (!input.online && pendingOffer) return failWith(availabilityConflict('offer_pending'));
     if (input.online) {
       const blocker = options.availabilityGate
         ? options.availabilityGate()

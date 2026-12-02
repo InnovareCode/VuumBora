@@ -58,7 +58,7 @@ export const acceptConflict = (reason: AcceptConflictReason): ApiError => ({ kin
  * `PUT /v1/driver/availability` (§3 do `docs/plano-m3-m4.md`, fatia K0): `document_expired` substituiu
  * o antigo `not_eligible`. Leva também o `code` (= `reason`), como o adaptador `http` entrega um 409.
  */
-export type AvailabilityConflictReason = 'driver_not_approved' | 'document_expired';
+export type AvailabilityConflictReason = 'driver_not_approved' | 'document_expired' | 'offer_pending';
 export const availabilityConflict = (reason: AvailabilityConflictReason): ApiError => ({ kind: 'conflict', reason, code: reason });
 
 /** `POST /v1/driver/trips/:id/{arrived,start,complete}` (C1). */

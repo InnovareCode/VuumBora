@@ -57,7 +57,7 @@ describe('quote (B1)', () => {
     assert.equal(result.origin, 'mock');
   });
 
-  test('cada categoria tem seu PRÓPRIO quoteId/expiresAt, mais distância, duração e ETA', async () => {
+  test('cada categoria tem seu PRÓPRIO quoteId/expiresAt, mais distância, duração e faixa de ETA (N23: nunca minuto exato)', async () => {
     const mock = fresh();
     const result = await mock.port.quote({ origin: ORIGIN, destination: DESTINATION });
     assert.ok(result.ok);
@@ -68,7 +68,8 @@ describe('quote (B1)', () => {
       assert.ok(category.expiresAt);
       assert.equal(typeof category.distanceM, 'number');
       assert.equal(typeof category.durationS, 'number');
-      assert.equal(typeof category.pickupEtaS, 'number');
+      assert.ok(category.pickupEtaRangeS !== null, 'mock sempre mede — a faixa só é null quando não há fonte nenhuma');
+      assert.ok(category.pickupEtaRangeS.min < category.pickupEtaRangeS.max);
     }
   });
 

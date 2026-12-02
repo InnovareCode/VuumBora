@@ -34,6 +34,11 @@ export interface DriverJourneyPort {
    * (reconferência da Nova):** essas checagens valem só para `online: true` — ficar OFFLINE sempre
    * funciona, mesmo com documento vencido ou conta não aprovada (senão o motorista trava online sem
    * conseguir saída).
+   *
+   * **M5 §9 (acréscimo C5):** `online` agora PERSISTE (antes só aplicava a regra). Desligar com uma
+   * oferta de corrida pendente (`DriverOfferPort.current()` não nula) é `409 offer_pending` — a ÚNICA
+   * exceção ao R7 acima: a oferta precisa de uma resposta (aceitar/recusar) antes do motorista sair do ar,
+   * senão ela fica presa até vencer sozinha (até 15 s) com o motorista já invisível para o passageiro.
    */
   setAvailability(input: DriverAvailabilityInput): Promise<Result<{ readonly phase: DriverPhase }>>;
 }

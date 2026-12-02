@@ -27,6 +27,9 @@ export type {
 
 export { createMockPassengerRidePort } from './mock-adapter';
 export type { MockPassengerRide, MockPassengerRideControl, MockPassengerRideOptions } from './mock-adapter';
+/** C7: `PassengerRidePort` contra a API real. */
+export { createPassengerRideHttpAdapter } from './ride-http-adapter';
+export type { PassengerRideHttpOptions } from './ride-http-adapter';
 
 export { createMockPlacesPort } from './places-mock-adapter';
 export type { MockPlacesOptions } from './places-mock-adapter';

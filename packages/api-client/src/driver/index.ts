@@ -66,3 +66,11 @@ export type {
   MockDriverRideOptions,
   OfferInput,
 } from './mock-adapter';
+
+/** C7: `DriverTripPort`/`DriverOfferPort`/`DriverTripHistoryPort`/`DriverLocationPort` contra a API real. */
+export { createDriverOfferHttpAdapter, createDriverTripHistoryHttpAdapter, createDriverTripHttpAdapter } from './ride-http-adapter';
+export type { DispatchOfferHttpOptions, DriverTripHttpOptions } from './ride-http-adapter';
+export { createDriverLocationHttpAdapter } from './location-http-adapter';
+export type { DriverLocationHttpOptions } from './location-http-adapter';
+export { createLocationSender } from './location-sender';
+export type { LocationSender, LocationSenderOptions } from './location-sender';

@@ -349,6 +349,54 @@ sozinha. A porta só repassa eventos de estado com `seq` ESTRITAMENTE crescente 
 qualquer duplicado. Sem `Result`: é um stream — "WS avisa, REST é a verdade"; corrida inexistente, ou não
 mais visível a quem assina (A3), não entrega nada.
 
+### Adaptador `http` real — fatia C7 (M5)
+
+Os mocks acima têm equivalente `http` de verdade, lido do SERVIDOR (`apps/api/src/{trips,dispatch,
+realtime}/**`, não do plano — onde divergem, o código manda):
+
+- `createRealtimeConnection(options)` (`./trip`) — UMA conexão de tempo real por app, sobre
+  `SessionManager.getValidAccessToken` (nunca chama `refresh` por conta própria). Reconecta sozinha com
+  espera crescente (0,5→1→2→4→8 s), watchdog de batimento (sem NENHUM quadro por ~45 s = rede morta) e
+  re-assina toda corrida que estava `subscribeTrip`-ada antes da queda. Hoje só produz
+  `RealtimeConnection<never>` — o protocolo real (`apps/api/src/realtime/types.ts::ServerFrame`) não tem
+  `offer.*`/`driver.availability`, só `auth.ok`/`trip.status`/`trip.location`/`resync`/`ping`.
+- `createTripRealtimeSubscriber({connection, fetchStatus})` (`./trip`) — vira a conexão acima num
+  `TripRealtimePort` de verdade: entrega o status na hora de assinar (B5), ressincroniza por REST ao
+  (re)conectar e ao ver `resync`, descarta `seq` repetido/fora de ordem, e DEGRADA PARA POLLING (pergunta
+  `status()` de novo em intervalo curto) sempre que a conexão não estiver `open` — é isto que cobre o
+  aceite "queda de rede de 30 s se recupera sozinha" (`docs/plano-m5.md` §11). `createPassengerRideHttpAdapter`/
+  `createDriverTripHttpAdapter` já vêm com isto embutido no `subscribe`.
+- `createPassengerRideHttpAdapter(options)` / `createDriverTripHttpAdapter(options)` (`./passenger`,
+  `./driver`) — exigem uma `connection` (a de cima) além do `baseUrl`/`session`/`appVersion` de sempre.
+  **Gaps conhecidos, não escondidos:** `PassengerRidePort.quote()` usa o `/v1/quotes` real (G3/G4) para
+  preço/rota/assinatura — mas `availability`/`pickupEtaRangeS` por categoria NUNCA foram calculados no
+  servidor (precisariam do despacho ANTES de a corrida existir; fica para a fatia C5b). **N23 (decisão da
+  Nova, 02/12/2026): campo sem fonte vira `'unknown'`/`null` no TIPO, nunca um valor plausível com cara de
+  medido** — por isso `availability: CategoryAvailability` ganhou o valor `'unknown'` e `pickupEtaS:
+  number` saiu do contrato, substituído por `pickupEtaRangeS: {min,max} | null` (faixa, nunca minuto
+  exato — mesmo com a Matrix o número mentiria: despacho sequencial, recusas pelo caminho). A Matrix fica
+  FORA da cotação de propósito: o teto de chamadas por minuto é o MESMO do despacho (caminho crítico).
+  `rate()`/`share()` não têm
+  rota real ainda (C11/C12) — devolvem `503 unavailable` (`code: 'not_implemented_yet'`), nunca fingem
+  sucesso. `FavoriteDriverPort`/`SafetyPort`/`DriverPreferencesPort` também ficam sem adaptador `http` por
+  enquanto, pelo mesmo motivo (sem rota real para apontar).
+- `createDriverOfferHttpAdapter(options)` (`./driver`) — `DriverOfferPort` real. `subscribeOffers` é
+  **só polling** de `GET /v1/driver/offers/current` (2 s de cadência, a oferta vive 15 s) — não existe
+  push de oferta no socket hoje; sintetiza `offer.created`/`offer.revoked` comparando leituras.
+- `createDriverLocationHttpAdapter(options)` (`./driver`) — só o transporte de UM lote
+  (`POST /v1/driver/locations`). `createLocationSender({send, storage})` (mesmo arquivo) é a FILA
+  PERSISTENTE por cima: `enqueue()` nunca lança nem espera rede; sobrevive a reinício do app (mesmo
+  armazenamento da sessão); lote de erro TRANSITÓRIO (rede/instabilidade) fica para o próximo envio, erro
+  DEFINITIVO (sessão morta, corpo recusado) descarta o lote em vez de travar a fila para sempre; cheia,
+  descarta os fixes MAIS ANTIGOS.
+
+`AuthedHttpOptions`/`createAuthedRequester` (`./http/authed-requester`) ganharam `headers?` (para
+`Idempotency-Key`) e `nullable?` (para `data: null` ser SUCESSO — `GET .../current` de corrida/oferta)
+nesta fatia; `apiErrorFromServerReply` (`./server-error`) passou a ler `error.fields` direto do envelope
+quando o servidor manda (as rotas de corrida usam `code: 'validation_failed'` fixo para QUALQUER campo,
+diferente do padrão `code → campo` de M3/M4) — os dois são aditivos, nada que já existia mudou de
+comportamento.
+
 ### Histórico — `PassengerRidePort.history` / `DriverTripHistoryPort.history` (acréscimo PP-12, item 3)
 
 Porta de histórico do motorista (que **não existia** no contrato) e período (`from`/`to`) no histórico do

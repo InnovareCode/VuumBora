@@ -27,6 +27,13 @@ export { createMockSafetyPort } from './safety-mock';
 export type { MockSafetyOptions } from './safety-mock';
 export { createMockRealtimeConnection } from './realtime-mock';
 export type { MockRealtimeConnection, MockRealtimeConnectionControl, MockRealtimeConnectionOptions } from './realtime-mock';
+/** C7: a conexão `http` real (`/v1/realtime`), e o `TripRealtimePort` genérico por cima dela (resync + polling de reserva). */
+export { createRealtimeConnection } from './realtime-http';
+export type { RealtimeHttpOptions, RealtimeSocketFactory, RealtimeSocketLike } from './realtime-http';
+export { createTripRealtimeSubscriber } from './realtime-subscription';
+export type { TripRealtimeSubscriberOptions, TripStatusSnapshot } from './realtime-subscription';
+export { DISPATCH_LOCATION_ERRORS, DISPATCH_OFFER_ERRORS, DRIVER_TRIP_ERRORS, PASSENGER_TRIP_ERRORS } from './trip-errors';
+export type { DispatchLocationErrorCode, DispatchOfferErrorCode, DriverTripErrorCode, PassengerTripErrorCode } from './trip-errors';
 export {
   acceptConflict,
   availabilityConflict,

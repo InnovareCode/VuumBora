@@ -18,8 +18,14 @@ import type { FareEstimate } from '@vuumbora/domain/passenger';
 import type { Result } from '../index';
 import type { FavoriteDriver, TripBaseSnapshot, TripFailureReason, TripHistoryPage, TripRealtimePort, TripSharePort } from '../trip/types';
 
-/** §5.3: oferta pequena = espera maior. NÃO bloqueia o pedido — só avisa antes (ver B1). */
-export type CategoryAvailability = 'high' | 'low' | 'none';
+/**
+ * §5.3: oferta pequena = espera maior. NÃO bloqueia o pedido — só avisa antes (ver B1). `'unknown'`
+ * (N23, decisão da Nova em 02/12/2026): o servidor real (M4 G3/G4) nunca calculou isto — exigiria o
+ * despacho rodar ANTES de a corrida existir, o que não foi construído (fica para a fatia C5b). Campo
+ * sem fonte de dado vira `'unknown'`, nunca um valor plausível com cara de medido — `'high'`/`'low'`/
+ * `'none'` continuam existindo para quem realmente calcula (hoje só o mock).
+ */
+export type CategoryAvailability = 'high' | 'low' | 'none' | 'unknown';
 
 export interface CategoryQuote {
   readonly categoryId: string;
@@ -30,7 +36,15 @@ export interface CategoryQuote {
   readonly estimate: FareEstimate;
   readonly distanceM: number;
   readonly durationS: number;
-  readonly pickupEtaS: number;
+  /**
+   * Faixa, nunca minuto exato (N23) — mesmo com a Matrix o número exato mentiria: o despacho é
+   * sequencial e a estimativa de PRÉ-pedido ignora as recusas pelo caminho (até 180 s de ofertas antes
+   * de alguém aceitar). `null` = sem dado nenhum para estimar (hoje: o adaptador `http` real, que não
+   * tem ESTE cálculo até a fatia C5b — ver `availability`). A Matrix fica FORA da cotação de propósito:
+   * o teto de chamadas por minuto é o MESMO do despacho (caminho crítico); gastar esse teto em cotação
+   * derrubaria a atribuição de motorista por uma estimativa de pré-pedido.
+   */
+  readonly pickupEtaRangeS: { readonly min: number; readonly max: number } | null;
   readonly availability: CategoryAvailability;
 }
 

@@ -1,0 +1,234 @@
+/**
+ * Adaptador `http` de corrida do PASSAGEIRO (M5, fatia C7): `PassengerRidePort` sobre
+ * `apps/api/src/trips/passenger-route.ts`. Mesmos erros do mock (`createMockPassengerRidePort`) via
+ * `apiErrorFromServerReply` + `../trip/trip-errors.ts`.
+ *
+ * **`quote()` — N23 (decisão da Nova, 02/12/2026): campo sem fonte vira `'unknown'`/`null`, nunca um
+ * valor plausível com cara de medido.** `PassengerRidePort.quote()` promete `availability`/
+ * `pickupEtaRangeS` POR CATEGORIA — mas o único endpoint real que calcula preço (`POST /v1/quotes`, M4
+ * G3/G4) nunca computou os dois: ele devolve preço, rota e assinatura, nada de disponibilidade nem ETA
+ * de embarque (isso dependeria do despacho olhar candidatos ANTES de a corrida existir — fica para a
+ * fatia C5b). Esta função usa `/v1/quotes` para tudo que É real (preço, `quoteId`, validade, rota,
+ * assinatura) e devolve `availability: 'unknown'`/`pickupEtaRangeS: null` para o que não é — nunca
+ * `'high'`/uma faixa inventada. A Matrix fica FORA da cotação de propósito (teto de chamadas por
+ * minuto é o MESMO do despacho, caminho crítico — ver JSDoc de `CategoryQuote.pickupEtaRangeS`).
+ *
+ * `rate()`/`share()` (avaliação, favorito, link compartilhado) **não têm rota real ainda** (fatias C11/
+ * C12, confirmado: nenhuma rota `/rating`, `/favorite-driver`, `/share` existe em `apps/api/src/trips/**`
+ * hoje) — devolvem `503 unavailable` estruturado, nunca fingem sucesso nem inventam dado.
+ */
+import type { Money, Place, TripId, TripStatus } from '@vuumbora/domain';
+import { createAuthedRequester, type AuthedHttpOptions } from '../http/authed-requester';
+import type { ApiError, Result } from '../index';
+import { fieldsOfCatalog } from '../server-error';
+import { createPassengerGeoHttpAdapter, type PassengerGeoHttpOptions } from './geo-http-adapter';
+import { createTripRealtimeSubscriber } from '../trip/realtime-subscription';
+import { failWith } from '../trip/result';
+import type { RealtimeConnection, TripHistoryPage, TripShareLink } from '../trip/types';
+import { PASSENGER_TRIP_ERRORS } from '../trip/trip-errors';
+import type {
+  CancelReason,
+  PassengerRidePort,
+  PassengerTripHistoryEntry,
+  PassengerTripHistoryInput,
+  PassengerTripSnapshot,
+  Quote,
+  QuoteInput,
+  RateTripInput,
+  RequestRideInput,
+  TripDriverSummary,
+} from './types';
+
+export interface PassengerRideHttpOptions extends PassengerGeoHttpOptions {
+  /** A ÚNICA conexão de tempo real do app (ver `../trip/realtime-http.ts`) — nunca criada aqui. */
+  readonly connection: RealtimeConnection<never>;
+}
+
+const FIELDS = fieldsOfCatalog(PASSENGER_TRIP_ERRORS);
+
+/** `503`, nunca fingindo sucesso — ver JSDoc do arquivo (C11/C12 sem rota real ainda). */
+function notYetAvailable(): { readonly ok: false; readonly error: ApiError } {
+  return failWith({ kind: 'unavailable', retryable: true, code: 'not_implemented_yet' });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function isText(value: unknown): value is string {
+  return typeof value === 'string';
+}
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function parsePlace(value: unknown): Place | null {
+  if (!isRecord(value) || !isText(value['label']) || !isText(value['address']) || !isRecord(value['point'])) return null;
+  const point = value['point'];
+  if (!isFiniteNumber(point['latitude']) || !isFiniteNumber(point['longitude'])) return null;
+  const neighborhood = value['neighborhood'];
+  return { label: value['label'], address: value['address'], point: { latitude: point['latitude'], longitude: point['longitude'] }, ...(isText(neighborhood) ? { neighborhood } : {}) };
+}
+
+function parseMoney(value: unknown): Money | null {
+  if (!isRecord(value) || !isFiniteNumber(value['amountCents']) || value['currency'] !== 'BRL') return null;
+  return { amountCents: value['amountCents'], currency: 'BRL' };
+}
+
+function parseDriverSummary(value: unknown): TripDriverSummary | null {
+  if (!isRecord(value) || !isText(value['driverId']) || !isText(value['firstName']) || !isText(value['plate'])) return null;
+  const { vehicleModel, vehicleColor, rating } = value;
+  if (vehicleModel !== undefined && !isText(vehicleModel)) return null;
+  if (vehicleColor !== undefined && !isText(vehicleColor)) return null;
+  if (rating !== undefined && !isFiniteNumber(rating)) return null;
+  return {
+    driverId: value['driverId'],
+    firstName: value['firstName'],
+    plate: value['plate'],
+    ...(isText(vehicleModel) ? { vehicleModel } : {}),
+    ...(isText(vehicleColor) ? { vehicleColor } : {}),
+    ...(isFiniteNumber(rating) ? { rating } : {}),
+  };
+}
+
+function parsePassengerSnapshot(value: unknown): PassengerTripSnapshot | null {
+  if (!isRecord(value) || !isText(value['tripId']) || !isFiniteNumber(value['seq']) || !isText(value['status'])) return null;
+  const driver = value['driver'] !== undefined ? parseDriverSummary(value['driver']) : undefined;
+  if (value['driver'] !== undefined && !driver) return null;
+  const pickupCode = value['pickupCode'];
+  const failureReason = value['failureReason'];
+  return {
+    tripId: value['tripId'] as TripId,
+    status: value['status'] as TripStatus,
+    seq: value['seq'],
+    ...(driver ? { driver } : {}),
+    ...(isText(pickupCode) ? { pickupCode } : {}),
+    ...(failureReason === 'no_driver_found' ? { failureReason } : {}),
+  };
+}
+
+function parseRequestOutcome(value: unknown): { readonly tripId: TripId; readonly status: TripStatus } | null {
+  if (!isRecord(value) || !isText(value['tripId']) || !isText(value['status'])) return null;
+  return { tripId: value['tripId'] as TripId, status: value['status'] as TripStatus };
+}
+
+function parseCancelOutcome(value: unknown): { readonly status: TripStatus; readonly cancellationFee?: Money } | null {
+  if (!isRecord(value) || !isText(value['status'])) return null;
+  const fee = value['cancellationFee'] !== undefined ? parseMoney(value['cancellationFee']) : undefined;
+  if (value['cancellationFee'] !== undefined && !fee) return null;
+  return { status: value['status'] as TripStatus, ...(fee ? { cancellationFee: fee } : {}) };
+}
+
+function parseHistoryEntry(value: unknown): PassengerTripHistoryEntry | null {
+  if (!isRecord(value) || !isText(value['tripId']) || !isText(value['status']) || !isText(value['requestedAt']) || !isText(value['endedAt']) || !isText(value['categoryId'])) return null;
+  const origin = parsePlace(value['origin']);
+  const destination = parsePlace(value['destination']);
+  if (!origin || !destination || !isFiniteNumber(value['distanceM']) || !isFiniteNumber(value['durationS'])) return null;
+  const fare = value['fare'] !== undefined ? parseMoney(value['fare']) : undefined;
+  if (value['fare'] !== undefined && !fare) return null;
+  const cancellationFee = value['cancellationFee'] !== undefined ? parseMoney(value['cancellationFee']) : undefined;
+  if (value['cancellationFee'] !== undefined && !cancellationFee) return null;
+  const driver = value['driver'] !== undefined ? parseDriverSummary(value['driver']) : undefined;
+  if (value['driver'] !== undefined && !driver) return null;
+  return {
+    tripId: value['tripId'] as TripId,
+    status: value['status'] as TripStatus,
+    requestedAt: value['requestedAt'],
+    endedAt: value['endedAt'],
+    origin,
+    destination,
+    categoryId: value['categoryId'],
+    distanceM: value['distanceM'],
+    durationS: value['durationS'],
+    ...(fare ? { fare } : {}),
+    ...(cancellationFee ? { cancellationFee } : {}),
+    ...(driver ? { driver } : {}),
+  };
+}
+
+function parseHistoryPage(value: unknown): TripHistoryPage<PassengerTripHistoryEntry> | null {
+  if (!isRecord(value) || !Array.isArray(value['items'])) return null;
+  const items: PassengerTripHistoryEntry[] = [];
+  for (const raw of value['items']) {
+    const entry = parseHistoryEntry(raw);
+    if (!entry) return null;
+    items.push(entry);
+  }
+  const nextCursor = value['nextCursor'];
+  return { items, ...(isText(nextCursor) ? { nextCursor } : {}) };
+}
+
+export function createPassengerRideHttpAdapter(options: PassengerRideHttpOptions): PassengerRidePort {
+  const request = createAuthedRequester(options, 'createPassengerRideHttpAdapter');
+  const { quotePort } = createPassengerGeoHttpAdapter(options);
+
+  async function status(tripId: TripId): Promise<Result<PassengerTripSnapshot>> {
+    return request({ method: 'GET', path: `/v1/trips/${encodeURIComponent(tripId)}`, fields: FIELDS, parse: parsePassengerSnapshot });
+  }
+
+  const subscriber = createTripRealtimeSubscriber({
+    connection: options.connection,
+    fetchStatus: async (tripId) => {
+      const result = await status(tripId);
+      return result.ok ? { ok: true, data: { status: result.data.status, seq: result.data.seq }, origin: result.origin } : result;
+    },
+  });
+
+  return {
+    async quote(input: QuoteInput): Promise<Result<Quote>> {
+      if (input.kind === 'delivery') return { ok: true, data: { categories: [] }, origin: 'real' }; // §13.3: Entrega desligada, sem rota real — não vale a chamada
+      const toQuotePoint = (place: Place) => ({ lat: place.point.latitude, lng: place.point.longitude, label: place.label });
+      const result = await quotePort.createQuotes({ origin: toQuotePoint(input.origin), destination: toQuotePoint(input.destination) });
+      if (!result.ok) return result;
+      const categories: Quote['categories'][number][] = result.data.quotes.map((fareQuote) => ({
+        categoryId: fareQuote.categorySlug,
+        quoteId: fareQuote.quoteId,
+        expiresAt: fareQuote.expiresAt,
+        estimate: { kind: 'estimate', total: { amountCents: fareQuote.priceCents, currency: fareQuote.currency } },
+        distanceM: result.data.route.distanceM,
+        durationS: result.data.route.durationS,
+        pickupEtaRangeS: null,
+        availability: 'unknown',
+      }));
+      return { ok: true, data: { categories }, origin: result.origin };
+    },
+
+    request: (input: RequestRideInput, idempotencyKey: string) =>
+      request({
+        method: 'POST',
+        path: '/v1/trips',
+        body: { quoteId: input.quoteId, paymentMethodId: input.paymentMethodId, ...(input.preferFavorite !== undefined ? { preferFavorite: input.preferFavorite } : {}) },
+        fields: FIELDS,
+        parse: parseRequestOutcome,
+        headers: { 'Idempotency-Key': idempotencyKey },
+      }),
+
+    status,
+
+    current: () => request<PassengerTripSnapshot | null>({ method: 'GET', path: '/v1/trips/current', fields: FIELDS, parse: parsePassengerSnapshot, nullable: true }),
+
+    cancel: (tripId: TripId, input: { readonly reason?: CancelReason }, idempotencyKey: string) =>
+      request({
+        method: 'POST',
+        path: `/v1/trips/${encodeURIComponent(tripId)}/cancel`,
+        body: input.reason !== undefined ? { reason: input.reason } : {},
+        fields: FIELDS,
+        parse: parseCancelOutcome,
+        headers: { 'Idempotency-Key': idempotencyKey },
+      }),
+
+    history(input: PassengerTripHistoryInput) {
+      const params = new URLSearchParams();
+      if (input.cursor !== undefined) params.set('cursor', input.cursor);
+      if (input.limit !== undefined) params.set('limit', String(input.limit));
+      if (input.from !== undefined) params.set('from', input.from);
+      if (input.to !== undefined) params.set('to', input.to);
+      const qs = params.toString();
+      return request({ method: 'GET', path: `/v1/trips${qs ? `?${qs}` : ''}`, fields: FIELDS, parse: parseHistoryPage });
+    },
+
+    rate: (_tripId: TripId, _input: RateTripInput, _idempotencyKey: string) => Promise.resolve(notYetAvailable()),
+    share: (_tripId: TripId, _idempotencyKey: string): Promise<Result<TripShareLink>> => Promise.resolve(notYetAvailable()),
+
+    subscribe: subscriber.subscribe,
+  };
+}

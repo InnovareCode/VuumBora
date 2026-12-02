@@ -1,0 +1,211 @@
+/**
+ * Adaptadores `http` de corrida do MOTORISTA (M5, C7): `DriverTripPort`, `DriverOfferPort`,
+ * `DriverTripHistoryPort`, `DriverLocationPort` — com `fetch` FALSO, mesmo padrão de
+ * `driver-onboarding-http.test.ts`.
+ */
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import type { TripId } from '@vuumbora/domain';
+import type { RideOffer } from '@vuumbora/domain/driver';
+import { createDriverLocationHttpAdapter } from '../src/driver/location-http-adapter';
+import { createDriverOfferHttpAdapter, createDriverTripHistoryHttpAdapter, createDriverTripHttpAdapter } from '../src/driver/ride-http-adapter';
+import { catalogError } from '../src/server-error';
+import { DISPATCH_OFFER_ERRORS, DRIVER_TRIP_ERRORS } from '../src/trip/trip-errors';
+import type { RealtimeConnection } from '../src/trip/types';
+
+interface Seen { readonly url: string; readonly method: string; readonly headers: Record<string, string>; readonly body: unknown }
+
+function fakeFetch(respond: (seen: Seen) => { status: number; body?: unknown }) {
+  const calls: Seen[] = [];
+  const impl = (async (input: string | URL, init?: RequestInit) => {
+    const seen: Seen = {
+      url: String(input),
+      method: init?.method ?? 'GET',
+      headers: { ...((init?.headers as Record<string, string>) ?? {}) },
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body,
+    };
+    calls.push(seen);
+    const { status, body } = respond(seen);
+    return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  return { impl, calls };
+}
+
+const session = { run: <T>(call: (token: string) => Promise<T>) => call('token-de-teste') } as never;
+const noopConnection = {
+  getState: () => 'closed' as const,
+  onStateChange: () => () => undefined,
+  onEvent: () => () => undefined,
+  connect: () => undefined,
+  subscribeTrip: () => undefined,
+  unsubscribeTrip: () => undefined,
+  close: () => undefined,
+} as RealtimeConnection<never>;
+const options = (impl: typeof fetch) => ({ baseUrl: 'https://api.teste.vuumbora.dev/', appVersion: '1.2.3', session, fetch: impl, connection: noopConnection });
+
+const OFFER: RideOffer = {
+  offerId: 'offer-1',
+  tripId: 'trip-1' as TripId,
+  expiresAt: '2026-12-01T10:00:15-03:00' as RideOffer['expiresAt'],
+  estimatedPayout: { amountCents: 1500, currency: 'BRL' },
+  pickup: { neighborhood: 'Tirol', approximatePoint: { latitude: -5.79, longitude: -35.21 } },
+  pickupDistanceM: 500,
+  pickupEtaS: 180,
+  destination: { neighborhood: 'Lagoa Nova', approximatePoint: { latitude: -5.8, longitude: -35.2 } },
+  categoryId: 'vuumbora',
+  tripDistanceM: { min: 5000, max: 5400 },
+  tripDurationS: { min: 800, max: 1000 },
+};
+
+describe('createDriverTripHttpAdapter: erros e fio', () => {
+  test('cada código de DRIVER_TRIP_ERRORS vira o MESMO ApiError do mock', async () => {
+    for (const [code, entry] of Object.entries(DRIVER_TRIP_ERRORS)) {
+      const { impl } = fakeFetch(() => ({ status: entry.status, body: { ok: false, error: { code, message: entry.message } } }));
+      const result = await createDriverTripHttpAdapter(options(impl)).status('t1' as TripId);
+      assert.deepEqual(!result.ok && result.error, catalogError(DRIVER_TRIP_ERRORS, code as keyof typeof DRIVER_TRIP_ERRORS), code);
+    }
+  });
+
+  test('arrived/start/complete/cancel mandam Idempotency-Key e o corpo certo', async () => {
+    const snapshot = {
+      tripId: 'trip-1',
+      status: 'driver_arrived',
+      seq: 3,
+      pickup: { label: 'Casa', address: 'Rua A, 1', point: { latitude: -5.8, longitude: -35.2 } },
+      destination: { label: 'Trabalho', address: 'Rua B, 2', point: { latitude: -5.81, longitude: -35.21 } },
+      categoryId: 'vuumbora',
+      estimatedPayout: { amountCents: 1500, currency: 'BRL' },
+    };
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: snapshot } }));
+    const port = createDriverTripHttpAdapter(options(impl));
+
+    await port.arrived('trip-1' as TripId, 'k1');
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/driver/trips/trip-1/arrived');
+    assert.equal(calls[0]!.headers['Idempotency-Key'], 'k1');
+
+    await port.start('trip-1' as TripId, { pickupCode: '0482' }, 'k2');
+    assert.equal(calls[1]!.url, 'https://api.teste.vuumbora.dev/v1/driver/trips/trip-1/start');
+    assert.deepEqual(calls[1]!.body, { pickupCode: '0482' });
+    assert.equal(calls[1]!.headers['Idempotency-Key'], 'k2');
+
+    await port.complete('trip-1' as TripId, {}, 'k3');
+    assert.deepEqual(calls[2]!.body, {});
+
+    await port.cancel('trip-1' as TripId, { reason: 'passenger_no_show' }, 'k4');
+    assert.deepEqual(calls[3]!.body, { reason: 'passenger_no_show' });
+    assert.equal(calls[3]!.headers['Idempotency-Key'], 'k4');
+  });
+
+  test('current(): `data: null` (sem corrida atribuída) é sucesso', async () => {
+    const { impl } = fakeFetch(() => ({ status: 200, body: { ok: true, data: null } }));
+    const result = await createDriverTripHttpAdapter(options(impl)).current();
+    assert.deepEqual(result, { ok: true, data: null, origin: 'real' });
+  });
+});
+
+describe('createDriverTripHistoryHttpAdapter', () => {
+  test('querystring e página (ApproximatePlace nos dois lados, payout só quando presente)', async () => {
+    const entry = {
+      tripId: 'trip-1',
+      status: 'completed',
+      assignedAt: '2026-12-01T09:50:00-03:00',
+      endedAt: '2026-12-01T10:10:00-03:00',
+      pickup: { neighborhood: 'Tirol', approximatePoint: { latitude: -5.79, longitude: -35.21 } },
+      destination: { neighborhood: 'Lagoa Nova', approximatePoint: { latitude: -5.8, longitude: -35.2 } },
+      categoryId: 'vuumbora',
+      distanceM: 5200,
+      durationS: 900,
+      payout: { amountCents: 1500, currency: 'BRL' },
+    };
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: { items: [entry], nextCursor: 'c2' } } }));
+    const result = await createDriverTripHistoryHttpAdapter(options(impl)).history({ limit: 20, from: '2026-11-01T00:00:00-03:00' });
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/driver/trips?limit=20&from=2026-11-01T00%3A00%3A00-03%3A00');
+    assert.ok(result.ok);
+    assert.deepEqual(result.data.items[0], entry);
+    assert.equal(result.data.nextCursor, 'c2');
+  });
+});
+
+describe('createDriverOfferHttpAdapter', () => {
+  test('cada código de DISPATCH_OFFER_ERRORS vira o MESMO ApiError do mock', async () => {
+    for (const [code, entry] of Object.entries(DISPATCH_OFFER_ERRORS)) {
+      const { impl } = fakeFetch(() => ({ status: entry.status, body: { ok: false, error: { code, message: entry.message } } }));
+      const result = await createDriverOfferHttpAdapter(options(impl)).current();
+      assert.deepEqual(!result.ok && result.error, catalogError(DISPATCH_OFFER_ERRORS, code as keyof typeof DISPATCH_OFFER_ERRORS), code);
+    }
+  });
+
+  test('current(): oferta completa (RideOffer, ApproximatePlace, NumericRange) passa inteira', async () => {
+    const { impl } = fakeFetch(() => ({ status: 200, body: { ok: true, data: OFFER } }));
+    const result = await createDriverOfferHttpAdapter(options(impl)).current();
+    assert.deepEqual(result, { ok: true, data: OFFER, origin: 'real' });
+  });
+
+  test('current(): `data: null` (sem oferta pendente) é sucesso', async () => {
+    const { impl } = fakeFetch(() => ({ status: 200, body: { ok: true, data: null } }));
+    const result = await createDriverOfferHttpAdapter(options(impl)).current();
+    assert.deepEqual(result, { ok: true, data: null, origin: 'real' });
+  });
+
+  test('accept(): POST .../accept com Idempotency-Key; decline(): reason só quando presente, nunca com Idempotency-Key', async () => {
+    const { impl, calls } = fakeFetch((seen) => ({ status: 200, body: { ok: true, data: seen.url.endsWith('/accept') ? { tripId: 'trip-1' } : undefined } }));
+    const port = createDriverOfferHttpAdapter(options(impl));
+    const accepted = await port.accept(OFFER, 'idem-1');
+    assert.ok(accepted.ok && accepted.data.tripId === 'trip-1');
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/driver/offers/offer-1/accept');
+    assert.equal(calls[0]!.headers['Idempotency-Key'], 'idem-1');
+
+    await port.decline(OFFER, { reason: 'too_far' });
+    assert.equal(calls[1]!.url, 'https://api.teste.vuumbora.dev/v1/driver/offers/offer-1/decline');
+    assert.deepEqual(calls[1]!.body, { reason: 'too_far' });
+    assert.equal(calls[1]!.headers['Idempotency-Key'], undefined);
+
+    await port.decline(OFFER);
+    assert.deepEqual(calls[2]!.body, {});
+  });
+
+  test('subscribeOffers(): sintetiza offer.created/offer.revoked a partir do polling de current()', async () => {
+    let state: 'none' | 'offer' | 'gone' = 'none';
+    const { impl } = fakeFetch(() => ({ status: 200, body: { ok: true, data: state === 'offer' ? OFFER : null } }));
+    const port = createDriverOfferHttpAdapter({ ...options(impl), pollIntervalMs: 10 });
+    const events: Array<{ type: string }> = [];
+    const unsubscribe = port.subscribeOffers((e) => events.push(e));
+
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    assert.equal(events.length, 0, 'sem oferta ainda — nada emitido');
+
+    state = 'offer';
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.ok(events.some((e) => e.type === 'offer.created'));
+
+    state = 'gone';
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.ok(events.some((e) => e.type === 'offer.revoked'));
+    unsubscribe();
+  });
+});
+
+describe('createDriverLocationHttpAdapter', () => {
+  test('POST /v1/driver/locations com os fixes campo a campo (heading/speedMps só quando presentes)', async () => {
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true } }));
+    const port = createDriverLocationHttpAdapter(options(impl));
+    const result = await port.sendLocations([
+      { point: { latitude: -5.8, longitude: -35.2 }, heading: 90, speedMps: 5, at: '2026-12-01T10:00:00-03:00', mocked: false },
+      { point: { latitude: -5.81, longitude: -35.21 }, at: '2026-12-01T10:00:10-03:00', mocked: false },
+    ]);
+    assert.ok(result.ok);
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/driver/locations');
+    assert.deepEqual(calls[0]!.body, {
+      fixes: [
+        { point: { latitude: -5.8, longitude: -35.2 }, heading: 90, speedMps: 5, at: '2026-12-01T10:00:00-03:00', mocked: false },
+        { point: { latitude: -5.81, longitude: -35.21 }, at: '2026-12-01T10:00:10-03:00', mocked: false },
+      ],
+    });
+  });
+
+  test('429 vira rate_limited', async () => {
+    const { impl } = fakeFetch(() => ({ status: 429, body: { ok: false, error: { code: 'rate_limited', message: 'Muitas requisições. Aguarde um pouco.' } } }));
+    const result = await createDriverLocationHttpAdapter(options(impl)).sendLocations([{ point: { latitude: -5.8, longitude: -35.2 }, at: '2026-12-01T10:00:00-03:00', mocked: false }]);
+    assert.equal(!result.ok && result.error.kind, 'rate_limited');
+  });
+});

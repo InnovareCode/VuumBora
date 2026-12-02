@@ -56,8 +56,21 @@ export interface AuthedCall<T> {
   /** Caminho com a querystring já montada (valores com `URLSearchParams`/`encodeURIComponent`). */
   readonly path: string;
   readonly body?: Record<string, unknown>;
+  /**
+   * Cabeçalhos extras (M5, C7: `Idempotency-Key` em `POST /v1/trips`, cancelamento, aceite de oferta e
+   * ações do motorista depois do aceite — N10/A4). Nunca sobrescreve `Authorization`/`Content-Type`/
+   * `Accept`/`X-App-Version`, que são sempre os desta camada.
+   */
+  readonly headers?: Readonly<Record<string, string>>;
   readonly fields: FieldByCode;
   readonly parse: (data: unknown) => T | null;
+  /**
+   * `true` = um `data` literalmente `null` no envelope é SUCESSO (ex.: `GET /v1/trips/current` sem
+   * corrida ativa) — `parse` nem é chamado nesse caso. Sem isto, `null` só podia significar "resposta
+   * mal formada" (ver o `data === null ? failWith(...)` abaixo), e uma porta cujo sucesso legítimo É
+   * `null` (M5, C7: as três rotas `current`) nunca teria como devolver isso como sucesso.
+   */
+  readonly nullable?: boolean;
 }
 
 export function createAuthedRequester(options: AuthedHttpOptions, factory: string): <T>(call: AuthedCall<T>) => Promise<Result<T>> {
@@ -69,7 +82,7 @@ export function createAuthedRequester(options: AuthedHttpOptions, factory: strin
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const headers: Record<string, string> = { Accept: 'application/json', 'X-App-Version': options.appVersion, Authorization: `Bearer ${accessToken}` };
+      const headers: Record<string, string> = { ...call.headers, Accept: 'application/json', 'X-App-Version': options.appVersion, Authorization: `Bearer ${accessToken}` };
       const init: RequestInit = { method: call.method, headers, signal: controller.signal, credentials: 'omit' };
       if (call.method !== 'GET') {
         headers['Content-Type'] = 'application/json';
@@ -87,7 +100,9 @@ export function createAuthedRequester(options: AuthedHttpOptions, factory: strin
         return failWith(apiErrorFromServerReply({ status: response.status, body: json, retryAfterHeader: response.headers.get('retry-after') }, call.fields));
       }
       if (!isRecord(json) || json['ok'] !== true) return failWith(UNEXPECTED_RESPONSE);
-      const data = call.parse(json['data']);
+      const raw = json['data'];
+      if (call.nullable === true && raw === null) return succeed(null as T, 'real');
+      const data = call.parse(raw);
       return data === null ? failWith(UNEXPECTED_RESPONSE) : succeed(data, 'real');
     } catch {
       return failWith(NETWORK_ERROR);

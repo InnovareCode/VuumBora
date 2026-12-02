@@ -1,0 +1,160 @@
+/**
+ * Adaptador `http` de `PassengerRidePort` (M5, C7) com `fetch` FALSO — mesmo padrão de
+ * `driver-onboarding-http.test.ts`: o que vai no fio e o mapeamento de erro, campo a campo, IGUAL ao
+ * mock. Prova contra a API real está fora deste pacote (ver handoff/memória).
+ */
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import type { TripId } from '@vuumbora/domain';
+import { createPassengerRideHttpAdapter } from '../src/passenger/ride-http-adapter';
+import { PASSENGER_TRIP_ERRORS } from '../src/trip/trip-errors';
+import { catalogError } from '../src/server-error';
+import type { RealtimeConnection } from '../src/trip/types';
+
+interface Seen { readonly url: string; readonly method: string; readonly headers: Record<string, string>; readonly body: unknown }
+
+function fakeFetch(respond: (seen: Seen) => { status: number; body?: unknown }) {
+  const calls: Seen[] = [];
+  const impl = (async (input: string | URL, init?: RequestInit) => {
+    const seen: Seen = {
+      url: String(input),
+      method: init?.method ?? 'GET',
+      headers: { ...((init?.headers as Record<string, string>) ?? {}) },
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body,
+    };
+    calls.push(seen);
+    const { status, body } = respond(seen);
+    return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  return { impl, calls };
+}
+
+const session = { run: <T>(call: (token: string) => Promise<T>) => call('token-de-teste') } as never;
+const noopConnection = {
+  getState: () => 'closed' as const,
+  onStateChange: () => () => undefined,
+  onEvent: () => () => undefined,
+  connect: () => undefined,
+  subscribeTrip: () => undefined,
+  unsubscribeTrip: () => undefined,
+  close: () => undefined,
+} as RealtimeConnection<never>;
+const options = (impl: typeof fetch) => ({ baseUrl: 'https://api.teste.vuumbora.dev/', appVersion: '1.2.3', session, fetch: impl, connection: noopConnection });
+
+describe('createPassengerRideHttpAdapter: erros iguais ao catálogo (mesmo do mock)', () => {
+  test('cada código de PASSENGER_TRIP_ERRORS vira o MESMO ApiError do mock', async () => {
+    for (const [code, entry] of Object.entries(PASSENGER_TRIP_ERRORS)) {
+      const { impl } = fakeFetch(() => ({ status: entry.status, body: { ok: false, error: { code, message: entry.message } } }));
+      const result = await createPassengerRideHttpAdapter(options(impl)).status('t1' as TripId);
+      assert.equal(result.ok, false);
+      assert.deepEqual(!result.ok && result.error, catalogError(PASSENGER_TRIP_ERRORS, code as keyof typeof PASSENGER_TRIP_ERRORS), code);
+    }
+  });
+
+  test('`validation_failed` usa o `error.fields` que o SERVIDOR mandou — não um campo fixo por código', async () => {
+    const { impl } = fakeFetch(() => ({ status: 400, body: { ok: false, error: { code: 'validation_failed', message: 'Verifique os campos destacados.', fields: { paymentMethodId: 'No ambiente de testes, só o método de pagamento de teste está disponível.' } } } }));
+    const result = await createPassengerRideHttpAdapter(options(impl)).request({ quoteId: 'q1', paymentMethodId: 'pix' }, 'k1');
+    assert.ok(!result.ok);
+    assert.deepEqual(!result.ok && result.error, {
+      kind: 'validation',
+      fields: { paymentMethodId: 'No ambiente de testes, só o método de pagamento de teste está disponível.' },
+      code: 'validation_failed',
+    });
+  });
+});
+
+describe('createPassengerRideHttpAdapter: fio (método, caminho, Idempotency-Key, corpo)', () => {
+  test('request(): POST /v1/trips com Idempotency-Key e o corpo certo', async () => {
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: { tripId: 'trip-1', status: 'requested' } } }));
+    const result = await createPassengerRideHttpAdapter(options(impl)).request({ quoteId: 'q1', paymentMethodId: 'test', preferFavorite: true }, 'idem-1');
+    assert.ok(result.ok && result.data.tripId === 'trip-1' && result.origin === 'real');
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/trips');
+    assert.equal(calls[0]!.method, 'POST');
+    assert.equal(calls[0]!.headers['Idempotency-Key'], 'idem-1');
+    assert.equal(calls[0]!.headers['Authorization'], 'Bearer token-de-teste');
+    assert.deepEqual(calls[0]!.body, { quoteId: 'q1', paymentMethodId: 'test', preferFavorite: true });
+  });
+
+  test('cancel(): Idempotency-Key e reason só quando presente', async () => {
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: { status: 'cancelled' } } }));
+    await createPassengerRideHttpAdapter(options(impl)).cancel('trip-1' as TripId, {}, 'idem-2');
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/trips/trip-1/cancel');
+    assert.deepEqual(calls[0]!.body, {});
+    await createPassengerRideHttpAdapter(options(impl)).cancel('trip-1' as TripId, { reason: 'driver_too_far' }, 'idem-3');
+    assert.deepEqual(calls[1]!.body, { reason: 'driver_too_far' });
+    assert.equal(calls[1]!.headers['Idempotency-Key'], 'idem-3');
+  });
+
+  test('current(): `data: null` é sucesso (sem corrida ativa), nunca erro', async () => {
+    const { impl } = fakeFetch(() => ({ status: 200, body: { ok: true, data: null } }));
+    const result = await createPassengerRideHttpAdapter(options(impl)).current();
+    assert.deepEqual(result, { ok: true, data: null, origin: 'real' });
+  });
+
+  test('status(): snapshot completo (driver, pickupCode, failureReason) passa inteiro', async () => {
+    const { impl } = fakeFetch(() => ({
+      status: 200,
+      body: {
+        ok: true,
+        data: { tripId: 'trip-1', status: 'driver_assigned', seq: 2, driver: { driverId: 'd1', firstName: 'Ana', plate: 'ABC1D23', vehicleModel: 'Onix', vehicleColor: 'Branco' }, pickupCode: '0482' },
+      },
+    }));
+    const result = await createPassengerRideHttpAdapter(options(impl)).status('trip-1' as TripId);
+    assert.ok(result.ok);
+    assert.equal(result.data.pickupCode, '0482');
+    assert.equal(result.data.driver?.firstName, 'Ana');
+  });
+
+  test('history(): querystring só com o que foi passado', async () => {
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: { items: [] } } }));
+    await createPassengerRideHttpAdapter(options(impl)).history({ cursor: 'c1', limit: 10 });
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/trips?cursor=c1&limit=10');
+  });
+
+  test('quote(): mapeia /v1/quotes para Quote.categories (preço real; disponibilidade/ETA sem fonte vira unknown/null, N23)', async () => {
+    const { impl, calls } = fakeFetch(() => ({
+      status: 200,
+      body: {
+        ok: true,
+        data: {
+          route: { distanceM: 5200, durationS: 900, polyline: 'xyz' },
+          quotes: [{ quoteId: 'q1', categorySlug: 'vuumbora', priceCents: 1890, currency: 'BRL', fareVersionId: 'fv1', isTestFare: true, expiresAt: '2026-12-01T11:00:00-03:00', signature: 'sig' }],
+        },
+      },
+    }));
+    const place = { label: 'Casa', address: 'Rua A, 1', point: { latitude: -5.791234, longitude: -35.211234 } };
+    const result = await createPassengerRideHttpAdapter(options(impl)).quote({ origin: place, destination: place });
+    assert.ok(result.ok);
+    assert.deepEqual(result.data.categories[0], {
+      categoryId: 'vuumbora',
+      quoteId: 'q1',
+      expiresAt: '2026-12-01T11:00:00-03:00',
+      estimate: { kind: 'estimate', total: { amountCents: 1890, currency: 'BRL' } },
+      distanceM: 5200,
+      durationS: 900,
+      pickupEtaRangeS: null,
+      availability: 'unknown',
+    });
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/quotes');
+  });
+
+  test('quote({kind:"delivery"}): nunca chama a rede — Entrega está desligada (§13.3)', async () => {
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: { route: { distanceM: 0, durationS: 0, polyline: '' }, quotes: [] } } }));
+    const place = { label: 'Casa', address: 'Rua A, 1', point: { latitude: -5.8, longitude: -35.2 } };
+    const result = await createPassengerRideHttpAdapter(options(impl)).quote({ origin: place, destination: place, kind: 'delivery' });
+    assert.deepEqual(result, { ok: true, data: { categories: [] }, origin: 'real' });
+    assert.equal(calls.length, 0);
+  });
+});
+
+describe('createPassengerRideHttpAdapter: rate()/share() — sem rota real ainda (C11/C12)', () => {
+  test('os dois devolvem 503 estruturado, nunca fingem sucesso, e NUNCA chamam a rede', async () => {
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: {} } }));
+    const port = createPassengerRideHttpAdapter(options(impl));
+    const rated = await port.rate('t1' as TripId, { stars: 5 }, 'k1');
+    const shared = await port.share('t1' as TripId, 'k2');
+    assert.deepEqual(!rated.ok && rated.error, { kind: 'unavailable', retryable: true, code: 'not_implemented_yet' });
+    assert.deepEqual(!shared.ok && shared.error, { kind: 'unavailable', retryable: true, code: 'not_implemented_yet' });
+    assert.equal(calls.length, 0);
+  });
+});

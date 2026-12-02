@@ -44,8 +44,25 @@ function parseRetryAfterHeader(raw: string | null | undefined): number | undefin
   return Number(raw.trim());
 }
 
-function kindForStatus(status: number, code: string | undefined, message: string, fieldByCode: FieldByCode): ApiErrorKind {
+/** `error.fields` cru do envelope → mapa `campo → mensagem`, só com entradas que são texto. `undefined` se não houver nenhuma válida. */
+function recordOfFields(rawFields: unknown): FieldByCode | undefined {
+  if (!isRecord(rawFields)) return undefined;
+  const fields: Record<string, string> = {};
+  for (const [field, message] of Object.entries(rawFields)) {
+    if (typeof message === 'string' && message.length > 0) fields[field] = message;
+  }
+  return Object.keys(fields).length > 0 ? fields : undefined;
+}
+
+function kindForStatus(status: number, code: string | undefined, message: string, fieldByCode: FieldByCode, rawFields: unknown): ApiErrorKind {
   if (status === 400 || status === 413 || status === 422) {
+    // M5 (trips): o servidor já manda `error.fields` com o campo CERTO e a mensagem de cada um — um
+    // único `code` (`validation_failed`) cobre vários campos possíveis (`pickupCode`, `reason`, `from`,
+    // `cursor`, `paymentMethodId`...), então o mapa estático `code → campo` (M3/M4) não dá conta. Quando o
+    // servidor manda `fields`, ele é a fonte da verdade; o mapa por catálogo só vale para quem nunca
+    // manda `fields` (continua funcionando igual para M3/M4).
+    const serverFields = recordOfFields(rawFields);
+    if (serverFields) return { kind: 'validation', fields: serverFields };
     return { kind: 'validation', fields: { [(code && fieldByCode[code]) || 'form']: message } };
   }
   if (status === 401) return { kind: 'unauthorized' };
@@ -70,7 +87,7 @@ export function apiErrorFromServerReply(reply: ServerErrorReply, fieldByCode: Fi
   const extras: { -readonly [K in keyof ApiErrorExtras]: ApiErrorExtras[K] } = {};
   if (code !== undefined) extras.code = code;
   if (retryAfterSeconds !== undefined) extras.retryAfterSeconds = retryAfterSeconds;
-  return { ...kindForStatus(reply.status, code, message, fieldByCode), ...extras };
+  return { ...kindForStatus(reply.status, code, message, fieldByCode, envelope?.['fields']), ...extras };
 }
 
 /** Uma linha do catálogo de erros de uma área: status HTTP, mensagem fixa (pt-BR) e, para validação, o campo. */

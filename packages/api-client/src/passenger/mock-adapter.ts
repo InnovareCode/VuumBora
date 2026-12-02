@@ -84,11 +84,15 @@ const DEFAULT_QUOTE_TTL_MS = 5 * 60 * 1000; // §5.6: proposta de 5 min
  */
 const SHARE_LINK_TTL_MS = 6 * 60 * 60 * 1000;
 
+/** N23: `CategoryQuote.pickupEtaRangeS` é sempre FAIXA, nunca minuto exato — o mock monta a faixa a partir do centro da fixture, no mesmo passo de arredondamento do motorista (`driver/mock-adapter.ts::PICKUP_ETA_STEP_S`). */
+const PICKUP_ETA_RANGE_STEP_S = 60;
+
 interface CategoryFixture {
   readonly categoryId: string;
   readonly amountCents: number;
   readonly distanceM: number;
   readonly durationS: number;
+  /** Centro da faixa demonstrativa — nunca exposto como minuto exato (ver `PICKUP_ETA_RANGE_STEP_S`). */
   readonly pickupEtaS: number;
   readonly availability: CategoryAvailability;
   readonly kind: 'ride' | 'delivery';
@@ -289,7 +293,7 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
         estimate: fareOf(fixture.amountCents),
         distanceM: fixture.distanceM,
         durationS: fixture.durationS,
-        pickupEtaS: fixture.pickupEtaS,
+        pickupEtaRangeS: { min: fixture.pickupEtaS, max: fixture.pickupEtaS + PICKUP_ETA_RANGE_STEP_S },
         availability: fixture.availability,
       });
     }
