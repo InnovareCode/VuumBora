@@ -4,6 +4,43 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta e estimativa por etapa: [`docs/cronograma.md`](docs/cronograma.md)** (27/11/2026; os vereditos de 30/11 não mudaram a ordem das etapas).
 
+## Estado em 02/12/2026 (tarde): a cotação desenhada, e um furo de privacidade fechado
+
+**A cotação (M5-10, decisão do dono).** A Nova desenhou cinco saídas para a outra metade do
+travamento do Mapbox, com tabela comparativa, custo em fatias e exposição restante, em
+`docs/privado/saidas-cotacao-mapbox.md` (fora do git). Correções que a conferência trouxe,
+e que mudam a conta:
+- A cotação que virou corrida **nunca é purgada** (0030 a excluiu do prazo de 30 dias): o
+  número deles fica para **sempre**, não por 30 dias.
+- A coluna tem **quatro leitores**, não dois: os dois históricos, a **oferta ao motorista**
+  e a defesa antifraude que o Órion pediu para o dia do repasse variável (ela compara a
+  distância medida com a cotada — apagar a cotada enfraquece justamente essa defesa).
+- A **auditoria de preço não existe como código**: a função de cálculo só é chamada ao
+  emitir a cotação. Perder a conta exata não quebra rota nenhuma.
+- **Pedir a rota de novo não reproduz a cotação**: o perfil usa trânsito ao vivo.
+As quatro perguntas ao dono estão em `docs/decisoes-do-dono.md` (M5-10). Nada disso trava o
+desenvolvimento.
+
+**Furo de privacidade achado e fechado (migração 0037).** Puxando o fio da purga apareceu
+que a decisão **M5-5 não estava em vigor**: a anonimização de endereço (0031) alcançava só
+`trips`, e a cotação guardava **a mesma coordenada exata**, para sempre. Agora a mesma
+função anonimiza os dois lados, no mesmo prazo. A imutabilidade da cotação continua:
+`SECURITY DEFINER` (nenhum GRANT UPDATE novo para a API) mais exceção estreita por forma no
+gatilho — o Cronos provou que a exceção é indispensável reaplicando o gatilho antigo e vendo
+a anonimização falhar. Endureci a exceção: ela enumerava as outras colunas uma por uma, e
+`id` e qualquer coluna futura ficavam de fora; agora compara a linha inteira menos as sete
+da anonimização. Provado no banco que forma imitada com `id` trocado, coluna nova adulterada
+ou preço trocado é recusada — as duas primeiras passavam antes.
+
+Conferido por mim: **878 testes / 231 suítes / 0 falhas** em cluster limpo com as 37
+migrações, e `npm run check` exit 0.
+
+### Dívida operacional que isto expôs
+`trips:anonymize-addresses` e `quotes:purge` existem como comando, mas **nada os agenda** em
+produção — não há cron nem job no deploy. O prazo é de 5 anos, então não há nada vencido
+hoje; mas a regra só acontece se alguém rodar. É trabalho de DevOps e depende do ambiente do
+dono.
+
 ## Estado em 02/12/2026 (manhã): a corrida é medida por nós, não pela Mapbox (M5-9)
 
 O dono autorizou a saída do travamento contratual do Mapbox que **não depende da Mapbox**.
