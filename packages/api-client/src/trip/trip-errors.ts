@@ -23,6 +23,7 @@ export const PASSENGER_TRIP_ERRORS = {
   category_unavailable: { status: 409, message: 'Esta categoria não está disponível agora.' },
   active_trip_exists: { status: 409, message: 'Você já tem uma corrida em andamento.' },
   invalid_transition: { status: 409, message: 'Esta corrida não pode mais ser cancelada.' },
+  not_completed: { status: 409, message: 'Esta corrida ainda não terminou.' },
   idempotency_key_reused: { status: 409, message: 'Esta chave de idempotência já foi usada com outro conteúdo.' },
   trips_not_available: { status: 503, message: 'As corridas ainda não estão disponíveis.' },
   unavailable: { status: 503, message: 'Serviço indisponível no momento.' },

@@ -633,6 +633,63 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     assert.equal(current.body.data, null, 'corrida terminal não é mais a "atual"');
   });
 
+  test('GET /v1/trips/:id/receipt: corrida completed devolve o MESMO item que apareceria no histórico', async () => {
+    const { passenger, driver, vehicleId } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+    await advanceTo(tripId, ['driver_assigned', 'driver_en_route', 'driver_arrived'], driver.account.id, vehicleId);
+    const code = await pickupCodeOf(tripId);
+    await call(app, 'POST', `/v1/driver/trips/${tripId}/start`, { bearer: driver.accessToken, idempotencyKey: randomUUID(), body: { pickupCode: code } });
+    await call(app, 'POST', `/v1/driver/trips/${tripId}/complete`, { bearer: driver.accessToken, idempotencyKey: randomUUID() });
+
+    const history = await call(app, 'GET', '/v1/trips', { bearer: passenger.accessToken });
+    const historyEntry = history.body.data.items.find((i: { tripId: string }) => i.tripId === tripId);
+    assert.ok(historyEntry, 'precondição: a corrida concluída aparece no histórico');
+
+    const receipt = await call(app, 'GET', `/v1/trips/${tripId}/receipt`, { bearer: passenger.accessToken });
+    assert.equal(receipt.status, 200, JSON.stringify(receipt.body));
+    assert.deepEqual(receipt.body.data, historyEntry, 'mesmo DTO do item de histórico, sem forma nova');
+    assert.equal(receipt.body.data.pickupCode, undefined, 'nenhum pickupCode no comprovante (minimização PP-14)');
+
+    // Não vaza endereço anonimizado: o comprovante usa o MESMO `toPassengerHistoryEntry` do histórico.
+    const other = await newPassengerAndDriver(app);
+    const strangerReceipt = await call(app, 'GET', `/v1/trips/${tripId}/receipt`, { bearer: other.passenger.accessToken });
+    assert.equal(strangerReceipt.status, 404);
+    assert.equal(strangerReceipt.body.error.code, 'not_found');
+  });
+
+  test('GET /v1/trips/:id/receipt: 404 not_found — corrida inexistente, mesma resposta de corrida de outra conta', async () => {
+    const { passenger } = await newPassengerAndDriver(app);
+    const missing = await call(app, 'GET', `/v1/trips/${randomUUID()}/receipt`, { bearer: passenger.accessToken });
+    assert.equal(missing.status, 404);
+    assert.equal(missing.body.error.code, 'not_found');
+  });
+
+  test('GET /v1/trips/:id/receipt: 409 not_completed — corrida própria ainda em andamento', async () => {
+    const { passenger } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+
+    const tooEarly = await call(app, 'GET', `/v1/trips/${tripId}/receipt`, { bearer: passenger.accessToken });
+    assert.equal(tooEarly.status, 409);
+    assert.equal(tooEarly.body.error.code, 'not_completed');
+  });
+
+  test('GET /v1/trips/:id/receipt: corrida cancelled também tem comprovante (não é "só completed")', async () => {
+    const { passenger } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+    await call(app, 'POST', `/v1/trips/${tripId}/cancel`, { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { reason: 'change_of_plans' } });
+
+    const receipt = await call(app, 'GET', `/v1/trips/${tripId}/receipt`, { bearer: passenger.accessToken });
+    assert.equal(receipt.status, 200, JSON.stringify(receipt.body));
+    assert.equal(receipt.body.data.status, 'cancelled');
+    assert.equal(receipt.body.data.fare, undefined, 'P2: corrida cancelada nunca foi cobrada');
+  });
+
   test('N18: só admin/sistema sai de in_progress — passageiro recebe 409 invalid_transition', async () => {
     const { passenger, driver, vehicleId } = await newPassengerAndDriver(app);
     const quoteId = await insertFareQuote(passenger.account.id);

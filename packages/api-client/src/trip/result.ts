@@ -77,6 +77,16 @@ export const favoriteConflict = (reason: FavoriteConflictReason): ApiError => ({
 export type RateConflictReason = 'not_completed' | 'already_rated' | 'rating_window_closed' | 'idempotency_key_reused';
 export const rateConflict = (reason: RateConflictReason): ApiError => ({ kind: 'conflict', reason });
 
+/**
+ * `GET /v1/trips/:id/receipt` (M5 §9): a corrida é do passageiro, mas ainda não chegou a uma fase
+ * TERMINAL (`completed`, `cancelled` ou `failed`) — ainda não há comprovante dela. Mesmo nome
+ * `not_completed` do `RateConflictReason`, mas o sentido NÃO é igual: aqui qualquer fase terminal
+ * já libera o comprovante (uma corrida cancelada também tem comprovante); em `rate()`, só
+ * `completed` basta (só se avalia quem concluiu a corrida).
+ */
+export type ReceiptConflictReason = 'not_completed';
+export const receiptConflict = (reason: ReceiptConflictReason): ApiError => ({ kind: 'conflict', reason });
+
 /** `POST /v1/trips/:id/sos` e `POST /v1/driver/trips/:id/sos` (M5 §8). */
 export type SafetyConflictReason = 'idempotency_key_reused';
 export const safetyConflict = (reason: SafetyConflictReason): ApiError => ({ kind: 'conflict', reason });

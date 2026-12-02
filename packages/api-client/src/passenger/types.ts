@@ -199,6 +199,16 @@ export interface PassengerRidePort extends TripRealtimePort, TripSharePort {
    */
   history(input: PassengerTripHistoryInput): Promise<Result<TripHistoryPage<PassengerTripHistoryEntry>>>;
   /**
+   * `GET /v1/trips/:id/receipt` — comprovante de UMA corrida já terminada, no MESMO formato de um
+   * item de `history()` (`PassengerTripHistoryEntry`). Rota SEPARADA de `status()` de propósito:
+   * aquela é consultada em laço durante a corrida e não deve carregar endereço/preço/distância a
+   * cada chamada; esta é um pedido único, só depois do fim. `404 not_found`: corrida inexistente OU
+   * de outro passageiro — mesma resposta das duas, nunca revela a existência de corrida alheia.
+   * `409 conflict` (`not_completed`): a corrida é do passageiro mas ainda não chegou a uma fase
+   * terminal (`completed`, `cancelled` ou `failed`) — ainda não há comprovante.
+   */
+  receipt(tripId: TripId): Promise<Result<PassengerTripHistoryEntry>>;
+  /**
    * `POST /v1/trips/:id/rating` (M5 §9) — só em `completed`, uma vez, até `RATING_WINDOW_DAYS`
    * (`@vuumbora/domain`) depois do fim. Ordem das checagens: `400 validation` (`fields.stars`) se
    * `stars` não for inteiro de 1 a 5 — validação de ENTRADA, fora do cache de idempotência (mesmo

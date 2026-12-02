@@ -23,6 +23,7 @@ import {
   insertTripEvent,
   isCategoryEnabled,
   searchTimeoutSecondsForCity,
+  TERMINAL_STATUSES,
 } from './repository.js';
 import { enqueueJob } from '../jobs/index.js';
 import { GEO_CITY_CODE } from '../services/geo-service.js';
@@ -243,6 +244,32 @@ export async function getPassengerTripHistory(pool: Pool, accountId: string, inp
     }),
   );
   return { kind: 'ok', items, ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}) };
+}
+
+export type ReceiptOutcome =
+  | { readonly kind: 'ok'; readonly entry: PassengerTripHistoryEntryDto }
+  | { readonly kind: 'not_found' }
+  | { readonly kind: 'not_completed' };
+
+/**
+ * `GET /v1/trips/:id/receipt`: o MESMO item que apareceria no histórico (`toPassengerHistoryEntry`),
+ * para uma corrida só — rota SEPARADA de `GET /v1/trips/:id` de propósito (achado do dono, 02/12/2026):
+ * aquela é consultada em laço durante a corrida (polling de status) e não deve carregar endereço e
+ * preço a cada chamada; esta é um pedido único, sob demanda, de quem já terminou a corrida.
+ *
+ * Dono errado e corrida inexistente dão a MESMA resposta (`not_found`, mesmo padrão de
+ * `getPassengerTripStatus`) — nunca vaza a existência de uma corrida de outra conta. Corrida própria
+ * mas ainda não terminal é `not_completed` (vocabulário já usado em `rate()`/`rateConflict`, não é
+ * `not_found`: o passageiro sabe que a corrida existe, só ainda não tem comprovante dela).
+ */
+export async function getPassengerTripReceipt(pool: Pool, accountId: string, tripId: string): Promise<ReceiptOutcome> {
+  const trip = await getTripById(pool, tripId);
+  if (!trip || trip.passengerId !== accountId) return { kind: 'not_found' };
+  if (!TERMINAL_STATUSES.has(trip.status)) return { kind: 'not_completed' };
+  const driver = await loadDriverSummary(pool, trip.driverId, trip.vehicleId);
+  const quote = await findQuoteRouteAndPrice(pool, trip.fareQuoteId);
+  const entry = toPassengerHistoryEntry(trip, driver, { distanceM: quote?.distanceM ?? 0, durationS: quote?.durationS ?? 0 });
+  return { kind: 'ok', entry };
 }
 
 export { encodeCursor };

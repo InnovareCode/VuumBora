@@ -215,6 +215,9 @@ export function createPassengerRideHttpAdapter(options: PassengerRideHttpOptions
         headers: { 'Idempotency-Key': idempotencyKey },
       }),
 
+    receipt: (tripId: TripId) =>
+      request<PassengerTripHistoryEntry>({ method: 'GET', path: `/v1/trips/${encodeURIComponent(tripId)}/receipt`, fields: FIELDS, parse: parseHistoryEntry }),
+
     history(input: PassengerTripHistoryInput) {
       const params = new URLSearchParams();
       if (input.cursor !== undefined) params.set('cursor', input.cursor);

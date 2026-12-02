@@ -3,9 +3,15 @@
  *
  *   POST /v1/trips              pedido (consome a cotação)            → { tripId, status }
  *   GET  /v1/trips/:id          status                                → PassengerTripSnapshot
+ *   GET  /v1/trips/:id/receipt  comprovante (só corrida TERMINAL)     → PassengerTripHistoryEntry
  *   GET  /v1/trips/current      corrida não terminal, ou null          → PassengerTripSnapshot | null
  *   POST /v1/trips/:id/cancel   cancelamento                          → { status }
  *   GET  /v1/trips?cursor       histórico (por cursor, terminal)      → { items, nextCursor? }
+ *
+ * `GET /v1/trips/:id/receipt` é rota SEPARADA de `GET /v1/trips/:id` de propósito: a do status é
+ * consultada em laço (polling) durante a corrida e não deve carregar endereço/preço/distância a
+ * cada chamada; a do comprovante é um pedido único, só depois da corrida terminar, no MESMO formato
+ * de um item de `GET /v1/trips` (`toPassengerHistoryEntry`, reaproveitado, não uma forma nova).
  *
  * Contrato do app: `packages/api-client/src/{trip,passenger}/types.ts` (`PassengerRidePort`).
  *
@@ -35,6 +41,7 @@ import {
   cancelPassengerTrip,
   getCurrentPassengerTrip,
   getPassengerTripHistory,
+  getPassengerTripReceipt,
   getPassengerTripStatus,
   requestTrip,
   type PassengerTripServiceDeps,
@@ -50,6 +57,7 @@ const ERRORS = {
   category_unavailable: [409, 'Esta categoria não está disponível agora.'],
   active_trip_exists: [409, 'Você já tem uma corrida em andamento.'],
   invalid_transition: [409, 'Esta corrida não pode mais ser cancelada.'],
+  not_completed: [409, 'Esta corrida ainda não terminou.'],
   idempotency_key_reused: [409, 'Esta chave de idempotência já foi usada com outro conteúdo.'],
   trips_not_available: [503, 'As corridas ainda não estão disponíveis.'],
   unavailable: [503, 'Serviço indisponível no momento.'],
@@ -131,6 +139,7 @@ export function registerPassengerTripRoutes(app: FastifyInstance, setup: Passeng
       return { ok: false, error: { code: 'unavailable', message: ERRORS.unavailable[1] } };
     };
     app.get('/v1/trips/:id', limit(), down);
+    app.get('/v1/trips/:id/receipt', limit(), down);
     app.get('/v1/trips/current', limit(), down);
     app.get('/v1/trips', limit(), down);
     app.post('/v1/trips', limit(), down);
@@ -176,6 +185,18 @@ export function registerPassengerTripRoutes(app: FastifyInstance, setup: Passeng
       return ok(reply, outcome.snapshot);
     } catch (err) {
       return internalFailure(request, reply, err, 'trip_status_failed_internal');
+    }
+  });
+
+  app.get<{ Params: { id: string } }>('/v1/trips/:id/receipt', passengerOnly, async (request, reply) => {
+    if (!isUuid(request.params.id)) return refuse(request, reply, 'trip_receipt_refused', 'not_found');
+    try {
+      const outcome = await getPassengerTripReceipt(setup.pool, request.authAccount!.accountId, request.params.id);
+      if (outcome.kind === 'not_found') return refuse(request, reply, 'trip_receipt_refused', 'not_found');
+      if (outcome.kind === 'not_completed') return refuse(request, reply, 'trip_receipt_refused', 'not_completed');
+      return ok(reply, outcome.entry);
+    } catch (err) {
+      return internalFailure(request, reply, err, 'trip_receipt_failed_internal');
     }
   });
 

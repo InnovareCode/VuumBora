@@ -39,6 +39,7 @@ import {
   notFound,
   quoteConflict,
   rateConflict,
+  receiptConflict,
   requestConflict,
   shareConflict,
   succeed,
@@ -496,6 +497,20 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
     return result;
   }
 
+  /**
+   * `GET /v1/trips/:id/receipt` (M5 §9): mesmo formato de um item de `history()` — reaproveita
+   * `historyEntries` (só guarda corrida TERMINAL, PP-12), nunca recalcula nada. `404 not_found`:
+   * corrida inexistente neste mock (o mock não tem "conta de outro passageiro" para simular o
+   * outro lado do mesmo `not_found` — isso só a rota real distingue, sem vazar, no servidor).
+   * `409 not_completed`: a corrida existe na store mas ainda não chegou a uma fase terminal.
+   */
+  async function receipt(tripId: TripId): Promise<Result<PassengerTripHistoryEntry>> {
+    const entry = historyEntries.find((e) => e.tripId === tripId);
+    if (entry) return succeed(entry);
+    if (!store.get(tripId)) return failWith(notFound());
+    return failWith(receiptConflict('not_completed'));
+  }
+
   function subscribe(tripId: TripId, onEvent: (event: TripEvent) => void): () => void {
     return store.subscribe(tripId, onEvent);
   }
@@ -617,7 +632,7 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
   const { connection: realtimeConnection } = createMockRealtimeConnection({ clock, store, accountType: 'passenger' });
 
   return {
-    port: { quote, request, status, current, cancel, subscribe, history, rate, share },
+    port: { quote, request, status, current, cancel, subscribe, history, rate, share, receipt },
     favoritePort,
     safetyPort,
     publicSharePort,
