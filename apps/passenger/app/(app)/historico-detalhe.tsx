@@ -9,6 +9,7 @@ import {
   LoadingSkeleton,
   MockBadge,
   MoneyText,
+  NetworkBanner,
   ScreenHeader,
   StatusBadge,
   SurfaceRaised,
@@ -101,6 +102,15 @@ export default function TripHistoryDetailScreen() {
           testID="trip-detail-header"
           {...(status === 'ready' && receipt.entry ? { subtitle: formatTripHistoryDate(receipt.entry.requestedAt) } : {})}
         />
+
+        {/*
+         * A sonda de rede (`tools/qualidade-tela`, sem-rede) pegou esta tela em 0 de 4 tamanhos
+         * enquanto a lista (P11) avisava em 4 de 4 — falta anterior à C9b/C9c, não introduzida por
+         * elas. Mesmo componente e mesma posição da lista, logo abaixo do cabeçalho: sem conexão, o
+         * comprovante cai no erro genérico com "Tentar de novo", e sem o aviso a pessoa não tem como
+         * saber que o problema é a rede dela, não a corrida.
+         */}
+        <NetworkBanner testID="trip-detail-network-banner" />
 
         {status === 'loading' ? (
           <View testID="trip-detail-loading">
