@@ -4,6 +4,41 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta e estimativa por etapa: [`docs/cronograma.md`](docs/cronograma.md)** (27/11/2026; os vereditos de 30/11 não mudaram a ordem das etapas).
 
+## Estado em 01/12/2026 (noite): o caminho crítico do M5 está vencido
+
+O servidor já faz uma corrida inteira de ponta a ponta: recebe o pedido, **escolhe qual
+motorista chamar** e em que ordem, espera a resposta, passa para o próximo se recusar,
+atribui, e **transmite a posição ao vivo** até terminar.
+
+| Fatia | Entrega | Prova |
+|---|---|---|
+| **C4** | núcleo da corrida no servidor | auditoria do Órion: 0 crítico, 2 importantes (corrigidos com morte de mutante, `cbeba09`) |
+| **C5** | despacho (quem é chamado, em que ordem) | suíte da API **839/839**, 221 suites, rodada pelo Atlas em cluster descartável |
+| **C6** | tempo real (posição ao vivo) | o motorista que devolve a corrida **para de receber** — teste explícito |
+| **C7** | adaptadores HTTP no api-client | `npm run check` verde nos 8 workspaces; **576/576** no api-client (`4a099ea`) |
+
+**Decisão N23 (Nova), já no contrato:** campo sem fonte de dado vira `'unknown'`/`null`,
+nunca um valor com cara de medido. `CategoryQuote` perdeu `pickupEtaS: number` e ganhou
+`pickupEtaRangeS: {min,max} | null`. **Faixa de tempo, nunca minuto exato** — escolha do
+dono. O cálculo real é a **C5b**, que o dono priorizou e está em andamento.
+
+**O bug que só a suíte inteira acharia:** o barramento de eventos (`jobs/event-bus.ts`)
+disparava várias inscrições simultâneas na MESMA conexão; se o fechamento chegasse no
+meio, o processo travava **para sempre, sem erro nenhum** (exit 124 em 40 min, sem saída).
+Existia desde sempre e nunca aparecera porque ninguém havia assinado mais de um canal — e
+o aviso saía em todo log, lido como ruído. Duas lições: **suíte inteira acha o que arquivo
+isolado esconde**, e **aviso recorrente em log é defeito esperando hora**.
+
+**Dívidas declaradas, não escondidas:** a C5 não teve prova por mutação (as outras
+tiveram); o C7 não tem prova contra Postgres/API real; `rate()` e `share()` seguem sem
+rota no servidor. Os quatro "importantes" do Órion sobre C5+C6 estão registrados — um
+deles é a pré-condição de privacidade de uma categoria que já nasce desligada.
+
+**Próximo:** C5b (disponibilidade e faixa de tempo na cotação), com o Vega. Depois,
+C8 em diante.
+
+---
+
 ## Estado em 01/12/2026 (fim do dia): a Onda 1 e metade da Onda 2 do M5
 
 **Fechado hoje, tudo em `main` com CI verde:**
