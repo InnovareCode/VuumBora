@@ -334,16 +334,25 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     const before = await pool.query<{ candidate_limit: number; config_version: string }>(
       `SELECT candidate_limit, config_version FROM dispatch_settings WHERE city_code = 'natal'`,
     );
-    await pool.query(`UPDATE dispatch_settings SET candidate_limit = 11, quote_ttl_seconds = 310 WHERE city_code = 'natal'`);
+    // 290 (não 300, o DEFAULT): precisa ser diferente do valor de repouso para provar que a escrita
+    // aconteceu, mas dentro de 60-300 (0046 apertou a faixa — ver dispatch_settings_quote_ttl_seconds_range).
+    await pool.query(`UPDATE dispatch_settings SET candidate_limit = 11, quote_ttl_seconds = 290 WHERE city_code = 'natal'`);
     const after = await pool.query<{ candidate_limit: number; quote_ttl_seconds: number; config_version: string }>(
       `SELECT candidate_limit, quote_ttl_seconds, config_version FROM dispatch_settings WHERE city_code = 'natal'`,
     );
     assert.equal(after.rows[0]!.candidate_limit, 11);
-    assert.equal(after.rows[0]!.quote_ttl_seconds, 310);
+    assert.equal(after.rows[0]!.quote_ttl_seconds, 290);
     assert.ok(BigInt(after.rows[0]!.config_version) > BigInt(before.rows[0]!.config_version), 'config_version sobe mesmo sem GRANT nela (é o gatilho, não a API, que muda)');
     // CHECK continua valendo mesmo com a coluna liberada (o pior valor possível é limitado pelo banco).
     await assert.rejects(
       pool.query(`UPDATE dispatch_settings SET candidate_limit = 999 WHERE city_code = 'natal'`),
+      (err: { code?: string }) => err.code === '23514',
+    );
+    // 0046: a faixa de quote_ttl_seconds apertou para 60-300 — 310 (dentro do 60-900 antigo) agora recusa.
+    // Sem este CHECK, um valor assim grava sem erro e só quebra depois, com 500, na próxima POST /v1/quotes
+    // da cidade (fare_quotes_ttl, 0026, exige expires_at <= created_at + 305s).
+    await assert.rejects(
+      pool.query(`UPDATE dispatch_settings SET quote_ttl_seconds = 310 WHERE city_code = 'natal'`),
       (err: { code?: string }) => err.code === '23514',
     );
     await pool.query(`UPDATE dispatch_settings SET candidate_limit = $1, quote_ttl_seconds = $2 WHERE city_code = 'natal'`, [before.rows[0]!.candidate_limit, 300]);

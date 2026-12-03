@@ -427,6 +427,67 @@ describe('GET/POST /settings/document-storage', () => {
 });
 
 // =====================================================================================================================
+// expectedConfigVersion malformado (achado do Órion, 03/12/2026): antes, um valor que não convertia pra
+// BigInt era tratado pelo serviço como "sem versão esperada" e GRAVAVA SEM checar conflito — nas 4 rotas.
+// O schema agora recusa com 400 antes de chegar ao serviço; e a concorrência de verdade continua detectada.
+// =====================================================================================================================
+
+describe('expectedConfigVersion malformado: 400 nas 4 rotas, nunca "sem proteção"; conflito de verdade continua 409', () => {
+  test('despacho: "abc" é 400 validation_failed; nada muda; versão válida porém velha ainda dá 409', async () => {
+    const s = await session();
+    const before = await get(s, '/settings/dispatch/natal');
+
+    const malformed = await post(s, '/settings/dispatch/natal', { offerTtlSeconds: 30, expectedConfigVersion: 'abc' });
+    assert.equal(malformed.status, 400, JSON.stringify(malformed.body));
+    assert.deepEqual(malformed.body.error.fields, ['expectedConfigVersion']);
+    const afterMalformed = await get(s, '/settings/dispatch/natal');
+    assert.equal(afterMalformed.body.data.configVersion, before.body.data.configVersion, 'nada foi gravado com versão inválida');
+
+    // Prova que a correção não quebrou a concorrência de VERDADE: versão válida, porém velha, ainda é 409.
+    const fresh = await post(s, '/settings/dispatch/natal', { offerTtlSeconds: 31, expectedConfigVersion: before.body.data.configVersion });
+    assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+    const stale = await post(s, '/settings/dispatch/natal', { offerTtlSeconds: 32, expectedConfigVersion: before.body.data.configVersion });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.error.code, 'config_conflict');
+  });
+
+  test('categorias: "-1" e "1.5" são 400 validation_failed; nada muda', async () => {
+    const s = await session();
+    const before = await get(s, '/settings/categories');
+    const vuumbora = before.body.data.find((c: { slug: string }) => c.slug === 'vuumbora');
+
+    for (const malformedVersion of ['-1', '1.5', '', '0x10', '  ']) {
+      const reply = await post(s, '/settings/categories/vuumbora', { description: 'não deveria gravar', expectedConfigVersion: malformedVersion });
+      assert.equal(reply.status, 400, `"${malformedVersion}": ${JSON.stringify(reply.body)}`);
+      assert.deepEqual(reply.body.error.fields, ['expectedConfigVersion'], `"${malformedVersion}"`);
+    }
+    const after = await get(s, '/settings/categories');
+    const vuumboraAfter = after.body.data.find((c: { slug: string }) => c.slug === 'vuumbora');
+    assert.equal(vuumboraAfter.configVersion, vuumbora.configVersion, 'nada foi gravado com versão inválida');
+  });
+
+  test('geo: "abc" é 400 validation_failed; nada muda', async () => {
+    const s = await session();
+    const before = await get(s, '/settings/geo');
+    const reply = await post(s, '/settings/geo', { timeoutMs: 4000, expectedConfigVersion: 'abc' });
+    assert.equal(reply.status, 400, JSON.stringify(reply.body));
+    assert.deepEqual(reply.body.error.fields, ['expectedConfigVersion']);
+    const after = await get(s, '/settings/geo');
+    assert.equal(after.body.data.configVersion, before.body.data.configVersion, 'nada foi gravado com versão inválida');
+  });
+
+  test('armazenamento de documentos: "abc" é 400 validation_failed; nada muda', async () => {
+    const s = await session();
+    const before = await get(s, '/settings/document-storage');
+    const reply = await post(s, '/settings/document-storage', { region: 'sa-east-1', expectedConfigVersion: 'abc', stepUp: await stepUp(s) });
+    assert.equal(reply.status, 400, JSON.stringify(reply.body));
+    assert.deepEqual(reply.body.error.fields, ['expectedConfigVersion']);
+    const after = await get(s, '/settings/document-storage');
+    assert.equal(after.body.data.configVersion, before.body.data.configVersion, 'nada foi gravado com versão inválida');
+  });
+});
+
+// =====================================================================================================================
 // Sem a chave de cifra do SEGREDO (falha fechada) — `twoFactorConfig` nasce no import do processo (mesma
 // restrição de `email-settings.test.ts`), então o cenário é provado chamando o SERVIÇO com `encryptionKey: null`
 // no contexto (a reautenticação em si usa a chave real — só a cifra do segredo que falta), não reiniciando o app.

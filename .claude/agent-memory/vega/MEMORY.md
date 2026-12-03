@@ -55,6 +55,7 @@
 - [AdminTripPort reconciliado com o servidor (03/12/2026)](project_admintripport_reconciliacao_servidor.md) — forma real (sem paginação, cancel só {status}), sem adaptador HTTP, mutação da Íris vista em admin-service.ts
 - [acceptOffer travava em driver_assigned (03/12/2026)](project_dispatch_accept_driver_en_route_bug.md) — faltava a 2ª transição automática a driver_en_route; armadilha do claimAndRun sem filtro em banco de teste persistente
 - [Portão de cobertura de integração por rota (03/12/2026)](project_route_coverage_gate.md) — registro por efeito (onResponse), baseline travada por teto literal, achou 2 rotas reais sem teste
+- [Comentário "camada anterior já validou" pode ser falso](feedback_comentario_sobre_validacao_de_outra_camada_e_falso.md) — expectedConfigVersion sem regex real desarmava concorrência otimista; grepar o schema antes de confiar no comentário
 - [Painel de configuração F1/F2 — despacho/categorias/geo/storage (03/12/2026)](project_painel_configuracao_f1_f2_despacho_categorias_geo_storage.md) — mapa de arquivos, contrato real x doc, scope cuts, CHECK quote_ttl_seconds incompatível
 - [Concorrência otimista com timestamp sem coluna própria](feedback_concorrencia_otimista_timestamp_sem_coluna_propria.md) — Date do JS trunca microssegundo, 409 falso na 1ª tentativa; calcular bigint de época, nunca comparar updated_at bruto
 - [Teste sem afterEach(close) vaza LISTEN e trava a suíte](feedback_teste_sem_afterEach_close_vaza_listen.md) — sintoma é trava silenciosa minutos depois dos testes verdes, não erro visível

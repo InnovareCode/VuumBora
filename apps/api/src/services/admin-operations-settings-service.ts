@@ -66,12 +66,22 @@ function secretState(ciphertext: string | null, key: Buffer | null, aad: string)
   }
 }
 
+/**
+ * `expectedConfigVersion` já chegou aqui validado pelo schema (`z.string().regex(/^[0-9]+$/)` em
+ * `domain/admin-operations-settings.ts`) — a conversão abaixo nunca deveria falhar. Antes, o `catch`
+ * devolvia `undefined` para qualquer forma inválida, e todo caminho de update trata `undefined` como
+ * "sem versão esperada" — ou seja, um valor malformado GRAVAVA SEM checar conflito nenhum, nas 4 rotas
+ * (achado do Órion, 03/12/2026: o comentário antigo aqui afirmava que a rota já validava por regex, o
+ * que era falso — o schema só tinha `min(1).max(40)`). Agora lança em vez de cair silenciosamente para
+ * "sem proteção": se isto disparar, é porque alguém chamou o serviço pulando o schema (bug a corrigir
+ * ali, não aqui).
+ */
 function parseExpectedVersion(raw: string | undefined): bigint | undefined {
   if (raw === undefined) return undefined;
   try {
     return BigInt(raw);
   } catch {
-    return undefined; // forma inválida: tratado como "sem versão esperada" (a rota já validou o formato por regex antes de chegar aqui, isto é só defesa a mais).
+    throw new Error(`expectedConfigVersion malformado chegou ao serviço sem passar pelo schema: "${raw}"`);
   }
 }
 

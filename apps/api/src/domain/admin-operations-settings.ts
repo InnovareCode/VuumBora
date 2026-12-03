@@ -17,8 +17,13 @@ import { stepUpSchema } from './step-up.js';
 export { stepUpSchema };
 export type { StepUpInput } from './step-up.js';
 
-/** `bigint` não existe em JSON: o painel devolve `configVersion`/`updatedAt` como string e manda de volta igual. */
-const expectedVersionField = z.string().trim().min(1).max(40).optional();
+/**
+ * `bigint` não existe em JSON: o painel devolve `configVersion`/`updatedAt` como string e manda de volta
+ * igual. Só dígitos (sem sinal, sem espaço): um valor malformado tem que ser 400 AQUI — se passasse, o
+ * serviço trataria "não deu para converter" como "sem versão esperada" e gravaria sem checar conflito
+ * nenhum (achado do Órion, 03/12/2026; ver `parseExpectedVersion` em admin-operations-settings-service.ts).
+ */
+const expectedVersionField = z.string().trim().min(1).max(40).regex(/^[0-9]+$/, 'Versão esperada inválida (só dígitos).').optional();
 
 export const cityCodeParamSchema = z.object({ city: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/, 'Cidade inválida.') });
 
