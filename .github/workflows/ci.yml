@@ -242,6 +242,51 @@ jobs:
           fi
           exit "$status"
 
+  docker-build:
+    # F08 (03/12/2026): o job `api`, acima, roda `npm run build` da RAIZ do monorepo — com os
+    # links do npm workspaces já no lugar. Isso passa mesmo quando um Dockerfile não copia um
+    # pacote (`packages/domain`) que o código do apps/api passou a importar em 27/11 — foi
+    # exatamente o que deixou a API 6 dias sem build de verdade no Easypanel, sem o CI notar.
+    # Este job constrói as imagens de VERDADE, com `docker build` e o MESMO contexto (raiz do
+    # repo) e Dockerfile que o Easypanel usa — é o único jeito de pegar essa classe de erro
+    # antes do deploy. Nenhum dos 4 Dockerfiles recebe segredo aqui: apps/api e
+    # apps/api/Dockerfile.worker não têm ARG nenhum; os 2 ARG do apps/admin (VITE_API_MODE,
+    # VITE_API_BASE_URL) não são segredo — o próprio Dockerfile explica por quê — e já têm
+    # valor padrão de produção, então nem precisam ser passados aqui.
+    #
+    # NÃO faz `docker run`: só prova que a imagem MONTA (resolve dependências, compila,
+    # termina os estágios). Subir o contêiner e bater no /healthz de verdade, como o job `api`
+    # já faz sem Docker, ficaria mais caro aqui (precisaria de Postgres/Redis de serviço só
+    # para este job) — se isso valer a pena, é decisão do dono/Atlas, não minha.
+    name: docker build (api, worker, admin, site — prova que a imagem monta)
+    runs-on: ubuntu-24.04
+    # 4 builds em sequência, sem cache na primeira execução (a partir da segunda, o
+    # --cache-from type=gha deixa isso bem mais rápido). 20 min de folga para o dia 1.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: apps/api/Dockerfile
+        run: |
+          docker buildx build -f apps/api/Dockerfile \
+            --cache-from type=gha,scope=docker-api --cache-to type=gha,mode=max,scope=docker-api \
+            -t vuumbora-api:ci .
+      - name: apps/api/Dockerfile.worker
+        run: |
+          docker buildx build -f apps/api/Dockerfile.worker \
+            --cache-from type=gha,scope=docker-api-worker --cache-to type=gha,mode=max,scope=docker-api-worker \
+            -t vuumbora-api-worker:ci .
+      - name: apps/admin/Dockerfile
+        run: |
+          docker buildx build -f apps/admin/Dockerfile \
+            --cache-from type=gha,scope=docker-admin --cache-to type=gha,mode=max,scope=docker-admin \
+            -t vuumbora-admin:ci .
+      - name: apps/site/Dockerfile
+        run: |
+          docker buildx build -f apps/site/Dockerfile \
+            --cache-from type=gha,scope=docker-site --cache-to type=gha,mode=max,scope=docker-site \
+            -t vuumbora-site:ci .
+
   backup-drill:
     name: backup e restauracao (ensaio com contagem de linhas)
     runs-on: ubuntu-24.04
@@ -276,7 +321,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [check, api, backup-drill]
+    needs: [check, api, docker-build, backup-drill]
     runs-on: ubuntu-24.04
     steps:
       - name: Todos os jobs precisam ter passado
