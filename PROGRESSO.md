@@ -4,6 +4,60 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta e estimativa por etapa: [`docs/cronograma.md`](docs/cronograma.md)** (27/11/2026; os vereditos de 30/11 não mudaram a ordem das etapas).
 
+## Estado em 03/12/2026: padrao unico de layout no admin (L01-L03)
+
+O dono pediu que todas as telas do admin obedecessem ao mesmo padrao de espacamento, para
+tratar o painel como patamar premium. **APROVADO pela Iris nas 13 telas**, commitado em
+`dfa0352`.
+
+**O que estava errado.** O `<main>` do `AppShell` ja era dono unico do padding externo, mas nao
+havia container de pagina: E-mail usava `max-w-3xl`, Seguranca (tela irma) `max-w-2xl`, as
+listas nao tinham largura nenhuma, e `DriverApplicationDetailPage` vivia num CSS Module so dela.
+O `tokens.css` so trazia layout dos apps de celular — nao existia token de desktop.
+
+**O que passou a valer** (spec em [`docs/padrao-layout-admin.md`](docs/padrao-layout-admin.md)):
+escala unica de padding (16/24/40 por faixa), quatro larguras por tipo de tela (focus 448,
+form 768, detail 1152, list 1280), ritmo vertical tokenizado, e os componentes `Page`,
+`PageSection` e `StandaloneFrame`. Tela nova passa por eles; CSS Module em pagina esta proibido
+(em componente continua valendo).
+
+**Tokens:** grupo novo `layoutDesktop` no `vuumbora.tokens.json` (v1.3.0 -> v1.4.0). Nao entrou no
+grupo `layout` que ja existia porque `packages/tokens` le `raw.layout` inteiro, e medida de
+desktop ali vazaria para o tema dos apps de celular.
+
+**Armadilha que custou quase uma entrega silenciosa:** no Tailwind v4, `px-[--minha-var]`
+(colchetes) gera `padding-inline:--minha-var`, CSS **invalido** que o navegador ignora sem avisar
+— `typecheck` e `build` passam limpos e a tela sai sem padding. O certo e `px-(--minha-var)`.
+Pegou-se medindo no navegador, nao lendo o CSS. O aviso esta na spec.
+
+**Como foi provado:** a Iris montou Postgres e API reais (sem mock), logou como `dono` e como
+`financeiro` com 2FA de verdade e mediu nos tamanhos 1920/1440/1280/768/390. Larguras e ritmo
+batem token a token; diálogos abrem e fecham dentro do `Page` novo. Capturas em
+`.saida/layout-admin/` (fora do git).
+
+### Decisoes em aberto
+
+- **Recuo do titulo entre breakpoints (decisao do dono).** No desktop o `h1` fica ~55px a direita
+  da borda do conteudo porque o selo do icone ocupa esse espaco; no celular o selo some
+  (`sm:flex`) e o titulo alinha com o conteudo. Dentro de cada tamanho o titulo esta identico em
+  todas as telas — o que o dono reclamou esta corrigido. A Iris conferiu contra `f4aece3`: esse
+  comportamento e **anterior** a esta entrega. Fica como escolha de produto: igualar tambem entre
+  breakpoints, ou manter.
+
+### Pendencias desta onda
+
+- `DocumentReviewDriverPage` nao foi exercitada com motorista e documentos reais (estrutura
+  identica ao outro detalhe, ja provado — risco baixo).
+- Dialogos da tela de Seguranca (`StepUpDialog`, `EnableTwoFactorDialog`, `CodeConfirmDialog`)
+  nao foram abertos nesta rodada.
+- Dividas registradas na spec: 4 CSS Modules em componentes; a barra superior repete o titulo que
+  o `PageHeader` ja mostra.
+
+**F05c (abrir o cadastro):** o roteiro de execucao dos 6 itens do dono, na ordem certa e com o
+comando de cada passo, esta em `docs/privado/roteiro-f05c-abrir-cadastro.md` (fora do git: descreve
+vulnerabilidade aberta e o repositorio e publico). O favicon 404 do painel saiu da F05c — era nosso,
+foi junto com esta onda.
+
 ## Estado em 02/12/2026 (tarde): a cotação desenhada, e um furo de privacidade fechado
 
 **A cotação (M5-10, decisão do dono).** A Nova desenhou cinco saídas para a outra metade do
