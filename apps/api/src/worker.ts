@@ -18,7 +18,7 @@
 import { checkDatabaseConnection, closePool, pool } from './db.js';
 import { env } from './env.js';
 import { createDispatchJobHandler, type DispatchJobDeps } from './dispatch/dispatch-job.js';
-import { handleExpireOfferJob } from './dispatch/expire-job.js';
+import { createExpireOfferJobHandler } from './dispatch/expire-job.js';
 import { handleSearchTimeoutJob } from './dispatch/search-timeout-job.js';
 import { MatrixMinuteBudget } from './dispatch/matrix.js';
 import { createJobRegistry } from './jobs/registry.js';
@@ -62,7 +62,7 @@ async function main(): Promise<void> {
 
   const registry = createJobRegistry();
   registry.register('dispatch', createDispatchJobHandler(dispatchJobDepsFromEnv()));
-  registry.register('expire_offer', handleExpireOfferJob);
+  registry.register('expire_offer', createExpireOfferJobHandler({ cityCode: GEO_CITY_CODE }));
   registry.register('search_timeout', handleSearchTimeoutJob);
 
   console.log(`[worker] no ar (NODE_ENV=${env.NODE_ENV}).`);

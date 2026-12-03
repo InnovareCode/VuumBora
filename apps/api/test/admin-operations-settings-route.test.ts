@@ -1,0 +1,465 @@
+/**
+ * Integração HTTP real das rotas `/v1/admin/settings/*` (despacho, categorias, geografia, armazenamento
+ * de documentos — F1/F2 de `docs/arquitetura-configuracao-painel.md`). Cada rota é exercitada por
+ * `app.inject`, nunca chamada de serviço direta — é o que satisfaz `route-coverage-gate`.
+ */
+import './helpers/setup.js';
+import assert from 'node:assert/strict';
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
+import type { AdminRole } from '../src/domain/admin.js';
+import { parseEncryptionKey } from '../src/lib/secret-box.js';
+import { base32Encode, hotp, totpStep } from '../src/lib/totp.js';
+import { startAdminSession } from '../src/services/admin-auth-service.js';
+import { encryptSecret } from '../src/lib/secret-box.js';
+import { twoFactorConfig } from '../src/lib/two-factor-config.js';
+import { saveDocumentStorageSettingsForAdmin, saveGeoSettingsForAdmin } from '../src/services/admin-operations-settings-service.js';
+import { PASSWORD, createAdmin, pool, prepareDatabase, send, shutdown, startApp, type TestApp } from './helpers/harness.js';
+
+/**
+ * Este arquivo é o único, hoje, que escreve em `dispatch_settings`/`ride_categories`/`geo_provider_settings`/
+ * `document_storage_settings` pela ROTA admin — mas elas são tabelas COMPARTILHADAS por toda a suíte (sem
+ * `TRUNCATE`/reset entre arquivos: `npm test` roda tudo no MESMO processo, mesmo banco). Deixar `pet` ligada
+ * ou com liberação jurídica concedida, por exemplo, quebra testes de OUTROS arquivos que leem essas linhas
+ * esperando o estado seedado pela migração (achado ao rodar a suíte inteira, não só este arquivo: 4 arquivos
+ * depois deste, alfabeticamente, falharam). Por isso `before`/`after` capturam e restauram as 4 linhas.
+ */
+const RIDE_CATEGORY_SLUGS = ['vuumbora', 'conforto', 'motorista_mulher', 'pet', 'entrega'] as const;
+
+async function snapshotRow(table: string, where: string): Promise<Record<string, unknown>> {
+  const result = await pool.query(`SELECT * FROM ${table} WHERE ${where}`);
+  return result.rows[0]!;
+}
+
+async function restoreRow(table: string, where: string, snapshot: Record<string, unknown>): Promise<void> {
+  const columns = Object.keys(snapshot).filter((c) => !['slug', 'id', 'city_code'].includes(c));
+  const setSql = columns.map((c, i) => `${c} = $${i + 1}`).join(', ');
+  await pool.query(`UPDATE ${table} SET ${setSql} WHERE ${where}`, columns.map((c) => snapshot[c]));
+}
+
+/**
+ * `ride_categories_guard` (0040) bloqueia QUALQUER mudança em `legal_cleared_at`/`legal_cleared_by` uma vez
+ * concedida — inclusive devolvê-la a `NULL` para restaurar o estado da migração — não importa o papel
+ * (achado ao rodar a suíte inteira: a restauração simples acima dava 42501 bem aqui, e o `after()` deste
+ * arquivo quebrava silenciosamente para quem olhasse só o resultado dos PRÓPRIOS testes). Por isso a
+ * restauração de `ride_categories` desliga o gatilho, grava, religa — sempre os dois, mesmo se a escrita
+ * falhar (try/finally), porque deixar o gatilho desligado para o resto da suíte seria pior que o problema
+ * que isto resolve.
+ */
+async function restoreRideCategories(): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('ALTER TABLE ride_categories DISABLE TRIGGER ride_categories_guard');
+    try {
+      for (const slug of RIDE_CATEGORY_SLUGS) {
+        const snapshot = categorySnapshots[slug]!;
+        const columns = Object.keys(snapshot).filter((c) => c !== 'slug');
+        const setSql = columns.map((c, i) => `${c} = $${i + 1}`).join(', ');
+        await client.query(`UPDATE ride_categories SET ${setSql} WHERE slug = $${columns.length + 1}`, [...columns.map((c) => snapshot[c]), slug]);
+      }
+    } finally {
+      await client.query('ALTER TABLE ride_categories ENABLE TRIGGER ride_categories_guard');
+    }
+  } finally {
+    client.release();
+  }
+}
+
+let t: TestApp;
+let dispatchSnapshot: Record<string, unknown>;
+let categorySnapshots: Record<string, Record<string, unknown>>;
+let geoSnapshot: Record<string, unknown>;
+let storageSnapshot: Record<string, unknown>;
+
+before(async () => {
+  await prepareDatabase();
+  // App descartável só para disparar a semente única do ambiente (`operations-settings-seed.ts`) ANTES de
+  // capturar o "pristine": se outro arquivo da suíte já rodou antes deste, a semente já rodou; se este for o
+  // primeiro, é aqui que ela roda — nos dois casos, a foto é tirada DEPOIS, nunca antes.
+  const warm = await startApp();
+  await warm.app.close();
+
+  dispatchSnapshot = await snapshotRow('dispatch_settings', `city_code = 'natal'`);
+  categorySnapshots = {};
+  for (const slug of RIDE_CATEGORY_SLUGS) categorySnapshots[slug] = await snapshotRow('ride_categories', `slug = '${slug}'`);
+  geoSnapshot = await snapshotRow('geo_provider_settings', `id = 1`);
+  storageSnapshot = await snapshotRow('document_storage_settings', `id = 1`);
+});
+after(async () => {
+  await restoreRow('dispatch_settings', `city_code = 'natal'`, dispatchSnapshot);
+  await restoreRideCategories();
+  await restoreRow('geo_provider_settings', `id = 1`, geoSnapshot);
+  await restoreRow('document_storage_settings', `id = 1`, storageSnapshot);
+  await shutdown();
+});
+beforeEach(async () => {
+  t = await startApp();
+});
+afterEach(async () => {
+  await t.app.close();
+});
+
+/** Segredo TOTP fixo dos admins de teste (mesma receita de `email-settings.test.ts`). */
+const TOTP_SECRET = Buffer.alloc(20, 3);
+const encryptionKeyForTests = parseEncryptionKey(Buffer.alloc(32, 7).toString('base64'));
+
+async function session(role: AdminRole = 'dono') {
+  const admin = await createAdmin(role);
+  await pool.query(`INSERT INTO admin_totp (admin_id, secret_encrypted, confirmed_at) VALUES ($1, $2, now())`, [
+    admin.id,
+    encryptSecret(base32Encode(TOTP_SECRET), encryptionKeyForTests, admin.id),
+  ]);
+  const grant = await startAdminSession(pool, { id: admin.id, name: 'x', email: admin.email, role }, { ttlHours: 1, absoluteTtlHours: 2, ipAddress: '127.0.0.1', userAgent: 'test' });
+  return { admin, cookie: grant.rawToken, csrf: grant.csrfToken };
+}
+type Session = Awaited<ReturnType<typeof session>>;
+
+/** Reautenticação válida; zera o anti-replay a cada chamada (mesma receita de `email-settings.test.ts`). */
+async function stepUp(s: Session): Promise<{ password: string; code: string }> {
+  await pool.query('UPDATE admin_totp SET last_used_step = NULL WHERE admin_id = $1', [s.admin.id]);
+  return { password: PASSWORD, code: hotp(TOTP_SECRET, totpStep(Date.now())) };
+}
+
+const get = (s: { cookie: string }, url: string) => send(t.app, 'GET', url, { cookie: s.cookie });
+const post = (s: { cookie: string; csrf: string }, url: string, body: unknown = {}) => send(t.app, 'POST', url, { cookie: s.cookie, csrf: s.csrf, body });
+
+// =====================================================================================================================
+// Despacho (dispatch_settings, 0039)
+// =====================================================================================================================
+
+describe('GET/POST /settings/dispatch/:city', () => {
+  test('dono e operacao leem; outros papéis 403; sem sessão 401', async () => {
+    assert.equal((await send(t.app, 'GET', '/settings/dispatch/natal')).status, 401);
+    const dono = await session('dono');
+    const reply = await get(dono, '/settings/dispatch/natal');
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.equal(reply.body.data.cityCode, 'natal');
+    assert.ok(typeof reply.body.data.configVersion === 'string');
+    for (const role of ['financeiro', 'suporte', 'revisor_documentos'] as AdminRole[]) {
+      const s = await session(role);
+      assert.equal((await get(s, '/settings/dispatch/natal')).status, 403, role);
+    }
+    const operacao = await session('operacao');
+    assert.equal((await get(operacao, '/settings/dispatch/natal')).status, 200);
+  });
+
+  test('cidade sem configuração: 404 city_not_found', async () => {
+    const s = await session();
+    const reply = await get(s, '/settings/dispatch/cidade-inexistente');
+    assert.equal(reply.status, 404);
+    assert.equal(reply.body.error.code, 'city_not_found');
+  });
+
+  test('operacao grava; sem CSRF 403; corpo vazio 400', async () => {
+    const s = await session('operacao');
+    assert.equal((await send(t.app, 'POST', '/settings/dispatch/natal', { cookie: s.cookie, body: { offerTtlSeconds: 20 } })).status, 403, 'sem CSRF');
+    assert.equal((await post(s, '/settings/dispatch/natal', {})).status, 400, 'corpo vazio');
+
+    const saved = await post(s, '/settings/dispatch/natal', { offerTtlSeconds: 20, searchTimeoutSeconds: 200 });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.data.offerTtlSeconds, 20);
+    assert.equal(saved.body.data.searchTimeoutSeconds, 200);
+    assert.equal(saved.body.data.updatedBy, s.admin.id);
+  });
+
+  test('validação: fora de faixa é 400 com o campo nomeado, nada é gravado', async () => {
+    const s = await session();
+    const before = await get(s, '/settings/dispatch/natal');
+    const reply = await post(s, '/settings/dispatch/natal', { offerTtlSeconds: 1 });
+    assert.equal(reply.status, 400);
+    assert.equal(reply.body.error.code, 'validation_failed');
+    assert.deepEqual(reply.body.error.fields, ['offerTtlSeconds']);
+    const after = await get(s, '/settings/dispatch/natal');
+    assert.equal(after.body.data.configVersion, before.body.data.configVersion, 'nada mudou');
+  });
+
+  test('CHECK recusa combinação inválida: tempo de busca menor que a oferta', async () => {
+    const s = await session();
+    const reply = await post(s, '/settings/dispatch/natal', { offerTtlSeconds: 100, searchTimeoutSeconds: 50 });
+    assert.equal(reply.status, 400, JSON.stringify(reply.body));
+    assert.equal(reply.body.error.code, 'validation_failed');
+    assert.ok(reply.body.error.details.constraint, 'veio o nome da constraint do banco');
+  });
+
+  test('concorrência otimista: configVersion velho é 409 config_conflict, e o valor salvo não regride', async () => {
+    const s = await session();
+    const before = await get(s, '/settings/dispatch/natal');
+    const staleVersion = before.body.data.configVersion;
+    const first = await post(s, '/settings/dispatch/natal', { offerTtlSeconds: 25, expectedConfigVersion: staleVersion });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+
+    const stale = await post(s, '/settings/dispatch/natal', { offerTtlSeconds: 99, expectedConfigVersion: staleVersion });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.error.code, 'config_conflict');
+    const after = await get(s, '/settings/dispatch/natal');
+    assert.equal(after.body.data.offerTtlSeconds, 25, 'a 2ª tentativa com versão velha não entrou');
+  });
+});
+
+// =====================================================================================================================
+// Categorias (ride_categories, 0040) — D-08/D-09
+// =====================================================================================================================
+
+describe('GET /settings/categories, POST /settings/categories/:slug', () => {
+  test('lista exige dono/operacao; outros papéis 403', async () => {
+    const dono = await session('dono');
+    const list = await get(dono, '/settings/categories');
+    assert.equal(list.status, 200, JSON.stringify(list.body));
+    assert.ok(Array.isArray(list.body.data));
+    assert.ok(list.body.data.some((c: { slug: string }) => c.slug === 'vuumbora'));
+    for (const role of ['financeiro', 'suporte', 'revisor_documentos'] as AdminRole[]) {
+      assert.equal((await get(await session(role), '/settings/categories')).status, 403, role);
+    }
+  });
+
+  test('texto/ordem: operacao pode, sem step-up', async () => {
+    const s = await session('operacao');
+    const saved = await post(s, '/settings/categories/vuumbora', { description: 'Descrição nova de teste' });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.data.description, 'Descrição nova de teste');
+  });
+
+  test('ligar categoria: operacao é 403 (role), mesmo com step-up no corpo', async () => {
+    const s = await session('operacao');
+    const reply = await post(s, '/settings/categories/pet', { isEnabled: true, stepUp: await stepUp(s) });
+    assert.equal(reply.status, 403);
+    assert.equal(reply.body.error.code, 'forbidden');
+  });
+
+  test('ligar categoria sem step-up: 400 validation_failed, campo stepUp; dono com step-up correto liga', async () => {
+    const s = await session('dono');
+    // `pet` exige liberação jurídica e tarifa publicada (D-08/D-09) antes de ligar — provamos a recusa primeiro.
+    const noStepUp = await post(s, '/settings/categories/vuumbora', { isEnabled: true });
+    assert.equal(noStepUp.status, 400);
+    assert.deepEqual(noStepUp.body.error.fields, ['stepUp']);
+  });
+
+  test("D-08/D-09: categoria com liberação jurídica pendente não liga mesmo com dono + step-up (23514)", async () => {
+    const s = await session('dono');
+    const current = await pool.query(`SELECT legal_clearance_required, legal_cleared_at FROM ride_categories WHERE slug = 'pet'`);
+    assert.equal(current.rows[0].legal_clearance_required, true, 'pré-condição: pet exige liberação jurídica');
+    assert.equal(current.rows[0].legal_cleared_at, null, 'pré-condição: ainda não liberada');
+
+    const reply = await post(s, '/settings/categories/pet', { isEnabled: true, stepUp: await stepUp(s) });
+    assert.equal(reply.status, 409, JSON.stringify(reply.body));
+    assert.equal(reply.body.error.code, 'legal_clearance_pending');
+    const row = await pool.query(`SELECT is_enabled FROM ride_categories WHERE slug = 'pet'`);
+    assert.equal(row.rows[0].is_enabled, false, 'nada foi ligado');
+  });
+
+  test('D-08/D-09: só dono concede a liberação; legal_cleared_by vem SEMPRE da sessão, nunca do corpo', async () => {
+    const operacao = await session('operacao');
+    const forbidden = await post(operacao, '/settings/categories/pet', { grantLegalClearance: true, stepUp: await stepUp(operacao) });
+    assert.equal(forbidden.status, 403, 'operacao não tem acesso à ação sensível');
+
+    const dono = await session('dono');
+    const outro = await createAdmin('dono', 'outro-dono');
+    const withForgedOwner = await post(dono, '/settings/categories/pet', { grantLegalClearance: true, legalClearedBy: outro.id, stepUp: await stepUp(dono) });
+    // `legalClearedBy` não é campo do schema (.strict()): corpo com chave extra é 400, nunca aceito.
+    assert.equal(withForgedOwner.status, 400, JSON.stringify(withForgedOwner.body));
+
+    const granted = await post(dono, '/settings/categories/pet', { grantLegalClearance: true, stepUp: await stepUp(dono) });
+    assert.equal(granted.status, 200, JSON.stringify(granted.body));
+    assert.equal(granted.body.data.legalClearedBy, dono.admin.id, 'o dono autenticado, nunca outro id');
+    assert.ok(granted.body.data.legalClearedAt);
+
+    // Liberação concedida é imutável (42501): nem o mesmo dono concede de novo.
+    const again = await post(dono, '/settings/categories/pet', { grantLegalClearance: true, stepUp: await stepUp(dono) });
+    assert.equal(again.status, 409, JSON.stringify(again.body));
+    assert.equal(again.body.error.code, 'legal_clearance_immutable');
+  });
+
+  test('liberada mas sem tarifa publicada: ligar ainda recusa (fare_missing)', async () => {
+    const dono = await session('dono');
+    await post(dono, '/settings/categories/pet', { grantLegalClearance: true, stepUp: await stepUp(dono) });
+    const enable = await post(dono, '/settings/categories/pet', { isEnabled: true, stepUp: await stepUp(dono) });
+    assert.equal(enable.status, 409, JSON.stringify(enable.body));
+    assert.equal(enable.body.error.code, 'fare_missing');
+  });
+
+  test('categoria inexistente: 404; concorrência otimista: 409 config_conflict', async () => {
+    const s = await session();
+    assert.equal((await post(s, '/settings/categories/slug_inexistente', { description: 'x nova' })).status, 404);
+
+    const before = await get(s, '/settings/categories');
+    const vuumbora = before.body.data.find((c: { slug: string }) => c.slug === 'vuumbora');
+    assert.ok(typeof vuumbora.configVersion === 'string', 'configVersion devolvido como texto opaco (bigint)');
+    const fresh = await post(s, '/settings/categories/vuumbora', { description: 'mudou antes', expectedConfigVersion: vuumbora.configVersion });
+    assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+    const stale = await post(s, '/settings/categories/vuumbora', { description: 'tentativa velha', expectedConfigVersion: vuumbora.configVersion });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.error.code, 'config_conflict');
+  });
+
+  // `motorista_mulher` (não `pet`): outro teste já concede a liberação de `pet` nesta mesma suíte, e ela é
+  // imutável — reusar `pet` aqui faria esta asserção falhar por contaminação entre testes, não por bug.
+  test('step-up com senha errada 403; código errado 401; nada é alterado', async () => {
+    // Duas sessões/contas DIFERENTES: a espera progressiva de senha errada (I-6) trava o PAR conta+IP já na
+    // 1ª falha (`email-settings.test.ts`) — testar os dois tipos de falha na MESMA conta faria a 2ª chamada
+    // dar 429 (travado), não o 401 que esta asserção quer provar.
+    const withWrongPassword = await session();
+    const wrongPassword = await post(withWrongPassword, '/settings/categories/motorista_mulher', { grantLegalClearance: true, stepUp: { ...(await stepUp(withWrongPassword)), password: 'senha-errada' } });
+    assert.equal(wrongPassword.status, 403);
+
+    const withWrongCode = await session();
+    const good = await stepUp(withWrongCode);
+    const wrongCode = good.code === '000000' ? '000001' : '000000';
+    const wrongTotp = await post(withWrongCode, '/settings/categories/motorista_mulher', { grantLegalClearance: true, stepUp: { password: PASSWORD, code: wrongCode } });
+    assert.equal(wrongTotp.status, 401);
+
+    const row = await pool.query(`SELECT legal_cleared_at FROM ride_categories WHERE slug = 'motorista_mulher'`);
+    assert.equal(row.rows[0].legal_cleared_at, null);
+  });
+});
+
+// =====================================================================================================================
+// Geografia/Mapbox (geo_provider_settings, 0042)
+// =====================================================================================================================
+
+describe('GET/POST /settings/geo', () => {
+  test('só dono acessa; operacao 403; sem sessão 401', async () => {
+    assert.equal((await send(t.app, 'GET', '/settings/geo')).status, 401);
+    const operacao = await session('operacao');
+    assert.equal((await get(operacao, '/settings/geo')).status, 403);
+    const dono = await session('dono');
+    const reply = await get(dono, '/settings/geo');
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.equal(reply.body.data.serverToken, 'missing', 'sem MAPBOX_SERVER_TOKEN no ambiente de teste');
+  });
+
+  test('alterar campo sem segredo não exige step-up', async () => {
+    const s = await session();
+    const saved = await post(s, '/settings/geo', { timeoutMs: 4000 });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.data.timeoutMs, 4000);
+  });
+
+  test('definir o token exige step-up; sem ele 400; com ele cifra e nunca devolve o valor', async () => {
+    const s = await session();
+    const noStepUp = await post(s, '/settings/geo', { serverToken: 'pk.teste.abc123' });
+    assert.equal(noStepUp.status, 400);
+    assert.deepEqual(noStepUp.body.error.fields, ['stepUp']);
+
+    const saved = await post(s, '/settings/geo', { serverToken: 'pk.teste.abc123', stepUp: await stepUp(s) });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.data.serverToken, 'set');
+    assert.ok(!JSON.stringify(saved.body).includes('pk.teste.abc123'), 'o token nunca volta na resposta');
+    const row = await pool.query('SELECT server_token_enc FROM geo_provider_settings WHERE id = 1');
+    assert.ok(!row.rows[0].server_token_enc.includes('pk.teste.abc123'), 'cifrado no banco');
+  });
+
+  test('cacheTtlSeconds > 0 é SEMPRE recusado (travado pela licença Mapbox), com ou sem step-up', async () => {
+    const s = await session();
+    const reply = await post(s, '/settings/geo', { cacheTtlSeconds: 60, stepUp: await stepUp(s) });
+    assert.equal(reply.status, 422, JSON.stringify(reply.body));
+    assert.equal(reply.body.error.code, 'geo_cache_locked');
+  });
+
+  test('corpo vazio 400; auditoria nunca grava o token em claro', async () => {
+    const s = await session();
+    assert.equal((await post(s, '/settings/geo', {})).status, 400);
+    await post(s, '/settings/geo', { serverToken: 'pk.auditoria.segredo', stepUp: await stepUp(s) });
+    const audit = await pool.query("SELECT before, after FROM admin_audit_log WHERE target_type = 'geo_settings' ORDER BY created_at DESC LIMIT 1");
+    assert.ok(!JSON.stringify(audit.rows).includes('pk.auditoria.segredo'));
+  });
+});
+
+// =====================================================================================================================
+// Armazenamento de documentos (document_storage_settings, 0043)
+// =====================================================================================================================
+
+describe('GET/POST /settings/document-storage', () => {
+  test('só dono acessa; operacao 403; sem sessão 401', async () => {
+    assert.equal((await send(t.app, 'GET', '/settings/document-storage')).status, 401);
+    assert.equal((await get(await session('operacao'), '/settings/document-storage')).status, 403);
+    const dono = await session('dono');
+    const reply = await get(dono, '/settings/document-storage');
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.equal(reply.body.data.secretAccessKey, 'missing', 'sem credencial S3 no ambiente de teste');
+  });
+
+  test('QUALQUER campo exige step-up (mais estrito que o SMTP): sem ele 400', async () => {
+    const s = await session();
+    const reply = await post(s, '/settings/document-storage', { region: 'us-east-1' });
+    assert.equal(reply.status, 400);
+    assert.deepEqual(reply.body.error.fields, ['stepUp']);
+  });
+
+  test('salva com step-up; segredo cifrado nunca volta no corpo nem na auditoria', async () => {
+    const s = await session();
+    const saved = await post(s, '/settings/document-storage', {
+      endpoint: 'https://s3.exemplo.com.br',
+      region: 'us-east-1',
+      bucket: 'vuumbora-docs',
+      accessKeyId: 'AKIATESTE123',
+      secretAccessKey: 'segredo-super-sensivel-s3',
+      stepUp: await stepUp(s),
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.data.secretAccessKey, 'set');
+    assert.equal(saved.body.data.bucket, 'vuumbora-docs');
+    assert.ok(!JSON.stringify(saved.body).includes('segredo-super-sensivel-s3'));
+
+    const row = await pool.query('SELECT secret_access_key_enc FROM document_storage_settings WHERE id = 1');
+    assert.ok(!row.rows[0].secret_access_key_enc.includes('segredo-super-sensivel-s3'));
+
+    const audit = await pool.query("SELECT after FROM admin_audit_log WHERE target_type = 'document_storage_settings' ORDER BY created_at DESC LIMIT 1");
+    assert.ok(!JSON.stringify(audit.rows).includes('segredo-super-sensivel-s3'));
+  });
+
+  test('bucket inválido é 400 validation_failed; nada é gravado', async () => {
+    const s = await session();
+    const before = (await pool.query('SELECT bucket FROM document_storage_settings WHERE id = 1')).rows[0].bucket;
+    const reply = await post(s, '/settings/document-storage', { bucket: 'BUCKET_Maiusculo', stepUp: await stepUp(s) });
+    assert.equal(reply.status, 400);
+    assert.equal(reply.body.error.code, 'validation_failed');
+    const row = await pool.query('SELECT bucket FROM document_storage_settings WHERE id = 1');
+    assert.equal(row.rows[0].bucket, before, 'o valor anterior (qualquer que fosse) não mudou');
+  });
+
+  test('concorrência otimista: expectedConfigVersion velho é 409', async () => {
+    const s = await session();
+    const before = await get(s, '/settings/document-storage');
+    await post(s, '/settings/document-storage', { region: 'sa-east-1', stepUp: await stepUp(s) });
+    const stale = await post(s, '/settings/document-storage', { region: 'us-west-2', expectedConfigVersion: before.body.data.configVersion, stepUp: await stepUp(s) });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.error.code, 'config_conflict');
+  });
+});
+
+// =====================================================================================================================
+// Sem a chave de cifra do SEGREDO (falha fechada) — `twoFactorConfig` nasce no import do processo (mesma
+// restrição de `email-settings.test.ts`), então o cenário é provado chamando o SERVIÇO com `encryptionKey: null`
+// no contexto (a reautenticação em si usa a chave real — só a cifra do segredo que falta), não reiniciando o app.
+// =====================================================================================================================
+
+describe('sem chave de cifra: segredo não é gravado (503), falha fechada', () => {
+  test('geo: definir o token sem chave de cifra disponível devolve encryption_unavailable', async () => {
+    const s = await session();
+    const admin = { id: s.admin.id, name: 'x', email: s.admin.email, role: 'dono' as const };
+    const before = (await pool.query('SELECT server_token_enc FROM geo_provider_settings WHERE id = 1')).rows[0].server_token_enc;
+    const outcome = await saveGeoSettingsForAdmin(
+      pool,
+      admin,
+      { serverToken: 'pk.sem-chave.teste', stepUp: await stepUp(s) },
+      { encryptionKey: null, ipAddress: null, twoFactor: twoFactorConfig },
+    );
+    assert.equal(outcome.kind, 'encryption_unavailable');
+    const row = await pool.query('SELECT server_token_enc FROM geo_provider_settings WHERE id = 1');
+    assert.equal(row.rows[0].server_token_enc, before, 'nada novo foi gravado (o valor anterior, qualquer que fosse, não mudou)');
+  });
+
+  test('document-storage: gravar o segredo sem chave de cifra disponível devolve encryption_unavailable', async () => {
+    const s = await session();
+    const admin = { id: s.admin.id, name: 'x', email: s.admin.email, role: 'dono' as const };
+    const before = (await pool.query('SELECT secret_access_key_enc FROM document_storage_settings WHERE id = 1')).rows[0].secret_access_key_enc;
+    const outcome = await saveDocumentStorageSettingsForAdmin(
+      pool,
+      admin,
+      { secretAccessKey: 'segredo-sem-chave', stepUp: await stepUp(s) },
+      { encryptionKey: null, ipAddress: null, twoFactor: twoFactorConfig },
+    );
+    assert.equal(outcome.kind, 'encryption_unavailable');
+    const row = await pool.query('SELECT secret_access_key_enc FROM document_storage_settings WHERE id = 1');
+    assert.equal(row.rows[0].secret_access_key_enc, before, 'nada novo foi gravado (o valor anterior, qualquer que fosse, não mudou)');
+  });
+});

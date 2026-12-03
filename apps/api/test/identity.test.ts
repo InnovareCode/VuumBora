@@ -459,6 +459,13 @@ describe('logout, /me e cabeçalhos', () => {
     assert.equal(meNoPhone.body.data.phone, null, 'ausente no cadastro = null, nunca string vazia');
   });
 
+  test('/me devolve a data de nascimento gravada no cadastro (pendência B2 do motorista, ficha M13)', async () => {
+    const driver = await registerAndLogin(uniqueEmail(), 'driver');
+    const me = await call('GET', '/v1/auth/me', { bearer: driver.accessToken });
+    assert.equal(me.status, 200);
+    assert.equal(me.body.data.birthDate, REGISTER_EXTRAS.birthDate, 'mesma data enviada no cadastro (registerAndLogin usa REGISTER_EXTRAS)');
+  });
+
   test('e-mail e telefone são EXCLUSIVOS de /me: login, register e logout-all não passaram a devolvê-los', async () => {
     const created = await registerAndLogin(uniqueEmail(), 'passenger', { phone: '84999990000' });
     const login = await call('POST', '/v1/auth/login', { body: { accountType: 'passenger', identifier: created.email, password: PASSWORD, device: DEVICE } });

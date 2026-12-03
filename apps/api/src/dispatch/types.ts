@@ -18,6 +18,20 @@ export interface DispatchSettingsRow {
   readonly supplyHighMinDrivers: number;
   /** C5b (N23, 0034): largura somada ao tempo do candidato mais próximo pra formar o máximo de `pickupEtaRangeS`. */
   readonly supplyEtaRangeWidthS: number;
+  /**
+   * Configuração editável pelo painel desde 03/12/2026 (`docs/arquitetura-configuracao-painel.md` §2.2,
+   * migração 0039) — antes eram constantes no código (`dispatch-job.ts`/`expire-job.ts`/`quote-service.ts`).
+   */
+  /** §3.3: janela exclusiva do favorito só vale até N min até o embarque (antes: FAVORITE_MAX_ETA_S). */
+  readonly favoriteMaxEtaS: number;
+  /** §3.3: e só se não for mais que N vezes o candidato mais próximo da fila normal (antes: FAVORITE_MAX_MULTIPLE_OF_NEAREST). */
+  readonly favoriteMaxMultiple: number;
+  /** N20: ofertas perdidas em SEQUÊNCIA até forçar o motorista offline (antes: MISSED_OFFERS_THRESHOLD em `expire-job.ts`). */
+  readonly missedOffersThreshold: number;
+  /** Teto de candidatos buscados por rodada de despacho (antes: CANDIDATE_LIMIT em `dispatch-job.ts`). */
+  readonly candidateLimit: number;
+  /** N9: validade da cotação de preço (antes: QUOTE_TTL_SECONDS em `domain/geo-fare-rules.ts`). */
+  readonly quoteTtlSeconds: number;
 }
 
 /** Motorista candidato (§3.2 passo 1): já filtrado por online, posição recente, categoria, exclusão e vaga livre. */

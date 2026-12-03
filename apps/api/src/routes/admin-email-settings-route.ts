@@ -19,10 +19,9 @@ import {
   sendTestEmail,
   TEST_EMAIL_LIMIT_PER_HOUR,
   type EmailSettingsContext,
-  type StepUpFailure,
 } from '../services/admin-email-settings-service.js';
 import { createSmtpMailer } from '../services/mailer.js';
-import { sendFactorFailure } from './admin-auth-http.js';
+import { sendStepUpFailure } from './admin-step-up-http.js';
 
 const requireOwner = requireAdminRole('dono');
 const requireOwnerMutation = [requireOwner, requireCsrfToken];
@@ -39,15 +38,6 @@ function fieldsOf(issues: readonly { path: readonly PropertyKey[] }[]): string[]
 /** A chave de cifra é a mesma do 2FA (ADMIN_TOTP_ENCRYPTION_KEY), com AAD próprio. */
 function contextOf(request: FastifyRequest): EmailSettingsContext {
   return { encryptionKey: twoFactorConfig.encryptionKey, ipAddress: request.ip, twoFactor: twoFactorConfig, log: request.log };
-}
-
-/** Falha da reautenticação: os mesmos códigos do restante do painel (`password_invalid`, `invalid_second_factor`, `account_locked`...). */
-function sendStepUpFailure(request: FastifyRequest, reply: FastifyReply, failure: StepUpFailure): void {
-  if (failure.kind === 'not_enrolled') {
-    reply.code(409).send({ ok: false, error: { code: 'two_factor_not_enrolled', message: 'Ative a verificação em duas etapas antes de alterar o e-mail.' } });
-    return;
-  }
-  sendFactorFailure(request, reply, failure);
 }
 
 export function registerAdminEmailSettingsRoutes(app: FastifyInstance): void {

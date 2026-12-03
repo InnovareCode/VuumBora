@@ -18,20 +18,18 @@ const DEFAULT_SETTINGS: DispatchSettingsRow = {
   // nunca o máximo — mesma razão da 0035.
   supplyRadiusKm: 3,
   supplyHighMinDrivers: 2, supplyEtaRangeWidthS: 180,
+  // Mesmos valores que eram constante fixa no código antes da 0039 (configuração editável pelo painel).
+  favoriteMaxEtaS: 600, favoriteMaxMultiple: 2, missedOffersThreshold: 2, candidateLimit: 10, quoteTtlSeconds: 300,
 };
 
-export async function findDispatchSettings(db: Queryable, cityCode: string): Promise<DispatchSettingsRow> {
-  const result = await db.query<{
-    offer_ttl_seconds: number; search_timeout_seconds: number; initial_radius_km: string; max_radius_km: string;
-    supply_radius_km: string; supply_high_min_drivers: number; supply_eta_range_width_s: number;
-  }>(
-    `SELECT offer_ttl_seconds, search_timeout_seconds, initial_radius_km, max_radius_km, supply_radius_km,
-            supply_high_min_drivers, supply_eta_range_width_s
-       FROM dispatch_settings WHERE city_code = $1`,
-    [cityCode],
-  );
-  const row = result.rows[0];
-  if (!row) return DEFAULT_SETTINGS;
+interface DispatchSettingsSqlRow {
+  offer_ttl_seconds: number; search_timeout_seconds: number; initial_radius_km: string; max_radius_km: string;
+  supply_radius_km: string; supply_high_min_drivers: number; supply_eta_range_width_s: number;
+  favorite_max_eta_s: number; favorite_max_multiple: string; missed_offers_threshold: number;
+  candidate_limit: number; quote_ttl_seconds: number;
+}
+
+function mapSettingsRow(row: DispatchSettingsSqlRow): DispatchSettingsRow {
   return {
     offerTtlSeconds: row.offer_ttl_seconds,
     searchTimeoutSeconds: row.search_timeout_seconds,
@@ -40,7 +38,117 @@ export async function findDispatchSettings(db: Queryable, cityCode: string): Pro
     supplyRadiusKm: Number(row.supply_radius_km),
     supplyHighMinDrivers: row.supply_high_min_drivers,
     supplyEtaRangeWidthS: row.supply_eta_range_width_s,
+    favoriteMaxEtaS: row.favorite_max_eta_s,
+    favoriteMaxMultiple: Number(row.favorite_max_multiple),
+    missedOffersThreshold: row.missed_offers_threshold,
+    candidateLimit: row.candidate_limit,
+    quoteTtlSeconds: row.quote_ttl_seconds,
   };
+}
+
+export async function findDispatchSettings(db: Queryable, cityCode: string): Promise<DispatchSettingsRow> {
+  const result = await db.query<DispatchSettingsSqlRow>(
+    `SELECT offer_ttl_seconds, search_timeout_seconds, initial_radius_km, max_radius_km, supply_radius_km,
+            supply_high_min_drivers, supply_eta_range_width_s, favorite_max_eta_s, favorite_max_multiple,
+            missed_offers_threshold, candidate_limit, quote_ttl_seconds
+       FROM dispatch_settings WHERE city_code = $1`,
+    [cityCode],
+  );
+  const row = result.rows[0];
+  return row ? mapSettingsRow(row) : DEFAULT_SETTINGS;
+}
+
+/** Visão ADMIN (painel): a mesma linha, mais a chave e o que o painel precisa para concorrência otimista/auditoria. */
+export interface DispatchSettingsAdminRow extends DispatchSettingsRow {
+  readonly cityCode: string;
+  readonly updatedAt: string;
+  readonly updatedBy: string | null;
+  readonly configVersion: string;
+}
+
+export async function findDispatchSettingsForAdmin(db: Queryable, cityCode: string): Promise<DispatchSettingsAdminRow | null> {
+  const result = await db.query<DispatchSettingsSqlRow & { city_code: string; updated_at: string; updated_by: string | null; config_version: string }>(
+    `SELECT offer_ttl_seconds, search_timeout_seconds, initial_radius_km, max_radius_km, supply_radius_km,
+            supply_high_min_drivers, supply_eta_range_width_s, favorite_max_eta_s, favorite_max_multiple,
+            missed_offers_threshold, candidate_limit, quote_ttl_seconds,
+            city_code, updated_at, updated_by, config_version
+       FROM dispatch_settings WHERE city_code = $1`,
+    [cityCode],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return { ...mapSettingsRow(row), cityCode: row.city_code, updatedAt: row.updated_at, updatedBy: row.updated_by, configVersion: row.config_version };
+}
+
+/** Mapa campo (camelCase do domínio) → coluna liberada pelo GRANT da 0039. Nunca `city_code`/`created_at`/`config_version`. */
+const DISPATCH_SETTINGS_COLUMNS: Readonly<Record<keyof DispatchSettingsPatch, string>> = {
+  offerTtlSeconds: 'offer_ttl_seconds',
+  searchTimeoutSeconds: 'search_timeout_seconds',
+  initialRadiusKm: 'initial_radius_km',
+  maxRadiusKm: 'max_radius_km',
+  supplyRadiusKm: 'supply_radius_km',
+  supplyHighMinDrivers: 'supply_high_min_drivers',
+  supplyEtaRangeWidthS: 'supply_eta_range_width_s',
+  favoriteMaxEtaS: 'favorite_max_eta_s',
+  favoriteMaxMultiple: 'favorite_max_multiple',
+  missedOffersThreshold: 'missed_offers_threshold',
+  candidateLimit: 'candidate_limit',
+  quoteTtlSeconds: 'quote_ttl_seconds',
+};
+
+export type DispatchSettingsPatch = Partial<DispatchSettingsRow>;
+
+export type UpdateDispatchSettingsOutcome =
+  | { readonly kind: 'ok'; readonly row: DispatchSettingsAdminRow }
+  | { readonly kind: 'not_found' }
+  /** Nenhum campo no corpo (nada a fazer) — distinto de `not_found` para a rota não confundir os dois 404/400. */
+  | { readonly kind: 'empty_patch' }
+  /** `expectedConfigVersion` não bate com o que está gravado agora: outra aba salvou primeiro. */
+  | { readonly kind: 'conflict' }
+  /** CHECK recusou (ex.: interdependência `search_timeout_seconds >= offer_ttl_seconds`, 0027/0035). */
+  | { readonly kind: 'rejected'; readonly constraint: string | null };
+
+interface PgError { code?: string; constraint?: string }
+
+/**
+ * `UPDATE ... WHERE city_code = $1 [AND config_version = $N]` — SET dinâmico só com as colunas do GRANT
+ * (nunca monta SQL com texto vindo do cliente: a lista de colunas é SEMPRE `DISPATCH_SETTINGS_COLUMNS`,
+ * nunca uma chave arbitrária do corpo). Zero linhas afetadas por causa do `expectedConfigVersion` é
+ * `conflict`; zero linhas porque a cidade não existe é `not_found` (uma leitura extra separa os dois).
+ */
+export async function updateDispatchSettingsForAdmin(
+  db: Queryable,
+  cityCode: string,
+  patch: DispatchSettingsPatch,
+  adminId: string,
+  expectedConfigVersion?: bigint,
+): Promise<UpdateDispatchSettingsOutcome> {
+  const entries = Object.entries(patch) as [keyof DispatchSettingsPatch, number][];
+  if (entries.length === 0) return { kind: 'empty_patch' };
+
+  const setSql = entries.map(([field], i) => `${DISPATCH_SETTINGS_COLUMNS[field]} = $${i + 3}`).join(', ');
+  const values: unknown[] = [cityCode, adminId, ...entries.map(([, v]) => v)];
+  let sql = `UPDATE dispatch_settings SET ${setSql}, updated_by = $2 WHERE city_code = $1`;
+  if (expectedConfigVersion !== undefined) {
+    sql += ` AND config_version = $${values.length + 1}`;
+    values.push(expectedConfigVersion);
+  }
+
+  let result;
+  try {
+    result = await db.query(sql, values);
+  } catch (err) {
+    const pg = typeof err === 'object' && err !== null ? (err as PgError) : {};
+    if (pg.code === '23514') return { kind: 'rejected', constraint: pg.constraint ?? null };
+    throw err;
+  }
+  if (result.rowCount === 0) {
+    const exists = await findDispatchSettingsForAdmin(db, cityCode);
+    if (!exists) return { kind: 'not_found' };
+    return { kind: 'conflict' };
+  }
+  const row = await findDispatchSettingsForAdmin(db, cityCode);
+  return { kind: 'ok', row: row! };
 }
 
 export async function listExcludedDriverIds(db: Queryable, tripId: string): Promise<readonly string[]> {

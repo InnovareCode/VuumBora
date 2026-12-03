@@ -14,10 +14,11 @@ import { loadLegalConfig } from './lib/legal-config.js';
 import { defaultRouteCoverageLogPath, recordRouteHit, routeCoverageEnabled } from './lib/route-coverage-log.js';
 import { twoFactorConfig } from './lib/two-factor-config.js';
 import { describeErrorForLog } from './lib/safe-error.js';
-import { documentStorageFromEnv, type DocumentStorageSetup } from './lib/document-storage-config.js';
+import { documentStorageFromEnv, loadDocumentStorageConfig, type DocumentStorageSetup } from './lib/document-storage-config.js';
 import { loadGeoConfig } from './lib/geo-config.js';
 import { loadHomologationFlags } from './lib/homologation-flags.js';
 import { createMapboxProvider } from './lib/mapbox.js';
+import { seedDocumentStorageSettingsFromEnvOnce, seedGeoProviderSettingsFromEnvOnce } from './lib/operations-settings-seed.js';
 import { registerAuthRoutes } from './routes/auth-route.js';
 import { createSmtpMailer } from './services/mailer.js';
 import { registerAdminAuthRoutes } from './routes/admin-auth-route.js';
@@ -25,6 +26,7 @@ import { registerAdminTwoFactorRoutes } from './routes/admin-two-factor-route.js
 import { registerAdminEmailSettingsRoutes } from './routes/admin-email-settings-route.js';
 import { registerAdminDriverApplicationRoutes } from './routes/admin-driver-application-route.js';
 import { registerAdminDocumentReviewRoutes } from './routes/admin-document-review-route.js';
+import { registerAdminOperationsSettingsRoutes } from './routes/admin-operations-settings-route.js';
 import { registerAdminUserActivationRoute, registerAdminUserRoutes } from './routes/admin-user-route.js';
 import { registerDriverApplicationRoute } from './routes/driver-application-route.js';
 import { registerDriverRoutes } from './routes/driver-route.js';
@@ -224,6 +226,22 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // Geografia e cotação: configuração ausente ou errada não derruba o boot (falha fechada nas rotas). O aviso leva só NOMES.
   const geo = options.geo ?? geoSetupFromEnv(app);
 
+  // Semente ÚNICA do ambiente nas tabelas do painel (F2, `lib/operations-settings-seed.ts`) — só no caminho
+  // REAL do ambiente (testes que injetam `options.geo`/`options.documents` não passam por aqui, de propósito:
+  // eles não estão testando o boot). Nunca derruba o boot; falha só vira log.
+  if (options.geo === undefined) {
+    await seedGeoProviderSettingsFromEnvOnce(
+      pool,
+      geo.config,
+      { matrixTimeoutMs: env.DISPATCH_MATRIX_TIMEOUT_MS, matrixPerMinute: env.DISPATCH_MATRIX_PER_MINUTE },
+      twoFactorConfig.encryptionKey,
+      app.log,
+    );
+  }
+  if (options.documents === undefined) {
+    await seedDocumentStorageSettingsFromEnvOnce(pool, loadDocumentStorageConfig(), twoFactorConfig.encryptionKey, app.log);
+  }
+
   // ANTES de qualquer `register`: o hook só vê as rotas registradas depois dele e é herdado pelos contextos filhos.
   if (options.onRoute) app.addHook('onRoute', options.onRoute);
   options.rootHooksForTest?.(app);
@@ -378,6 +396,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     });
     // Operação ao vivo da corrida (M5, fatia C4, N18): dono/operacao.
     registerAdminTripRoutes(instance, { pool, log: instance.log });
+    // Configuração operacional do painel (F1/F2): despacho, categorias, geografia/Mapbox, armazenamento.
+    registerAdminOperationsSettingsRoutes(instance);
   }, { prefix: '/v1/admin' });
 
   return app;

@@ -111,4 +111,6 @@ export interface AccountProfile extends AccountSummary {
   readonly email: string;
   readonly emailVerified: boolean;
   readonly phone: string | null;
+  /** `YYYY-MM-DD` (fuso do banco é irrelevante para uma data pura) ou `null` — conta pode não ter ainda (passageiro). */
+  readonly birthDate: string | null;
 }

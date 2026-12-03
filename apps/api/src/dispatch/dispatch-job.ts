@@ -33,11 +33,6 @@ import {
 
 /** Reagendar em 5 s (§3.2 passo 5: "sem candidato, reagenda dispatch em 5s"). */
 const NO_CANDIDATE_RETRY_MS = 5_000;
-/** §3.3: janela exclusiva do favorito só vale até 10 min até o embarque. */
-const FAVORITE_MAX_ETA_S = 10 * 60;
-/** §3.3: e só se não for mais que o dobro do candidato mais próximo da fila normal. */
-const FAVORITE_MAX_MULTIPLE_OF_NEAREST = 2;
-const CANDIDATE_LIMIT = 10;
 
 export interface DispatchJobDeps {
   readonly cityCode: string;
@@ -91,7 +86,7 @@ export function createDispatchJobHandler(deps: DispatchJobDeps) {
       originLng: origin.lng,
       radiusKm,
       excludeDriverIds: normalExclusion,
-      limit: CANDIDATE_LIMIT,
+      limit: settings.candidateLimit,
     });
 
     if (!favorite && normalCandidates.length === 0) {
@@ -112,8 +107,8 @@ export function createDispatchJobHandler(deps: DispatchJobDeps) {
     let chosen: { readonly candidate: CandidateRow; readonly isFavorite: boolean; readonly estimate: MatrixEstimate } | null = null;
     if (favorite && favoriteEstimate) {
       const nearestEtaS = normalWithEta[0]?.estimate.durationS;
-      const withinWindow = favoriteEstimate.durationS <= FAVORITE_MAX_ETA_S;
-      const withinMultiple = nearestEtaS === undefined || favoriteEstimate.durationS <= FAVORITE_MAX_MULTIPLE_OF_NEAREST * nearestEtaS;
+      const withinWindow = favoriteEstimate.durationS <= settings.favoriteMaxEtaS;
+      const withinMultiple = nearestEtaS === undefined || favoriteEstimate.durationS <= settings.favoriteMaxMultiple * nearestEtaS;
       if (withinWindow && withinMultiple) chosen = { candidate: favorite, isFavorite: true, estimate: favoriteEstimate };
     }
     if (!chosen) {

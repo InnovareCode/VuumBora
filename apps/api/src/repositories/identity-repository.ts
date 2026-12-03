@@ -26,10 +26,10 @@ function toSummary(row: AccountRow): AccountSummary {
   return { id: row.id, publicId: row.public_id, fullName: row.full_name, accountType: row.account_type };
 }
 
-interface AccountProfileRow extends AccountRow { email: string; email_verified_at: Date | null; phone: string | null }
+interface AccountProfileRow extends AccountRow { email: string; email_verified_at: Date | null; phone: string | null; birth_date: string | null }
 
 function toProfile(row: AccountProfileRow): AccountProfile {
-  return { ...toSummary(row), email: row.email, emailVerified: row.email_verified_at !== null, phone: row.phone };
+  return { ...toSummary(row), email: row.email, emailVerified: row.email_verified_at !== null, phone: row.phone, birthDate: row.birth_date };
 }
 
 export interface RegisteredAccount {
@@ -153,10 +153,17 @@ export async function findPasswordHash(db: Queryable, accountId: string): Promis
   return result.rows[0]?.password_hash ?? null;
 }
 
-/** Só para `GET /v1/auth/me`: além do resumo, e-mail, se está verificado e telefone (dado pessoal, dono vendo a si mesmo). */
+/**
+ * Só para `GET /v1/auth/me`: além do resumo, e-mail, se está verificado, telefone e data de nascimento
+ * (dado pessoal, dono vendo a si mesmo). `birthDate` ganhou uso real em 03/12/2026: é o que a tela
+ * "Dados pessoais" do motorista (`apps/driver/app/(app)/perfil/dados.tsx`, pendência B2) mostra —
+ * mesmo formato `to_char(..., 'YYYY-MM-DD')` já usado em `document-review-repository.ts`.
+ */
 export async function findAccountProfileById(db: Queryable, accountId: string): Promise<AccountProfile | null> {
   const result = await db.query<AccountProfileRow>(
-    `SELECT a.id, a.public_id, a.full_name, a.account_type, a.email, a.email_verified_at, a.phone FROM accounts a WHERE a.id = $1`,
+    `SELECT a.id, a.public_id, a.full_name, a.account_type, a.email, a.email_verified_at, a.phone,
+            to_char(a.birth_date, 'YYYY-MM-DD') AS birth_date
+       FROM accounts a WHERE a.id = $1`,
     [accountId],
   );
   return result.rows[0] ? toProfile(result.rows[0]) : null;

@@ -35,8 +35,9 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Pool } from 'pg';
+import { findDispatchSettings } from '../dispatch/repository.js';
 import { UNKNOWN_SUPPLY_ESTIMATE, type SupplyAvailability, type SupplyEstimate, type SupplyEstimator } from '../dispatch/estimate-supply.js';
-import { computeFare, isFareVersionQuotable, isPointInServiceArea, MIN_ROUTE_DISTANCE_M, QUOTE_TTL_SECONDS } from '../domain/geo-fare-rules.js';
+import { computeFare, isFareVersionQuotable, isPointInServiceArea, MIN_ROUTE_DISTANCE_M } from '../domain/geo-fare-rules.js';
 import type { LatLng } from '../domain/geo-search.js';
 import type { GeoConfig } from '../lib/geo-config.js';
 import { GeoProviderError, type GeoProvider } from '../lib/mapbox.js';
@@ -127,7 +128,9 @@ export function createQuoteService(deps: QuoteServiceDeps): QuoteService {
     const client = await deps.pool.connect();
     try {
       await client.query('BEGIN');
-      const expiresAt = new Date((await databaseNow(client)).getTime() + QUOTE_TTL_SECONDS * 1000);
+      // Configuração editável pelo painel desde 03/12/2026 (antes: constante QUOTE_TTL_SECONDS fixa).
+      const { quoteTtlSeconds } = await findDispatchSettings(client, GEO_CITY_CODE);
+      const expiresAt = new Date((await databaseNow(client)).getTime() + quoteTtlSeconds * 1000);
       const expiresAtIso = expiresAt.toISOString();
       const issued: IssuedQuote[] = [];
       const rows: QuoteRow[] = [];

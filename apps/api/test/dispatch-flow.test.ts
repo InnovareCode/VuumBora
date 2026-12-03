@@ -25,7 +25,7 @@ import { pool as apiPool, shutdown } from './helpers/harness.js';
 import { insertAccount } from './helpers/legal-kit.js';
 import { OWNER_DATABASE_URL } from './helpers/runtime-role-env.js';
 import { createDispatchJobHandler, type DispatchJobDeps } from '../src/dispatch/dispatch-job.js';
-import { handleExpireOfferJob } from '../src/dispatch/expire-job.js';
+import { createExpireOfferJobHandler } from '../src/dispatch/expire-job.js';
 import { handleSearchTimeoutJob } from '../src/dispatch/search-timeout-job.js';
 import { acceptOffer, declineOffer, getCurrentOffer } from '../src/dispatch/offer-service.js';
 import { setAvailabilityPersisted } from '../src/dispatch/availability-service.js';
@@ -43,6 +43,7 @@ const DEPS: DispatchJobDeps = { cityCode: 'natal', matrix: null }; // sem token:
  * `decline`/`expire_offer`/`search_timeout` tiverem enfileirado (o próximo `dispatch`, por exemplo) — prova
  * a fiação de verdade (registro de handlers igual ao de `worker.ts`), não só a função isolada.
  */
+const handleExpireOfferJob = createExpireOfferJobHandler({ cityCode: DEPS.cityCode });
 const jobRegistry = createJobRegistry();
 jobRegistry.register('dispatch', createDispatchJobHandler(DEPS));
 jobRegistry.register('expire_offer', handleExpireOfferJob);

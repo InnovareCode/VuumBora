@@ -4,6 +4,10 @@
  */
 import { z } from 'zod';
 import type { EnvSmtp } from '../lib/email-env.js';
+import { stepUpSchema } from './step-up.js';
+
+export { stepUpSchema };
+export type { StepUpInput } from './step-up.js';
 
 export type FieldSource = 'panel' | 'env' | 'unset';
 
@@ -94,20 +98,6 @@ const fromField = z.preprocess(
     .refine((v) => parseMailbox(v) !== null, 'Remetente inválido. Use "Nome <email@dominio>" ou "email@dominio".')
     .nullable(),
 );
-
-/**
- * Reautenticação exigida para alterar o SMTP (revisão S1 rodada 2, I-2): a
- * senha ATUAL do dono e um código TOTP dele. O nome é `stepUp` (e não
- * `password`) porque `password`, neste corpo, é a senha do servidor SMTP.
- */
-export const stepUpSchema = z
-  .object({
-    password: z.string().min(1).max(200),
-    code: z.string().trim().min(6).max(32),
-  })
-  .strict();
-
-export type StepUpInput = z.infer<typeof stepUpSchema>;
 
 /**
  * Corpo de "salvar". Os quatro campos de texto descrevem o estado inteiro do

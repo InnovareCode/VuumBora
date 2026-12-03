@@ -110,7 +110,16 @@ export function isPointInServiceArea(point: PointLatLng, area: Pick<ServiceArea,
 // Cotação (N8, N9)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** Validade de uma cotação (N9: 5 minutos). O CHECK `fare_quotes_ttl` da 0026 aceita até 305 s. */
+/**
+ * Validade PADRÃO de uma cotação (N9: 5 minutos) — usada quando a cidade não tem linha em
+ * `dispatch_settings` (`dispatch/repository.ts::DEFAULT_SETTINGS`). Desde 03/12/2026 (configuração
+ * editável pelo painel, migração 0039) o valor OPERACIONAL é `dispatch_settings.quote_ttl_seconds`,
+ * lido em `quote-service.ts` — este export existe só para a paridade com `@vuumbora/domain`
+ * (`geo-fare-rules-parity.test.ts`) e como teto de fato: o CHECK `fare_quotes_ttl` (0026) recusa
+ * `expires_at` mais de 305 s depois de `created_at`, mais estrito que o CHECK de faixa da própria
+ * 0039 (60..900) — por isso a rota admin (`admin-operations-settings-route.ts`) limita a 60..300,
+ * nunca repassa o teto solto da coluna.
+ */
 export const QUOTE_TTL_SECONDS = 300;
 
 /** Abaixo disto a rota é curta demais para uma corrida (`422 route_too_short`). Igual ao padrão do mock do K0. */
