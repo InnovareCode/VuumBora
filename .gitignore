@@ -35,3 +35,6 @@ docs/prints/runway/
 
 # Material bruto do site cinematografico: revisao nunca vai para o deploy
 site-cine/revisao/
+
+# capturas de QA (nao versionar)
+.saida/

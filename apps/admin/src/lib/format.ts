@@ -20,3 +20,12 @@ export function formatTristate(value: boolean | null): string {
   if (value === null) return 'Não informado';
   return value ? 'Sim' : 'Não';
 }
+
+/**
+ * UUID encurtado para exibição (ex. tabela de corridas, C15) — o servidor só devolve o ID da conta de
+ * passageiro/motorista, sem nome. `CopyButton` continua operando sobre o valor INTEIRO; isto é só o
+ * texto visível.
+ */
+export function formatShortId(id: string): string {
+  return id.length <= 8 ? id : `${id.slice(0, 8)}…`;
+}

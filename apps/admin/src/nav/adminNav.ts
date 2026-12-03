@@ -1,6 +1,7 @@
-import { FileCheck2, Mail, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import { FileCheck2, Mail, Radio, ShieldCheck, UserCheck, Users } from 'lucide-react';
 import type { AdminRole } from '../api/types';
 import { DOCUMENT_REVIEW_ROLES } from '../api/documentReviewTypes';
+import { ADMIN_TRIP_ROLES } from '../api/adminTripTypes';
 import type { NavGroup, NavItem } from './types';
 import { filterNavForRole, flattenNav, matchNavItem } from './types';
 
@@ -44,6 +45,23 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         // O detalhe do motorista mora DENTRO deste prefixo (`/document-reviews/drivers/:id`) de propósito: a
         // tela de acesso negado do `AppShell` casa por prefixo e cobre as duas rotas.
         roles: DOCUMENT_REVIEW_ROLES,
+      },
+    ],
+  },
+  {
+    title: 'Operação',
+    items: [
+      {
+        label: 'Corridas ao vivo',
+        href: '/trips',
+        icon: Radio,
+        hint: 'Corridas em andamento agora: linha do tempo e saída administrativa',
+        // Espelha `requireTripOpsAccess` (`requireAdminRole('dono', 'operacao')`) em
+        // apps/api/src/trips/admin-route.ts. O servidor devolve 403 para os demais; isto só evita
+        // oferecer uma porta que o papel não abre. Grupo depois de "Motoristas" DE PROPÓSITO: a
+        // primeira área de `dono`/`operacao` continua sendo o pré-cadastro (`homePathForRole`) — não
+        // pedido nesta entrega mudar a tela de pós-login, só acrescentar a rota ao menu.
+        roles: ADMIN_TRIP_ROLES,
       },
     ],
   },

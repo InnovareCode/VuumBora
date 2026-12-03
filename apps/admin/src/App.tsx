@@ -44,6 +44,10 @@ const DocumentReviewDriverPage = lazy(() =>
   import('./pages/DocumentReviewDriverPage').then((m) => ({ default: m.DocumentReviewDriverPage })),
 );
 
+// Operação ao vivo (C15): só `dono`/`operacao` abrem, e não é a primeira tela de ninguém — lazy por rota.
+const ActiveTripsPage = lazy(() => import('./pages/ActiveTripsPage').then((m) => ({ default: m.ActiveTripsPage })));
+const TripDetailPage = lazy(() => import('./pages/TripDetailPage').then((m) => ({ default: m.TripDetailPage })));
+
 /**
  * Rota de layout: decide entre checando/deslogado/logado e, só quando
  * logado, monta `<AppShell/>` (que renderiza `<Outlet/>`). Por ser uma rota
@@ -101,6 +105,22 @@ export function App() {
           element={
             <Suspense fallback={<LoadingState label="Carregando…" />}>
               <DocumentReviewDriverPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/trips"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <ActiveTripsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/trips/:id"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <TripDetailPage />
             </Suspense>
           }
         />
