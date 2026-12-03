@@ -169,6 +169,13 @@ describe('categorias de corrida (decisão 13, D-08/D-09)', () => {
 
   test('ligar categoria SEM valor na tarifa vigente é recusado; com a versão publicada antes, liga', async () => {
     await inOwnerTx(async (c) => {
+      // 'pet' é D-08/D-09 (0040) e, desde 03/12, o gatilho confere a liberação jurídica ANTES da tarifa —
+      // as duas regras são 23514, e é a ordem que torna o NOME da regra confiável (sem ela, a prova do
+      // operador em scripts/conferir-papel-api.mjs ficava vazia). Este teste foca o portão da TARIFA, então
+      // concede a liberação primeiro; senão mediria a outra regra. A recusa SEM liberação é provada no
+      // teste "0040 (D-08/D-09)", que faz o ciclo completo.
+      const dono = await admin(c, 'dono');
+      await c.query(`UPDATE ride_categories SET legal_cleared_at = now(), legal_cleared_by = $1 WHERE slug = 'pet'`, [dono]);
       await rejectsInTx(c, `UPDATE ride_categories SET is_enabled = true WHERE slug = 'pet'`, [], '23514', 'ride_categories_enabled_has_fare');
       await publishedVersion(c, { rates: [...RATES, { slug: 'pet', base: 500, perKm: 170, perMinute: 28, minimum: 950 }] });
       await c.query(`UPDATE ride_categories SET is_enabled = true WHERE slug = 'pet'`);
@@ -176,12 +183,72 @@ describe('categorias de corrida (decisão 13, D-08/D-09)', () => {
     });
   });
 
-  test('a API não liga nem cria categoria (42501), e o catálogo não se trunca', async () => {
-    await rejectsWith(pool.query(`UPDATE ride_categories SET is_enabled = true WHERE slug = 'motorista_mulher'`), '42501');
+  // Regressão do achado da Íris (03/12/2026): 'pet' está travada por D-08/D-09 E não tem tarifa publicada —
+  // as duas regras do gatilho recusariam, e as duas são 23514. Quem confere só o SQLSTATE não vê diferença,
+  // e foi assim que a prova do operador passou a imprimir [OK] com a regra jurídica REMOVIDA. A ordem do
+  // gatilho é a garantia: a jurídica vem primeiro, então a recusa carrega o nome dela. Se alguém inverter a
+  // ordem de novo, este teste fica vermelho.
+  test('0040: categoria travada por D-08/D-09 e SEM tarifa recusa pela regra JURÍDICA, não pela da tarifa', async () => {
+    await inOwnerTx(async (c) => {
+      await rejectsInTx(c, `UPDATE ride_categories SET is_enabled = true WHERE slug = 'pet'`, [], '23514', 'ride_categories_legal_clearance_cleared');
+    });
+  });
+
+  test('a API não cria categoria (42501), e o catálogo não se trunca', async () => {
     await rejectsWith(pool.query(`INSERT INTO ride_categories (slug, name, description, seats, kind, carries_passenger, sort_order) VALUES ('moto', 'Moto', 'Moto.', 1, 'base_tier', true, 60)`), '42501');
     for (const table of ['ride_categories', 'service_areas', 'curated_places', 'fare_rule_versions', 'fare_rule_rates']) {
       await rejectsWith(owner.query(`TRUNCATE ${table} CASCADE`), '42501');
     }
+  });
+
+  // 0040 (decisão do dono, 03/12/2026): a API GANHOU GRANT em is_enabled — ligar categoria comum pela API
+  // não é mais 42501. A proteção de D-08/D-09 (motorista_mulher/pet/entrega sem parecer jurídico) virou
+  // regra de GATILHO (23514), independente de privilégio. Ciclo completo nesta transação (tudo desfeito
+  // no fim, inclusive a tarifa de 'pet' publicada aqui): liga categoria comum, recusa 'pet' sem liberação
+  // (mesmo com tarifa, mesmo para o dono), recusa o autor errado, dono concede, aí liga; liberação é
+  // definitiva.
+  test('0040 (D-08/D-09): a API liga categoria comum; "pet" fica recusada sem liberação jurídica; só o dono concede (gatilho); depois de concedida, liga; liberação é definitiva', async () => {
+    await inOwnerTx(async (c) => {
+      const donoId = await admin(c, 'dono');
+      const staffId = await admin(c, 'operacao');
+      await publishedVersion(c, { rates: [...RATES, { slug: 'pet', base: 500, perKm: 170, perMinute: 28, minimum: 950 }] });
+
+      await c.query('SET LOCAL ROLE vuumbora_api');
+
+      // Categoria comum (sem legal_clearance_required): desliga e religa funcionam de ponta a ponta.
+      await c.query(`UPDATE ride_categories SET is_enabled = false WHERE slug = 'conforto'`);
+      await c.query(`UPDATE ride_categories SET is_enabled = true WHERE slug = 'conforto'`);
+      assert.equal(
+        (await c.query(`SELECT is_enabled FROM ride_categories WHERE slug = 'conforto'`)).rows[0]?.is_enabled,
+        true,
+      );
+
+      // 'pet' tem tarifa mas é D-08/D-09: sem liberação jurídica, a API (mesmo com GRANT em is_enabled) é recusada.
+      await rejectsInTx(c, `UPDATE ride_categories SET is_enabled = true WHERE slug = 'pet'`, [], '23514', 'ride_categories_legal_clearance_cleared');
+
+      // Autor errado (operação, não dono) é recusado pelo GATILHO, não só pela rota.
+      await rejectsInTx(
+        c,
+        `UPDATE ride_categories SET legal_cleared_at = now(), legal_cleared_by = $1 WHERE slug = 'pet'`,
+        [staffId],
+        '42501',
+        'ride_categories_legal_cleared_by_role',
+      );
+
+      // O dono concede — e SÓ a liberação ainda não liga a categoria (são ações separadas).
+      await c.query(`UPDATE ride_categories SET legal_cleared_at = now(), legal_cleared_by = $1 WHERE slug = 'pet'`, [donoId]);
+      assert.equal((await c.query(`SELECT is_enabled FROM ride_categories WHERE slug = 'pet'`)).rows[0]?.is_enabled, false);
+
+      // Agora liga: tarifa + liberação jurídica, as duas.
+      await c.query(`UPDATE ride_categories SET is_enabled = true WHERE slug = 'pet'`);
+      assert.equal((await c.query(`SELECT is_enabled FROM ride_categories WHERE slug = 'pet'`)).rows[0]?.is_enabled, true);
+
+      // Liberação concedida é definitiva: nem o dono, nem a API, mudam de novo.
+      // clock_timestamp() (não now()): dentro da MESMA transação, now() sempre devolve o início dela — um
+      // segundo UPDATE com now() repetiria o MESMO valor já gravado e o gatilho não veria mudança nenhuma.
+      await rejectsInTx(c, `UPDATE ride_categories SET legal_cleared_at = clock_timestamp() WHERE slug = 'pet'`, [], '42501');
+      await rejectsInTx(c, `UPDATE ride_categories SET legal_cleared_by = $1 WHERE slug = 'pet'`, [staffId], '42501');
+    });
   });
 });
 

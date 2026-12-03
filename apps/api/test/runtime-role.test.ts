@@ -60,6 +60,8 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   document_rejection_reasons: [],
   document_requirement_versions: [],
   document_requirements: [],
+  // 0043 (configuração editável, F2): singleton semeado VAZIO pela migração; o boot semeia por UPDATE (nunca INSERT).
+  document_storage_settings: ['UPDATE'],
   document_types: [],
   driver_applications: ['INSERT', 'UPDATE'],
   // 0028 (C2): candidatura/opt-in por categoria modifier — nasce e muda de estado, nunca é apagada.
@@ -80,6 +82,8 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   // 0026 (G1): valores da tarifa só entram (no rascunho); a versão a API cria e publica (o gatilho limita o UPDATE ao rascunho).
   fare_rule_rates: ['INSERT'],
   fare_rule_versions: ['INSERT', 'UPDATE'],
+  // 0042 (configuração editável, F2): singleton semeado VAZIO pela migração; o boot semeia por UPDATE (nunca INSERT).
+  geo_provider_settings: ['UPDATE'],
   // 0027 (C1): chave de idempotência — a API grava a resposta; nunca muda depois (replay é ler a linha).
   idempotency_keys: ['INSERT'],
   // 0027 (C1): fila de trabalhos — enfileira (INSERT) e reivindica/conclui/falha (UPDATE); nunca apaga.
@@ -89,6 +93,14 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   login_attempts: ['INSERT'],
   // 0029 (C2): favorito do passageiro (UM por vez) — set()/clear() são INSERT/UPDATE/DELETE diretos da API.
   passenger_favorite_drivers: ['INSERT', 'UPDATE', 'DELETE'],
+  // 0041 (configuração editável, F3): gateway nasce quando o dono configura o provedor (INSERT) e muda por UPDATE.
+  payment_gateway_configs: ['INSERT', 'UPDATE'],
+  // 0041: roteamento Pix/cartão, singleton semeado pela migração — nunca INSERT.
+  payment_settings: ['UPDATE'],
+  // 0044 (configuração editável, F4): valor da comissão/cancelamento só entra (como fare_rule_rates); nunca UPDATE depois de publicado.
+  platform_fee_rates: ['INSERT'],
+  // 0044: versão nasce rascunho (INSERT) e publica por UPDATE (o gatilho limita ao rascunho, como fare_rule_versions).
+  platform_fee_versions: ['INSERT', 'UPDATE'],
   // 0031 (M5-5): prazo de anonimização do endereço da corrida — dado do operador, a API só LÊ.
   privacy_retention_settings: [],
   refresh_token_families: ['INSERT', 'UPDATE'],
@@ -239,6 +251,76 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     assert.equal(typeof (await pool.query<{ n: number }>('SELECT purge_fare_quotes(1) AS n')).rows[0]!.n, 'number', 'a API roda a purga');
   });
 
+  test('0044: as views de comissão/cancelamento são só leitura, current_platform_fee_version só executa para o papel da API, e o ciclo rascunho→publicação funciona com ele (author role por gatilho, imutabilidade depois de publicar)', async () => {
+    for (const view of ['platform_fee_version_periods', 'current_platform_fees']) {
+      const v = await owner.query<{ kind: string; s: boolean; i: boolean; u: boolean; d: boolean; t: boolean }>(
+        `SELECT c.relkind AS kind,
+                has_table_privilege('vuumbora_api', c.oid, 'SELECT') AS s,
+                has_table_privilege('vuumbora_api', c.oid, 'INSERT') AS i,
+                has_table_privilege('vuumbora_api', c.oid, 'UPDATE') AS u,
+                has_table_privilege('vuumbora_api', c.oid, 'DELETE') AS d,
+                has_table_privilege('vuumbora_api', c.oid, 'TRUNCATE') AS t
+           FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relname = $1`,
+        [view],
+      );
+      assert.deepEqual(v.rows, [{ kind: 'v', s: true, i: false, u: false, d: false, t: false }], `${view}: a API só lê`);
+    }
+    const grants = await owner.query<{ api: boolean; pub: boolean }>(
+      `SELECT has_function_privilege('vuumbora_api', 'current_platform_fee_version(text)', 'EXECUTE') AS api,
+              has_function_privilege('public', 'current_platform_fee_version(text)', 'EXECUTE') AS pub`,
+    );
+    assert.deepEqual(grants.rows[0], { api: true, pub: false }, 'EXECUTE só para o papel da API');
+
+    const ownerAdmin = await owner.query<{ id: string }>(
+      `INSERT INTO admin_users (name, email, password_hash, role) VALUES ('Dono Comissão', $1, 'x', 'dono') RETURNING id`,
+      [`dono-platform-fee-${randomUUID().slice(0, 8)}@teste.vuumbora.dev`],
+    );
+    const staffAdmin = await owner.query<{ id: string }>(
+      `INSERT INTO admin_users (name, email, password_hash, role) VALUES ('Operação Comissão', $1, 'x', 'operacao') RETURNING id`,
+      [`operacao-platform-fee-${randomUUID().slice(0, 8)}@teste.vuumbora.dev`],
+    );
+
+    await assert.rejects(
+      pool.query(`INSERT INTO platform_fee_versions (city_code, created_by) VALUES ('natal', $1)`, [staffAdmin.rows[0]!.id]),
+      (err: { code?: string }) => err.code === '42501',
+      'só o dono (acesso ativo) cria/publica comissão, mesmo com INSERT liberado na tabela',
+    );
+
+    const draft = await pool.query<{ id: string }>(
+      `INSERT INTO platform_fee_versions (city_code, created_by, note) VALUES ('natal', $1, 'teste runtime-role') RETURNING id`,
+      [ownerAdmin.rows[0]!.id],
+    );
+    const versionId = draft.rows[0]!.id;
+    await pool.query(
+      `INSERT INTO platform_fee_rates (version_id, category_slug, commission_bp, cancellation_fee_cents) VALUES ($1, 'vuumbora', 2000, 500)`,
+      [versionId],
+    );
+    await pool.query(`UPDATE platform_fee_versions SET valid_from = now() WHERE id = $1`, [versionId]);
+
+    const current = (await pool.query<{ id: string | null }>(`SELECT current_platform_fee_version('natal') AS id`)).rows[0]!.id;
+    assert.equal(current, versionId, 'a API acha a versão vigente que acabou de publicar');
+    assert.ok((await pool.query(`SELECT 1 FROM current_platform_fees WHERE version_id = $1`, [versionId])).rowCount === 1, 'a API lê o valor vigente');
+    assert.ok((await pool.query(`SELECT 1 FROM platform_fee_version_periods WHERE id = $1`, [versionId])).rowCount === 1, 'a API lê o histórico');
+
+    await assert.rejects(
+      pool.query(`UPDATE platform_fee_versions SET note = 'adulterado' WHERE id = $1`, [versionId]),
+      (err: { code?: string }) => err.code === '42501',
+      'versão publicada é imutável, mesmo com UPDATE liberado na tabela',
+    );
+    await assert.rejects(
+      pool.query(`DELETE FROM platform_fee_versions WHERE id = $1`, [versionId]),
+      (err: { code?: string }) => err.code === '42501',
+    );
+
+    // limpeza: desliga o gatilho de imutabilidade só para desfazer o dado deste teste (como a credencial dona).
+    await owner.query(`ALTER TABLE platform_fee_rates DISABLE TRIGGER platform_fee_rates_guard`);
+    await owner.query(`ALTER TABLE platform_fee_versions DISABLE TRIGGER platform_fee_versions_guard`);
+    await owner.query(`DELETE FROM platform_fee_rates WHERE version_id = $1`, [versionId]);
+    await owner.query(`DELETE FROM platform_fee_versions WHERE id = $1`, [versionId]);
+    await owner.query(`ALTER TABLE platform_fee_rates ENABLE TRIGGER platform_fee_rates_guard`);
+    await owner.query(`ALTER TABLE platform_fee_versions ENABLE TRIGGER platform_fee_versions_guard`);
+  });
+
   test('0027: purge_idempotency_keys só executa para o papel da API, e funciona com ele', async () => {
     const grants = await owner.query<{ api: boolean; pub: boolean }>(
       `SELECT has_function_privilege('vuumbora_api', 'purge_idempotency_keys(integer)', 'EXECUTE') AS api,
@@ -246,6 +328,50 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     );
     assert.deepEqual(grants.rows[0], { api: true, pub: false }, 'EXECUTE só para o papel da API');
     assert.equal(typeof (await pool.query<{ n: number }>('SELECT purge_idempotency_keys(1) AS n')).rows[0]!.n, 'number', 'a API roda a purga');
+  });
+
+  test('0039/0040: as colunas liberadas por GRANT funcionam de verdade com o papel restrito (não só "não dá erro de permissão")', async () => {
+    const before = await pool.query<{ candidate_limit: number; config_version: string }>(
+      `SELECT candidate_limit, config_version FROM dispatch_settings WHERE city_code = 'natal'`,
+    );
+    await pool.query(`UPDATE dispatch_settings SET candidate_limit = 11, quote_ttl_seconds = 310 WHERE city_code = 'natal'`);
+    const after = await pool.query<{ candidate_limit: number; quote_ttl_seconds: number; config_version: string }>(
+      `SELECT candidate_limit, quote_ttl_seconds, config_version FROM dispatch_settings WHERE city_code = 'natal'`,
+    );
+    assert.equal(after.rows[0]!.candidate_limit, 11);
+    assert.equal(after.rows[0]!.quote_ttl_seconds, 310);
+    assert.ok(BigInt(after.rows[0]!.config_version) > BigInt(before.rows[0]!.config_version), 'config_version sobe mesmo sem GRANT nela (é o gatilho, não a API, que muda)');
+    // CHECK continua valendo mesmo com a coluna liberada (o pior valor possível é limitado pelo banco).
+    await assert.rejects(
+      pool.query(`UPDATE dispatch_settings SET candidate_limit = 999 WHERE city_code = 'natal'`),
+      (err: { code?: string }) => err.code === '23514',
+    );
+    await pool.query(`UPDATE dispatch_settings SET candidate_limit = $1, quote_ttl_seconds = $2 WHERE city_code = 'natal'`, [before.rows[0]!.candidate_limit, 300]);
+
+    await pool.query(`UPDATE ride_categories SET sort_order = 11 WHERE slug = 'vuumbora'`);
+    assert.equal((await pool.query(`SELECT sort_order FROM ride_categories WHERE slug = 'vuumbora'`)).rows[0]!.sort_order, 11);
+    await pool.query(`UPDATE ride_categories SET sort_order = 10 WHERE slug = 'vuumbora'`);
+  });
+
+  test('0041/0042/0043: gateway de pagamento, Mapbox e armazenamento de documentos funcionam de verdade com o papel restrito', async () => {
+    const provider = `TESTE_${randomUUID().slice(0, 8).toUpperCase()}`;
+    await pool.query(`INSERT INTO payment_gateway_configs (provider, test_public_key) VALUES ($1, 'TEST-123')`, [provider]);
+    await pool.query(`UPDATE payment_gateway_configs SET statement_descriptor = 'VUUMBORA' WHERE provider = $1`, [provider]);
+    assert.equal((await pool.query(`SELECT statement_descriptor FROM payment_gateway_configs WHERE provider = $1`, [provider])).rows[0]!.statement_descriptor, 'VUUMBORA');
+    await assert.rejects(pool.query(`DELETE FROM payment_gateway_configs WHERE provider = $1`, [provider]), (err: { code?: string }) => err.code === '42501');
+    await owner.query(`DELETE FROM payment_gateway_configs WHERE provider = $1`, [provider]);
+
+    await pool.query(`UPDATE payment_settings SET pix_provider = 'MERCADO_PAGO' WHERE id = 1`);
+    assert.equal((await pool.query(`SELECT pix_provider FROM payment_settings WHERE id = 1`)).rows[0]!.pix_provider, 'MERCADO_PAGO');
+    await pool.query(`UPDATE payment_settings SET pix_provider = 'NONE' WHERE id = 1`);
+
+    await pool.query(`UPDATE geo_provider_settings SET timeout_ms = 6000, seeded_from_env_at = now() WHERE id = 1`);
+    assert.equal((await pool.query(`SELECT timeout_ms FROM geo_provider_settings WHERE id = 1`)).rows[0]!.timeout_ms, 6000);
+    await pool.query(`UPDATE geo_provider_settings SET timeout_ms = 5000, seeded_from_env_at = NULL WHERE id = 1`);
+
+    await pool.query(`UPDATE document_storage_settings SET bucket = 'vuumbora-docs-teste' WHERE id = 1`);
+    assert.equal((await pool.query(`SELECT bucket FROM document_storage_settings WHERE id = 1`)).rows[0]!.bucket, 'vuumbora-docs-teste');
+    await pool.query(`UPDATE document_storage_settings SET bucket = NULL WHERE id = 1`);
   });
 
   test('a conexão do app é de fato o papel restrito', async () => {
@@ -297,8 +423,17 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await denied(`DELETE FROM cities`);
     // 0025: o teto de validade por tipo é catálogo (só o operador muda).
     await denied(`UPDATE document_types SET max_validity_days = 3653`);
-    // 0026 (G1): categoria, área e pontos próprios são do operador; tarifa só entra; cotação nunca muda nem se apaga pela API.
-    await denied(`UPDATE ride_categories SET is_enabled = true`);
+    // 0026 (G1): área e pontos próprios são do operador; tarifa só entra; cotação nunca muda nem se apaga pela API.
+    // 0040 (decisão do dono, 03/12/2026): name/description/is_enabled/sort_order/legal_cleared_at/
+    // legal_cleared_by passaram a ser coluna liberada (ver teste de coluna e o ciclo de liberação jurídica,
+    // abaixo). A proteção de D-08/D-09 não é mais privilégio — é o gatilho ride_categories_guard (23514),
+    // testado no bloco "0040 (D-08/D-09)" mais abaixo. slug/kind/seats/carries_passenger/
+    // legal_clearance_required continuam fora da matriz (mudam o significado estrutural da categoria).
+    await denied(`UPDATE ride_categories SET slug = 'forjado' WHERE slug = 'vuumbora'`);
+    await denied(`UPDATE ride_categories SET kind = 'modifier' WHERE slug = 'vuumbora'`);
+    await denied(`UPDATE ride_categories SET seats = 1 WHERE slug = 'vuumbora'`);
+    await denied(`UPDATE ride_categories SET carries_passenger = false WHERE slug = 'vuumbora'`);
+    await denied(`UPDATE ride_categories SET legal_clearance_required = false WHERE slug = 'pet'`);
     await denied(`DELETE FROM ride_categories`);
     await denied(`UPDATE service_areas SET is_active = false`);
     await denied(`INSERT INTO curated_places (code, city_code, name, address, category, lat, lng) VALUES ('forjado', 'natal', 'Forjado', 'Natal', 'landmark', -5.8, -35.2)`);
@@ -309,10 +444,14 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await denied(`UPDATE fare_quotes SET price_cents = 1`);
     await denied(`DELETE FROM fare_quotes`);
     await denied(`TRUNCATE fare_quotes`);
-    // 0027 (C1): núcleo da corrida — grafo e parâmetros são do operador; eventos, PIN e exclusão nunca mudam/apagam pela API.
+    // 0027 (C1): núcleo da corrida — grafo é do operador; eventos, PIN e exclusão nunca mudam/apagam pela API.
     await denied(`UPDATE trip_status_transitions SET to_status = 'completed'`);
     await denied(`INSERT INTO trip_status_transitions (from_status, to_status) VALUES ('completed', 'requested')`);
-    await denied(`UPDATE dispatch_settings SET offer_ttl_seconds = 1`);
+    // 0039 (decisão do dono, 03/12/2026): dispatch_settings ganhou UPDATE por COLUNA (ver teste de coluna,
+    // abaixo); city_code (chave) e created_at continuam fora da matriz — migração de cidade, nunca UPDATE.
+    await denied(`UPDATE dispatch_settings SET city_code = 'forjado' WHERE city_code = 'natal'`);
+    await denied(`UPDATE dispatch_settings SET created_at = now() WHERE city_code = 'natal'`);
+    await denied(`UPDATE dispatch_settings SET config_version = 999 WHERE city_code = 'natal'`);
     await denied(`DELETE FROM trips`);
     await denied(`DELETE FROM trip_offers`);
     await denied(`UPDATE trip_events SET reason = 'adulterado'`);
@@ -344,6 +483,42 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await denied(`TRUNCATE trip_safety_alerts`);
     await denied(`UPDATE trip_share_links SET token = 'adulterado-adulterado-adulterado'`);
     await denied(`DELETE FROM trip_share_links`);
+    // 0041 (configuração editável, F3): gateway nasce por INSERT (provedor novo) e muda por UPDATE; nunca DELETE/TRUNCATE.
+    await denied(`DELETE FROM payment_gateway_configs`);
+    await denied(`TRUNCATE payment_gateway_configs`);
+    // payment_settings é singleton semeado pela migração: nem INSERT.
+    await denied(`INSERT INTO payment_settings (id) VALUES (2)`);
+    await denied(`DELETE FROM payment_settings`);
+    await denied(`TRUNCATE payment_settings`);
+    // 0042/0043 (F2): singleton semeado VAZIO pela migração; o boot semeia por UPDATE, nunca por INSERT.
+    await denied(`INSERT INTO geo_provider_settings (id) VALUES (2)`);
+    await denied(`DELETE FROM geo_provider_settings`);
+    await denied(`TRUNCATE geo_provider_settings`);
+    await denied(`INSERT INTO document_storage_settings (id) VALUES (2)`);
+    await denied(`DELETE FROM document_storage_settings`);
+    await denied(`TRUNCATE document_storage_settings`);
+    // 0044 (F4): comissão/cancelamento — mesma forma da tarifa; valor só entra, nunca muda nem se apaga.
+    await denied(`DELETE FROM platform_fee_versions`);
+    await denied(`TRUNCATE platform_fee_versions`);
+    await denied(`UPDATE platform_fee_rates SET commission_bp = 0`);
+    await denied(`DELETE FROM platform_fee_rates`);
+    await denied(`TRUNCATE platform_fee_rates`);
+  });
+
+  test('0039/0040: privilégio POR COLUNA (information_schema.column_privileges) — um GRANT na tabela inteira passaria batido se o teste olhasse só a tabela', async () => {
+    const granted = await owner.query<{ table_name: string; column_name: string }>(
+      `SELECT table_name, column_name FROM information_schema.column_privileges
+        WHERE grantee = 'vuumbora_api' AND privilege_type = 'UPDATE' AND table_name IN ('dispatch_settings', 'ride_categories')
+        ORDER BY table_name, column_name`,
+    );
+    const byTable = (table: string) => granted.rows.filter((r) => r.table_name === table).map((r) => r.column_name).sort();
+    assert.deepEqual(byTable('dispatch_settings'), [
+      'candidate_limit', 'favorite_max_eta_s', 'favorite_max_multiple', 'initial_radius_km', 'max_radius_km',
+      'missed_offers_threshold', 'offer_ttl_seconds', 'quote_ttl_seconds', 'search_timeout_seconds',
+      'supply_eta_range_width_s', 'supply_high_min_drivers', 'supply_radius_km', 'updated_by',
+    ].sort(), 'city_code, created_at e config_version não entram (0039 §2.2 da arquitetura)');
+    assert.deepEqual(byTable('ride_categories'), ['description', 'is_enabled', 'legal_cleared_at', 'legal_cleared_by', 'name', 'sort_order'].sort(),
+      'legal_clearance_required, slug, kind, seats e carries_passenger não entram (0040) — is_enabled entra, D-08/D-09 agora é gatilho');
   });
 });
 

@@ -7,4 +7,4 @@
 - [VuumBora — fix 0030: purga de cotação x FK de trips](vuumbora-fix-0030-purge-trip-fk.md) — cotação sobrevive à corrida (LGPD art.16), migração NOVA nunca edita 0026/0027 aplicadas, provado por mutação
 - [VuumBora — M5-5: anonimização de trips (0031)](vuumbora-m5-5-anonimizacao-trips.md) — prazo 5y como DADO, GREATEST(NULL) não é "nunca", trava de definitividade em trips_guard, falta o script do Vega
 - [VuumBora — fix 0037: fare_quotes também anonimiza (M5-5)](vuumbora-fix-0037-fare-quote-address.md) — 0031 só tocava trips; SECURITY DEFINER + exceção estreita por FORMA no gatilho (as duas, motivos diferentes); array_agg+ORDER BY direto não funciona
-- [VuumBora — config painel (0039-0044)](vuumbora-config-painel-0039-0044.md) — GRANT UPDATE por coluna; REVOKE de tabela apaga grant de coluna; has_table_privilege é cego a coluna, use information_schema.column_privileges
+- [VuumBora — config painel (0039-0044)](vuumbora-config-painel-0039-0044.md) — GRANT por coluna; D-08/D-09 saiu do privilégio e virou gatilho (legal_clearance_required); now() não avança na mesma transação, use clock_timestamp()

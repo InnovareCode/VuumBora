@@ -39,22 +39,27 @@
  * app real agora — é rede para quando a primeira rota com `schema` nascer. Ainda ficam sem cobertura (limitação
  * registrada, não corrigida aqui): autenticação própria que responde 401 com outro `code` ou 403, o portão de mentira e o
  * portão escondido numa rota `exempt` (itens (a)/(b)/(c) acima e a tabela de `docs/veredito-iris-s1-passada-5.md`).
+ *
+ * O enumerador (`createRouteCollector`/`isAdminPath`, ponto 1 acima) mora em `test/helpers/route-inventory.ts` desde
+ * 03/12/2026 — reaproveitado também por `scripts/route-coverage-gate.ts` (o portão que garante que toda rota
+ * enumerada aqui foi de fato exercitada por requisição HTTP real em ALGUM teste da suíte). Os dois portões precisam
+ * enxergar a MESMA lista de rotas: não crie um segundo enumerador.
  */
 import './helpers/auth-env.js';
 import './helpers/setup.js';
 import assert from 'node:assert/strict';
 import { Writable } from 'node:stream';
 import { after, before, describe, test } from 'node:test';
-import Fastify, { type FastifyInstance, type HTTPMethods, type onRouteHookHandler } from 'fastify';
+import Fastify, { type FastifyInstance, type HTTPMethods } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { closePool } from '../src/db.js';
 import { makeRequireAccount } from '../src/hooks/require-account.js';
 import { makeRequireCurrentConsent } from '../src/hooks/require-current-consent.js';
 import { loadAuthConfig } from '../src/lib/auth-config.js';
+import { createRouteCollector, isAdminPath, type RouteFacts } from './helpers/route-inventory.js';
 
 const REQUIRE_ACCOUNT = 'requireAccount';
 const REQUIRE_CURRENT_CONSENT = 'requireCurrentConsent';
-const ADMIN_PREFIX = '/v1/admin';
 
 type Policy =
   /** Sem sessão de conta (formulários, cadastro, login, recuperação, textos legais, saúde). */
@@ -144,44 +149,10 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'GET /v1/realtime': { kind: 'public' },
 };
 
-/** Fases em que uma função pode autenticar a requisição, na ordem em que o Fastify as roda. */
-const HOOK_PHASES = ['onRequest', 'preParsing', 'preValidation', 'preHandler'] as const;
 /** Cabeçalho da sondagem: um "token" que nenhuma sessão reconhece (a recusa vem antes de qualquer consulta ao banco). */
 const PROBE_AUTHORIZATION = 'Bearer lixo.sem.sessao';
 /** `:param` da 2ª sondagem (Q3): formato de UUID, para não cair em `schema.params` com `format: uuid`. */
 const PROBE_UUID = '00000000-0000-4000-8000-000000000000';
-
-interface RouteFacts {
-  /** "MÉTODO caminho completo (com o prefixo do contexto)". */
-  readonly key: string;
-  /** Nomes das funções de hook de ROTA (`onRequest`, `preParsing`, `preValidation`, `preHandler`), na ordem do ciclo de vida. */
-  readonly handlers: readonly string[];
-  /**
-   * Resultado da sondagem SEM sessão: a recusa de `requireAccount` apareceu? `undefined` = rota não sondada (painel, ou rota
-   * sintética dos controles negativos). Preenchido por `probeWithoutSession`.
-   */
-  refusesWithoutSession?: boolean | undefined;
-}
-
-/** `onRoute` que anota cada rota do app (e dos contextos encapsulados, que herdam o hook) com os nomes dos hooks da própria rota. */
-function createRouteCollector(): { readonly routes: RouteFacts[]; readonly onRoute: onRouteHookHandler } {
-  const routes: RouteFacts[] = [];
-  const onRoute: onRouteHookHandler = (route) => {
-    const options = route as unknown as Record<string, unknown>;
-    const handlers: string[] = [];
-    for (const phase of HOOK_PHASES) {
-      for (const hook of ([] as unknown[]).concat(options[phase] ?? [])) handlers.push(typeof hook === 'function' ? hook.name : '?');
-    }
-    for (const method of ([] as string[]).concat(route.method)) {
-      // HEAD é criado sozinho para cada GET, e OPTIONS é o preflight do CORS: nenhum dos dois é uma rota da aplicação.
-      if (method === 'HEAD' || method === 'OPTIONS') continue;
-      routes.push({ key: `${method} ${route.url}`, handlers });
-    }
-  };
-  return { routes, onRoute };
-}
-
-const isAdminPath = (path: string): boolean => path === ADMIN_PREFIX || path.startsWith(`${ADMIN_PREFIX}/`);
 
 /** A recusa característica de `requireAccount`: 401 com `error.code = 'unauthorized'` (um 401 de outra rota, como `invalid_refresh_token`, não conta). */
 function isSessionRefusal(statusCode: number, body: string): boolean {

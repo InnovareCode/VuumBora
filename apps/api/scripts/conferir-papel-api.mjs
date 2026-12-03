@@ -12,11 +12,17 @@
  *
  * Migrações 0024/0025 (documentos do motorista): o papel não apaga documento, não escreve no
  * catálogo de documentos (nem no teto de validade da 0025) e EXECUTA a função de disponibilidade
- * da 0025. Migração 0026 (geografia e preço): categorias, área e pontos próprios são só leitura; a
+ * da 0025. Migração 0026 (geografia e preço): área e pontos próprios são só leitura; a
  * tarifa só entra (nunca muda nem se apaga pela API); a cotação emitida não muda nem se apaga; a
- * API lê a tarifa vigente e pode executar a purga. Os grants das migrações não derrubam o boot quando falham (viram aviso no log): por
- * isso este script confere os dois lados. As provas usam `WHERE false` — o banco confere o
- * privilégio sem tocar em linha nenhuma. Tabela/coluna/função ausente = migração não aplicada.
+ * API lê a tarifa vigente e pode executar a purga. Migração 0040 (configuração editável pelo painel,
+ * decisão do dono de 03/12/2026): o papel PASSOU a ter GRANT em `ride_categories.is_enabled` — ligar
+ * categoria comum é permitido; a proteção de D-08/D-09 (motorista_mulher/pet/entrega sem parecer
+ * jurídico) virou regra do gatilho (23514 `ride_categories_legal_clearance_cleared`), não falta de
+ * privilégio. Os grants das migrações não derrubam o boot quando falham (viram aviso no log): por
+ * isso este script confere os dois lados. A maioria das provas usa `WHERE false` (o banco confere o
+ * privilégio sem tocar em linha nenhuma); a de D-08/D-09 precisa tocar uma linha real (ver comentário
+ * no local) porque é regra de GATILHO, que só dispara com linha afetada — tudo sofre ROLLBACK no final.
+ * Tabela/coluna/função ausente = migração não aplicada.
  *
  * Uso (com DATABASE_URL já no ambiente — operador OU dentro do contêiner da API):
  *   node scripts/conferir-papel-api.mjs
@@ -31,19 +37,27 @@ const { Client } = pg;
 const EXPECTED_ROLE = 'vuumbora_api';
 
 /**
- * Espera `permission denied` (42501). Qualquer outro desfecho — a query passar, ou
- * falhar por outro motivo — é FALHA: o ponto é provar a recusa específica do papel.
- * Cada chamada roda num SAVEPOINT próprio: depois de um erro o Postgres aborta o
- * resto da transação, então sem o SAVEPOINT a checagem seguinte quebraria também.
+ * Espera o SQLSTATE `expectedCode` (42501 = sem privilégio, por padrão; outro código prova uma
+ * recusa de REGRA, não de privilégio — ex.: 23514 do gatilho de liberação jurídica, 0040). Qualquer
+ * outro desfecho — a query passar, ou falhar por outro motivo — é FALHA: o ponto é provar a recusa
+ * específica. Cada chamada roda num SAVEPOINT próprio: depois de um erro o Postgres aborta o resto
+ * da transação, então sem o SAVEPOINT a checagem seguinte quebraria também.
  */
-async function checkDenied(client, label, sql) {
+async function checkDenied(client, label, sql, expectedCode = '42501', expectedConstraint = undefined) {
   await client.query('SAVEPOINT probe');
   try {
     await client.query(sql);
-    return { label, ok: false, detail: 'a query passou — esperado permission denied (42501)' };
+    return { label, ok: false, detail: `a query passou — esperado ${expectedCode}` };
   } catch (err) {
-    if (err?.code === '42501') return { label, ok: true };
-    return { label, ok: false, detail: describeError(err) };
+    if (err?.code !== expectedCode) return { label, ok: false, detail: describeError(err) };
+    // SQLSTATE sozinho NÃO identifica qual regra recusou quando duas checagens da mesma tabela
+    // compartilham o código (em ride_categories, tarifa e liberação jurídica são as duas 23514).
+    // Sem conferir o nome, este script imprime [OK] com a proteção jurídica REMOVIDA — a Íris provou
+    // isso por mutação em 03/12/2026. Quem passa `expectedConstraint` exige a regra certa, pelo nome.
+    if (expectedConstraint !== undefined && err?.constraint !== expectedConstraint) {
+      return { label, ok: false, detail: `${expectedCode}, mas pela regra "${err?.constraint ?? 'sem nome'}" — esperada "${expectedConstraint}"` };
+    }
+    return { label, ok: true };
   } finally {
     await client.query('ROLLBACK TO SAVEPOINT probe').catch(() => undefined);
   }
@@ -134,9 +148,22 @@ async function main() {
         (rows) => rows.length === 1 && rows[0]?.blocker === 'driver_not_found',
       ),
     );
-    // 0026: categoria, área e pontos próprios são do operador; tarifa publicada e cotação emitida não mudam pela API.
+    // 0026/0040: área e pontos próprios são do operador; tarifa publicada e cotação emitida não mudam pela
+    // API. `is_enabled` passou a ter GRANT (0040, decisão do dono) — ligar/desligar categoria comum é
+    // permitido; a proteção de D-08/D-09 agora é regra do gatilho (23514), não falta de privilégio. Por
+    // isso esta prova toca uma linha de verdade (motorista_mulher, SEM liberação jurídica) em vez de
+    // `WHERE false` — a transação inteira sofre ROLLBACK no final do script, nenhum efeito fica.
+    // ATENÇÃO (dívida de manutenção): se o dono um dia conceder a liberação jurídica real de
+    // motorista_mulher (D-08/D-09), esta prova fica desatualizada — passa a ESPERAR uma recusa que não
+    // existe mais. Troque para outra categoria sem tarifa/liberação quando isso acontecer.
     results.push(
-      await checkDenied(client, 'UPDATE em ride_categories (ligar categoria) é recusado (0026)', 'UPDATE ride_categories SET is_enabled = is_enabled WHERE false'),
+      await checkDenied(
+        client,
+        'UPDATE em ride_categories (ligar motorista_mulher sem liberação jurídica) é recusado (0040, D-08/D-09)',
+        "UPDATE ride_categories SET is_enabled = true WHERE slug = 'motorista_mulher'",
+        '23514',
+        'ride_categories_legal_clearance_cleared',
+      ),
     );
     results.push(
       await checkDenied(client, 'UPDATE em service_areas é recusado (0026)', 'UPDATE service_areas SET is_active = is_active WHERE false'),

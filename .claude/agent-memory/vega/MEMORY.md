@@ -54,3 +54,4 @@
 - [M5 C11+C12 — avaliação/favorito/SOS/compartilhar (03/12/2026)](project_m5_c11_c12_avaliacao_favorito_sos_compartilhar.md) — rotas+admin safety-alerts, 4ª vez do padrão "tabela+domínio+contrato sem rota"
 - [AdminTripPort reconciliado com o servidor (03/12/2026)](project_admintripport_reconciliacao_servidor.md) — forma real (sem paginação, cancel só {status}), sem adaptador HTTP, mutação da Íris vista em admin-service.ts
 - [acceptOffer travava em driver_assigned (03/12/2026)](project_dispatch_accept_driver_en_route_bug.md) — faltava a 2ª transição automática a driver_en_route; armadilha do claimAndRun sem filtro em banco de teste persistente
+- [Portão de cobertura de integração por rota (03/12/2026)](project_route_coverage_gate.md) — registro por efeito (onResponse), baseline travada por teto literal, achou 2 rotas reais sem teste

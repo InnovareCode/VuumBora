@@ -11,6 +11,7 @@ import type { MailPort } from './lib/mail-port.js';
 import { BCRYPT_BUSY_RETRY_AFTER_SECONDS, BcryptBusyError, closeBcryptPools } from './lib/bcrypt-pool.js';
 import { hashIpForLog, rateLimitKey, routeRateLimitKey } from './lib/ip-bucket.js';
 import { loadLegalConfig } from './lib/legal-config.js';
+import { defaultRouteCoverageLogPath, recordRouteHit, routeCoverageEnabled } from './lib/route-coverage-log.js';
 import { twoFactorConfig } from './lib/two-factor-config.js';
 import { describeErrorForLog } from './lib/safe-error.js';
 import { documentStorageFromEnv, type DocumentStorageSetup } from './lib/document-storage-config.js';
@@ -198,6 +199,20 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   // As threads do bcrypt (lib/bcrypt-pool.ts) terminam junto com o servidor, depois das operações em curso.
   app.addHook('onClose', async () => closeBcryptPools());
+
+  // SÓ em teste (`test/helpers/setup.ts` fixa NODE_ENV='test' no primeiro import de todo arquivo de
+  // teste que monta o app real): grava toda rota de fato alcançada por uma requisição HTTP — nunca
+  // chamada direta de serviço nem semeadura por SQL — para o portão `scripts/route-coverage-gate.ts`.
+  // ANTES de qualquer `register`, mesmo princípio do hook `onRoute` abaixo: vale para os contextos encapsulados também.
+  // As DUAS condições, não só NODE_ENV: homologação roda com NODE_ENV=test (ver route-coverage-log.ts).
+  if (env.NODE_ENV === 'test' && routeCoverageEnabled()) {
+    const routeCoverageLogPath = defaultRouteCoverageLogPath();
+    app.addHook('onResponse', async (request) => {
+      const url = request.routeOptions?.url;
+      if (!url) return; // não casou rota (404, upgrade de WebSocket sem handshake real, etc.)
+      recordRouteHit(routeCoverageLogPath, request.method, url);
+    });
+  }
 
   // Armazenamento de documentos: configuração ausente ou errada não derruba o boot (falha fechada nas rotas que o usam).
   // O aviso leva só NOMES de variável, nunca valor.
