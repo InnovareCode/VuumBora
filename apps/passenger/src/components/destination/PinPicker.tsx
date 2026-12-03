@@ -9,8 +9,6 @@ import {
   FooterActions,
   InlineAlert,
   LinkButton,
-  MapPreviewBackground,
-  MockBadge,
   NetworkBanner,
   PrimaryButton,
   ScreenHeader,
@@ -21,6 +19,7 @@ import {
   useKeyboardFocusRing,
   useNetworkStatus,
 } from '@vuumbora/ui';
+import { PinPickerMap } from './PinPickerMap';
 import { geoPort } from '../../geo/geoClient';
 import { offsetByMeters, placeFromConfirmedPin } from '../../geo/geoFormat';
 import { describeGeoProblem } from '../../geo/geoProblems';
@@ -56,8 +55,9 @@ type Lookup =
  * "Escolher no mapa", passa por aqui: o pino fica no centro, o servidor diz o endereço daquele ponto (`geoPort.reverse`) e
  * só esse endereço confirmado vira origem/destino — nunca só a coordenada, nunca o texto da busca sem conferir.
  *
- * Enquanto o mapa é o fundo ilustrativo (até o Mapbox nativo, C-12), ajustar o ponto é pelas setas (50 m por toque).
- * Isso também é a alternativa acessível ao arrasto que o mapa real vai precisar ter (WCAG 2.5.7).
+ * Mapa real (Mapbox, A6, 03/12/2026) como fundo: arrastar o mapa move o ponto (`PinPickerMap`).
+ * As setas de 50 m continuam — alternativa acessível ao arrasto (WCAG 2.5.7), não um substituto
+ * temporário dele.
  *
  * Ponto fora da área atendida (`inServiceArea: false`) não confirma: a pessoa vê o motivo antes de cotar.
  */
@@ -127,6 +127,11 @@ export function PinPicker({ field, initialPoint, startPlace, onConfirm, onCancel
     setPoint(offsetByMeters(point, northM, eastM));
   }
 
+  /** A pessoa arrastou o mapa de verdade (A6) — mesmo destino das setas: vira o novo ponto. */
+  function handleUserPan(center: { latitude: number; longitude: number }) {
+    setPoint({ lat: center.latitude, lng: center.longitude });
+  }
+
   const ready = lookup.status === 'ready' ? lookup.result : undefined;
   const outsideArea = ready !== undefined && !ready.inServiceArea;
   const canConfirm = online && ready !== undefined && ready.inServiceArea;
@@ -190,12 +195,15 @@ export function PinPicker({ field, initialPoint, startPlace, onConfirm, onCancel
           style={[styles.map, { height: mapHeight }]}
           accessible
           accessibilityRole="image"
-          accessibilityLabel={`Mapa ilustrativo com o ${field === 'origin' ? 'ponto de partida' : 'destino'} marcado. ${balloonText}`}
+          accessibilityLabel={`Mapa com o ${field === 'origin' ? 'ponto de partida' : 'destino'} marcado no centro. ${balloonText}`}
           testID="pin-map"
         >
-          <MapPreviewBackground />
-          <View style={styles.mockTag}>
-            <MockBadge label="mapa ilustrativo" />
+          <View style={StyleSheet.absoluteFill}>
+            <PinPickerMap
+              center={point ? { latitude: point.lat, longitude: point.lng } : undefined}
+              onUserPan={handleUserPan}
+              testID="pin-map-mapbox"
+            />
           </View>
           <View style={styles.markerLayer} pointerEvents="none">
             <View style={styles.balloon} accessibilityLiveRegion="polite">
@@ -287,8 +295,6 @@ const styles = StyleSheet.create({
     borderColor: theme.role.border,
     backgroundColor: theme.role.surfaceElevated,
   },
-  // Embaixo: em cima fica o balão do endereço, que pode ter 2 linhas.
-  mockTag: { position: 'absolute', bottom: theme.spacing['2'], left: theme.spacing['2'], zIndex: 2 },
   // Camada cheia: o balão fica logo acima do centro e o pino aponta para o centro exato.
   markerLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center' },
   balloon: {

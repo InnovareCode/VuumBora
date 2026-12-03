@@ -1,13 +1,13 @@
 - [Projeto Vuumbora — visão geral](project_vuumbora_overview.md) — monorepo, tokens, @vuumbora/ui, onde fica cada coisa.
 - [RN Web: flexWrap sem flex:1 corta em vez de quebrar linha](bug_rn_web_flexwrap_sem_flex1.md)
 - [RN Web: hitSlop sozinho não garante alvo de toque 44px](bug_touch_target_hitslop_insuficiente.md)
-- [Medir Expo Router web com Playwright](feedback_medir_expo_web_playwright.md) — seletor `:visible`, testID do InputCore vai no `<input>`.
+- [Medir com Playwright: Expo Router web e site estático](feedback_medir_expo_web_playwright.md) — seletor `:visible`, testID do InputCore vai no `<input>`; site sem build usa playwright-core + cache Chromium no disco ([[feedback_medir_site_sem_browser_tool]]).
 - [Ícone composto (lupa) com Views e transform](bug_icone_view_transform_sem_transformorigin.md) — sem transformOrigin desconecta as peças.
 - [Checar overflow por elemento, não só pelo documento](feedback_checar_overflow_por_elemento.md)
 - [Tipografia Plus Jakarta Sans no RN/Expo](licoes-tipografia-plus-jakarta-sans.md) — fontFamily por peso, tabular-nums.
 - [Chrome `--screenshot` CLI mente sobre o viewport](bug_chrome_screenshot_cli_viewport_mentiroso.md) — não bate com CDP/Playwright.
 - [Script de teste: `<button>` não é `<div>`](feedback_leaf_detection_button_nao_e_div.md)
-- [Marcar dado mock visivelmente (MockBadge)](feedback_marcar_dado_mock_visivelmente.md) — chip neutro tracejado.
+- [Marcar dado mock visivelmente (MockBadge)](feedback_marcar_dado_mock_visivelmente.md) — chip neutro tracejado; variante `onLight` p/ fundo claro ([[feedback_mockbadge_sem_variante_fundo_claro]], resolvido).
 - [Flex fixo espreme texto flex:1 vizinho](bug_flex_fixo_espreme_texto_flex1_vizinho.md)
 - [boxShadow no RN 0.88 Android](boxshadow_rn088_android_evidencia.md) — evidência de código, sem device real.
 - [ScreenHeader: título fixo trunca a 320pt](bug_screenheader_title_fixo_trunca_320.md)
@@ -18,22 +18,19 @@
 - [CSS: override antes da regra base perde](bug_css_module_ordem_override_perde_para_base.md)
 - [Playwright fullPage cria fantasma mesmo sem sticky](bug_playwright_fullpage_sticky_fantasma.md) — nunca usar pra medir.
 - [Glow decorativo sem overflow:hidden vaza a página](bug_glow_decorativo_sem_overflow_hidden.md)
-- [MockBadge sem variante p/ fundo claro](feedback_mockbadge_sem_variante_fundo_claro.md) — RESOLVIDO (prop `onLight`).
 - [Itens DS pendentes de packages/ui liberado](feedback_ds_itens_compartilhados_packages_ui.md)
-- [AppShell scroll sem flexGrow](bug_appshell_scroll_sem_flexgrow.md) — "scrim que acaba antes do fim"; medir altura REAL.
+- [AppShell scroll sem flexGrow](bug_appshell_scroll_sem_flexgrow.md) — "scrim que acaba antes do fim"; medir altura REAL; minHeight mágico ficou redundante depois do fix ([[bug_minheight_magico_redundante_apos_flexgrow_fix]]).
 - [Moldura CSS com ilha sobre print real cobre texto](bug_phoneframe_ilha_sobre_print_real.md)
-- [Medir site sem ferramenta de browser](feedback_medir_site_sem_browser_tool.md) — playwright-core + cache Chromium no disco.
 - [Fundo de mockup vs. tom de seção](bug_fundo_mockup_vs_tom_secao.md) — desbotar até TRANSPARENTE, nunca cor fixa.
 - [align-items:center em colunas desiguais cria vão vazio duplo](bug_align_items_center_vao_vazio_colunas_desiguais.md)
 - [Variar forma de bloco foto+texto sem duplicar componente](feedback_photocard_variar_forma_sem_duplicar.md)
 - [Alternância clara/escura via escopo de custom property](feedback_light_section_token_scoping.md)
-- [Carrossel automático sem reprovar acessibilidade](feedback_carrossel_autoplay_acessivel.md)
+- [Carrossel: autoplay acessível + índice multi-peek](feedback_carrossel_autoplay_acessivel.md) — não reprovar a11y no automático; índice ambíguo e fim de lista no multi-peek ([[bug_carrossel_multi_peek_indice_e_fim_de_lista]]).
 - [clamp(vw) vs. container com max-width fixo](bug_clamp_vw_vs_container_maxwidth.md)
 - [opacity no botão dilui contraste do texto](bug_opacity_botao_dilui_contraste_texto.md)
 - [site-cine — pré-lançamento estática](project_site_cine_pagina_estatica.md) — sem build, véu calibrado por pixel.
 - [`<picture>` sem altura vira `img height:100%` em auto](bug_picture_sem_altura_img_height100_vira_auto.md)
 - [Input/select sem width:100% vaza largura mínima pelo flex](bug_flex_item_min_width_auto_vaza_largura_input.md)
-- [Carrossel multi-peek: índice ambíguo + fim de lista](bug_carrossel_multi_peek_indice_e_fim_de_lista.md)
 - [`hidden` perde para `display` de autor](bug_hidden_attribute_perde_para_display_de_autor.md)
 - [Véu calibrado para a posição antiga do texto](bug_veu_calibrado_para_posicao_antiga_do_texto.md)
 - [Modificador de 1 classe perde p/ seletor pai de 2 classes](bug_form_row_city_perdeu_para_hero_card_form_row.md)
@@ -44,8 +41,8 @@
 - [Mock de auth sem sessionStorage desloga a cada reload](feedback_mock_adapter_sessao_sobrevive_reload.md)
 - [apps/admin — casca padrão ModaShop (Tailwind v4)](project_apps_admin_shell_moda_shop.md)
 - [Tailwind v4 @theme: mesmo nome do token não é loop](feedback_tailwind_v4_theme_alias_mesmo_nome_do_token.md)
-- [Overlay sem armadilha de foco escapa pro fundo](bug_overlay_sem_focus_trap_escapa_para_fundo.md) — `useFocusTrap`.
-- [M05 — onda 2 do painel do motorista](project_m05_onda2_painel_motorista.md) — 9 focos, grade 2x2.
+- [Focus trap: overlay sem armadilha escapa / onEscape inline rouba o foco](bug_overlay_sem_focus_trap_escapa_para_fundo.md) — `useFocusTrap`; testar c/ keyboard.type ([[bug_focustrap_onescape_inline_rouba_foco]]).
+- [Rollout do padrão premium por ondas](project_m05_onda2_painel_motorista.md) — M05 onda2 (9 focos, grade 2x2); demais ondas em [[project_p03_p04_onda2_padrao_premium]], [[project_p05_p06_onda3_padrao_premium]], [[project_p07_p10_onda4_padrao_premium]], [[project_m06_m10_onda4_padrao_premium]], [[project_m05_onda5_barra_abas_m12_m13_m14]], [[project_p11_p13_p14_onda5_padrao_premium]], [[project_admin_onda6_padrao_premium]].
 - [Medir tela protegida via hook de identidade](feedback_medir_tela_protegida_via_hook_identidade.md) — `window.__vuumboraIdentity`, código mock '123456'.
 - [Painel só-escuro: sem tom claro de uso geral](feedback_painel_dark_only_sem_tom_claro_geral.md)
 - [Asset de marca tem que morar dentro do workspace c/ Dockerfile](feedback_logomarca_copiada_para_dentro_do_workspace.md)
@@ -53,7 +50,6 @@
 - [apps/admin — telas do 2FA (TOTP)](project_admin_2fa_totp_ui.md) — 401 errado ≠ sessão expirada.
 - [`justify-center` corta o topo de conteúdo alto](bug_justify_center_corta_topo_conteudo_alto.md) — use `my-auto`.
 - [apps/admin — tela E-mail (SMTP, dono)](project_admin_email_smtp_ui.md)
-- [useFocusTrap + onEscape inline rouba o foco](bug_focustrap_onescape_inline_rouba_foco.md) — testar c/ keyboard.type.
 - [apps/admin — step-up no E-mail, SMTP e CSP do nginx](project_admin_email_stepup_csp_ui.md)
 - [nginx: add_header em location zera os do server](bug_nginx_add_header_location_zera_heranca.md)
 - [cn() sem tailwind-merge: classes de tamanho conflitam](bug_cn_sem_tailwind_merge_classes_conflitantes.md)
@@ -66,7 +62,7 @@
 - [Login sem `status` virava desafio e a tela sumia](bug_login_status_ausente_vira_desafio.md)
 - [Provar SPA contra API falsa + controle negativo](feedback_prova_api_falsa_e_controle_negativo.md)
 - [Passageiro B1 — identidade sobre o cliente mock](project_passenger_identity_b1.md)
-- [RNW: checkbox sem aria-checked e sem Espaço](bug_rnweb_checkbox_aria_checked_e_espaco.md) — Espaço só em role button.
+- [Família RNW: accessibilityState/role não vira aria sozinho](bug_rnw_accessibilitystate_nao_vira_aria.md) — checkbox sem aria-checked/Espaço ([[bug_rnweb_checkbox_aria_checked_e_espaco]]), link role=link não ativa por Enter ([[bug_rnweb_link_role_div_enter_nao_ativa]]); usar `aria-*` direto, resolvido no DS.
 - [InputCore: input real 37px e anel duplo no foco](bug_inputcore_textinput_37pt_e_anel_duplo.md)
 - [Provar formulário Expo web: armadilhas da B1](feedback_provar_expo_web_armadilhas_b1.md) — `CI=1 expo start` serve bundle velho.
 - [Passageiro B3 — aceite com versão exibida e reaceite](project_passenger_consent_b3.md)
@@ -79,8 +75,7 @@
 - [InputCore: foco invisível em campo inválido](bug_inputcore_foco_invisivel_em_campo_invalido.md) — provar por imagem.
 - [A3 — cofre da sessão, B-6, N4, N6](project_a3_secure_storage_and_verified_text.md)
 - [Mutação: sobreviventes ensinam a assertar o objeto inteiro](feedback_mutacao_sobreviventes_assert_objeto_inteiro.md)
-- [Link role=link não ativa por Enter no web (Q4)](bug_rnweb_link_role_div_enter_nao_ativa.md)
-- [WebKit: foco de teclado invisível em todo Pressable](bug_webkit_foco_invisivel_em_pressable_anel_compartilhado.md) — hook `useFocusRing`.
+- [Família de bugs do anel de foco (focus ring) no RNW](bug_webkit_foco_invisivel_em_pressable_anel_compartilhado.md) — WebKit invisível em todo Pressable (hook `useFocusRing`); `outline:auto` escuro ([[bug_pressable_sem_anel_outline_auto_invisivel]]); sombra do filho cobre o outline do pai ([[bug_sombra_do_filho_cobre_outline_do_pai_rnw]], `focusRingLayerStyle`); rolagem focável do Chromium sem anel ([[bug_chromium_scroller_focavel_sem_anel]]).
 - [Download com teto, prazo duro e env de build (Q6)](feedback_download_com_teto_prazo_duro_e_env_de_build.md)
 - [F02 — modo da identidade por troca de módulo](project_f02_apps_modo_http_por_perfil.md)
 - [Canário de CI: branch runtime x troca de módulo](feedback_canario_ci_export_sem_tree_shaking.md)
@@ -93,27 +88,18 @@
 - [apps/admin — Usuários e papéis (F07b) + validadores fail-closed](project_admin_users_roles_f07b.md)
 - [create-admin.mjs bloqueado pra Lyra, mesmo em banco descartável](feedback_criar_admin_bloqueado_para_lyra.md)
 - [M01/M02 — onda 1 (entrada) do motorista](project_m01_m02_onda1_motorista_entrada.md)
-- [`.saida`/`resumo-sondas.json` do qualidade-tela são compartilhados entre agentes](bug_qualidade_tela_saida_compartilhada_entre_agentes.md) — gerar e consumir no mesmo fôlego; `capturar --telas X` apaga a pasta do app inteira; isolar com `QUALIDADE_TELA_SAIDA_DIR`+`_PORTA_<APP>` (ver também [[feedback_qualidade_tela_saida_compartilhada_entre_agentes]]).
+- [`.saida`/`resumo-sondas.json` do qualidade-tela são compartilhados entre agentes](bug_qualidade_tela_saida_compartilhada_entre_agentes.md) — gerar e consumir no mesmo fôlego; `capturar --telas X` apaga a pasta do app inteira; isolar com `QUALIDADE_TELA_SAIDA_DIR`+`_PORTA_<APP>`.
 - [Passageiro onda 1 — entrada (P01/P02)](project_passageiro_onda1_entrada_p01_p02.md)
-- [minHeight mágico redundante após fix do flexGrow do AppShell](bug_minheight_magico_redundante_apos_flexgrow_fix.md) — prova por PNG byte a byte.
 - [F08b — simulador da corrida trocado pelo mock do api-client](project_f08b_ride_mock_adapter.md)
 - [Quebrar ciclo de import store↔módulo auxiliar por callback](feedback_quebrar_ciclo_import_por_callback.md)
 - [numberOfLines corta palavra quando o texto combinado fica mais longo](bug_numberoflines_texto_combinado_mais_longo.md) — medir o PIOR caso.
-- [Sonda de contraste ignora alpha de fundo translúcido](bug_sonda_contraste_ignora_alpha_fundo_translucido.md)
+- [Família de armadilhas das sondas do qualidade-tela](bug_sonda_contraste_ignora_alpha_fundo_translucido.md) — contraste ignora alpha translúcido; foco com falso positivo E negativo na mesma rodada ([[feedback_sonda_foco_falso_positivo_e_negativo]], confirmar c/ Tab manual); `ativacaoLinks` vs. `router.replace()` ([[feedback_sonda_ativacao_links_vs_router_replace]]); sobreposições só compara irmãos do mesmo pai ([[feedback_sonda_geometria_sobreposicoes_so_mesmo_pai]]); captura ~250ms depois da rota montar ([[feedback_qualidade_tela_janela_250ms_apos_montar]]).
 - [P02b ganhou FooterActions (G-11), fechamento onda 1](project_p02b_footeractions_portao_onda1.md)
-- [P03/P04 — onda 2 do padrão premium](project_p03_p04_onda2_padrao_premium.md) — PP-6/PP-9, categorias (F08b) preservadas.
 - [RouteInputCard: anel nativo + texto fixo cortando rótulo](bug_routeinputcard_outline_e_texto_fixo.md)
 - [Bootstrapar sessão mock pra capturar tela atrás de Stack.Protected](feedback_bootstrap_sessao_mock_qualidade_tela.md) — ATUALIZADO: a ferramenta já bootstrapa sozinha, importe `abrirTela` direto.
 - [Correção das 3 ressalvas do portão onda 2](project_portao_onda2_3_ressalvas.md) — auth-bootstrap.mjs novo na ferramenta.
-- [P05/P06 — onda 3 do padrão premium](project_p05_p06_onda3_padrao_premium.md) — PP-2, CTA preso ao rodapé.
 - [AppShell padded={false}: margem negativa de sangramento dobrado](bug_appshell_padded_false_bleed_margin_dobrado.md)
-- [P11/P13/P14 — onda 5 do padrão premium](project_p11_p13_p14_onda5_padrao_premium.md)
-- [Sonda de foco: falso positivo E falso negativo na mesma rodada](feedback_sonda_foco_falso_positivo_e_negativo.md) — confirmar c/ Tab manual.
 - [Pressable role="link" fora do LinkButton reabre bug do Enter](feedback_pressable_role_link_fora_do_linkbutton.md)
-- [M12/M13/M14 — onda 5 do padrão premium (motorista)](project_m05_onda5_barra_abas_m12_m13_m14.md)
-- [P07-P10 — onda 4 do padrão premium (passageiro)](project_p07_p10_onda4_padrao_premium.md) — rota única `/corrida`, `?devPhase=`.
-- [Sonda `ativacaoLinks` vs. `router.replace()`](feedback_sonda_ativacao_links_vs_router_replace.md)
-- [M06-M10 — onda 4 do padrão premium (motorista)](project_m06_m10_onda4_padrao_premium.md)
 - [SVG rotation/origin vira transform-origin inválido no web](bug_svg_rotation_origin_vira_transform_origin_invalido.md)
 - [Botão nativamente disabled trava .click() do Playwright 30s](feedback_botao_nativamente_disabled_trava_clique_playwright.md)
 - [D7 — fila de documentos no admin (M3)](project_d7_fila_documentos_admin.md)
@@ -125,24 +111,16 @@
 - [Teste de render no admin com DOM mínimo](feedback_teste_render_mini_dom_admin.md)
 - [G6 — P03-P06 do passageiro sobre geo/cotação do K0](project_g6_passageiro_geo_cotacao.md)
 - [Controle negativo: `git checkout --` apaga edição não commitada](feedback_controle_negativo_git_checkout_apaga_edicao.md)
-- [Pressable sem anel: `outline: auto` escuro, foco invisível](bug_pressable_sem_anel_outline_auto_invisivel.md)
 - [react-native-svg: props de a11y do RN vazam pro DOM no web](bug_rnsvg_props_acessibilidade_vazam_dom_web.md)
-- [qualidade-tela fotografa ~250ms depois da rota montar](feedback_qualidade_tela_janela_250ms_apos_montar.md)
-- [Sombra do filho cobre o outline do pai no RNW](bug_sombra_do_filho_cobre_outline_do_pai_rnw.md) — `focusRingLayerStyle`.
-- [Chromium: rolagem focável sem anel](bug_chromium_scroller_focavel_sem_anel.md) — camada irmã no AppShell, `isOwnFocusEvent`.
-- [RNW ignora accessibilityState](bug_rnw_accessibilitystate_nao_vira_aria.md) — use `aria-*` direto (selected/checked/pressed); resolvido no DS e em StarRating/OnlineToggle.
 - [Escala de spacing não linear no admin](bug_admin_escala_spacing_nao_linear.md)
 - [sr-only em tabela com rolagem vaza a página](bug_sronly_em_tabela_com_rolagem_vaza_pagina.md)
-- [Onda 6 — painel admin pelo padrão premium](project_admin_onda6_padrao_premium.md)
 - [registerHooks: stub precisa existir no disco](bug_registerhooks_stub_precisa_existir_no_disco.md) — `tsx` lê o arquivo pelo nome, ignora a `source` do `load()`.
 - [RouteInputCard: fundo sozinho sem anel (G-22)](bug_routeinputcard_fundo_sozinho_sem_anel_g22.md) — 1,21:1→11,44:1; `:focus-visible` casa com clique em `<input>`, não só Tab.
-- [Admin: sonda confunde hover:border saturado com anel de mouse](bug_admin_sonda_anel_mouse_falso_positivo_hover_fill.md) — borda dispara, fundo tingido não.
-- [Admin: anel cortado na borda do viewport + ring em `<label>` invisível à sonda](bug_admin_anel_cortado_borda_viewport_e_ring_em_label.md) — `ring-inset` por componente, ring no `<input>` não no label.
+- [Admin: sonda de anel confunde hover saturado + anel cortado/invisível](bug_admin_sonda_anel_mouse_falso_positivo_hover_fill.md) — hover:border dispara falso positivo (fundo tingido não); anel cortado na borda do viewport + ring em `<label>` invisível à sonda ([[bug_admin_anel_cortado_borda_viewport_e_ring_em_label]], `ring-inset` por componente).
 - [P13 — e-mail e telefone reais (AccountWithConsent)](project_passageiro_p13_email_telefone.md) — telefone null→"Não informado", e-mail verificado→"• Verificado".
 - [PP-8 — locationPort nativo (expo-location) e Copiar número (clipboardPort)](project_pp8_location_nativa_e_copiar_numero.md) — não verificado em aparelho real.
 - [Forçar falha de `window.open` pra testar fallback](feedback_forcar_falha_window_open_para_testar_fallback.md) — prova "Copiar número" num Chromium real sem gancho de dev.
 - [M06: valor atrás do rodapé fixo a 320px com texto longo](bug_m06_valor_atras_rodape_320.md) — 2 ciclos (bairro longo, depois rodapé mais alto); sonda permanente `sonda-rodape`.
-- [Sonda `sobreposicoes` só compara irmãos tocáveis do mesmo pai](feedback_sonda_geometria_sobreposicoes_so_mesmo_pai.md) — por que nunca pegaria "atrás do rodapé fixo".
 - [Atribuição Mapbox (Directions) em P05/P06](project_mapbox_attribution_p05_p06.md) — 1 SVG só (sem variante clara/escura), `check-boundaries` e nome de cor em vez de HEX.
 - [P05 C5b — disponibilidade/ETA na categoria](project_p05_c5b_disponibilidade_eta.md) — regra de exibição, `?devEta=` para os 4 estados, overlap de rodapé é pré-existente.
 - [C9 — passengerRideClient mock/http por módulo](project_c9_passageiro_mock_http.md) — espelho da identidade, rideSimulator bifurcado, gap geo↔ride documentado.
@@ -155,3 +133,6 @@
 - [apps/api: accept não transiciona driver_en_route](bug_offer_accept_nao_transiciona_driver_en_route.md) — BLOQUEIA arrived/start/complete em QUALQUER app contra API real; reportar a Vega.
 - [expo-file-system não existe no web](bug_expo_file_system_nao_existe_no_web.md) — construtor só avisa, não escreve nada; sempre cair pra memória no web.
 - [C15 — operação ao vivo no admin](project_c15_operacao_ao_vivo_admin.md) — lista/detalhe/cancelar; categoria e SOS não existem no servidor (pendência Vega/Nova); api-client AdminTripPort dessincronizado da rota real.
+- [M05 — dado falso fora do mock + D-17 Tempo online](project_m05_dado_falso_e_d17_tempo_online.md) — ganhos/corridas/avaliação viram "—" honesto; cidade só com dado real ou ausente.
+- [A6 — Mapbox real no PinPicker e em /corrida (P07-P09, M09)](project_a6_mapa_real_corrida_e_destino.md) — RideRouteMap/PinPickerMap por app, veículo só se `simulated`, sem Directions guardado.
+- [tsconfig sem lib DOM nos apps](bug_tsconfig_sem_lib_dom_document_global.md) — `document` quebra typecheck em `.web.tsx`; `HTMLDivElement` como tipo ainda funciona.

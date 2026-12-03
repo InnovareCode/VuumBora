@@ -28,6 +28,7 @@ import {
   type TextInputHandle,
   useNetworkStatus,
 } from '@vuumbora/ui';
+import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import { MoreOptionsSheet } from '../../src/components/ride/MoreOptionsSheet';
 import { useElapsedSeconds } from '../../src/components/ride/useElapsedSeconds';
 import { openEmergencyCall } from '../../src/support/openSupportChannel';
@@ -76,10 +77,12 @@ const LONG_DESTINATION_LABEL = 'Shopping Midway Mall, Av. Bernardo Vieira';
  * do servidor ou do GPS, para a ferramenta de qualidade-tela fotografar sem precisar de nenhum dos
  * dois — mesmo padrão de `?devCenario=`/`?devEstado=` já usado na M05/M08/M12.
  *
- * C-12 (mapa real) e C-02 (`BottomSheet` arrastável) não existem em `packages/ui` ainda: o mapa é
- * `MapPreviewBackground variant="motorista"` (placeholder) e o painel de baixo é um `SurfaceRaised`
- * fixo (sem gesto), mesmo substituto local já usado em `categoria.tsx` do passageiro
- * (`role.surface` + `elevation.3` + `radius.xxl` + `layout.sheetHandle{Width,Height}`).
+ * Mapa real (A6, 03/12/2026) só na fase `in_progress` (M09, `RideRouteMap`) — escopo pedido pelo
+ * Atlas foi só "a corrida em andamento"; M07 (`en_route`) segue com `MapPreviewBackground
+ * variant="motorista"` (placeholder, fora desta fatia) e M08 (`arrived`) nunca teve mapa. C-02
+ * (`BottomSheet` arrastável) também não existe em `packages/ui` ainda: o painel de baixo é um
+ * `SurfaceRaised` fixo (sem gesto), mesmo substituto local já usado em `categoria.tsx` do
+ * passageiro (`role.surface` + `elevation.3` + `radius.xxl` + `layout.sheetHandle{Width,Height}`).
  */
 export default function RideInProgressScreen() {
   const params = useLocalSearchParams<{ devFase?: string; devEstado?: string; devPerto?: string }>();
@@ -592,6 +595,22 @@ export default function RideInProgressScreen() {
         <NetworkBanner testID="corrida-network-banner" />
         <ScreenHeader title="Corrida em andamento" rightSlot={<MoreOptionsButton onPress={handleMoreOptions} />} testID="corrida-header" />
 
+        {/* A6 (03/12/2026): mapa real — a fase "em andamento" não tinha NENHUM mapa antes (só o
+            cartão de texto abaixo). Embarque e destino vêm do MESMO par mock do resto da tela
+            (`MOCK_PICKUP_POINT`/`MOCK_DESTINATION_POINT`, já com `corrida-mock-badge` avisando). */}
+        {!loading ? (
+          <View style={styles.inProgressMapBlock} testID="corrida-mapa">
+            <RideRouteMap
+              points={[
+                { id: 'pickup', coordinate: MOCK_PICKUP_POINT, color: tokens.color.map.pickup },
+                { id: 'destination', coordinate: MOCK_DESTINATION_POINT, color: tokens.color.map.destination },
+              ]}
+              accessibilityLabel={`Mapa do embarque até ${destinationLabel}`}
+              testID="corrida-mapa-mapbox"
+            />
+          </View>
+        ) : null}
+
         {devEstado === 'sem-permissao' ? (
           <InlineAlert tone="warning" message="Sem a sua localização, o passageiro não acompanha a corrida." testID="corrida-sem-permissao">
             <SecondaryButton label="Abrir ajustes" onPress={handleOpenSettings} testID="corrida-abrir-ajustes" />
@@ -737,6 +756,7 @@ const styles = StyleSheet.create({
   passengerRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
   passengerName: { flex: 1, color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   actionsColumn: { gap: theme.spacing['3'] },
+  inProgressMapBlock: { height: 200, borderRadius: theme.radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: theme.role.border },
   cardLoading: { gap: theme.spacing['3'] },
   card: {
     borderRadius: theme.radius.lg,

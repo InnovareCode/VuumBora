@@ -3,11 +3,11 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { MapPreviewBackground, MockBadge, theme } from '@vuumbora/ui';
 
 // Mesma técnica do `RouteMapBanner` (P05/P06, `src/components/categoria/RouteMapBanner.tsx`):
-// mapa placeholder (`MapPreviewBackground`, sem SDK real, C-12) em cima + painel tipo "sheet"
-// embaixo. NÃO foi fundido com o `RouteMapBanner` nesta fatia — ele já estava em produção pela
-// P05/P06 quando esta tela foi escrita, e extrair um componente comum tocaria telas já aprovadas
-// fora do escopo pedido (onda 4). Fica registrado para quem quiser unificar depois (pedido de
-// componente da ficha P07 §12: "`RideMapLayout`, uma vez para P05, P06, P07, P08 e P09").
+// mapa (hoje REAL, `RideRouteMap` via `mapBackground`, A6 03/12/2026) em cima + painel tipo
+// "sheet" embaixo. NÃO foi fundido com o `RouteMapBanner` nesta fatia — ele já estava em produção
+// pela P05/P06 quando esta tela foi escrita, e extrair um componente comum tocaria telas já
+// aprovadas fora do escopo pedido (onda 4). Fica registrado para quem quiser unificar depois
+// (pedido de componente da ficha P07 §12: "`RideMapLayout`, uma vez para P05, P06, P07, P08 e P09").
 const COMPACT_HEIGHT_BREAKPOINT = 360;
 const COMPACT_MAP_HEIGHT = 200;
 const MAP_HEIGHT_RATIO = 0.45;
@@ -21,6 +21,13 @@ export interface RideMapLayoutProps {
   readonly mapAccessibilityLabel: string;
   /** Pinos, pulso, carro — tudo posicionado em `position: absolute` por dentro da área do mapa. */
   readonly mapContent?: ReactNode;
+  /**
+   * Mapa real (`RideRouteMap`, A6) no lugar do fundo ilustrativo. Quando presente, substitui
+   * `MapPreviewBackground`/`mapContent`/o selo "mapa ilustrativo" por inteiro — o mapa já é real,
+   * não cabe mais rotular de mock (os DADOS simulados, quando houver, têm selo próprio no painel
+   * de baixo, ex. `AssignedDriverPanel`/`InProgressPanel`).
+   */
+  readonly mapBackground?: ReactNode;
   /** Conteúdo do painel (sheet) embaixo do mapa. */
   readonly children: ReactNode;
   /** `true`: mapa reduzido (ver `COMPACT_MAP_HEIGHT_SMALL`/`MAP_HEIGHT_RATIO_SMALL`). */
@@ -29,12 +36,19 @@ export interface RideMapLayoutProps {
 }
 
 /**
- * Moldura de mapa + painel (C-02/C-12 até existirem de verdade) usada pelas 3 fases da corrida
- * ativa (P07/P08/P09, unificadas em `/corrida` pela PP-10) — "o mapa não é montado de novo a
- * cada fase" (ficha P07 §12). Quem chama decide o conteúdo do mapa (pulso, carro, pinos) e do
- * painel; esta moldura só resolve tamanho/arredondamento/selo de mock.
+ * Moldura de mapa + painel (C-02 ainda falta: `BottomSheet` arrastável) usada pelas 3 fases da
+ * corrida ativa (P07/P08/P09, unificadas em `/corrida` pela PP-10) — "o mapa não é montado de novo
+ * a cada fase" (ficha P07 §12). Quem chama decide o conteúdo do mapa (`mapBackground`, real) e do
+ * painel; esta moldura só resolve tamanho/arredondamento.
  */
-export const RideMapLayout = memo(function RideMapLayout({ mapAccessibilityLabel, mapContent, children, compactMap = false, testID }: RideMapLayoutProps) {
+export const RideMapLayout = memo(function RideMapLayout({
+  mapAccessibilityLabel,
+  mapContent,
+  mapBackground,
+  children,
+  compactMap = false,
+  testID,
+}: RideMapLayoutProps) {
   const { width, height: windowHeight } = useWindowDimensions();
   const compactHeight = compactMap ? COMPACT_MAP_HEIGHT_SMALL : COMPACT_MAP_HEIGHT;
   const heightRatio = compactMap ? MAP_HEIGHT_RATIO_SMALL : MAP_HEIGHT_RATIO;
@@ -46,11 +60,15 @@ export const RideMapLayout = memo(function RideMapLayout({ mapAccessibilityLabel
   return (
     <View style={styles.root} testID={testID}>
       <View style={[styles.map, { minHeight: minMapHeight }]} accessibilityRole="image" accessibilityLabel={mapAccessibilityLabel}>
-        <MapPreviewBackground />
-        <View style={styles.mockTag}>
-          <MockBadge label="mapa ilustrativo" />
-        </View>
-        {mapContent}
+        {mapBackground ?? (
+          <>
+            <MapPreviewBackground />
+            <View style={styles.mockTag}>
+              <MockBadge label="mapa ilustrativo" />
+            </View>
+            {mapContent}
+          </>
+        )}
       </View>
 
       <View style={[styles.panel, { paddingHorizontal: panelPadding }]}>

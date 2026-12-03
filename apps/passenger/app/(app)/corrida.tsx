@@ -1,21 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Circle, MapPin } from 'lucide-react-native';
 import { isRideCancellable } from '@vuumbora/domain/passenger';
 import { AppShell, ConfirmDialog, DangerButton, FooterActions, NetworkBanner, theme, textStyle, tokens, useNetworkStatus } from '@vuumbora/ui';
 import { EmergencyCallRow } from '../../src/components/ride/EmergencyCallRow';
 import { RideMapLayout } from '../../src/components/ride/RideMapLayout';
-import { RideVehicleMarker } from '../../src/components/ride/RideVehicleMarker';
+import { RideRouteMap, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { SearchingPanel } from '../../src/components/ride/SearchingPanel';
 import { AssignedDriverPanel, type AssignedDriverSubphase } from '../../src/components/ride/AssignedDriverPanel';
 import { InProgressPanel } from '../../src/components/ride/InProgressPanel';
-import { SearchingPulse } from '../../src/components/search/SearchingPulse';
 import { useDevRidePhaseOverride, isDevRidePhaseParam } from '../../src/dev/useDevRidePhaseOverride';
 import { passengerRide } from '../../src/ride/passengerRideClient';
 import { useRideConnectionWarning } from '../../src/ride/useRideConnectionWarning';
 import { useElapsedSeconds } from '../../src/utils/useElapsedSeconds';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
+
+interface MapPoint {
+  readonly latitude: number;
+  readonly longitude: number;
+}
+
+/**
+ * Ponto entre `a` e `b` em linha reta, na fração `t` (sem recorte — `t>1` extrapola PASSADO `b`,
+ * `t<0` fica ANTES de `a`) — só para o marcador do VEÍCULO em modo `simulated` (A6): não existe
+ * `DriverPositionPort` real para o passageiro ainda (`docs/mapbox.md`), então a posição do carro é
+ * sempre fabricada enquanto `simulated` for verdade — nunca em `http` (ali o marcador de veículo
+ * simplesmente não aparece). Quem chama recorta para `[0,1]` quando o uso pedir (ex. progresso).
+ */
+function interpolate(a: MapPoint, b: MapPoint, t: number): MapPoint {
+  return { latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t };
+}
+
+/** Origem (verde) + destino (coral) — só os pontos que existirem de verdade. */
+function buildPoints(originPoint: MapPoint | undefined, destinationPoint: MapPoint | undefined): RideRoutePoint[] {
+  const points: RideRoutePoint[] = [];
+  if (originPoint) points.push({ id: 'origin', coordinate: originPoint, color: tokens.color.map.pickup });
+  if (destinationPoint) points.push({ id: 'destination', coordinate: destinationPoint, color: tokens.color.map.destination });
+  return points;
+}
 
 /**
  * `/corrida` — P07 (buscando) + P08 (motorista a caminho/chegou) + P09 (em andamento) numa
@@ -26,6 +48,10 @@ import { useRideRequestStore } from '../../src/store/useRideRequestStore';
  * D-32: sem cabeçalho e sem seta de voltar em NENHUM estado — em corrida ativa não se volta
  * para a escolha de categoria/destino. No Android, o botão físico de voltar MINIMIZA o app
  * (`BackHandler.exitApp`) em vez de navegar para a tela anterior da pilha.
+ *
+ * Mapa real (A6, 03/12/2026): `RideRouteMap` substitui o fundo ilustrativo nas 3 fases de
+ * rastreio (busca/a-caminho/em-andamento) — origem e destino são SEMPRE reais (vêm do pedido);
+ * o veículo só aparece quando `simulated` (`interpolate`, acima).
  */
 export default function RideScreen() {
   const { devPhase } = useLocalSearchParams<{ devPhase?: string }>();
@@ -47,6 +73,10 @@ export default function RideScreen() {
 
   const [confirmVisible, setConfirmVisible] = useState(false);
   const online = useNetworkStatus();
+  // Ponto REAL (vem do pedido) — `undefined` só se alguém chegar aqui sem corrida ativa (o efeito
+  // de redirecionamento abaixo já cobre esse caso; aqui é só defesa para o `RideRouteMap`).
+  const originPoint: MapPoint | undefined = origin?.point;
+  const destinationPoint: MapPoint | undefined = destination?.point;
   // M5/C9: a busca, o motorista atribuído e o progresso só são DE DEMONSTRAÇÃO em modo mock — em
   // `http` a corrida é real e os selos `MockBadge` correspondentes somem.
   const simulated = passengerRide.mode === 'mock';
@@ -172,17 +202,13 @@ export default function RideScreen() {
         }
       >
         <RideMapLayout
-          mapAccessibilityLabel={`Mapa ilustrativo${simulated ? ' (mock)' : ''} da rota de ${origin?.address ?? 'sua localização atual'} até ${destination?.address ?? 'o destino'}`}
-          mapContent={
-            <>
-              <View style={mapStyles.searchRouteLine} pointerEvents="none" />
-              <View style={mapStyles.pulseAnchor}>
-                <SearchingPulse />
-              </View>
-              <View style={mapStyles.destinationPinAnchor}>
-                <MapPin size={18} color={tokens.color.map.destination} fill={tokens.color.map.destination} strokeWidth={1.5} />
-              </View>
-            </>
+          mapAccessibilityLabel={`Mapa da rota de ${origin?.address ?? 'sua localização atual'} até ${destination?.address ?? 'o destino'}`}
+          mapBackground={
+            <RideRouteMap
+              points={buildPoints(originPoint, destinationPoint)}
+              accessibilityLabel={`Mapa da rota de ${origin?.address ?? 'sua localização atual'} até ${destination?.address ?? 'o destino'}`}
+              testID="searching-map"
+            />
           }
         >
           <NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />
@@ -239,23 +265,24 @@ export default function RideScreen() {
         }
       >
         <RideMapLayout
-          mapAccessibilityLabel={`Rota até ${destination?.address ?? 'o destino'}`}
-          mapContent={
-            <>
-              <View style={mapStyles.progressRouteLine} pointerEvents="none" />
-              <View style={mapStyles.vehicleAnchorProgress}>
-                <RideVehicleMarker />
-              </View>
-              <View style={mapStyles.destinationBalloon}>
-                <MapPin size={16} color={tokens.color.map.destination} fill={tokens.color.map.destination} strokeWidth={1.5} style={mapStyles.destinationBalloonIcon} />
-                {/* numberOfLines={2} (não 1): medido (sonda de texto) que o endereço completo
-                    trunca horizontalmente em 320-390px com 1 linha só — mesma regra já aplicada
-                    no balão da P05/P06 (`RouteMapBanner`) e no texto do painel logo abaixo. */}
-                <Text style={mapStyles.destinationBalloonText} numberOfLines={2}>
-                  {destination?.address ?? 'Destino'}
-                </Text>
-              </View>
-            </>
+          mapAccessibilityLabel={`Rota até ${destination?.address ?? 'o destino'}${simulated ? ' (posição do veículo simulada)' : ''}`}
+          mapBackground={
+            <RideRouteMap
+              points={[
+                ...buildPoints(originPoint, destinationPoint),
+                ...(simulated && originPoint && destinationPoint
+                  ? [
+                      {
+                        id: 'vehicle',
+                        coordinate: interpolate(originPoint, destinationPoint, Math.min(1, Math.max(0, (tripProgressPercent ?? 0) / 100))),
+                        color: tokens.color.map.userLocation,
+                      },
+                    ]
+                  : []),
+              ]}
+              accessibilityLabel={`Rota até ${destination?.address ?? 'o destino'}${simulated ? ' (posição do veículo simulada)' : ''}`}
+              testID="in-progress-map"
+            />
           }
         >
           <NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />
@@ -302,28 +329,38 @@ export default function RideScreen() {
     >
       <RideMapLayout
         mapAccessibilityLabel={
-          subphase === 'driver_arrived' ? 'Mapa ilustrativo: motorista no local de embarque' : 'Mapa ilustrativo: motorista a caminho do embarque'
+          subphase === 'driver_arrived'
+            ? `Mapa: motorista no local de embarque${simulated ? ' (posição simulada)' : ''}`
+            : `Mapa: motorista a caminho do embarque${simulated ? ' (posição simulada)' : ''}`
         }
         // Mapa menor no "chegou" (achado da Íris, onda 4): o carro já está parado — o código de
         // embarque vale mais que o mapa aqui, e o painel precisa do espaço pra "Ligar 190" e
         // "Cancelar corrida" (rodapé fixo) não cobrirem o cartão do código em 320-390px.
         compactMap={subphase === 'driver_arrived'}
-        mapContent={
-          subphase === 'driver_arrived' ? (
-            <View style={mapStyles.vehicleAnchorArrived}>
-              <RideVehicleMarker />
-            </View>
-          ) : (
-            <>
-              <View style={mapStyles.assignedRouteLine} pointerEvents="none" />
-              <View style={mapStyles.vehicleAnchorAssigned}>
-                <RideVehicleMarker />
-              </View>
-              <View style={mapStyles.pickupPinAnchor}>
-                <Circle size={16} color={tokens.color.map.pickup} fill={tokens.color.map.pickup} />
-              </View>
-            </>
-          )
+        mapBackground={
+          <RideRouteMap
+            points={[
+              ...buildPoints(originPoint, undefined),
+              ...(simulated && originPoint && destinationPoint
+                ? [
+                    {
+                      id: 'vehicle',
+                      // "Chegou": o carro É o ponto de embarque. Antes disso: um pouco ANTES da
+                      // origem, na direção oposta ao destino (`t` negativo) — só para parecer que
+                      // vem de fora, nunca o caminho de verdade (que não existe sem Directions).
+                      coordinate: subphase === 'driver_arrived' ? originPoint : interpolate(destinationPoint, originPoint, 1.15),
+                      color: tokens.color.map.userLocation,
+                    },
+                  ]
+                : []),
+            ]}
+            accessibilityLabel={
+              subphase === 'driver_arrived'
+                ? `Mapa: motorista no local de embarque${simulated ? ' (posição simulada)' : ''}`
+                : `Mapa: motorista a caminho do embarque${simulated ? ' (posição simulada)' : ''}`
+            }
+            testID="assigned-map"
+          />
         }
       >
         <NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />
@@ -356,72 +393,6 @@ export default function RideScreen() {
     </AppShell>
   );
 }
-
-const mapStyles = StyleSheet.create({
-  searchRouteLine: {
-    position: 'absolute',
-    left: '20%',
-    right: '24%',
-    top: '42%',
-    height: 3,
-    borderRadius: theme.radius.pill,
-    backgroundColor: tokens.color.map.route,
-    opacity: 0.85,
-    transform: [{ rotate: '-6deg' }],
-  },
-  pulseAnchor: { position: 'absolute', left: '50%', top: '58%', marginLeft: -48, marginTop: -48 },
-  destinationPinAnchor: { position: 'absolute', left: '22%', top: '20%' },
-  assignedRouteLine: {
-    position: 'absolute',
-    left: '18%',
-    right: '26%',
-    top: '48%',
-    height: 3,
-    borderRadius: theme.radius.pill,
-    backgroundColor: tokens.color.map.route,
-    opacity: 0.85,
-    transform: [{ rotate: '10deg' }],
-  },
-  vehicleAnchorAssigned: { position: 'absolute', left: '24%', top: '32%' },
-  pickupPinAnchor: { position: 'absolute', right: '22%', top: '58%' },
-  vehicleAnchorArrived: { position: 'absolute', left: '50%', top: '50%', marginLeft: -16, marginTop: -16 },
-  progressRouteLine: {
-    position: 'absolute',
-    left: '20%',
-    right: '20%',
-    top: '55%',
-    height: 3,
-    borderRadius: theme.radius.pill,
-    backgroundColor: tokens.color.map.route,
-    opacity: 0.85,
-    transform: [{ rotate: '-4deg' }],
-  },
-  vehicleAnchorProgress: { position: 'absolute', left: '28%', top: '62%' },
-  destinationBalloon: {
-    position: 'absolute',
-    // `spacing['9']` (não `['4']`): o selo "mapa ilustrativo" (`RideMapLayout`) ocupa o
-    // canto superior direito — medido (captura P09) que um balão de largura total mais
-    // acima colidia com ele, cortando visualmente o fim do endereço.
-    top: theme.spacing['9'],
-    left: theme.spacing['3'],
-    right: theme.spacing['3'],
-    flexDirection: 'row',
-    // `flex-start` (não `center`): com o endereço em até 2 linhas, o ícone fica alinhado à
-    // PRIMEIRA linha (mesma técnica do balão da P05/P06, `RouteMapBanner.tsx`), não
-    // flutuando no meio do bloco de texto.
-    alignItems: 'flex-start',
-    gap: theme.spacing['2'],
-    backgroundColor: tokens.color.map.balloon,
-    borderRadius: theme.radius.pill,
-    borderWidth: 1,
-    borderTopColor: tokens.color.map.balloonBorderTop,
-    borderColor: tokens.color.map.balloonBorderBase,
-    paddingHorizontal: theme.spacing['3'],
-    paddingVertical: theme.spacing['2'],
-  },
-  destinationBalloonIcon: { marginTop: 2 },
-  destinationBalloonText: { flex: 1, color: theme.role.textPrimary, ...textStyle('medium', 'small') },
-});
 
 const footerStyles = StyleSheet.create({
   offlineHint: { color: theme.role.textMuted, ...textStyle('regular', 'caption'), textAlign: 'center' },

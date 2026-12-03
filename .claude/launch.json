@@ -18,8 +18,30 @@
     {
       "name": "passenger-web-dev",
       "runtimeExecutable": "npm.cmd",
-      "runtimeArgs": ["run", "start", "-w", "@vuumbora/passenger", "--", "--port", "8090"],
+      "runtimeArgs": [
+        "run",
+        "start",
+        "-w",
+        "@vuumbora/passenger",
+        "--",
+        "--port",
+        "8090"
+      ],
       "port": 8090
+    },
+    {
+      "name": "driver-web-dev",
+      "runtimeExecutable": "npm.cmd",
+      "runtimeArgs": [
+        "run",
+        "start",
+        "-w",
+        "@vuumbora/driver",
+        "--",
+        "--port",
+        "8091"
+      ],
+      "port": 8091
     }
   ]
 }

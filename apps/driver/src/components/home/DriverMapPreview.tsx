@@ -5,7 +5,14 @@ import { Car, LocateFixed, MapPin, Minus, Plus } from 'lucide-react-native';
 import { MapPreviewBackground, MockBadge, focusRingStyle, theme, textStyle, tokens, useKeyboardFocusRing } from '@vuumbora/ui';
 
 export interface DriverMapPreviewProps {
-  readonly cityLabel: string;
+  /**
+   * Cidade real (quando houver uma fonte de localização do motorista) — SEM
+   * fallback fabricado (03/12/2026: "São Paulo - SP" era fixo no código e
+   * aparecia mesmo fora do modo simulado). Hoje o app de motorista não tem
+   * `locationPort` (só o passageiro, PP-8) — ausente, o chip de cidade não
+   * aparece, em vez de inventar uma.
+   */
+  readonly cityLabel?: string;
   readonly onPressLocate?: () => void;
   readonly onPressZoomIn?: () => void;
   readonly onPressZoomOut?: () => void;
@@ -98,12 +105,12 @@ export const DriverMapPreview = memo(function DriverMapPreview({
   const [carX, carY] = points[0]!;
   const [pinX, pinY] = points[points.length - 1]!;
 
+  const accessibilityLabel = cityLabel
+    ? `Mapa ilustrativo (mock) de ${cityLabel}, com trajeto até o embarque`
+    : 'Mapa ilustrativo (mock), com trajeto até o embarque';
+
   return (
-    <View
-      style={styles.root}
-      accessibilityRole="image"
-      accessibilityLabel={`Mapa ilustrativo (mock) de ${cityLabel}, com trajeto até o embarque`}
-    >
+    <View style={styles.root} accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
       <MapPreviewBackground variant="motorista" />
 
       <View style={styles.mockTag}>
@@ -139,12 +146,14 @@ export const DriverMapPreview = memo(function DriverMapPreview({
         </View>
       </View>
 
-      <View style={styles.cityChip}>
-        <MapPin size={14} color={theme.role.textSecondary} strokeWidth={2} />
-        <Text style={styles.cityText} numberOfLines={1}>
-          {cityLabel}
-        </Text>
-      </View>
+      {cityLabel ? (
+        <View style={styles.cityChip}>
+          <MapPin size={14} color={theme.role.textSecondary} strokeWidth={2} />
+          <Text style={styles.cityText} numberOfLines={1}>
+            {cityLabel}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 });

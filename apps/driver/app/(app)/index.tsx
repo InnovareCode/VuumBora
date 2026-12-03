@@ -6,6 +6,7 @@ import { DriverHeader } from '../../src/components/home/DriverHeader';
 import { OnlineToggle } from '../../src/components/home/OnlineToggle';
 import { DriverMapPreview } from '../../src/components/home/DriverMapPreview';
 import { DailySummarySection } from '../../src/components/home/DailySummarySection';
+import { formatOnlineDuration, useOnlineDurationSeconds } from '../../src/components/home/useOnlineDuration';
 import { VerificationStatusCard, VerificationStatusCardSkeleton } from '../../src/components/onboarding/VerificationStatusCard';
 import { useOnboarding } from '../../src/onboarding/useOnboarding';
 import { useSummaryAction } from '../../src/onboarding/useSummaryAction';
@@ -25,9 +26,18 @@ import { setDriverAvailability } from '../../src/ride/driverRideClient';
  * Isto resolve o Q5 (`docs/veredito-iris-s1-passada-5.md`): a Home não afirma mais "o cadastro só abre depois..." ao
  * lado de um "Online" ou de um "Cadastro em análise" fixos — cada frase só aparece no estado em que é verdade.
  *
- * Ainda de DEMONSTRAÇÃO (com selo): nome e notificações do cabeçalho, as métricas do dia e o "Ficar online" (a regra
- * de quem PODE ficar online é real — `canGoOnline`, a mesma do servidor —, mas a troca de estado continua simulada:
- * `PUT /v1/driver/availability` pede a posição, que é do M5).
+ * Ainda de DEMONSTRAÇÃO: nome e notificações do cabeçalho (a regra de quem PODE ficar online é real —
+ * `canGoOnline`, a mesma do servidor —, mas a troca de estado continua simulada: `PUT /v1/driver/availability`
+ * pede a posição, que é do M5).
+ *
+ * Corrigido em 03/12/2026 (dado falso fora do modo simulado + lacuna 7/D-17,
+ * `docs/padrao-premium-telas.md:637`): a grade de métricas tinha "São Paulo - SP", "R$ 247,90", "12", "4,95"
+ * e "92%" FIXOS no código, visíveis mesmo em `sessionMode !== 'mock'` — um selo "dados de exemplo" avisava,
+ * mas não existe endpoint de ganhos (M11), corridas ou avaliação, então inventar um número (mesmo com selo)
+ * não é honesto. Ganhos/corridas/avaliação agora são `PLACEHOLDER` ('—') até existir API real; "Taxa de
+ * aceitação" virou "Tempo online hoje" (D-17), medido de verdade no dispositivo (`useOnlineDurationSeconds`);
+ * a cidade do mapa ilustrativo só aparece com dado real (ainda não há `locationPort` no app de motorista) —
+ * sem ele, o chip de cidade some, em vez de uma cidade inventada.
  */
 export default function DriverHomeScreen() {
   const { mode: sessionMode } = useSession();
@@ -36,9 +46,9 @@ export default function DriverHomeScreen() {
   const [online, setOnline] = useState(false);
   const [togglingOnline, setTogglingOnline] = useState(false);
 
-  const approved = view.status === 'ready' && view.verification.status === 'approved';
   const mayGoOnline = view.status === 'ready' && canGoOnline(view.verification);
   const isOnline = mayGoOnline && online;
+  const onlineSeconds = useOnlineDurationSeconds(isOnline);
 
   // C10: `PUT /v1/driver/availability` real do mock (`driverRideClient`) — a chave e o CTA não mudam
   // otimisticamente (MOTORISTA.md): só comitam o novo estado depois da confirmação (aqui, síncrona
@@ -105,17 +115,9 @@ export default function DriverHomeScreen() {
           <MockBadge label="acesso simulado, sem autenticação real" testID="simulated-access-badge" />
         ) : null}
         {renderStatus()}
-        {isOnline ? <DriverMapPreview cityLabel="São Paulo - SP" /> : null}
+        {isOnline ? <DriverMapPreview /> : null}
 
-        <DailySummarySection
-          earningsLabel="R$ 247,90"
-          ridesLabel="12"
-          ratingLabel="4,95"
-          acceptanceLabel="92%"
-          approved={approved}
-        />
-        {/* Selo ÚNICO para o bloco inteiro de métricas (ficha M05 §2/§13: "um só, embaixo da grade"). */}
-        <MockBadge label="dados de exemplo" testID="daily-summary-mock-badge" />
+        <DailySummarySection onlineTimeLabel={formatOnlineDuration(onlineSeconds)} />
       </View>
     </AppShell>
   );
