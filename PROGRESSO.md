@@ -7,6 +7,71 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 03/12/2026 (madrugada): mapa no motorista, SOS no painel, configuracao no servidor — e a main ficou vermelha por typecheck
+
+Quatro fatias na main, todas com CI verde no fim (`438c852`, 5 jobs).
+
+**Motorista (`8e47c1a`).** A M07 ganhou mapa real do embarque. A copia do
+`RideRouteMap` do motorista carregava os MESMOS tres defeitos ja corrigidos no
+passageiro horas antes — `Marker` do mapbox-gl que estoura dentro do `addTo`,
+`resize()` faltando, `once` empilhado por render no lugar de listener
+persistente. Corrigidos la tambem. M06 e M08 seguem sem mapa por decisao de
+produto, conferida antes de mexer.
+
+**Painel (`67301e5`).** Tela de Alertas de SOS: o acionamento ja era gravado
+pela API e ninguem conseguia ver. Onde o alerta nao tem ponto, a tela diz "Sem
+localizacao" em vez de inventar coordenada.
+
+**Servidor (`438c852`).** F1/F2 da configuracao pelo painel: despacho por
+cidade, categorias, geo e armazenamento de documentos. Ligar categoria e
+liberacao juridica so para o dono com step-up; `cacheTtlSeconds > 0` responde
+422 `geo_cache_locked` pela licenca da Mapbox. No caminho apareceu um **409
+falso**: a concorrencia otimista de `ride_categories` comparava `updated_at`
+cru e o `Date` do JS trunca o microssegundo do Postgres — todo primeiro save
+com a versao CORRETA dava conflito.
+
+**Ficha da M09 (`2fabe53`).** O codigo tinha mapa e o texto dizia "sem mapa".
+Alinhados, com a divergencia dita em voz alta (a faixa tem 200 pt, nao os 168
+previstos).
+
+### O erro que custou dois commits vermelhos
+
+Commitei a tela de SOS com **138/138 testes verdes** e o CI reprovou: o vitest
+**nao compila tipos**. So descobri dois commits depois, rodando `npm run check`
+para conferir OUTRO agente. Corrigido em `0493160`.
+
+Agora com as tres pernas escritas: `build` nao compila teste, teste nao compila
+tipo, typecheck nao executa nada. **`npm run check` na raiz + suite do
+workspace, antes do push; CI conferido depois, antes do proximo.** (E consultar
+o CI de 2 em 2 minutos: estourei o limite de 60/h da API do GitHub num push so.)
+
+### Erro de orquestracao, registrado
+
+Fechei a missao do mapa do motorista passando o ID da missao do SOS. As duas
+entregas sao reais e as duas missoes estao fechadas, mas no painel o texto de
+fecho ficou trocado entre elas, e nao da para reabrir.
+
+E a Vega parou esperando trabalho de fundo dela propria — a armadilha que ja
+travou um agente aqui. Cobrei o relatorio com o que estivesse provado e proibi
+processo novo em segundo plano; funcionou, o handback veio.
+
+### Pendencias desta onda
+
+- **Orion** precisa revisar dois desvios deliberados do doc de configuracao:
+  step-up na liberacao juridica da categoria e step-up em QUALQUER campo do
+  armazenamento (o doc previa so quando ha segredo).
+- O `CHECK` da 0039 aceita `quote_ttl_seconds` ate 900s enquanto a 0026 exige
+  <=305s. A rota ja restringe a 60-300; **o banco continua permissivo** — vale
+  migracao.
+- Painel e `api-client` ainda **nao consomem** nenhuma das rotas novas de
+  configuracao.
+- `GET /v1/admin/settings` agregado e os endpoints de teste de conectividade
+  (`/settings/geo/test`, `/settings/document-storage/test`) nao existem.
+- Geo e armazenamento sao lidos **uma vez no boot**: mudar pelo painel ainda
+  nao recarrega sem reiniciar.
+- `apps/driver/.../perfil/dados.tsx` ainda nao consome `GET /v1/auth/me`
+  (que ja devolve `birthDate`) e segue com `MockBadge`.
+
 ## Estado em 03/12/2026 (fim da noite): o dono disse que a gerencia estava perdida, e estava
 
 **A critica, em uma linha:** "preciso de um plano de implementacao claro, objetivo, funcional,
