@@ -125,6 +125,8 @@ interface MockAccount {
   readonly email: string;
   /** Opcional de verdade: `null` quando a conta não cadastrou celular — nunca `''`. */
   readonly phone: string | null;
+  /** `"AAAA-MM-DD"`, a mesma que `checkBirthDate` validou no cadastro (espelha `AccountProfile.birthDate`). */
+  readonly birthDate: string;
   password: string;
   verified: boolean;
   verification: CodeState | null;
@@ -345,6 +347,7 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
       fullName: fullName.trim(),
       email: normalizedEmail,
       phone: normalizedPhone,
+      birthDate,
       password,
       verified: false,
       verification: newCode(),
@@ -544,6 +547,7 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
               email: auth.data.email,
               emailVerified: auth.data.verified,
               phone: auth.data.phone,
+              birthDate: auth.data.birthDate,
               consent: consentOf(auth.data),
             })
           : auth;

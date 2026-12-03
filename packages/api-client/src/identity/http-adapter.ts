@@ -34,6 +34,8 @@ import type {
 export const DEFAULT_TIMEOUT_MS = 15_000;
 /** Valor aceito em `X-App-Version`: sem espaço, aspas nem quebra de linha (cabeçalho inválido derruba o `fetch`). */
 export const APP_VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$/;
+/** Forma de `birthDate` em `GET /me`: data pura, sem fuso (`AccountProfile.birthDate` em `apps/api`). */
+const BIRTH_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface IdentityHttpOptions {
   readonly baseUrl: string;
@@ -86,13 +88,14 @@ function parseTokens(value: unknown): SessionTokens | null {
 function parseAccountWithConsent(value: unknown, accountType: AccountType): AccountWithConsent | null {
   const account = parseAccount(value, accountType);
   if (!account || !isRecord(value)) return null;
-  const { email, emailVerified, phone } = value;
+  const { email, emailVerified, phone, birthDate } = value;
   if (!nonEmptyString(email) || typeof emailVerified !== 'boolean') return null;
   if (phone !== null && !nonEmptyString(phone)) return null;
+  if (birthDate !== null && (typeof birthDate !== 'string' || !BIRTH_DATE_PATTERN.test(birthDate))) return null;
   const raw = value['consent'];
-  if (raw === null) return { ...account, email, emailVerified, phone, consent: null };
+  if (raw === null) return { ...account, email, emailVerified, phone, birthDate, consent: null };
   const consent = parseConsentStatus(raw);
-  return consent ? { ...account, email, emailVerified, phone, consent } : null;
+  return consent ? { ...account, email, emailVerified, phone, birthDate, consent } : null;
 }
 
 function parseResend(value: unknown): ResendOutput | null {

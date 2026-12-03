@@ -436,13 +436,14 @@ describe('mock — Termos e Política com a versão exibida (M-2)', () => {
     assert.deepEqual(parseConsentStatus(later.data.consent), later.data.consent, 'e passa pelo validador do http');
   });
 
-  test('me traz email, emailVerified e telefone do DONO da sessão; telefone ausente vem null, nunca string vazia', async () => {
+  test('me traz email, emailVerified, telefone e data de nascimento do DONO da sessão; telefone ausente vem null, nunca string vazia', async () => {
     const { api, accessToken } = await signedIn();
     const me = await api.me(accessToken);
     assert.ok(me.ok);
     assert.equal(me.data.email, EMAIL);
     assert.equal(me.data.emailVerified, true, 'passou por verifyEmail em signedIn()');
     assert.equal(me.data.phone, null, 'REGISTER do fixture não manda telefone');
+    assert.equal(me.data.birthDate, REGISTER.birthDate, 'a mesma que o cadastro validou');
 
     const legal2 = freshLegal();
     const api2 = fresh({ legal: legal2 });

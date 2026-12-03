@@ -50,16 +50,18 @@ export interface ConsentStatus {
 /**
  * `GET /me`: a conta, os dados pessoais de contato e o estado do aceite. `consent: null` = a API está sem a
  * configuração dos textos legais (a sessão continua válida, mas não há como mostrar reaceite agora). Qualquer campo
- * ausente na resposta NÃO vira `null`/`false`: é resposta fora do contrato (`unknown`) — inclusive `phone`, que
- * precisa vir explicitamente `null` quando a conta não tem celular cadastrado (campo opcional de verdade).
+ * ausente na resposta NÃO vira `null`/`false`: é resposta fora do contrato (`unknown`) — inclusive `phone` e
+ * `birthDate`, que precisam vir explicitamente `null` quando a conta não tem o dado (campos opcionais de verdade).
  *
- * `email`, `emailVerified` e `phone` só existem AQUI (dono vendo a si mesmo). `AccountSummary` (login, register,
- * qualquer outra conta) nunca carrega esses campos — é dado pessoal.
+ * `email`, `emailVerified`, `phone` e `birthDate` só existem AQUI (dono vendo a si mesmo). `AccountSummary` (login,
+ * register, qualquer outra conta) nunca carrega esses campos — é dado pessoal.
  */
 export interface AccountWithConsent extends AccountSummary {
   readonly email: string;
   readonly emailVerified: boolean;
   readonly phone: string | null;
+  /** `"AAAA-MM-DD"` ou `null` — a conta pode não ter data registrada (passageiro, cadastro anterior a 03/12/2026). */
+  readonly birthDate: string | null;
   readonly consent: ConsentStatus | null;
 }
 

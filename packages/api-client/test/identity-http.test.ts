@@ -334,14 +334,23 @@ describe('adaptador http — Termos e Política com a versão exibida (M-2)', ()
     assert.ok(unavailable.ok && unavailable.data.consent === null, 'null = textos indisponíveis na API; a sessão vale');
   });
 
-  test('me traz email, emailVerified e telefone do DONO da sessão; telefone ausente vem null, não string vazia', async () => {
-    server.script('GET /v1/auth/me', okReply({ ...ACCOUNT, email: EMAIL, emailVerified: true, phone: '+5584999990000', consent: CONSENT_UP_TO_DATE }));
+  test('me traz email, emailVerified, telefone e data de nascimento do DONO da sessão; ausentes vêm null, não string vazia', async () => {
+    server.script(
+      'GET /v1/auth/me',
+      okReply({ ...ACCOUNT, email: EMAIL, emailVerified: true, phone: '+5584999990000', birthDate: '1990-05-15', consent: CONSENT_UP_TO_DATE }),
+    );
     const withPhone = await adapter().me('x');
-    assert.ok(withPhone.ok && withPhone.data.email === EMAIL && withPhone.data.emailVerified === true && withPhone.data.phone === '+5584999990000');
+    assert.ok(
+      withPhone.ok &&
+        withPhone.data.email === EMAIL &&
+        withPhone.data.emailVerified === true &&
+        withPhone.data.phone === '+5584999990000' &&
+        withPhone.data.birthDate === '1990-05-15',
+    );
 
-    server.script('GET /v1/auth/me', okReply({ ...ACCOUNT, email: EMAIL, emailVerified: false, phone: null, consent: CONSENT_UP_TO_DATE }));
+    server.script('GET /v1/auth/me', okReply({ ...ACCOUNT, email: EMAIL, emailVerified: false, phone: null, birthDate: null, consent: CONSENT_UP_TO_DATE }));
     const withoutPhone = await adapter().me('x');
-    assert.ok(withoutPhone.ok && withoutPhone.data.emailVerified === false && withoutPhone.data.phone === null);
+    assert.ok(withoutPhone.ok && withoutPhone.data.emailVerified === false && withoutPhone.data.phone === null && withoutPhone.data.birthDate === null);
   });
 
   const badProfile: ReadonlyArray<[string, Record<string, unknown>]> = [
@@ -351,6 +360,8 @@ describe('adaptador http — Termos e Política com a versão exibida (M-2)', ()
     ['emailVerified não booleano', { ...ACCOUNT, email: EMAIL, emailVerified: 'true', phone: null, consent: CONSENT_UP_TO_DATE }],
     ['phone ausente (tem de vir null explícito, não faltar)', { ...ACCOUNT, email: EMAIL, emailVerified: true, consent: CONSENT_UP_TO_DATE }],
     ['phone string vazia (opcional de verdade é null, não "")', { ...ACCOUNT, email: EMAIL, emailVerified: true, phone: '', consent: CONSENT_UP_TO_DATE }],
+    ['birthDate ausente (tem de vir null explícito, não faltar)', { ...ACCOUNT, email: EMAIL, emailVerified: true, phone: null, consent: CONSENT_UP_TO_DATE }],
+    ['birthDate em formato errado', { ...ACCOUNT, email: EMAIL, emailVerified: true, phone: null, birthDate: '15/05/1990', consent: CONSENT_UP_TO_DATE }],
   ];
   for (const [name, data] of badProfile) {
     test(`me: ${name} vira unknown`, async () => {

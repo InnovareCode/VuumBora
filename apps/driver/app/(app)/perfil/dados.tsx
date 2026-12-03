@@ -1,47 +1,62 @@
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
-import { AppShell, ListRow, MockBadge, ScreenHeader, theme } from '@vuumbora/ui';
-import { useSession } from '../../../src/session/SessionProvider';
-
-const DRIVER_NAME = 'Carlos Santos';
-const DRIVER_EMAIL = 'carlos.santos@exemplo.com';
-const DRIVER_PUBLIC_ID = 'MOT-2K9F';
-const DRIVER_BIRTH_DATE = '14/03/1991';
+import { CalendarDays, Hash, Mail, User } from 'lucide-react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppShell, InlineAlert, ListRow, LoadingSkeleton, NetworkBanner, ScreenHeader, SecondaryButton, theme } from '@vuumbora/ui';
+import { formatCalendarDate } from '../../../src/onboarding/verificationModel';
+import { useAccountSummary } from '../../../src/identity/useAccountSummary';
 
 /**
  * M13 · "Dados pessoais" — só leitura (ficha: "nome, e-mail, ID público e data de nascimento de
- * `GET /v1/me`"). Esse endpoint não existe ainda (pendência B2/Vega); os 4 campos ficam
- * demonstração, com o selo. Sem edição nesta tela — a ficha não pede (e editar e-mail, por
- * exemplo, reabriria verificação, fora do escopo aqui).
+ * `GET /v1/me`"). Lê `GET /v1/auth/me` de verdade (`AccountWithConsent`, `useAccountSummary`) —
+ * nada aqui é mais dado de demonstração. Sem edição nesta tela — a ficha não pede (e editar
+ * e-mail, por exemplo, reabriria verificação, fora do escopo aqui).
+ *
+ * `birthDate` é `string | null` no contrato (conta sem a coluna preenchida, ex. cadastro anterior
+ * a 03/12/2026): `null` mostra "Não informado", nunca uma data inventada ou a string vazia.
  */
 export default function DriverPersonalDataScreen() {
-  const { mode: sessionMode } = useSession();
+  const { state, retry } = useAccountSummary();
 
   return (
     <AppShell scroll testID="perfil-dados-screen">
       <View style={styles.content}>
+        {/* O dado vem do servidor: sem rede, o aviso diz por que pode estar velho. */}
+        <NetworkBanner testID="perfil-dados-network-banner" />
         <ScreenHeader title="Dados pessoais" onBack={() => router.back()} testID="perfil-dados-header" />
 
-        <View style={styles.rows}>
-          <ListRow icon={<Dot />} label="Nome" value={DRIVER_NAME} testID="perfil-dados-nome" />
-          <ListRow icon={<Dot />} label="E-mail" value={DRIVER_EMAIL} testID="perfil-dados-email" />
-          <ListRow icon={<Dot />} label="ID público" value={DRIVER_PUBLIC_ID} testID="perfil-dados-id" />
-          <ListRow icon={<Dot />} label="Data de nascimento" value={DRIVER_BIRTH_DATE} testID="perfil-dados-nascimento" />
-        </View>
-
-        {sessionMode === 'mock' ? <MockBadge label="dados de exemplo" testID="perfil-dados-mock-badge" /> : null}
+        {state.status === 'loading' ? (
+          <LoadingSkeleton variant="block" height={56} lines={4} testID="perfil-dados-loading" />
+        ) : state.status === 'error' ? (
+          <View style={styles.errorBlock} testID="perfil-dados-error">
+            <InlineAlert tone="danger" message="Não foi possível carregar seus dados." />
+            <SecondaryButton label="Tentar de novo" onPress={retry} testID="perfil-dados-retry" />
+          </View>
+        ) : (
+          <View style={styles.rows} testID="perfil-dados-rows">
+            <ListRow icon={<User size={20} color={theme.role.textSecondary} strokeWidth={1.75} />} label="Nome" value={state.account.fullName} valueLines={2} testID="perfil-dados-nome" />
+            <ListRow
+              icon={<Mail size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+              label="E-mail"
+              value={state.account.emailVerified ? `${state.account.email} • Verificado` : state.account.email}
+              valueLines={2}
+              testID="perfil-dados-email"
+            />
+            <ListRow icon={<Hash size={20} color={theme.role.textSecondary} strokeWidth={1.75} />} label="ID público" value={state.account.publicId} testID="perfil-dados-id" />
+            <ListRow
+              icon={<CalendarDays size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+              label="Data de nascimento"
+              value={state.account.birthDate ? formatCalendarDate(state.account.birthDate) : 'Não informado'}
+              testID="perfil-dados-nascimento"
+            />
+          </View>
+        )}
       </View>
     </AppShell>
   );
 }
 
-/** Marcador neutro no lugar de um ícone por campo — a ficha não pede ícone diferente por linha aqui. */
-function Dot() {
-  return <Text style={styles.dot}>•</Text>;
-}
-
 const styles = StyleSheet.create({
   content: { gap: theme.spacing['4'] },
   rows: { gap: theme.spacing['2'] },
-  dot: { color: theme.role.textMuted, fontSize: 18 },
+  errorBlock: { gap: theme.spacing['3'] },
 });

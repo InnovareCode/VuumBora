@@ -46,8 +46,8 @@ export function legalCurrentBody(audience: string, versions: { terms: string; pr
 }
 
 export const CONSENT_UP_TO_DATE = { upToDate: true, pending: [] } as const;
-/** Os três campos que só `GET /me` devolve (dado pessoal do dono da sessão). `phone: null` = sem celular cadastrado. */
-export const ME_CONTACT = { email: EMAIL, emailVerified: true, phone: null as string | null };
+/** Os quatro campos que só `GET /me` devolve (dado pessoal do dono da sessão). `phone: null` = sem celular cadastrado. */
+export const ME_CONTACT = { email: EMAIL, emailVerified: true, phone: null as string | null, birthDate: '1996-04-12' as string | null };
 
 interface TokenPair {
   readonly access: string;
