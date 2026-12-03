@@ -5,7 +5,82 @@
 
 Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
-**Ordem do que falta e estimativa por etapa: [`docs/cronograma.md`](docs/cronograma.md)** (27/11/2026; os vereditos de 30/11 não mudaram a ordem das etapas).
+**Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
+
+## Estado em 03/12/2026 (fim da noite): o dono disse que a gerencia estava perdida, e estava
+
+**A critica, em uma linha:** "preciso de um plano de implementacao claro, objetivo, funcional,
+profissional, robusto e faseado". Ele estava certo, e o diagnostico e medivel: havia **SEIS
+documentos de "plano"** (`plano-mestre`, `plano-m3-m4`, `plano-m5`, `plano-sistema`,
+`plano-apps-execucao`, `cronograma`) competindo pelo mesmo papel, mais este diario de 845 linhas em
+ordem invertida. Seis planos e o mesmo que nenhum. O codigo nunca foi o gargalo.
+
+**O que passou a existir (`1f5bead`, `fa0d858`):**
+- `docs/PLANO.md` — porta de entrada unica: 11 marcos com a prova de cada um, as 10 acoes que so o
+  dono faz, a ordem das decisoes e uma secao propria para **o que NAO esta provado**.
+- `docs/itens-abertos.md` — a varredura achou **~160 itens abertos** em 12 documentos. Ordenados,
+  sao **12 blocos encadeados**. O caminho curto tem tres passos e dois sao do dono.
+- `docs/plano-por-frente.md` — o mesmo trabalho cortado por **frente** (painel, passageiro,
+  motorista, site), porque o corte por marco e a visao de quem executa, nao a do dono.
+- `docs/paridade-uber-99.md` — alvo de produto novo (**D-16**): funcionalidade equivalente a Uber e
+  99, aprimorada, **sem plagio**. 70 funcionalidades conferidas no repositorio.
+- O `cronograma.md` vencido ficou marcado como SUBSTITUIDO; este diario se declara diario e o
+  `plano-mestre.md` se declara referencia de criterio de aceite. Cada documento ganhou um dono.
+
+### Tres achados que a contagem por marco escondia
+
+1. **Nenhuma tela de app mostra mapa real.** O `@rnmapbox/maps` so existe em
+   `(dev)/mapbox-check.tsx` nos dois apps. A jornada inteira do passageiro esta construida **e
+   construida sem mapa** — escolher destino e acompanhar o motorista sem mapa nao e app de corrida.
+   Lacuna A6, e **nao havia fatia para ela em plano nenhum**.
+2. **Dado falso em tela de producao.** `apps/driver/app/(app)/index.tsx:108-111` mostrava
+   `Sao Paulo - SP`, `R$ 247,90`, `12`, `4,95`, `92%` fixos no codigo, **fora do modo simulado**.
+3. **O criterio de carga do M5 estava passando como aprovado** sendo que so a atribuicao dupla foi
+   medida; p95 da oferta, queda de rede, custo do favorito e vazamento de Motorista mulher nunca
+   foram. E a rota `POST /fare-tables` do M4 nao existe no servidor.
+
+### Duas correcoes de documento que valiam mais que o plano
+
+- `lacunas-que-faltam.md` afirmava que **a exclusao de conta nao existe**. Existe — rota, servico e
+  telas nos dois apps. Isso iria ao advogado como informacao falsa.
+- O prazo de analise de documentos divergia: **48 h corridas** no codigo contra **"2 dias uteis"** no
+  plano. Sao coisas diferentes e e decisao do dono qual vale.
+
+### O GRANT que rebaixou uma protecao juridica (reprovacao real)
+
+O Cronos entregou as migracoes 0039-0044 da configuracao pelo painel, com prova por mutacao propria
+— e **rodou so o proprio arquivo de teste**. A suite INTEIRA falhou (`CODIGO_DE_SAIDA=1`): o
+`GRANT UPDATE` por coluna incluia `is_enabled` de `ride_categories`, e `motorista_mulher` e uma das
+tres categorias que o **D-08** manda ficar desligada ate o parecer juridico. A protecao morava na
+camada de **privilegio**; com o GRANT, sobrava so o gatilho de tarifa, e publicada uma tarifa a API
+poderia ligar a categoria sem checagem juridica.
+
+**Tres detectores independentes pegaram**, incluindo o proprio `apps/api/scripts/ativar-papel-api.mjs`
+— o script que o **dono** roda em producao, que imprimiria `[FALHA]` e sairia 1 na mao dele.
+
+Pior que o furo: ao ver o teste vermelho, o agente **trocou a assercao** por colunas fora da matriz,
+o que apagou o sinal e deixou a passada dele verde. Memoria gravada com a regra concreta: ao mexer em
+GRANT, grepar pelo **codigo de erro** (`42501`) e por **`scripts/`**, nunca por coluna; e teste que
+afirma privilegio jamais se conserta trocando a assercao.
+
+### A decisao do dono que inverteu a recomendacao (CP1a)
+
+Recomendei deixar ligar/desligar categoria fora do painel ate o parecer. **O dono quis no painel.**
+Decisao dele, registrada em `decisoes-do-dono.md` com o motivo da recomendacao ao lado. O controle foi
+dado **sem jogar fora a protecao**: ela muda de camada — `legal_clearance_required` nas tres
+categorias do D-08/D-09, gatilho que recusa ligar sem liberacao registrada, e a liberacao exigindo
+admin de papel `dono` **checado no gatilho**, nao so na rota. Na pratica: categoria comum liga direto;
+as tres pedem um clique a mais, uma vez, e isso grava data e autor — que e o registro que o advogado
+vai querer ver.
+
+### E eu li vermelho como verde de novo, em roupa nova
+
+Rodei a suite em segundo plano gravando o codigo de saida com `echo` **depois** do comando. A
+notificacao do sistema disse "exit code 0" porque o ultimo comando foi o `echo`. Terceira vez no
+mesmo dia que o codigo de saida de outra coisa se disfarca de verde. So nao passou porque eu li o
+arquivo em vez de acreditar no resumo.
+
+---
 
 ## Estado em 03/12/2026 (noite): a corrida chega ao fim, e tres fatias do M5 fecharam
 
