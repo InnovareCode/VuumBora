@@ -198,6 +198,31 @@ jobs:
       - name: Migracoes reais contra o Postgres do servico
         run: npm run migrate --workspace @vuumbora/api
 
+      # Fora do Docker (como este job roda), node_modules/@vuumbora/domain e o LINK do workspace
+      # para packages/domain/src/*.ts cru (sem "type":"module", sem dist/). `node dist/server.js`
+      # usa o loader NATIVO do Node (sem tsx/ts-node): ele detecta sintaxe ESM em index.ts, troca
+      # pra ESM e passa a exigir extensao explicita nos imports relativos ("./trip-lifecycle" sem
+      # ".js") -> ERR_MODULE_NOT_FOUND, processo morre antes de abrir a porta e o /healthz nunca
+      # responde. O apps/api/Dockerfile resolve exatamente este problema (comentario grande no topo
+      # do arquivo; 27/11/2026 e quando o bug ENTROU, nao quando foi resolvido -- a correcao do
+      # Dockerfile e de 03/12/2026, missao F08): compila so a raiz de @vuumbora/domain para CommonJS e troca
+      # o link do workspace por ela antes do boot. Aqui replicamos o MESMO truque so para este passo
+      # (restaurado depois para nao mudar o que os testes do apps/api importam). `--ignoreConfig`
+      # e necessario porque, a diferenca do contexto do Docker, aqui o checkout inteiro tem um
+      # tsconfig.json na raiz e o tsc recusa (TS5112) compilar arquivo-a-arquivo com ele por perto.
+      - name: 'Compilar @vuumbora/domain para CommonJS antes do boot (mesmo truque do Dockerfile)'
+        run: |
+          set -eu
+          npx tsc packages/domain/src/index.ts \
+            --outDir "$RUNNER_TEMP/domain-dist" --rootDir packages/domain/src \
+            --module commonjs --moduleResolution node --target es2022 \
+            --esModuleInterop --skipLibCheck --declaration false --strict \
+            --ignoreDeprecations 6.0 --ignoreConfig
+          printf '{"name":"@vuumbora/domain","version":"0.0.0","private":true,"main":"index.js"}' \
+            >"$RUNNER_TEMP/domain-dist/package.json"
+          mv node_modules/@vuumbora/domain "$RUNNER_TEMP/domain-workspace-link"
+          cp -r "$RUNNER_TEMP/domain-dist" node_modules/@vuumbora/domain
+
       - name: Subir a API e conferir /healthz (pega boot quebrado que o typecheck nao pega)
         run: |
           set -eu
@@ -213,6 +238,14 @@ jobs:
       - name: Parar a API
         if: always()
         run: kill "$(cat api.pid)" 2>/dev/null || true
+      # Os passos seguintes (testes do apps/api) continuam usando o LINK do workspace de
+      # @vuumbora/domain (fonte .ts, resolvido por tsx) como sempre -- sem isto, qualquer
+      # mudanca feita so em packages/domain depois deste ponto nao apareceria nos testes.
+      - name: 'Restaurar o link do workspace de @vuumbora/domain'
+        if: always()
+        run: |
+          rm -rf node_modules/@vuumbora/domain
+          mv "$RUNNER_TEMP/domain-workspace-link" node_modules/@vuumbora/domain
 
       # Falha de proposito se o workspace nao tiver script `test`: "sem testes" nao pode
       # virar "testes verdes". Quando Iris acrescentar o script, este passo passa a rodar.
@@ -241,6 +274,96 @@ jobs:
             echo "::error::testes do apps/api falharam (exit ${status}); os nomes estao nas anotacoes acima"
           fi
           exit "$status"
+
+  docker-build:
+    # F08 (03/12/2026): o job `api`, acima, roda `npm run build` da RAIZ do monorepo — com os
+    # links do npm workspaces já no lugar. Isso passa mesmo quando um Dockerfile não copia um
+    # pacote (`packages/domain`) que o código do apps/api passou a importar em 27/11 — foi
+    # exatamente o que deixou a API 6 dias sem build de verdade no Easypanel, sem o CI notar.
+    # Este job constrói as imagens de VERDADE, com `docker build` e o MESMO contexto (raiz do
+    # repo) e Dockerfile que o Easypanel usa — é o único jeito de pegar essa classe de erro
+    # antes do deploy. Nenhum dos 4 Dockerfiles recebe segredo aqui: apps/api e
+    # apps/api/Dockerfile.worker não têm ARG nenhum; os 2 ARG do apps/admin (VITE_API_MODE,
+    # VITE_API_BASE_URL) não são segredo — o próprio Dockerfile explica por quê — e já têm
+    # valor padrão de produção, então nem precisam ser passados aqui.
+    #
+    # "A imagem monta" (docker build termina os estágios) não é "a imagem sobe" (o processo
+    # passa da resolução de módulos e chega à lógica real). O passo seguinte ao build do
+    # apps/api prova o segundo: roda o contêiner de verdade, sem Postgres, com um DATABASE_URL
+    # que NUNCA resolve (TLD reservado `.invalid`, RFC 2606 — sem rede real, sem flakiness). O
+    # erro que preocupa (`ERR_MODULE_NOT_FOUND`/`Cannot find module`, que é falha de RESOLUÇÃO
+    # de módulo) acontece no import, antes de qualquer tentativa de rede — se a imagem passou
+    # dessa fase, o log mostra a API tentando falar com o banco (e falhando, porque o host não
+    # existe de propósito), nunca um módulo faltando. É exatamente o cenário que preocupa o
+    # dono antes de liberar um deploy com migração: contêiner sobe, aplica migração e SÓ ENTÃO
+    # morre no carregamento de módulo — banco migrado, API fora do ar. Os 3 segredos
+    # obrigatórios (ver `apps/api/src/lib/boot-secrets.ts`) são gerados aqui mesmo com
+    # `openssl rand`, só para este passo — nunca um valor real, e sempre como env de RUNTIME no
+    # `docker run` (nunca `--build-arg`: isso gravaria no histórico da imagem). Não sobe
+    # apps/admin/apps/site/worker contra rede nenhuma — ver comentário acima sobre custo.
+    name: docker build (api, worker, admin, site — prova que a imagem monta, e que a api sobe)
+    runs-on: ubuntu-24.04
+    # 4 builds em sequência, sem cache na primeira execução (a partir da segunda, o
+    # --cache-from type=gha deixa isso bem mais rápido). 20 min de folga para o dia 1.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: apps/api/Dockerfile
+        run: |
+          docker buildx build -f apps/api/Dockerfile \
+            --cache-from type=gha,scope=docker-api --cache-to type=gha,mode=max,scope=docker-api \
+            --load -t vuumbora-api:ci .
+      - name: apps/api/Dockerfile — a imagem SOBE (passa da resolução de módulos antes de qualquer banco)
+        run: |
+          set -eu
+          AUTH_PEPPER="$(openssl rand -hex 32)"
+          AUTH_JWT_SECRET="$(openssl rand -hex 32)"
+          ADMIN_TOTP_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+
+          set +e
+          output=$(timeout 30 docker run --rm \
+            -e DATABASE_URL="postgres://ci:ci@docker-build-sem-banco.invalid:5432/vuumbora" \
+            -e ALLOWED_ORIGINS="http://localhost:3000" \
+            -e ADMIN_ALLOWED_ORIGINS="http://localhost:4310" \
+            -e CREATE_DATABASE_IF_MISSING=false \
+            -e DB_BOOT_WAIT_SECONDS=2 \
+            -e REQUIRE_SECRETS=true \
+            -e AUTH_PEPPER="$AUTH_PEPPER" \
+            -e AUTH_JWT_SECRET="$AUTH_JWT_SECRET" \
+            -e ADMIN_TOTP_ENCRYPTION_KEY="$ADMIN_TOTP_ENCRYPTION_KEY" \
+            vuumbora-api:ci 2>&1)
+          # Sem checar $? aqui de propósito: morrer com exit 1 porque o banco (que não existe
+          # neste passo) nunca respondeu é o resultado CORRETO e esperado — o critério é o
+          # CONTEÚDO do log (abaixo), não o código de saída.
+          set -e
+
+          echo "$output"
+
+          if printf '%s' "$output" | grep -qiE "ERR_MODULE_NOT_FOUND|Cannot find module|SyntaxError: Unexpected (token|identifier|export)"; then
+            echo "::error::a imagem morreu em erro de RESOLUÇÃO DE MÓDULO (exatamente o que o swap de @vuumbora/domain no Dockerfile deveria evitar) — rodaria assim em produção, com as migrações já aplicadas"
+            exit 1
+          fi
+          if ! printf '%s' "$output" | grep -q '\[migrate\] esperando o banco responder'; then
+            echo "::error::não vi o log de tentativa de conexão no banco em 30s — nem erro de módulo nem o log esperado; o boot mudou de forma que este passo não previa (confira a saída acima)"
+            exit 1
+          fi
+          echo "ok: a imagem passou da resolução de módulos e tentou falar com o banco (esperado falhar — não há Postgres neste passo)."
+      - name: apps/api/Dockerfile.worker
+        run: |
+          docker buildx build -f apps/api/Dockerfile.worker \
+            --cache-from type=gha,scope=docker-api-worker --cache-to type=gha,mode=max,scope=docker-api-worker \
+            -t vuumbora-api-worker:ci .
+      - name: apps/admin/Dockerfile
+        run: |
+          docker buildx build -f apps/admin/Dockerfile \
+            --cache-from type=gha,scope=docker-admin --cache-to type=gha,mode=max,scope=docker-admin \
+            -t vuumbora-admin:ci .
+      - name: apps/site/Dockerfile
+        run: |
+          docker buildx build -f apps/site/Dockerfile \
+            --cache-from type=gha,scope=docker-site --cache-to type=gha,mode=max,scope=docker-site \
+            -t vuumbora-site:ci .
 
   backup-drill:
     name: backup e restauracao (ensaio com contagem de linhas)
@@ -276,7 +399,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [check, api, backup-drill]
+    needs: [check, api, docker-build, backup-drill]
     runs-on: ubuntu-24.04
     steps:
       - name: Todos os jobs precisam ter passado
