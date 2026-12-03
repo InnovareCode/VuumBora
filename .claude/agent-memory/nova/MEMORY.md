@@ -7,3 +7,6 @@
 - [Pesquisa web sem WebSearch](feedback_pesquisa_web_sem_ferramenta.md) — ferramentas web falham aqui; node fetch + DuckDuckGo HTML, `.md` no ReadMe, desescapar MP
 - [Plano M3/M4](project_plano_m3_m4.md) — N1-N9: documentos como dado, vínculo por e-mail, sem PostGIS, tarifa de teste bloqueada em prod, Magalu br-se1 (2026-11-27)
 - [Plano M5](project_plano_m5.md) — N10-N22, fatias R0/H0/C0-C15; conferência do C0 com 4 ajustes e o que ficou no C0b (2026-12-01)
+- [Oferta na cotação N23](project_oferta_na_cotacao.md) — sem valor fixo, sem Matrix na cotação, faixa por linha reta e cache, fatia C5b; minuto é do dono (2026-12-01)
+- [Saídas cotação Mapbox](project_saidas_cotacao_mapbox.md) — S0-S4 para fare_quotes.distance_m; 4 leitores da coluna; preço é derivado; dono decide (2026-12-02)
+- [Padrão de layout do admin](project_padrao_layout_admin.md) — focus/form/detail/list 448/768/1152/1280, à esquerda, grupo layoutDesktop no JSON, Page/StandaloneFrame (2026-12-03)

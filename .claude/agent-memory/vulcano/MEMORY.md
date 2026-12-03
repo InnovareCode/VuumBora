@@ -6,7 +6,7 @@
 - [Expo CLI não sobe diretório para achar .env num monorepo](expo-monorepo-env-raiz.md) — corrigir em metro.config.js com `@expo/env`, nunca assumir que `.env` na raiz "simplesmente funciona".
 - [@rnmapbox/maps não tem suporte web de verdade](rnmapbox-maps-sem-web.md) — usar mapbox-gl direto em `.web.tsx`; peer dependency não prova suporte.
 - [VuumBora: empacotamento e deploy no Easypanel (site + admin)](vuumbora-deploy-easypanel.md) — Dockerfiles com contexto na raiz; admin: ARG de build do Vite, @types/node escondido por hoisting, Rolldown ≠ esbuild, admin. vs painel. no domínio.
-- [VuumBora: CI e backup do Postgres (preparados, nao ativados)](vuumbora-ci-e-backup.md) — drill precisa imitar o runner (schema_migrations); sem script test na API; sem Docker aqui.
+- [VuumBora: CI (ATIVO) e backup do Postgres](vuumbora-ci-e-backup.md) — F08: Dockerfile sem `packages/`, só pego com `docker build` de verdade (job novo); drill imita o runner; sem Docker nesta máquina; `npm ci` na raiz pode reverter edição.
 - [nginx do site/admin: cabeçalhos, herança do add_header e HSTS em etapas](nginx-cabecalhos-heranca-e-hsts.md) — add_header só no server; home do site passa por location de regex; HSTS 300 s sem includeSubDomains.
 - [S1: textos legais, bcrypt vs CPU, chave do 2FA = chave do SMTP, eas.json](vuumbora-guias-legal-bcrypt-eas.md) — nginx do site dá 200 com a home p/ arquivo faltando (conferir pelo hash); validar eas.json offline com @expo/eas-json.
 - [F09: ferramenta do portão de qualidade de tela](project_qualidade_tela_f09.md) — onde mora, decisão da linha de base, e a troca de export estático para Metro ao vivo (Q9 da Íris).

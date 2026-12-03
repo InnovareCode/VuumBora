@@ -103,7 +103,7 @@
 - [P02b ganhou FooterActions (G-11), fechamento onda 1](project_p02b_footeractions_portao_onda1.md)
 - [P03/P04 — onda 2 do padrão premium](project_p03_p04_onda2_padrao_premium.md) — PP-6/PP-9, categorias (F08b) preservadas.
 - [RouteInputCard: anel nativo + texto fixo cortando rótulo](bug_routeinputcard_outline_e_texto_fixo.md)
-- [Bootstrapar sessão mock pra capturar tela atrás de Stack.Protected](feedback_bootstrap_sessao_mock_qualidade_tela.md) — nunca `page.goto` depois do login.
+- [Bootstrapar sessão mock pra capturar tela atrás de Stack.Protected](feedback_bootstrap_sessao_mock_qualidade_tela.md) — ATUALIZADO: a ferramenta já bootstrapa sozinha, importe `abrirTela` direto.
 - [Correção das 3 ressalvas do portão onda 2](project_portao_onda2_3_ressalvas.md) — auth-bootstrap.mjs novo na ferramenta.
 - [P05/P06 — onda 3 do padrão premium](project_p05_p06_onda3_padrao_premium.md) — PP-2, CTA preso ao rodapé.
 - [AppShell padded={false}: margem negativa de sangramento dobrado](bug_appshell_padded_false_bleed_margin_dobrado.md)
@@ -143,3 +143,15 @@
 - [Forçar falha de `window.open` pra testar fallback](feedback_forcar_falha_window_open_para_testar_fallback.md) — prova "Copiar número" num Chromium real sem gancho de dev.
 - [M06: valor atrás do rodapé fixo a 320px com texto longo](bug_m06_valor_atras_rodape_320.md) — 2 ciclos (bairro longo, depois rodapé mais alto); sonda permanente `sonda-rodape`.
 - [Sonda `sobreposicoes` só compara irmãos tocáveis do mesmo pai](feedback_sonda_geometria_sobreposicoes_so_mesmo_pai.md) — por que nunca pegaria "atrás do rodapé fixo".
+- [Atribuição Mapbox (Directions) em P05/P06](project_mapbox_attribution_p05_p06.md) — 1 SVG só (sem variante clara/escura), `check-boundaries` e nome de cor em vez de HEX.
+- [P05 C5b — disponibilidade/ETA na categoria](project_p05_c5b_disponibilidade_eta.md) — regra de exibição, `?devEta=` para os 4 estados, overlap de rodapé é pré-existente.
+- [C9 — passengerRideClient mock/http por módulo](project_c9_passageiro_mock_http.md) — espelho da identidade, rideSimulator bifurcado, gap geo↔ride documentado.
+- [MockBadge tem que seguir o MODO, não só os campos](feedback_mockbadge_honestidade_por_modo.md) — 3 selos de corrida ficavam mentindo em http; histórico corrigido na C9c.
+- [C9c — comprovante lê receipt() de verdade](project_c9c_comprovante_receipt_endpoint.md) — cache removido (fonte única), `useTripReceipt` (404/409/erro), `?devSeed=1` para captura sem lista.
+- [Admin — padrão de layout L0-L4 completo](project_admin_padrao_layout_l0_l4.md) — token layoutDesktop, Page/PageSection/StandaloneFrame, 13 telas, P1/P2 do dono aplicadas.
+- [Tailwind v4.3.5: `classe-[--var]` NÃO vira var(), usar `classe-(--var)`](bug_tailwind_v4_arbitrary_var_colchetes_nao_vira_var.md) — CSS inválido silencioso, só a medição pegou.
+- [PageHeader: selo ao lado do título empurrava o h1](bug_pageheader_selo_ao_lado_recuava_h1.md) — `hidden…sm:flex` condicional quebrava o x único; selo foi para cima do título.
+- [C10 — motorista troca mock por http](project_c10_driver_mock_http.md) — mode.ts em RUNTIME (metro.config.js fora da zona), oferta/tripId deixam de ser fabricados, fila de posição via expo-file-system.
+- [apps/api: accept não transiciona driver_en_route](bug_offer_accept_nao_transiciona_driver_en_route.md) — BLOQUEIA arrived/start/complete em QUALQUER app contra API real; reportar a Vega.
+- [expo-file-system não existe no web](bug_expo_file_system_nao_existe_no_web.md) — construtor só avisa, não escreve nada; sempre cair pra memória no web.
+- [C15 — operação ao vivo no admin](project_c15_operacao_ao_vivo_admin.md) — lista/detalhe/cancelar; categoria e SOS não existem no servidor (pendência Vega/Nova); api-client AdminTripPort dessincronizado da rota real.

@@ -6,3 +6,4 @@
 - [VuumBora — presença e favorito (0028/0029, M5/C2)](vuumbora-presenca-e-favorito.md) — CHECK de implicação invertido, delete_account() vs. gatilho em status, favorito é 1:1 não N:N, UNLOGGED via catálogo
 - [VuumBora — fix 0030: purga de cotação x FK de trips](vuumbora-fix-0030-purge-trip-fk.md) — cotação sobrevive à corrida (LGPD art.16), migração NOVA nunca edita 0026/0027 aplicadas, provado por mutação
 - [VuumBora — M5-5: anonimização de trips (0031)](vuumbora-m5-5-anonimizacao-trips.md) — prazo 5y como DADO, GREATEST(NULL) não é "nunca", trava de definitividade em trips_guard, falta o script do Vega
+- [VuumBora — fix 0037: fare_quotes também anonimiza (M5-5)](vuumbora-fix-0037-fare-quote-address.md) — 0031 só tocava trips; SECURITY DEFINER + exceção estreita por FORMA no gatilho (as duas, motivos diferentes); array_agg+ORDER BY direto não funciona

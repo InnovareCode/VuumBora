@@ -4,6 +4,76 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta e estimativa por etapa: [`docs/cronograma.md`](docs/cronograma.md)** (27/11/2026; os vereditos de 30/11 não mudaram a ordem das etapas).
 
+## Estado em 03/12/2026 (noite): a corrida chega ao fim, e tres fatias do M5 fecharam
+
+Tres frentes em paralelo, em zonas separadas, com portao independente da Iris em cada uma.
+
+**O bug que segurava a corrida inteira (achado pela C10, corrigido na C11+C12).**
+`acceptOffer` parava em `driver_assigned`. O grafo da 0027 so tem a aresta
+`driver_assigned -> driver_en_route` e nao ha atalho desde `searching_driver` — entao **toda
+corrida aceita ficava presa**, e `arrived()`, `start()` e `complete()` caiam em
+`invalid_transition` SEMPRE, em qualquer cliente. Nao era defeito do app. Agora o aceite faz as
+duas transicoes na mesma transacao, com dois eventos e dois atores (`driver`, depois `system`),
+como o plano M5 §2.1 sempre exigiu.
+
+Escondeu-se por tanto tempo porque **a suite de despacho fabricava `driver_en_route` por SQL
+direto**: o caminho aceitar → chegar nunca foi percorrido de verdade. So apareceu quando a Lyra
+subiu Postgres, API e worker reais para provar o app do motorista. O teste de regressao novo vai
+de `POST /v1/trips` ate `arrived()` pela porta da frente, sem fabricar um unico estado.
+
+**C15 — operacao ao vivo no painel.** `/trips` (corridas em andamento, recarrega a cada 15s) e
+`/trips/:id` (resumo, rota, linha do tempo de `trip_events`, cancelar). O botao segue
+`CANCELLABLE_FROM.admin` do dominio — qualquer fase nao terminal — e nao a suposicao mais estreita
+do briefing. Fora de escopo com motivo: conceder categoria e listar SOS nao existiam no servidor.
+
+**C11+C12 — as rotas que nunca existiram.** Tabela (0029), dominio e contrato existiam; a rota,
+nao. Entraram avaliacao (1x, janela de 7 dias, favoritando na mesma transacao), favorito (recusado
+sem corrida concluida com aquele motorista), SOS dos dois lados, link de corrida compartilhada que
+expira ao fim, e `GET /v1/admin/safety-alerts`. O `AdminTripPort` do api-client descrevia um
+servidor que nao existe (`passengerFirstName`/`categorySlug`/`actor` objeto) e foi reconciliado
+com a forma real — sem adaptador HTTP ainda, por escolha declarada.
+
+**C10 — o app do motorista fala com o servidor.** Modo mock/http com trava **fail-closed**: fora
+de desenvolvimento cai em http sem escape possivel. Contador da oferta preso ao `expiresAt` do
+servidor corrigido pelo desvio de relogio (medido: -4 ms). `apps/driver` nao tinha suite nenhuma
+e passou a ter.
+
+**Provado, nao relatado.** Atlas: `apps/api` 910/910 contra Postgres real, api-client 577/577,
+domain 97/97, driver 5/5, `npm run check` verde nos 8 pacotes, CI verde nos 5 jobs (`c153a1e`).
+Iris, portao independente, com **mutacao propria**: removeu a segunda transicao (3 testes
+vermelhos), abriu o papel do SOS (403 caiu), tirou a guarda do link (parou de expirar) — e
+restaurou conferindo `git diff --stat` byte a byte. Corrida inteira contra API real: aceitar →
+chegar → iniciar com PIN real → concluir, com `state_seq` subindo exatamente +2 no aceite.
+
+### O padrao que apareceu CINCO vezes num dia
+
+Regra escrita no plano, tabela no banco, tipo no contrato — e **nenhuma rota**, ou rota sem teste
+que a percorra. Avaliacao, favorito, SOS, link e a segunda transicao do aceite: as cinco moravam
+no plano e morriam antes da porta. O teste passava porque **fabricava o estado** em vez de
+percorrer o caminho.
+
+Cinco vezes em um dia nao e azar, e processo deixando passar. **Proxima prioridade: um portao que
+recuse rota nova sem teste de integracao pela porta da frente.**
+
+### Dividas declaradas nesta onda
+
+- `metro.config.js` do app do motorista continua **sem dono em nenhuma zona**: o ramo mock ainda
+  entra no bundle de release (inalcancavel em execucao, por desenho, conferido).
+- Adaptador HTTP de `AdminTripPort` nao existe — so mock.
+- Rota de **conceder categoria** nao existe no servidor (adiada de proposito).
+- E-mail de aviso do SOS (D-15) segue pendente.
+- **Retencao continua sem agendamento**: `trips:anonymize-addresses` e `quotes:purge` sao script e
+  nada os roda. Agrava com o Easypanel nao disparando nada sozinho.
+
+### Erro meu de orquestracao, registrado
+
+Mandei a Iris mutar arquivos de `apps/api` **enquanto o Vega escrevia neles**. Ela quase apagou
+trabalho em voo usando sobrescrita no lugar de edicao pontual; percebeu e recuperou sem perda. A
+regra de zonas existe exatamente para isso e fui eu que a quebrei ao escalar o portao.
+
+E duas vezes no mesmo dia li vermelho como verde por canalizar a saida por `| tail` — o codigo de
+saida que sobra e o do `tail`. Vigia que falha calado e pior que nao ter vigia.
+
 ## Estado em 03/12/2026 (tarde): a API voltou a chegar em producao
 
 **A API nao buildava no deploy desde 27/11 e ninguem sabia.** `apps/api` passou a importar

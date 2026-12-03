@@ -20,3 +20,12 @@ texto mais longo) explicitamente, não só com o valor "de vitrine".
 **Como evitar:** ao adicionar conteúdo a um `Text` com `numberOfLines` já calibrado, sempre testar o PIOR
 caso de tamanho de string daquele campo (não só o dado de demonstração "bonito") antes de considerar a
 medição válida — ver [[project_f08b_ride_mock_adapter]].
+
+**2º caso real, de origem oposta (P05, `RideCategoryCard`, C5b/M5-8, 02/12/2026):** aqui o campo era NOVO
+(`etaLabel`, disponibilidade/tempo até o embarque), não um campo antigo recalibrado — mas o erro é o mesmo:
+medi só com "chega em 4 a 7 min" (curto, cabia em 1 linha) e saí com `numberOfLines={1}`. O texto "sem
+motorista estimado agora" (estado `'none'`) é mais longo e cortava a partir de 320pt ("sem motorista
+estima…") e até em 390pt ("sem motorista estimad…") — só apareceu medindo CADA um dos 4 estados de texto no
+navegador, não só o estado "de vitrine" que eu tinha olhado primeiro. Corrigido com `numberOfLines={2}`
+(mesmo padrão do `detail` já usado no mesmo card) + ícone alinhado ao topo (`alignItems: 'flex-start'` na
+`View` da linha, não `'center'`) para não ficar estranho quando o texto quebra em 2 linhas.

@@ -76,3 +76,16 @@
 - [M5-C10 oferta por relógio do servidor QA (9167563→155a329)](project_m5_c10_oferta_relogio_servidor_qa.md) — C10 e 3ª revalidação APROVADAS; fix intermediário C10b REPROVADO (achado fechado depois); sonda-rodape validada com 2 gaps reais pro rollout
 - [Revalidar fix: medir TODO devEstado, não só o reportado](feedback_medir_estado_por_estado_nao_so_o_reportado.md) — "mesma estrutura" é suposição, não prova; achei erro-rede sobreposto onde a Lyra não olhou
 - [Validar sonda nova como código: seletor + heurística](feedback_validar_sonda_como_codigo.md) — falso-negativo por nome (BottomTabBar não bate `-footer`), falso-positivo em lista legítima (testado com HTML sintético)
+- [M5-9: location-route sem teste + implausible_track (02/12/2026)](project_m5_9_location_route_e_implausible_track.md) — APROVADO; mutação real pega accuracyM; FK drivers(account_id) exige drivers row até pro ping simples
+- [Janela do gatilho limita a distância simulável](feedback_janela_do_gatilho_limita_distancia_simulavel.md) — >500km só com session_replication_role=replica; senão vira insufficient_track, não implausible_track
+- [C8 arnês de carga M5 (02/12/2026, 2 rodadas)](project_c8_arnes_carga_m5_dispatch_self_enqueue.md) — A1-A4=0 + mutação I2/I3; achado do self-enqueue corrigido (0038) e revalidado; janela nova testada 20x, 0 violações
+- [Harness da carga M5: armadilhas e receitas](feedback_harness_carga_m5.md) — presença expira em 30s, LEAD precisa do evento de fechamento, backtick em comentário SQL quebra template JS
+- [Portão L5 padrão de layout admin QA (dfa0352)](project_portao_l5_padrao_layout_admin_qa.md) — APROVADO; h1 entre breakpoints julgado (pré-existente, não é defeito), E-mail e 403 provados com API+login reais
+- [fetch relativo finge 200 no fallback SPA do Vite](feedback_fetch_relativo_finge_200_no_vite_spa.md) — quase virou achado falso de segurança; usar sempre URL absoluta da API
+- [Portão L05: selo do PageHeader acima do título (871924e)](project_portao_l05_pageheader_selo_acima_do_titulo_qa.md) — APROVADO; h1.x==container.x em 30 medições, título longo/badge/actions provados
+- [npm install dentro do repo pode mutar a raiz do monorepo](feedback_harness_l05_ambiente_de_teste_nao_deixe_npm_tocar_a_raiz.md) — instalar ferramenta de teste (Playwright) SEMPRE fora do repo, nunca numa subpasta "descartável" dele
+- [C15 operação ao vivo (admin) QA (cb3c664)](project_c15_operacao_ao_vivo_admin_qa.md) — APROVADO; 403 real nas 3 rotas, N18 além de in_progress e admin_audit_log provados no servidor
+- [Mutação em arquivo editado ao vivo por outro agente](feedback_mutacao_em_arquivo_editado_ao_vivo_por_outro_agente.md) — usar Edit (string-alvo), nunca Write, senão apaga trabalho em voo
+- [Sessão mock do admin via Playwright: addInitScript, não evaluate](feedback_mock_session_addinitscript_nao_evaluate.md) — o adaptador mock lê sessionStorage só uma vez, no módulo
+- [M5 C10/C11/C12: bugfix despacho + rotas de relação QA (03/12/2026)](project_m5_c10c11c12_despacho_bugfix_e_relacoes_qa.md) — APROVADO; 3 mutações próprias nas invariantes mais críticas
+- [Mutação: restaurar e confirmar diff idêntico](feedback_mutacao_restaurar_e_confirmar_diff_identico.md) — git diff --stat bate exatamente com o original antes de seguir, nunca só "parece certo"
