@@ -95,8 +95,9 @@ pessoa, nem deixe que outra pessoa dirija com seu acesso.
 
 5.1. Quando você fica disponível, o app pode oferecer corridas próximas.
 
-5.2. **Você vê o destino do passageiro antes de aceitar.** Com essa informação
-você decide se aceita a corrida.
+5.2. **Antes de aceitar, você vê o bairro de embarque, a distância e o tempo até
+lá, e o bairro de destino do passageiro.** O endereço completo e o ponto exato só
+aparecem para você depois que aceita a corrida (decisões de 18/11 e 22/11/2026).
 
 5.3. [A DEFINIR PELO DONO: regras de aceitação. Se haverá taxa mínima de
 aceitação, prioridade para quem aceita mais, ou outra regra. Este é um efeito
@@ -106,9 +107,9 @@ conhecido da decisão de mostrar o destino. Ver pendências.]
 navegação já instalado no celular do motorista, e não existir navegação própria.
 Escolher uma das opções antes de publicar.]
 
-5.5. [A DEFINIR PELO DONO: se existe a categoria Entrega (aparece na tela inicial
-do passageiro, sem regra definida) e a categoria Pet. Se não existirem, retirar
-este item. Não há regra decidida para nenhuma das duas.]
+5.5. As categorias Entrega e Pet estão ocultas no app e não são oferecidas a
+ninguém. Só entram depois de parecer jurídico (decisões de 22/11/2026).
+[REVISAR COM O ADVOGADO: regras de cada uma antes de ligar.]
 
 5.6. Você pode cancelar uma corrida aceita nas condições descritas na seção 8.
 
@@ -132,8 +133,9 @@ e não repassados, e com estornos feitos depois do repasse.]
 
 ## 7. Pagamentos ao passageiro e meios de pagamento
 
-7.1. [A DEFINIR PELO DONO: provedor de pagamento e modelo de divisão do valor
-(split) entre a plataforma e o motorista.]
+7.1. O passageiro paga por Pix ou cartão (decisão de 03/12/2026). O valor é
+dividido automaticamente (split) entre a plataforma e o motorista (decisão de
+20/11/2026). [A DEFINIR PELO DONO: provedor de pagamento.]
 
 7.2. [REVISAR COM O ADVOGADO: se a plataforma recebe valores em nome do
 motorista, e as obrigações decorrentes disso.]
@@ -143,8 +145,10 @@ motorista, e as obrigações decorrentes disso.]
 8.1. [A DEFINIR PELO DONO: prazo para cancelar sem penalidade; quando há
 penalidade; quanto dela fica com o motorista.]
 
-8.2. [A DEFINIR PELO DONO: o que acontece quando o motorista cancela corrida já
-aceita, e limites de cancelamentos.]
+8.2. Se você cancela depois de aceitar, mas antes de chegar ao ponto de embarque,
+a corrida volta a buscar outro motorista. Depois que você chega ao ponto, a corrida
+é encerrada. [A CONFIRMAR: regra vinda do código, sem decisão registrada do dono.]
+[A DEFINIR PELO DONO: limites de cancelamentos e penalidades.]
 
 8.3. [REVISAR COM O ADVOGADO: penalidades ao motorista precisam de aviso prévio,
 direito de resposta e critério conhecido.]
@@ -167,8 +171,8 @@ segundo plano**, com o app fechado, ainda não está decidido e não existe no
 produto. Enquanto não houver decisão, o texto não pode prometer esse uso.]
 
 10.2. [A DEFINIR PELO DONO e REVISAR COM O ADVOGADO: como a posição é guardada. A
-posição fora de corrida não deve ser guardada no histórico. A posição durante a
-corrida pode ser guardada por prazo a definir.]
+posição fora de corrida não deve ser guardada no histórico. Hoje o código guarda a
+trilha da corrida por 90 dias (migração 0028); o prazo precisa ser confirmado.]
 
 10.3. O mapa é fornecido pelo Mapbox. Veja a Política de Privacidade.
 
@@ -209,7 +213,10 @@ e da localização. Ao aceitar estes Termos, você declara ter lido também a Po
 
 ## 14. Suporte e contato
 
-[A DEFINIR PELO DONO: canal de suporte ao motorista, horário e prazo de resposta.]
+Suporte pelo WhatsApp **(84) 3113-2584**, o mesmo número do site e do app do
+passageiro, atendido por pessoas de Natal, todos os dias das 7h às 22h. Fora desse
+horário, o app informa quando a equipe volta. Emergência: o botão SOS liga direto
+para o 190. [A DEFINIR PELO DONO: prazo de resposta.]
 
 Para assuntos de dados pessoais, escreva para **contato@vuumbora.com.br**.
 

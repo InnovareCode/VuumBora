@@ -27,7 +27,7 @@ O VuumBora é mantido por **Innovare Code**, inscrita no CNPJ 09.813.446/0001-00
 no site por decisão do dono; o advogado deve dizer se isso basta.]
 
 Contato geral e para assuntos de dados pessoais: **contato@vuumbora.com.br**.
-Suporte ao usuário: [A DEFINIR PELO DONO: canal de suporte, horário e prazo de resposta].
+Suporte ao usuário: WhatsApp **(84) 3113-2584**, o mesmo número do site, atendido por pessoas de Natal, todos os dias das 7h às 22h. Fora desse horário, o app informa quando a equipe volta. [A DEFINIR PELO DONO: prazo de resposta.]
 
 ## 2. O que é o VuumBora
 
@@ -73,10 +73,13 @@ contato@vuumbora.com.br.
 ## 5. Como funciona a corrida
 
 5.1. Você informa origem e destino. O app mostra as opções disponíveis e o valor
-estimado. [A DEFINIR PELO DONO: como o valor é calculado (bandeira, quilômetro,
-minuto, horário de pico) e como ele aparece antes da confirmação.]
+da cotação, antes da confirmação. Esse valor fica fixo: só é recalculado se o
+destino mudar (decisão de 22/11/2026). [A DEFINIR PELO DONO: como o valor é
+calculado (bandeira, quilômetro, minuto, horário de pico).]
 
-5.2. Um motorista aceita a corrida. O motorista vê o destino antes de aceitar.
+5.2. Um motorista aceita a corrida. Antes de aceitar, o motorista vê o bairro de
+embarque e o bairro de destino. O endereço completo só aparece para o motorista
+que aceitou a corrida (decisão de 22/11/2026).
 [REVISAR COM O ADVOGADO: o motorista pode recusar corridas. A regra de aceitação
 e de prioridade ainda não foi decidida. Ver pendências.]
 
@@ -88,8 +91,8 @@ lançamento. Se não entrar, retirar esta frase.]
 
 ## 6. Preço e pagamento
 
-6.1. [A DEFINIR PELO DONO: formas de pagamento (Pix, cartão ou ambos), provedor e
-momento da cobrança.]
+6.1. Você pode pagar por Pix ou cartão (decisão de 03/12/2026).
+[A DEFINIR PELO DONO: provedor de pagamento e momento da cobrança.]
 
 6.2. [A DEFINIR PELO DONO: se o VuumBora terá carteira ou saldo. Hoje a
 recomendação é não ter saldo. Se não tiver, manter a frase: "Não guardamos saldo
@@ -105,10 +108,14 @@ estorno, e a forma de devolver valores cobrados por engano.]
 
 ## 7. Cancelamento
 
-7.1. [A DEFINIR PELO DONO: até quando o cancelamento é gratuito; se há cobrança
-depois que o motorista já está a caminho; quanto desse valor vai ao motorista.]
+7.1. No lançamento, cancelar não tem taxa (decisão de 22/11/2026). [A DEFINIR
+PELO DONO: a partir de quando há cobrança, se ela existe depois que o motorista
+já está a caminho, e quanto desse valor vai ao motorista.]
 
-7.2. [A DEFINIR PELO DONO: o que acontece quando o motorista cancela.]
+7.2. Se o motorista cancela antes de chegar ao ponto de embarque, a corrida volta
+a buscar outro motorista, e o seu pedido não se perde. Se ele cancela depois de
+chegar ao ponto, a corrida é encerrada. [A CONFIRMAR: regra vinda do código, sem
+decisão registrada do dono.]
 
 7.3. [REVISAR COM O ADVOGADO: as regras de cancelamento precisam respeitar o
 Código de Defesa do Consumidor, em especial a clareza sobre custos.]
@@ -120,8 +127,8 @@ Código de Defesa do Consumidor, em especial a clareza sobre custos.]
 8.2. **O motorista não avalia o passageiro.** Esta é uma decisão do dono de
 18/11/2026. [Confirmar na tela de corrida concluída antes de publicar.]
 
-8.3. [A DEFINIR PELO DONO: se a avaliação do motorista influencia a faixa da taxa
-dele, e como isso é explicado a ele.]
+8.3. Sim. A nota do motorista é um dos critérios da faixa da taxa (decisão de
+20/11/2026). [A DEFINIR PELO DONO: como isso é explicado ao motorista.]
 
 8.4. Avaliações não podem conter ofensa, ameaça, discriminação ou dado pessoal de
 terceiro. O VuumBora pode remover avaliações que descumpram essa regra.
@@ -141,7 +148,8 @@ termos do Marco Civil da Internet.]
 - transportar objetos ilegais ou perigosos.
 
 Em caso de emergência, ligue para o serviço público de emergência (190, 192 ou
-193) antes de acionar o suporte. [REVISAR COM O ADVOGADO.]
+193) antes de acionar o suporte. O botão SOS do app liga direto para o 190
+(decisão de 22/11/2026). [REVISAR COM O ADVOGADO.]
 
 Canal de denúncia: [A DEFINIR PELO DONO: canal de denúncia e prazo de resposta].
 
@@ -163,8 +171,10 @@ Política.
 
 ## 12. Suporte e contato
 
-[A DEFINIR PELO DONO: canal de suporte no app e fora dele; horário de
-atendimento; prazo de resposta.]
+Suporte pelo WhatsApp **(84) 3113-2584**, o mesmo número do site, atendido por
+pessoas de Natal, todos os dias das 7h às 22h. Fora desse horário, o app informa
+quando a equipe volta. Emergência: o botão SOS liga direto para o 190. [A DEFINIR
+PELO DONO: prazo de resposta.]
 
 Para assuntos de dados pessoais, escreva para **contato@vuumbora.com.br**.
 

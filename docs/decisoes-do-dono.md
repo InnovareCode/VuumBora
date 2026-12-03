@@ -1051,6 +1051,30 @@ indicação, ele seguiu a recomendação da equipe.
 |---|---|---|
 | 7 e D-03 | Tarifa (base, km, minuto, mínimo, dinâmica e faixas da taxa) e gateway | **A equipe prepara, e o dono decide com os números na mão:** um simulador de tarifa e uma comparação de gateways com o custo do Pix numa corrida de R$ 15 a 30. Lembrete da Nova (PP-12): com tarifa pública e ganho exato na oferta, dá para estimar o km; refazer essa conta quando a tarifa sair. |
 
+### Pagamento (03/12/2026)
+
+| # | Decisão | O que foi decidido |
+|---|---|---|
+| D-03a | **Formas de pagamento** | **Pix e cartão.** **Dinheiro fica de fora por enquanto** — o dono chegou a dizer "Pix, cartão e dinheiro" em 03/12/2026 e, no mesmo dia, depois de ver as consequências listadas abaixo, **tirou o dinheiro**. Isto responde a forma de pagamento; **não** responde o gateway (D-03) nem a taxa e o repasse (decisão 7), que seguem abertos. |
+
+**Por que o dinheiro saiu, e o que ele traria se voltar.** Fica registrado para a decisão não
+precisar ser redescoberta no dia em que alguém propuser dinheiro de novo:
+
+1. **A taxa da plataforma muda de lado.** No Pix e no cartão o dinheiro passa pela plataforma,
+   que desconta a taxa e repassa o resto. **No dinheiro o motorista receberia 100% na mão** e
+   passaria a *dever* a taxa — vira cobrança a receber de pessoa física, com inadimplência,
+   cobrança e corte de acesso de quem não paga.
+2. **A conciliação do M6 não cobriria dinheiro.** O critério daquele marco é "200 corridas em
+   sandbox fecham o ledger = relatório do provedor ao centavo", e corrida em dinheiro não tem
+   relatório de provedor.
+3. **Segurança do motorista.** Dinheiro em espécie no carro é risco físico, e muda o que o app
+   precisaria oferecer.
+4. **Troco.** Nada disso existe hoje no produto.
+
+**Consequência boa de ficar só em Pix e cartão:** todo dinheiro passa pela plataforma, então a
+taxa é descontada na origem e **não existe valor a receber do motorista**. Isso simplifica a
+fatia de pagamento (M6) e tira do caminho crítico os quatro pontos acima.
+
 ### M5, o núcleo da corrida (01/12/2026)
 
 | # | Decisão | O que foi decidido |

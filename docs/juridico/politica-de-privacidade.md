@@ -97,10 +97,10 @@ foto de perfil, antes da publicação.]
 
 | Dado | Para quê | Situação | Base legal proposta |
 |---|---|---|---|
-| Origem e destino da corrida | executar a corrida | [A DEFINIR PELO DONO: ainda não existe no produto] | execução de contrato |
-| Posição do aparelho enquanto o app está aberto | mostrar o trajeto e o motorista | [A CONFIRMAR: o app ainda não envia posição a servidor] | execução de contrato |
-| Avaliação do motorista (estrelas) | qualidade do serviço | decisão do dono; [A CONFIRMAR NA TELA] | execução de contrato, legítimo interesse |
-| Histórico de corridas | suporte, disputa, obrigação fiscal | [A DEFINIR PELO DONO] | obrigação legal, execução de contrato |
+| Origem e destino da corrida | executar a corrida | guardados na corrida. O endereço é anonimizado 5 anos depois que a conta é encerrada (decisão de 01/12/2026) | execução de contrato, obrigação legal, defesa em disputa |
+| Posição do aparelho enquanto o app está aberto | mostrar o trajeto e o motorista | [A CONFIRMAR: o código de posição no servidor é só do motorista (`/v1/driver/locations`); a posição do passageiro ainda não foi confirmada] | execução de contrato |
+| Avaliação do motorista (estrelas) | qualidade do serviço | dada pelo passageiro ao fim da corrida (decisão de 18/11/2026); [A CONFIRMAR NA TELA] | execução de contrato, legítimo interesse |
+| Histórico de corridas | suporte, disputa, obrigação fiscal | endereços seguem o prazo de 5 anos acima; [A DEFINIR PELO DONO: prazo do restante do histórico (valor, data, motorista)] | obrigação legal, execução de contrato |
 
 ### 2.5. Motorista: documentos, corridas e localização
 
@@ -108,9 +108,9 @@ foto de perfil, antes da publicação.]
 |---|---|---|---|
 | CNH, CRLV, certidão de antecedentes, comprovante de INSS, seguro | verificação exigida por lei | **não coletado hoje**. Só após aprovação, em etapa própria | obrigação legal, execução de contrato [REVISAR COM O ADVOGADO] |
 | Endereço residencial, bairro, CEP | contrato e cadastro real | **não coletado hoje** | execução de contrato |
-| Posição durante a disponibilidade e a corrida | despacho e segurança | [A DEFINIR PELO DONO: posição fora de corrida não deve ser guardada] | execução de contrato, legítimo interesse [REVISAR] |
+| Posição durante a disponibilidade e a corrida | despacho e segurança | trilha da corrida guardada por 90 dias (migração 0028). Fora da corrida, fica só o último ponto recebido enquanto o motorista está disponível (`driver_presence`). [A DEFINIR PELO DONO: manter ou não o último ponto fora da corrida] | execução de contrato, legítimo interesse [REVISAR] |
 | Localização em segundo plano | receber corridas com o app fechado | **não existe no produto e não está decidido** | [REVISAR COM O ADVOGADO antes de qualquer uso] |
-| Dados de pagamento e repasse | pagar o motorista | [A DEFINIR PELO DONO: provedor e modelo] | execução de contrato, obrigação legal |
+| Dados de pagamento e repasse | pagar o motorista | Pix e cartão: divisão automática (split); [A DEFINIR PELO DONO: provedor] | execução de contrato, obrigação legal |
 
 ### 2.6. Equipe interna (painel administrativo)
 
@@ -232,6 +232,7 @@ ainda não existem no código.
 | Tentativas de login e cadastro | 2 dias | apagadas | `identity-retention.ts:74`; migração 0011 |
 | Registro de acesso (`access_log`) | 90 dias | apagado | `identity-retention.ts:75`. [REVISAR COM O ADVOGADO: o plano previa 6 meses. Ver pendências, item 12.] |
 | Falhas de login do painel | 1 dia | apagadas quando a rotina passa pela tabela | `admin-login-failure-repository.ts:45` |
+| Trilha de posição da corrida (`trip_location_points`) | 90 dias | apagada pela rotina de purga [A CONFIRMAR: rotina ativa] | migração 0028 (cabeçalho) |
 | Conta confirmada (passageiro ou motorista) | enquanto a conta existir [A DEFINIR PELO DONO: prazo após encerramento] | **não há rotina de exclusão** | ver pendências, item 3 |
 | Aceite dos Termos e da Política | enquanto a conta existir; apagado junto com a conta | em cascata | `apps/api/migrations/0019...sql:153` |
 | Candidatura de motorista | [A DEFINIR PELO DONO: prazo] | **não há rotina**. Exclusão por pedido, por script do operador | `apps/api/scripts/delete-driver-application.mjs` |
@@ -309,8 +310,8 @@ ligado. Ver pendências, item 19.]
 - Encarregado: [A DEFINIR PELO DONO]
 - Contato: contato@vuumbora.com.br
 
-[A DEFINIR PELO DONO: canal de suporte geral, que não se confunde com o de dados
-pessoais.]
+Suporte geral: WhatsApp (84) 3113-2584, atendido por pessoas de Natal, todos os
+dias das 7h às 22h. Pedidos sobre dados pessoais: contato@vuumbora.com.br.
 
 ---
 
