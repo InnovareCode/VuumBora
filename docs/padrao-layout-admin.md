@@ -270,6 +270,16 @@ interface StandaloneFrameProps {
   > (03/12/2026), não lendo o CSS.
 - **`PageHeader`:** ganha `badge?: ReactNode` (ao lado do título, para `StatusPill`), o que permite aos dois
   detalhes usarem o cabeçalho padrão em vez de cabeçalho próprio. O `className` deixa de ser usado para margem.
+  **Anatomia revisada (03/12/2026, decisão do dono):** o selo do ícone sai da linha do título e passa a ficar
+  **acima** dele, na mesma borda esquerda — não mais ao lado. Isso resolve o recuo que o `h1` tinha quando o
+  selo entrava na mesma linha (icone + gap empurravam o título para a direita, e o `h1` deixava de alinhar com
+  a primeira coluna do conteúdo abaixo). Consequências:
+  - `h1.x` passa a ser **igual ao x do container de conteúdo** (`Page`) em toda largura — não só quando o selo
+    estava escondido.
+  - O selo **deixa de desaparecer no mobile** (`hidden … sm:flex`): como não compartilha linha com o título,
+    não compete por espaço horizontal nele, e desktop/mobile passam a ter a mesma anatomia.
+  - O vão selo → título usa o mesmo papel do vão "título de seção → corpo" (§3): `--admin-gap-heading` (12 px),
+    não um valor solto — é a mesma relação (rótulo curto introduzindo o que vem a seguir).
 - **CSS Modules em página:** proibidos. O `DriverApplicationDetailPage.module.css` é migrado para Tailwind e apagado.
   Módulos em **componentes** (`StatusPill`, `RequestState`, `CopyButton`, `DemoModeBanner`) ficam: não são quadro,
   e migrá-los é dívida separada.

@@ -5,13 +5,16 @@ import { cn } from '../lib/cn';
 /**
  * Cabeçalho padrão de tela do admin.
  *
- * Anatomia: selo com o ícone da área · título · uma linha dizendo para que
- * serve a tela. O ícone deve ser o MESMO que a área tem no menu
- * (`nav/adminNav.ts`) — o cabeçalho serve para confirmar onde a pessoa está,
- * e um ícone diferente do menu faria exatamente o contrário disso.
+ * Anatomia: selo com o ícone da área, empilhado ACIMA do título (não ao lado)
+ * · título · uma linha dizendo para que serve a tela. O ícone deve ser o
+ * MESMO que a área tem no menu (`nav/adminNav.ts`) — o cabeçalho serve para
+ * confirmar onde a pessoa está, e um ícone diferente do menu faria exatamente
+ * o contrário disso.
  *
- * O selo some no mobile (`sm:flex`): ali o espaço vale mais para o título, e
- * o ícone já aparece no menu/gaveta.
+ * O selo fica na mesma borda esquerda do título (e do conteúdo abaixo, via
+ * `Page`) em TODOS os tamanhos — inclusive mobile, onde antes ele desaparecia
+ * (`hidden … sm:flex`). O vão selo → título é `--admin-gap-heading`, o mesmo
+ * papel que o `PageSection` usa entre o `h2` e o corpo (docs/padrao-layout-admin.md §3).
  */
 export function PageHeader({
   title,
@@ -34,16 +37,16 @@ export function PageHeader({
   readonly className?: string;
 }) {
   return (
-    <header className={cn('flex items-start gap-3', className)}>
+    <header className={cn('flex flex-col', className)}>
       {Icon && (
         <span
-          className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xxl bg-cta/10 text-cta-pressed sm:flex"
+          className="mb-(--admin-gap-heading) flex h-11 w-11 shrink-0 items-center justify-center rounded-xxl bg-cta/10 text-cta-pressed"
           aria-hidden="true"
         >
           <Icon className="h-5 w-5" />
         </span>
       )}
-      <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-title font-bold tracking-tight text-text sm:text-heading">{title}</h1>
