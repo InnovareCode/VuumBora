@@ -20,7 +20,7 @@ Nada aqui espera decisão. É o que está nas mãos da equipe neste momento.
 |---|---|---|
 | PG-06 | Portão que recusa rota nova sem teste de integração pela porta da frente | Construído e provado (achou as 2 rotas sem teste). **Falta rodar a suíte real depois do meu conserto da guarda de homologação e commitar** |
 | CFG-SQL | Migrações 0039 a 0044 da configuração pelo painel, com privilégio por coluna | Cronos rodando contra Postgres real |
-| VER-01 | **Conferir os 20 itens marcados "NÃO CONFIRMADO"** na varredura: estão abertos ou já foram fechados sem registro? | A fazer. Barato, e limpa a fila |
+| VER-01 | **Conferir os itens marcados "NÃO CONFIRMADO"** | ✅ **FEITO em 03/12.** Dos 19: **11 estavam fechados** e ninguém registrou, 6 seguem abertos (com a prova agora), 2 são indetermináveis a partir do código (PG-28 e PM-01). As 11 linhas falsas saíram da fila |
 | PAR-FAKE | **Tirar o dado falso da Home do motorista**: `São Paulo - SP`, `R$ 247,90`, `12`, `4,95`, `92%` fixos no código, **fora do modo simulado** (`apps/driver/app/(app)/index.tsx:108-111`) | A fazer. Barato, e tem de sair antes de qualquer pessoa de fora ver o app |
 | VER-02 | Resolver 2 contradições entre documentos: o H0 (pilha de homologação) foi entregue ou é pendência do dono? o HTTPS do `painel.` está no ar ou autoassinado? | Só o dono confirma, olhando o Easypanel |
 
@@ -44,7 +44,7 @@ em telefone, e o cadastro responde 503 por desenho.
 | DN-07 | 🧑 Confirmar `com.vuumbora.passenger` / `.driver` **antes** do build (trocar depois exige app novo na loja) | 1 min | `plano-mestre.md:264` |
 | PG-F05c-4 | 🧑 Confirmar `BACKUP_PASSPHRASE` preenchida no serviço `vuumbora-backup` | 2 min | `f05c-o-que-falta-do-dono.md:13` |
 | PG-F05c-3 | 🧑 Pedir `log_error_verbosity = terse` no Postgres de produção | 2 min | `f05c-o-que-falta-do-dono.md:12` |
-| PG-28 / DD-20 | 🧑 HTTPS do `painel.` do Easypanel (ainda autoassinado) e firewall do painel | ~10 min | `decisoes-do-dono.md:817` |
+| PG-28 / DD-20 | 🧑 HTTPS do `painel.` do Easypanel e firewall do painel. **Indeterminável a partir do código** — estado de TLS de servidor não mora no repositório; só você confirma olhando o Easypanel | ~10 min | `decisoes-do-dono.md:817` |
 | PG-29 | 🧑 Desligar o Web Analytics da Cloudflare no `admin.` | 2 min | `PROGRESSO.md:427` |
 | PG-08 / PG-09 | 🧑🏢 Conferir o auto-deploy do `vuumbora-backend` e o token sem permissão de commit status (404) | ~10 min | `PROGRESSO.md:108-113` |
 | JU-21 | 🧑 Nome do provedor de SMTP, para a seção 5 da privacidade | 1 min | `lacunas-que-faltam.md:79` |
@@ -95,7 +95,7 @@ O núcleo da corrida fechou em 03/12. Isto é o que ficou declarado como dívida
 | **A9** | **Contato durante a corrida** — "contato mascarado" está no MVP desde o começo e nunca teve fatia. Chat de texto pelo WebSocket que já existe (a ligação mascarada vai para a trilha paralela, é serviço pago à parte) | `paridade-uber-99.md` §4 (A9); `plano-sistema.md` §2 |
 | A3, A7, A8, A10 a A13 | As outras lacunas de paridade que são trabalho de equipe — ver `paridade-uber-99.md` §3 grupo (a) | `paridade-uber-99.md` §3 |
 | CD-01 | M13 "Dados pessoais" do motorista em demonstração: `GET /v1/me` não existe | `apps/driver/app/(app)/perfil/dados.tsx:12` |
-| FT-05 | Rota de histórico do motorista (M12) não existe no plano — pedido de contrato | `fichas-de-tela/README.md:186` |
+| FT-05 | **ABERTO, confirmado:** não há rota de histórico do motorista no plano de arquitetura (`plano-sistema-arquitetura.md:625-640` lista só verification, preferences, availability, locations, offers, trips/:id, earnings, payouts) e a tela roda em **mock com selo** (`apps/driver/app/(app)/historico.tsx:60`) | `fichas-de-tela/README.md:186` |
 
 **Fecha:** o M5 menos o teste de campo (Bloco 5).
 
@@ -110,7 +110,7 @@ A estrutura existe. Falta uma rota, a precisão dos endereços e **os seus núme
 | M4-K0 | **`POST /fare-tables` não existe no servidor** (conferido por busca em 03/12) | — |
 | CR-03 / DZ-06 | 🧑 **Decisão 7**: bandeira, preço por km, por minuto, corrida mínima, tarifa dinâmica | simulador pronto |
 | DD-10 a DD-13 | 🧑 Os cortes da faixa 20–25%: dias, corridas, nota; frequência de recálculo; se pode piorar e com quanto aviso; faixa do motorista novo | CR-03 |
-| P34-02 | Tarifa no admin: versões + simulador ligado ao `computeFare` | CR-03, CFG-F1 |
+| P34-02 | **ABERTO, confirmado:** existe só a porta e o mock (`fare-admin-mock-adapter.ts`). **Não há página de tarifa** em `apps/admin/src/pages/` e **não há rota** `fare-tables` em `apps/api/src` — confirma o M4-K0 | CR-03, CFG-F1 |
 | CR-06 | 86 de 100 endereços de Natal resolvem (abaixo dos 90%) — plano alternativo em `area-de-servico-natal.md` §5 | — |
 | PG-47 | PostGIS não está na imagem do banco; revisitar com medição (N7) | 🧑 imagem |
 | PM-07 | 🧑 **Restringir o token do Mapbox** por app e domínio — pendente desde 18/11 | — |
@@ -139,7 +139,6 @@ A estrutura existe. Falta uma rota, a precisão dos endereços e **os seus núme
 | JU-17 | 🧑⚖️ Localização em segundo plano vai existir? Nenhum texto pode prometer antes |
 | VI-03 / VI-07 / PA-08 | Onda 4 e onda 2 nunca verificadas em bundle de produção, WebKit, Firefox, aparelho real, fonte 200%, TalkBack/VoiceOver |
 | PA-05 / DN-06 | 🧑 Tolerância a refresh perdido em rede móvel — decidir **com o dado** da B5 |
-| PG-38 | Serializar a renovação de token nos apps (duas simultâneas derrubam a sessão) |
 
 **Fecha:** o critério 8 do M2 e o teste de campo do M5. É o que transforma "funciona" em "funciona no telefone de uma pessoa real".
 
@@ -157,7 +156,7 @@ O código está na main e aprovado. O marco não fecha por **um fornecedor e tr�
 | CR-15 / JU-07 | Aprovar o prazo de análise (48 h corridas no código × "2 dias úteis" no plano — divergem) | 🧑 |
 | CR-16 | Aprovar os 11 motivos de recusa propostos e a idade máxima do veículo (10 anos, provisório) | 🧑 |
 | CR-17 | Aprovar o teto de validade por documento (CNH 10 anos, CRLV 2 anos, antecedentes 1 ano) | 🧑 |
-| PG-32 / DN-05 | Reavaliar o achado médio da rodada 3c (pista de bcrypt sufocável) **antes de abrir ao público** | 🧑 |
+| PG-32 / DN-05 | **ABERTO, confirmado:** rodada 3d registra "PARCIAL, sem mudança" — os números de 22/11 (17%, 55% e 83% de recusa com 30, 60 e 100 origens) continuam válidos, e a decisão continua com você (DN-05). Reavaliar **antes de abrir ao público** | 🧑 |
 | PG-11 | `DocumentReviewDriverPage` nunca exercitada com motorista e documentos reais | equipe |
 | PG-35 | Contradição de copy na Home do motorista: "Cadastro em análise" × o compromisso público de 18/11 | equipe |
 | PG-F05c-6 | ⚖️ Advogado revisa e aprova os 3 textos; depois a equipe publica | 🧑⚖️ |
@@ -268,10 +267,9 @@ Não bloqueia marco nenhum e não deve atrasar os blocos acima. Entra quando hou
 | PG-10 | 🧑 Recuo do `h1` entre breakpoints (~55 px no desktop por causa do selo) |
 | PG-13 / PG-14 | 4 CSS Modules restantes; a barra do admin repete o título do `PageHeader` |
 | VI-01 | P09 a 320 px sem rede: o banner empurra "Ligar 190" para baixo da dobra |
-| VI-02 / VI-06 | Contêineres de rolagem focáveis sem anel de foco (P07, P07c, P08, M06), vindo do `AppShell` |
-| VI-04 | M05 mostra "Taxa de aceitação" em vez de "Tempo online" (lacuna 7 / D-17) |
-| VI-05 | `ConfirmDialog` do perfil não testado com Shift+Tab |
-| FT-06 / FT-07 | A sonda do portão conta o `NetworkBanner` no limite de amarelo; linha de base do comparador visual obsoleta |
+| VI-02 | Contêineres de rolagem focáveis sem anel de foco (P07, P07c, P08, M06), vindo do `AppShell` — a **investigação elemento a elemento foi feita** (VI-06 fechou: 0 em 36 combinações nos apps e 32 no admin, com a sonda consertada antes); sobra confirmar se este resíduo persiste |
+| FT-06 | A sonda do portão conta o `NetworkBanner` no limite de amarelo; a Íris desconta à mão |
+| FT-07 | **ABERTO, confirmado:** a linha de base é de 22/11 e a condição de promoção já foi cumprida. ⚠️ `tools/qualidade-tela/.baseline` é **ignorado pelo Git**, então este item nunca terá "commit que prova" — ou o manifesto passa a ser versionado, ou o estado tem de ser registrado num veredito |
 | PM-04 | Risco R-09: `packages/ui` é zona de travamento e a Lyra cobre três apps + o design system |
 | PG-39 | Processo: a regra de zonas foi quebrada pelo Atlas (Íris mutando `apps/api` com o Vega escrevendo) — reforçar |
 | PG-36 | Backlog Q6: outliers de 231 a 289 ms no `/healthz`, causa não provada |
@@ -286,12 +284,10 @@ Não bloqueia marco nenhum e não deve atrasar os blocos acima. Entra quando hou
 | JU-06 / JU-15 / JU-22 / JU-24 | 🧑 Confirmar como regra o que o código já faz no cancelamento; posição do motorista fora da corrida; Google Fonts no site; consentimento separado para marketing |
 | PM-06 | 🧑 Risco R-07: Mapbox sem token restrito, gateway, lojas, advogado e contador fora da conta de infra |
 | CR-30 / CR-31 | 🧑 Orçamento mensal de infra por fase (D-01) e prazo para beta e lançamento (D-02) |
-| PM-01 / PM-02 | Estado do CI em `818d655` e `c6bacca` nunca conferido; `da9db50` sem veredito próprio da Íris |
+| PM-01 | Estado do CI em `818d655` e `c6bacca`: **indeterminável a partir do código** (mora no GitHub Actions). Agravante: PG-08/PG-09 — o token não escreve commit status, dá 404 |
 | PM-03 | 🧑 Estado real do Easypanel só conhecido por leitura de documento |
-| PG-12 / PG-33 / PG-34 / PG-37 | Diálogos da tela de Segurança não abertos na rodada de layout; o cliente real não manda as versões dos Termos (cadastro real daria 400); `SessionManager` apaga sessão por status HTTP sem olhar o `code`; validador "falha fechado" em `driverApplications`, `emailSettings` e `twoFactor` |
-| PG-30 / PG-31 | HSTS no proxy (I-8) e usuário SMTP em claro na auditoria (S-3) |
-| PA-06 / PA-07 | `server_busy` (503) cai em erro genérico no passageiro; Termos e Política só abrem deslogado |
-| PG-24 | `BottomTabBar` sem `aria-selected` (causa raiz: `accessibilityState` é código morto na biblioteca) |
+| PG-12 | Diálogos da tela de Segurança (`StepUpDialog`, `EnableTwoFactorDialog`, `CodeConfirmDialog`) não abertos na rodada de layout |
+| PA-06 | **ABERTO, confirmado:** `authErrors.ts:65-83` não conhece `server_busy`, então cai no genérico "Serviço indisponível" — e o cliente **descarta o `retryAfterSeconds`** que o servidor manda |
 | PAR-NC | **Reconferir as 9 células `(NC)`** do mapa de paridade com navegador real (o site da 99 deu 429 e páginas da Uber deram 406). **Nada marcado (NC) pode ir para material público** — afirmar o que o concorrente faz sem conferir é risco de publicidade comparativa indevida |
 | PAR-LIG | Ligação mascarada passageiro ↔ motorista (serviço pago à parte, custo por chamada) — ver DD-09 |
 | PAR-LOJA | Vulcano: conferir no texto da política das lojas a regra sobre citar marca de terceiro na ficha do app |
@@ -309,5 +305,16 @@ favicon do painel; Órion 3b M-3 e B-9 (`0fe8883`); backlog Q1 a Q4 da Íris; o 
 aceite; a etapa 1 do cronograma; e as decisões já tomadas (cidade = Natal, fontes, permissões por
 setor, formas de pagamento, M5-3 a M5-9a).
 
+**Conferência de 03/12 (VER-01), 11 outros fechados sem registro:** `aria-selected` nas abas
+(PG-24, `c87ac9b`); HSTS no nginx do painel e do site (PG-30, `588e9bc`/`60a98a6`); usuário SMTP fora
+da auditoria (PG-31, `16c147a`); versões dos Termos no cadastro (PG-33, `0cc39aa`); `SessionManager`
+olhando `code` e `kind` em vez de status (PG-34, `0cc39aa`); os três validadores falha-fechado do
+painel (PG-37, `bfba646`); renovação de token em voo único (PG-38, `0ce3dd4`); veredito próprio da
+candidatura (PM-02, passada 9 da Íris); Termos e Política logado (PA-07, `719dc52`); Shift+Tab do
+`ConfirmDialog` (VI-05, onda 2); e o anel de foco elemento a elemento (VI-06, `c87ac9b`+`88607b1`).
+**VI-04** ("Tempo online" no lugar de "Taxa de aceitação") está na árvore de trabalho da Lyra e só
+conta como fechado depois do commit.
+
 **Lição de processo:** item fechado precisa ser marcado como fechado **no documento onde foi
-declarado aberto**, não só no diário. Foi isso que fez a fila parecer maior do que é.
+declarado aberto**, não só no diário. Foi isso que fez a fila parecer maior do que é — 11 das ~160
+linhas eram trabalho já entregue.
