@@ -6,6 +6,7 @@ arquivo, leia este. Atlas, 03/12/2026.
 | Para quê | Onde |
 |---|---|
 | **Onde estamos e o que vem depois** | este arquivo |
+| **O que vamos fazer em cada frente** — painel admin, app do passageiro, app do motorista, site, separados e em fases | [`plano-por-frente.md`](plano-por-frente.md) |
 | Critério de aceite de cada marco, zonas de arquivo, pipeline de cada fatia | [`plano-mestre.md`](plano-mestre.md) §2, §3, §4 — **referência, não duplicado aqui** |
 | Suas decisões já tomadas | [`decisoes-do-dono.md`](decisoes-do-dono.md) |
 | Diário do que aconteceu, por dia | [`../PROGRESSO.md`](../PROGRESSO.md) — histórico, não plano |
@@ -53,6 +54,12 @@ seção 5 que não depende de dinheiro.
 ---
 
 ## 2. A fila ordenada
+
+**Este plano tem dois cortes do mesmo trabalho, e os dois são necessários.** Aqui, por **marco e
+bloco** — a ordem em que a equipe executa, com as dependências. Em
+[`plano-por-frente.md`](plano-por-frente.md), por **frente** — o que vai acontecer no painel admin, no
+app do passageiro, no app do motorista e no site, cada um separado e em fases. Cada fase de lá diz a
+que bloco daqui pertence, para as duas visões nunca divergirem.
 
 Uma varredura de 03/12 achou **~160 itens em aberto** espalhados por 12 documentos. Ordenados, eles
 são **12 blocos**. Cada bloco tem um objetivo e um "pronto"; um bloco só começa quando o de que ele
