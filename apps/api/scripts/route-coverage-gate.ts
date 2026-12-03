@@ -27,6 +27,15 @@
  * este script (`posttest`). Roda com `tsx`, igual aos testes (não compilado para `dist/`): importa
  * `test/helpers/*` e `src/app.ts` direto da fonte — nunca em produção.
  */
+// ESTES DOIS IMPORTS VÊM PRIMEIRO, e a ordem entre eles importa (`auth-env` antes de `setup`, como
+// em todo teste): eles fixam o ambiente ANTES de `src/env.ts` carregar. Sem isso o portão enumera um
+// app DIFERENTE do que a suíte exercitou — sem AUTH_PEPPER/AUTH_JWT_SECRET a API sobe fail-closed e
+// registra curingas (`GET /v1/auth/*`, `/v1/driver/*`…) no lugar das rotas reais, e o portão reprova
+// 13 rotas que ninguém poderia ter exercitado. Na máquina de quem desenvolve isso NÃO aparece, porque
+// o `apps/api/.env` entrega os segredos; no CI não existe `.env` — foi exatamente assim que a main
+// ficou vermelha no 4e8d14c, com a suíte inteira verde (923/923) e só o `posttest` falhando.
+import '../test/helpers/auth-env.js';
+import '../test/helpers/setup.js';
 import { buildApp } from '../src/app.js';
 import { closePool } from '../src/db.js';
 import { defaultRouteCoverageLogPath, readRouteCoverageHits } from '../src/lib/route-coverage-log.js';

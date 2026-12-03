@@ -136,3 +136,4 @@
 - [M05 — dado falso fora do mock + D-17 Tempo online](project_m05_dado_falso_e_d17_tempo_online.md) — ganhos/corridas/avaliação viram "—" honesto; cidade só com dado real ou ausente.
 - [A6 — Mapbox real no PinPicker e em /corrida (P07-P09, M09)](project_a6_mapa_real_corrida_e_destino.md) — RideRouteMap/PinPickerMap por app, veículo só se `simulated`, sem Directions guardado.
 - [tsconfig sem lib DOM nos apps](bug_tsconfig_sem_lib_dom_document_global.md) — `document` quebra typecheck em `.web.tsx`; `HTMLDivElement` como tipo ainda funciona.
+- [RideRouteMap: effect `[]` que nunca tenta de novo + canvas preso no tamanho de nascença](bug_rideroutemap_effect_vazio_e_resize_tardio.md) — Home/RouteMapBanner (mapa real, 03/12/2026); `map.resize()`; `once('load')` empilhado por render (1 listener só, lê `latestRef`); balão de origem sem `maxWidth` colide com a atribuição (reservar faixa, não só trocar de canto).

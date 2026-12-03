@@ -146,19 +146,29 @@ describe('createPassengerGeoHttpAdapter', () => {
     const badSearch = fakeFetch(() => ok({ results: [{ id: 'x', label: 'L', sublabel: '', lat: 91, lng: 0, source: 'curated' }] }));
     const search = await createPassengerGeoHttpAdapter(options(badSearch.impl)).geoPort.search({ q: 'midway' });
     assert.equal(!search.ok && search.error.kind, 'unknown');
-    const badArea = fakeFetch(() => ok({ areaId: 'a', name: 'N', polygon: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [0, 0]]] }, bbox: [0, 0, 1, 1] }));
+    const badArea = fakeFetch(() => ok({ areaId: 'a', name: 'N', polygon: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [0, 0]]] }, bbox: [0, 0, 1, 1], center: { lat: 0.5, lng: 0.5 } }));
     const area = await createPassengerGeoHttpAdapter(options(badArea.impl)).geoPort.serviceArea();
     assert.equal(!area.ok && area.error.kind, 'unknown', 'polígono com anel aberto/curto não entra no app');
+    // O centro declarado (0045) é de onde o mapa ABRE sem localização: resposta sem ele, ou com
+    // coordenada impossível, não pode entrar meia-boca no app (seria `undefined.lat` no PinPicker).
+    const polygonOk = { type: 'Polygon', coordinates: [[[-35.42, -5.7], [-35.12, -6.02], [-35.2, -5.66], [-35.42, -5.7]]] };
+    const semCentro = fakeFetch(() => ok({ areaId: 'a', name: 'N', polygon: polygonOk, bbox: [-35.42, -6.02, -35.12, -5.66] }));
+    const semCentroResult = await createPassengerGeoHttpAdapter(options(semCentro.impl)).geoPort.serviceArea();
+    assert.equal(!semCentroResult.ok && semCentroResult.error.kind, 'unknown', 'área sem centro não entra no app');
+    const centroImpossivel = fakeFetch(() => ok({ areaId: 'a', name: 'N', polygon: polygonOk, bbox: [-35.42, -6.02, -35.12, -5.66], center: { lat: 91, lng: -35.2 } }));
+    const centroImpossivelResult = await createPassengerGeoHttpAdapter(options(centroImpossivel.impl)).geoPort.serviceArea();
+    assert.equal(!centroImpossivelResult.ok && centroImpossivelResult.error.kind, 'unknown', 'centro fora da faixa não entra no app');
   });
 
   test('área e categorias válidas passam inteiras', async () => {
     const polygon = { type: 'Polygon', coordinates: [[[-35.42, -5.7], [-35.12, -6.02], [-35.2, -5.66], [-35.42, -5.7]]] };
+    const center = { lat: -5.7945, lng: -35.211 };
     const { impl } = fakeFetch((seen) => (seen.url.endsWith('/v1/service-area')
-      ? ok({ areaId: 'a1', name: 'Grande Natal', polygon, bbox: [-35.42, -6.02, -35.12, -5.66] })
+      ? ok({ areaId: 'a1', name: 'Grande Natal', polygon, bbox: [-35.42, -6.02, -35.12, -5.66], center })
       : ok([{ slug: 'vuumbora', name: 'VuumBora', description: 'Carro para o dia a dia.', seats: 4 }])));
     const { geoPort } = createPassengerGeoHttpAdapter(options(impl));
     const area = await geoPort.serviceArea();
-    assert.deepEqual(area.ok && area.data, { areaId: 'a1', name: 'Grande Natal', polygon, bbox: [-35.42, -6.02, -35.12, -5.66] });
+    assert.deepEqual(area.ok && area.data, { areaId: 'a1', name: 'Grande Natal', polygon, bbox: [-35.42, -6.02, -35.12, -5.66], center });
     const categories = await geoPort.categories();
     assert.deepEqual(categories.ok && categories.data, [{ slug: 'vuumbora', name: 'VuumBora', description: 'Carro para o dia a dia.', seats: 4 }]);
   });

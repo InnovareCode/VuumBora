@@ -8,3 +8,4 @@
 - [VuumBora — M5-5: anonimização de trips (0031)](vuumbora-m5-5-anonimizacao-trips.md) — prazo 5y como DADO, GREATEST(NULL) não é "nunca", trava de definitividade em trips_guard, falta o script do Vega
 - [VuumBora — fix 0037: fare_quotes também anonimiza (M5-5)](vuumbora-fix-0037-fare-quote-address.md) — 0031 só tocava trips; SECURITY DEFINER + exceção estreita por FORMA no gatilho (as duas, motivos diferentes); array_agg+ORDER BY direto não funciona
 - [VuumBora — config painel (0039-0044)](vuumbora-config-painel-0039-0044.md) — GRANT por coluna; D-08/D-09 saiu do privilégio e virou gatilho (legal_clearance_required); now() não avança na mesma transação, use clock_timestamp()
+- [VuumBora — área, centro declarado (0045)](vuumbora-area-centro-declarado-0045.md) — NOT NULL sem DEFAULT; backfill genérico só p/ histórico (banco de teste é persistente!); nome de CHECK decide a ordem; center é {lat,lng}, não GeoPoint

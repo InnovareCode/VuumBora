@@ -441,6 +441,8 @@ describe('área e categorias (semente da 0026)', () => {
     assert.equal(area.polygon.type, 'Polygon');
     assert.deepEqual(area.polygon.coordinates[0][0], [-35.42, -5.7]);
     assert.deepEqual(area.bbox, [-35.42, -6.02, -35.12, -5.66]);
+    // Centro declarado (0045): o centro de Natal, nunca o meio da caixa nem o centroide do polígono.
+    assert.deepEqual(area.center, { lat: -5.7945, lng: -35.211 });
   });
 
   test('/healthz informa se a tarifa de teste pode cotar (só o booleano) e o sinalizador de corrida sem cobrança (H0)', async () => {

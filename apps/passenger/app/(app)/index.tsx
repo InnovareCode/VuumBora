@@ -45,6 +45,7 @@ export default function PassengerHomeScreen() {
   const placeStatus = useLocationStore((state) => state.placeStatus);
   const placeLabel = useLocationStore((state) => state.placeLabel);
   const inServiceArea = useLocationStore((state) => state.inServiceArea);
+  const position = useLocationStore((state) => state.position);
   const ensureLocationStarted = useLocationStore((state) => state.ensureStarted);
   const requestLocationPermission = useLocationStore((state) => state.requestPermission);
   const relocate = useLocationStore((state) => state.relocate);
@@ -130,6 +131,7 @@ export default function PassengerHomeScreen() {
           placeStatus={placeStatus}
           placeLabel={placeLabel}
           inServiceArea={inServiceArea}
+          position={position}
           onAllowLocation={requestLocationPermission}
           onRelocate={relocate}
           onTypeAddress={() => router.push('/destino')}

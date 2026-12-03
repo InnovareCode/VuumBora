@@ -20,15 +20,24 @@ export interface RideCategoryRow {
 
 /** A área ATIVA da cidade, ou `null` (cidade sem área: nada é atendido). Polígono fora da forma LANÇA (defeito do dado). */
 export async function loadActiveServiceArea(db: Queryable, cityCode: string): Promise<ServiceArea | null> {
-  const result = await db.query<{ id: string; name: string; polygon: unknown; bbox_west: number; bbox_south: number; bbox_east: number; bbox_north: number }>(
-    `SELECT id, name, polygon, bbox_west, bbox_south, bbox_east, bbox_north
+  const result = await db.query<{
+    id: string; name: string; polygon: unknown; bbox_west: number; bbox_south: number; bbox_east: number; bbox_north: number;
+    center_lat: number; center_lng: number;
+  }>(
+    `SELECT id, name, polygon, bbox_west, bbox_south, bbox_east, bbox_north, center_lat, center_lng
        FROM service_areas WHERE city_code = $1 AND is_active`,
     [cityCode],
   );
   const row = result.rows[0];
   if (!row) return null;
   if (!isValidPolygon(row.polygon)) throw new Error('service_areas.polygon fora da forma GeoJSON');
-  return { areaId: row.id, name: row.name, polygon: row.polygon, bbox: [row.bbox_west, row.bbox_south, row.bbox_east, row.bbox_north] };
+  return {
+    areaId: row.id,
+    name: row.name,
+    polygon: row.polygon,
+    bbox: [row.bbox_west, row.bbox_south, row.bbox_east, row.bbox_north],
+    center: { lat: Number(row.center_lat), lng: Number(row.center_lng) },
+  };
 }
 
 /** Só as categorias LIGADAS, na ordem da tela (D-08/D-09: as desligadas não aparecem). */

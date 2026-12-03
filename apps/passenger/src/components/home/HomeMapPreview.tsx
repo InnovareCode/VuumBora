@@ -1,8 +1,9 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { LocateFixed, MapPin, MapPinOff } from 'lucide-react-native';
-import { LinkButton, MapPreviewBackground, MockBadge, focusRingStyle, theme, textStyle, tokens, useKeyboardFocusRing } from '@vuumbora/ui';
-import type { LocationStatus, PlaceLookupStatus } from '../../location/useLocationStore';
+import { LinkButton, focusRingStyle, theme, textStyle, tokens, useKeyboardFocusRing } from '@vuumbora/ui';
+import type { DevicePosition, LocationStatus, PlaceLookupStatus } from '../../location/useLocationStore';
+import { RideRouteMap, type RideRoutePoint } from '../ride/RideRouteMap';
 import { LocationPermissionCard } from './LocationPermissionCard';
 
 // Mesmo corte do `AppShell` (`layout.screenPaddingCompact` abaixo de 375pt) — o sangramento
@@ -16,6 +17,8 @@ export interface HomeMapPreviewProps {
   /** Nome que o servidor deu à posição (`geoPort.reverse`). */
   readonly placeLabel?: string | undefined;
   readonly inServiceArea?: boolean | undefined;
+  /** Coordenada real do aparelho (`src/location`) — centra o mapa e posiciona o ponto "você está aqui". */
+  readonly position?: DevicePosition | undefined;
   readonly onAllowLocation: () => void;
   readonly onRelocate: () => void;
   readonly onTypeAddress: () => void;
@@ -26,21 +29,23 @@ export interface HomeMapPreviewProps {
 }
 
 /**
- * Mapa da P03 sobre o fundo ILUSTRATIVO (`MapPreviewBackground`) até o Mapbox nativo (C-12). O fundo não é
- * georreferenciado; o que é real é a POSIÇÃO do aparelho (`src/location`) e o nome que o servidor deu a ela.
+ * Mapa real (Mapbox, `RideRouteMap`, A6) da P03. O que é real é a POSIÇÃO do aparelho (`src/location`) e o nome que
+ * o servidor deu a ela — o próprio mapa também já é real (03/12/2026), não sobra nada pra rotular de ilustrativo.
  *
  * Estados (ficha P03 §5): procurando; localizado ("você está aqui" + endereço, com aviso se estiver fora da área
- * atendida); erro ("Não achamos sua localização" + "Tentar de novo"); pré-permissão e recusa (cartão no lugar do mapa);
- * indisponível (nativo sem `expo-location`). Selo "mapa ilustrativo" no canto de BAIXO, fora dos controles (H1).
+ * atendida); erro ("Não achamos sua localização" + "Tentar de novo"); pré-permissão e recusa (cartão no lugar do
+ * mapa); indisponível (nativo sem `expo-location`). Sem posição, o mapa cai no "Mapa indisponível" do
+ * `RideRouteMap` por trás do cartão/chip — nada é centrado num lugar inventado.
  *
- * Os botões de zoom saíram: sobre uma ilustração eles não faziam nada (G-19). "Centralizar no meu local" lê a posição
- * de novo.
+ * Os botões de zoom saíram: não serviam pra nada sobre uma ilustração (G-19); sobre o mapa real continuam de fora
+ * porque o próprio SDK já responde a gesto de pinça.
  */
 export const HomeMapPreview = memo(function HomeMapPreview({
   status,
   placeStatus,
   placeLabel,
   inServiceArea,
+  position,
   onAllowLocation,
   onRelocate,
   onTypeAddress,
@@ -55,17 +60,31 @@ export const HomeMapPreview = memo(function HomeMapPreview({
   const showLocate = located || status === 'error';
 
   const mapDescription = located
-    ? `Mapa ilustrativo. Você está em ${placeLabel ?? 'um ponto sem nome'}${inServiceArea === false ? ', fora da área atendida' : ''}.`
-    : 'Mapa ilustrativo de Natal.';
+    ? `Mapa. Você está em ${placeLabel ?? 'um ponto sem nome'}${inServiceArea === false ? ', fora da área atendida' : ''}.`
+    : 'Mapa de Natal.';
+
+  const pins = useMemo<readonly RideRoutePoint[]>(() => {
+    if (!located || !position) return [];
+    return [{ id: 'me', coordinate: { latitude: position.lat, longitude: position.lng }, color: tokens.color.map.userLocation }];
+  }, [located, position]);
 
   return (
     <View
       style={[styles.root, bleed && [styles.rootBleed, { marginHorizontal: -bleedMargin, marginBottom: -bleedMargin }]]}
       testID="home-map"
     >
-      <View style={StyleSheet.absoluteFill} accessible accessibilityRole="image" accessibilityLabel={mapDescription}>
-        <MapPreviewBackground />
-      </View>
+      {/* Sem posição do aparelho não há o que mostrar, e um mapa do Mapbox SEM ponto nenhum não fica
+          "quase vazio": fica o oceano em [0, 0] com a logo por cima — foi o que esta tela passou a
+          exibir quando a pessoa NEGA a localização (medido em 03/12/2026, 390x844: canvas de 388x468,
+          zero marcadores). Além de feio, é uma carga de mapa cobrada para não mostrar nada. A decisão
+          fica AQUI, e não dentro do `RideRouteMap`: lá o mapa também serve a telas que recebem os
+          pontos depois do primeiro render (a P05 é assim), e gatear a criação por "tem conteúdo"
+          quebra justamente essas — medido, não suposto. */}
+      {pins.length > 0 ? (
+        <View style={StyleSheet.absoluteFill}>
+          <RideRouteMap points={pins} accessibilityLabel={mapDescription} testID="home-map-view" />
+        </View>
+      ) : null}
 
       {needsPermission ? (
         <View style={styles.permissionLayer}>
@@ -77,30 +96,19 @@ export const HomeMapPreview = memo(function HomeMapPreview({
           />
         </View>
       ) : (
-        <>
-          {located ? (
-            <View style={styles.centerMarkerLayer} pointerEvents="none">
-              <View style={styles.centerMarkerRing}>
-                <View style={styles.centerMarkerDot} />
-              </View>
-            </View>
-          ) : null}
-
-          <View style={styles.statusChip} testID="home-location-chip">
-            <LocationChipContent
-              status={status}
-              placeStatus={placeStatus}
-              placeLabel={placeLabel}
-              inServiceArea={inServiceArea}
-              onRelocate={onRelocate}
-            />
-          </View>
-        </>
+        <View style={styles.statusChip} testID="home-location-chip">
+          <LocationChipContent
+            status={status}
+            placeStatus={placeStatus}
+            placeLabel={placeLabel}
+            inServiceArea={inServiceArea}
+            onRelocate={onRelocate}
+          />
+        </View>
       )}
 
-      <View style={styles.bottomRow} pointerEvents="box-none">
-        <MockBadge label="mapa ilustrativo" testID="home-map-mock-badge" />
-        {showLocate ? (
+      {showLocate ? (
+        <View style={styles.bottomRow} pointerEvents="box-none">
           <Pressable
             {...focusProps}
             onPress={onRelocate}
@@ -111,8 +119,8 @@ export const HomeMapPreview = memo(function HomeMapPreview({
           >
             <LocateFixed size={18} color={theme.role.textPrimary} strokeWidth={2} />
           </Pressable>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
     </View>
   );
 });
@@ -201,25 +209,6 @@ const styles = StyleSheet.create({
     left: theme.spacing['3'],
     right: theme.spacing['3'],
   },
-  // Camada cheia + `alignItems`/`justifyContent` centra o pino no meio exato da área visível.
-  centerMarkerLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  centerMarkerRing: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: tokens.color.map.userLocation,
-    opacity: 0.25,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  centerMarkerDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: tokens.color.map.userLocation,
-    borderWidth: 2,
-    borderColor: theme.role.ctaText,
-  },
   // Chip translúcido sobre o mapa (`glassOnMap`, opaco, sem blur — direção de arte §5).
   statusChip: {
     position: 'absolute',
@@ -247,7 +236,7 @@ const styles = StyleSheet.create({
     bottom: theme.spacing['3'],
     flexDirection: 'row',
     alignItems: 'flex-end',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
   },
   controlButton: {
     width: theme.layout.touchTarget,

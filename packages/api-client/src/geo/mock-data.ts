@@ -31,6 +31,9 @@ export const MOCK_SERVICE_AREA: ServiceArea = {
     ],
   },
   bbox: [-35.5, -6.05, -35.13, -5.62],
+  // Centro de Natal (mesmo valor declarado da semente real, migração 0045): onde o mapa abre sem
+  // localização nem ponto escolhido, nunca o meio da caixa nem o centroide do polígono.
+  center: { lat: -5.7945, lng: -35.211 },
 };
 
 /** Uma categoria como o mock guarda (o contrato só devolve as ligadas, sem `enabled`). */

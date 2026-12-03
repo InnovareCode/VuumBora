@@ -25,6 +25,11 @@ export interface ServiceArea {
   readonly name: string;
   readonly polygon: GeoJsonPolygon;
   readonly bbox: BoundingBox;
+  /**
+   * Onde o mapa ABRE sem localização nem ponto escolhido (decisão do dono, colunas
+   * `center_lat`/`center_lng` da migração 0045) — nunca o meio da caixa nem o centroide do polígono.
+   */
+  readonly center: PointLatLng;
 }
 
 export interface PointLatLng {

@@ -87,10 +87,18 @@ function parseReverse(data: unknown): ReverseGeocodeResult | null {
 }
 
 function parseServiceArea(data: unknown): ServiceArea | null {
-  if (!isRecord(data) || !isText(data['areaId']) || !isText(data['name']) || !isRecord(data['polygon']) || !Array.isArray(data['bbox'])) return null;
+  if (!isRecord(data) || !isText(data['areaId']) || !isText(data['name']) || !isRecord(data['polygon']) || !Array.isArray(data['bbox']) || !isRecord(data['center'])) return null;
   const bbox = data['bbox'] as unknown[];
   if (bbox.length !== 4 || !bbox.every((value) => typeof value === 'number' && Number.isFinite(value))) return null;
-  const area = { areaId: data['areaId'], name: data['name'], polygon: data['polygon'] as unknown as ServiceArea['polygon'], bbox: bbox as unknown as ServiceArea['bbox'] };
+  const { lat: centerLat, lng: centerLng } = data['center'];
+  if (!isCoordinate(centerLat, centerLng)) return null;
+  const area = {
+    areaId: data['areaId'],
+    name: data['name'],
+    polygon: data['polygon'] as unknown as ServiceArea['polygon'],
+    bbox: bbox as unknown as ServiceArea['bbox'],
+    center: { lat: centerLat, lng: centerLng as number },
+  };
   try {
     assertValidPolygon(area.polygon);
   } catch {

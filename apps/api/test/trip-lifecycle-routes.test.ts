@@ -117,8 +117,8 @@ async function insertRealFareQuoteFixture(): Promise<string> {
   const donoId = await admin('dono');
   await owner.query(`INSERT INTO cities (code, name, state, timezone) VALUES ($1, 'Cidade de Teste I-1', 'RN', 'America/Fortaleza')`, [cityCode]);
   await owner.query(
-    `INSERT INTO service_areas (city_code, name, polygon, is_active, provisional, source) VALUES
-       ($1, 'Área de Teste I-1', '{"type":"Polygon","coordinates":[[[-35.3,-5.9],[-35.1,-5.9],[-35.1,-5.7],[-35.3,-5.7],[-35.3,-5.9]]]}'::jsonb, true, true, 'fixture do teste I-1 (auditoria Órion)')`,
+    `INSERT INTO service_areas (city_code, name, polygon, is_active, provisional, source, center_lat, center_lng) VALUES
+       ($1, 'Área de Teste I-1', '{"type":"Polygon","coordinates":[[[-35.3,-5.9],[-35.1,-5.9],[-35.1,-5.7],[-35.3,-5.7],[-35.3,-5.9]]]}'::jsonb, true, true, 'fixture do teste I-1 (auditoria Órion)', -5.8, -35.2)`,
     [cityCode],
   );
   const version = await owner.query<{ id: string }>(`INSERT INTO fare_rule_versions (city_code, is_test, created_by) VALUES ($1, false, $2) RETURNING id`, [cityCode, donoId]);

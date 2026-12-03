@@ -276,7 +276,10 @@ describe('área de serviço (N7, sem PostGIS)', () => {
   });
 
   test('polígono inválido é recusado (o CHECK espelha assertValidPolygon), a caixa não se escreve e só há uma área ativa por cidade', async () => {
-    const insert = `INSERT INTO service_areas (city_code, name, polygon, source) VALUES ('natal', 'Teste', $1::jsonb, 'teste do G1')`;
+    // center_lat/center_lng literais: qualquer ponto cabe aqui, pois os casos abaixo ou têm polígono
+    // inválido (o CHECK do centro se desarma, igual a service_areas_bbox_not_degenerate) ou bbox
+    // degenerada (bbox_not_degenerate, que vem antes na ordem alfabética, já recusa primeiro).
+    const insert = `INSERT INTO service_areas (city_code, name, polygon, source, center_lat, center_lng) VALUES ('natal', 'Teste', $1::jsonb, 'teste do G1', -5.75, -35.25)`;
     const ring = [[-35.3, -5.7], [-35.2, -5.7], [-35.2, -5.8], [-35.3, -5.7]];
     const invalid: unknown[] = [
       { type: 'Polygon', coordinates: [[[-35.3, -5.7], [-35.2, -5.7], [-35.2, -5.8], [-35.3, -5.75]]] }, // anel aberto
@@ -298,9 +301,47 @@ describe('área de serviço (N7, sem PostGIS)', () => {
       // A caixa é gerada: escrever nela é erro de coluna gerada.
       await rejectsInTx(c, `UPDATE service_areas SET bbox_west = -40 WHERE city_code = 'natal'`, [], '428C9');
       // Segunda área ativa na mesma cidade.
-      await rejectsInTx(c, `INSERT INTO service_areas (city_code, name, polygon, source, is_active) VALUES ('natal', 'Outra', $1::jsonb, 'teste do G1', true)`, [JSON.stringify({ type: 'Polygon', coordinates: [ring] })], '23505');
+      // -5.75/-35.25 cai dentro da bbox deste `ring` ([-35.3,-35.2] x [-5.8,-5.7]): o centro não é o que
+      // este caso testa (é a segunda área ativa, 23505), então precisa só ser um valor válido.
+      await rejectsInTx(c, `INSERT INTO service_areas (city_code, name, polygon, source, is_active, center_lat, center_lng) VALUES ('natal', 'Outra', $1::jsonb, 'teste do G1', true, -5.75, -35.25)`, [JSON.stringify({ type: 'Polygon', coordinates: [ring] })], '23505');
     });
     await rejectsWith(pool.query(`UPDATE service_areas SET is_active = false`), '42501');
+  });
+
+  // VT-01/0045: o centro de onde o mapa ABRE é DECLARADO, e as travas dele precisam recusar de
+  // verdade. Sem este teste, a 0045 entrava com três CHECKs que ninguém nunca viu disparar —
+  // mesma lição de [grant-novo-exige-suite-inteira]. O NOME da constraint é conferido de
+  // propósito: três regras da mesma tabela compartilham o 23514 e o SQLSTATE sozinho não diz
+  // qual recusou (prova por mutação da Íris, 03/12/2026).
+  test('0045: centro fora da caixa do polígono, ou fora da faixa de lat/lng, é recusado — e pela regra certa', async () => {
+    const ring = [[-35.3, -5.7], [-35.2, -5.7], [-35.2, -5.8], [-35.3, -5.7]];
+    const polygon = JSON.stringify({ type: 'Polygon', coordinates: [ring] });
+    const insert = (lat: number, lng: number) =>
+      `INSERT INTO service_areas (city_code, name, polygon, source, center_lat, center_lng)
+        VALUES ('natal', 'Teste do centro', '${polygon}'::jsonb, 'teste do VT-01', ${lat}, ${lng})`;
+
+    await inOwnerTx(async (c) => {
+      // Dentro da faixa de lat/lng, mas FORA da caixa deste polígono ([-35.3,-35.2] x [-5.8,-5.7]).
+      await rejectsInTx(c, insert(-5.9, -35.25), [], '23514', 'service_areas_center_within_bbox');
+      await rejectsInTx(c, insert(-5.75, -34.9), [], '23514', 'service_areas_center_within_bbox');
+      // Fora da faixa: `service_areas_center_lat_range` vem ANTES de `..._within_bbox` na ordem
+      // alfabética (l < w), então é ela que recusa — e é ela que o teste exige no nome.
+      await rejectsInTx(c, insert(100, -35.25), [], '23514', 'service_areas_center_lat_range');
+      await rejectsInTx(c, insert(-5.75, -200), [], '23514', 'service_areas_center_lng_range');
+      // A linha real (semeada na 0026 + backfill da 0045) não aceita sair da própria caixa.
+      await rejectsInTx(c, `UPDATE service_areas SET center_lat = -3.1 WHERE city_code = 'natal'`, [], '23514', 'service_areas_center_within_bbox');
+      // E o centro semeado é o DECLARADO (centro de Natal), não o meio da caixa — o defeito VT-01.
+      const atual = await c.query<{ center_lat: number; center_lng: number; meio_lat: number; meio_lng: number }>(
+        `SELECT center_lat, center_lng, (bbox_south + bbox_north) / 2 AS meio_lat, (bbox_west + bbox_east) / 2 AS meio_lng
+           FROM service_areas WHERE city_code = 'natal' AND is_active`,
+      );
+      const linha = atual.rows[0];
+      assert.ok(linha, 'área ativa de Natal');
+      assert.equal(Number(linha.center_lat), -5.7945);
+      assert.equal(Number(linha.center_lng), -35.211);
+      assert.notEqual(Number(linha.center_lat), Number(linha.meio_lat));
+      assert.notEqual(Number(linha.center_lng), Number(linha.meio_lng));
+    });
   });
 });
 

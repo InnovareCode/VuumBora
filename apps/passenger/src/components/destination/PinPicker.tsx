@@ -72,7 +72,7 @@ export function PinPicker({ field, initialPoint, startPlace, onConfirm, onCancel
   const [lookup, setLookup] = useState<Lookup>({ status: 'loading' });
   const [lookupAttempt, setLookupAttempt] = useState(0);
 
-  // Sem ponto de partida: o centro da área atendida, do servidor.
+  // Sem ponto de partida: o centro DECLARADO da área atendida, do servidor (VT-01).
   useEffect(() => {
     if (point) return;
     let cancelled = false;
@@ -83,8 +83,11 @@ export function PinPicker({ field, initialPoint, startPlace, onConfirm, onCancel
         setAreaError(result.error);
         return;
       }
-      const [west, south, east, north] = result.data.bbox;
-      setPoint({ lat: (south + north) / 2, lng: (west + east) / 2 });
+      // O centro DECLARADO da área (coluna `center_lat`/`center_lng`, migração 0045), nunca o meio da
+      // caixa (bbox): no polígono real desta área o meio da caixa cai a 8,3 km do centro de Natal, em
+      // zona rural, e o centroide do polígono a 7,0 km — medido, VT-01. Nenhum atalho geométrico
+      // resolve; quem decide onde o mapa abre é o dono, pelo painel.
+      setPoint({ lat: result.data.center.lat, lng: result.data.center.lng });
     });
     return () => {
       cancelled = true;

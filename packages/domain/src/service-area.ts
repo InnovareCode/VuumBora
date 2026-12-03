@@ -36,6 +36,16 @@ export interface ServiceArea {
   readonly name: string;
   readonly polygon: GeoJsonPolygon;
   readonly bbox: BoundingBox;
+  /**
+   * Onde o mapa ABRE sem localização do passageiro nem ponto escolhido (decisão do dono, coluna
+   * `center_lat`/`center_lng`, migração 0045). NUNCA o meio geométrico da caixa nem o centroide do
+   * polígono: no polígono real desta área os dois caem em zona rural, longe do centro de Natal — só um
+   * valor declarado resolve. Sempre dentro de `bbox` (CHECK `service_areas_center_within_bbox`).
+   *
+   * `lat`/`lng` (não `GeoPoint`) de propósito: é a mesma forma do resto do contrato de geografia do app
+   * (`ReverseGeocodeResult`, `GeoSearchResult`, `QuotePoint`, `@vuumbora/api-client`).
+   */
+  readonly center: { readonly lat: number; readonly lng: number };
 }
 
 /** Tolerância para "em cima da linha", em graus (~1 cm no equador). */
