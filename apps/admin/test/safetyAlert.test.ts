@@ -75,7 +75,9 @@ describe('lista', () => {
     const seen: string[] = [];
     let cursor: string | undefined;
     for (let guard = 0; guard < 20; guard += 1) {
-      const page = ok(await port.list({ limit: 1, cursor }));
+      // `exactOptionalPropertyTypes`: `cursor?: string` NÃO aceita `undefined` explícito, então a
+      // primeira página vai sem a chave em vez de ir com a chave valendo undefined.
+      const page = ok(await port.list(cursor === undefined ? { limit: 1 } : { limit: 1, cursor }));
       seen.push(...page.items.map((item) => item.alertId));
       if (!page.nextCursor) break;
       cursor = page.nextCursor;
