@@ -12,6 +12,8 @@ import { click, findAll, flush, render, type Rendered } from './helpers/render';
 import { MiniEvent, type MiniElement } from './helpers/miniDom';
 import { FilterTabs, filterTabId } from '../src/components/FilterTabs';
 import { NotFoundPage } from '../src/pages/NotFoundPage';
+import { ApiProvider } from '../src/context/ApiContext';
+import { fakeApi } from './helpers/fakeApi';
 
 let view: Rendered | undefined;
 afterEach(async () => {
@@ -110,7 +112,16 @@ describe('FilterTabs', () => {
 
 describe('NotFoundPage', () => {
   test('tem um <h1> e a saída vai para "/" (que decide pelo papel), não fixo para o pré-cadastro', async () => {
-    view = await render(createElement(MemoryRouter, { children: createElement(NotFoundPage) }));
+    // `ApiProvider` acima do roteador porque a tela passou a montar por `StandaloneFrame`
+    // (L02, padrão de layout), e a casca lê `api.mode` para decidir o aviso de demonstração.
+    // No app real o provider envolve tudo (`src/main.tsx`), então é a árvore de verdade —
+    // o teste é que renderizava a tela solta, mais frouxo do que a aplicação.
+    view = await render(
+      createElement(ApiProvider, {
+        api: fakeApi().api,
+        children: createElement(MemoryRouter, { children: createElement(NotFoundPage) }),
+      }),
+    );
     const [h1] = findAll(view.container, (el) => el.tagName === 'H1');
     assert.equal(h1?.textContent, 'Página não encontrada');
     const links = findAll(view.container, (el) => el.tagName === 'A');
