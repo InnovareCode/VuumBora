@@ -65,7 +65,8 @@ Não espera decisão nenhuma. Desenho em [`arquitetura-configuracao-painel.md`](
 | CFG-F0 | Extrair o step-up do serviço de SMTP para módulo comum; helper de auditoria que mascara segredo por construção | CFG-SQL |
 | CFG-F1 | Rotas e telas de **despacho** e **categorias** (inclui P5-11: os parâmetros hoje são constante no código) | CFG-F0 |
 | CFG-F2 | Rotas e telas de **Mapbox** e **armazenamento**, com botão de teste | CFG-F0 |
-| CP1 / CP2 | 🧑 Perfis `operacao` e `financeiro` podem editar/ver configuração? (recomendação na §7 do desenho) | — |
+| CP1a | ✅ **RESPONDIDA em 03/12**: ligar e desligar categoria **fica no painel**, contra a recomendação do Atlas. A proteção do D-08/D-09 muda de camada: gatilho que exige liberação registrada por admin `dono` | em implementação |
+| CP1 / CP2 | 🧑 Perfis `operacao` e `financeiro` podem editar/ver o **resto** da configuração? (recomendação na §7 do desenho) | — |
 
 **Fecha:** mudar parâmetro de operação deixa de exigir deploy. Prepara o M6 inteiro.
 

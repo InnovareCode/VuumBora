@@ -1051,6 +1051,30 @@ indicação, ele seguiu a recomendação da equipe.
 |---|---|---|
 | 7 e D-03 | Tarifa (base, km, minuto, mínimo, dinâmica e faixas da taxa) e gateway | **A equipe prepara, e o dono decide com os números na mão:** um simulador de tarifa e uma comparação de gateways com o custo do Pix numa corrida de R$ 15 a 30. Lembrete da Nova (PP-12): com tarifa pública e ganho exato na oferta, dá para estimar o km; refazer essa conta quando a tarifa sair. |
 
+### Configuração pelo painel (03/12/2026)
+
+| # | Decisão | O que foi decidido |
+|---|---|---|
+| CP1a | **Ligar e desligar categoria de corrida** | **Fica no painel admin.** O dono pediu o controle na tela, em 03/12/2026, **contra a recomendação do Atlas** de deixar fora até o parecer jurídico. Decisão dele, registrada. |
+
+**Como o controle foi dado sem jogar fora a proteção jurídica.** O Atlas tinha recomendado não dar
+essa permissão ao papel da API porque a proteção do **D-08/D-09** (Motorista mulher, Pet e Entrega
+nascem prontas e **desligadas** até parecer jurídico) morava na camada de privilégio do Postgres: o
+papel simplesmente não podia escrever `is_enabled`. Com a decisão do dono, a proteção **muda de
+camada em vez de desaparecer**:
+
+1. `ride_categories` ganha `legal_clearance_required` (verdadeira para `motorista_mulher`, `pet` e
+   `entrega`) e `legal_cleared_at` / `legal_cleared_by`.
+2. Um gatilho **recusa ligar** categoria marcada que ainda não tem liberação registrada. O gatilho
+   antigo, que exige valor na tarifa vigente, continua valendo e acumula com este.
+3. Gravar a liberação exige **admin de papel `dono` ativo, checado no gatilho** — `operacao` e
+   `financeiro` não conseguem, nem pela rota nem por SQL direto.
+
+**Efeito prático para o dono:** no painel, qualquer categoria comum liga e desliga direto. As três
+do D-08/D-09 pedem **um clique a mais, uma única vez** — liberar com reautenticação —, e isso grava
+a data e o autor. Esse registro datado é exatamente o que o advogado vai querer ver, e é o que
+diferencia "o dono liberou depois do parecer" de "alguém ligou sem ninguém saber".
+
 ### Alvo de produto (03/12/2026)
 
 | # | Decisão | O que foi decidido |
