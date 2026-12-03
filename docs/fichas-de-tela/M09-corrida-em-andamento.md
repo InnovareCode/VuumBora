@@ -6,8 +6,8 @@
 | Rota e arquivo | **Não existe.** Estado `in_progress` de `/corrida` (`apps/driver/app/(app)/corrida.tsx`, ver M07 e PP-10) |
 | Spec | `MOTORISTA.md`, M09: mapa e progresso, ações de segurança |
 | Alvo visual | `alvo_motorista_2026-11-22.png`, recorte 1298, 14, 1528, 462 ("Corrida em Andamento") |
-| Estado hoje | não existe |
-| Última nota | n/a |
+| Estado hoje | existe, como fase `in_progress` de `/corrida`, **com mapa** desde 03/12/2026 (A6) |
+| Última nota | 03/12/2026: o mapa entrou (ver §2); a decisão D-35 continua valendo para a M08 e a M06 |
 | Depende de decisão | **10** (navegação externa, D-20), **11** (contato), PP-10 e PP-11 (README), D-19, D-27, D-32, **D-35**; S4 (`complete`) |
 | Ordem | Onda 4 |
 
@@ -48,9 +48,15 @@ seta; "Finalizar corrida" cinza com ícone de ✓.
 └──────────────────────────────┘
 ```
 
-- **Sem mapa, como na prancha** (D-35). O princípio 6 do padrão ("mapa é protagonista na corrida") cede aqui porque a
-  navegação mora no app externo (decisão 10): um mapa no app duplicaria o Waze, custaria posição e bateria, e empurraria o
-  "Finalizar" para baixo. Se o Atlas quiser o mapa, ele entra como faixa de 168 pt acima do cartão, igual à M05 online.
+- **Com mapa, numa faixa acima do cartão** — e isto é uma mudança de 03/12/2026 (A6), não a prancha. A ficha nasceu
+  "sem mapa, como na prancha" (D-35), pelo motivo que continua verdadeiro: a navegação mora no app externo (decisão 10),
+  então um mapa dentro do app duplica o Waze, custa posição e bateria e empurra o "Finalizar" para baixo. O Atlas usou a
+  saída que a própria ficha deixava escrita ("se o Atlas quiser o mapa, ele entra como faixa acima do cartão") porque a
+  fase "em andamento" não mostrava nada do trajeto: nem para onde, nem o quanto já andou. A faixa tem **200 pt**
+  (`inProgressMapBlock`, não os 168 pt que a ficha previa), com embarque (verde) e destino (coral) do mesmo par mock do
+  resto da tela. O "Finalizar" continua acima da área segura, com confirmação.
+- **D-35 não caiu**: a M08 (`arrived`) e a M06 (oferta) seguem **sem** mapa de propósito — na M08 o motorista está parado
+  no ponto, e na M06 o ponto é arredondado demais e induziria a erro. Só a M09 mudou.
 - **O embarque fica, desbotado** (já aconteceu): `textMuted`, sem endereço completo, só a rua. O destino é o N2.
 - **Finalizar com confirmação**, não na M10 direto: um toque acidental encerraria a corrida e dispararia a cobrança.
 - **Segurança e suporte** ficam no "⋯": "Ligar 190" (PP-11) e "Suporte" (M14). Não existe "Cancelar" nesta fase (o domínio
@@ -155,7 +161,8 @@ Nenhum novo além dos da M07.
 ## 13. Portão: itens próprios
 
 - G-07b com o recorte "Corrida em Andamento": cartão com passageira, embarque e destino, linhas de tempo e distância, botão
-  amarelo de navegar e botão cinza de finalizar. Divergências permitidas: D-19, D-20, D-27, D-35.
+  amarelo de navegar e botão cinza de finalizar. Divergências permitidas: D-19, D-20, D-27 e a faixa de mapa acima do
+  cartão (03/12/2026, §2) — que a prancha não tem.
 - Finalizar exige dois toques (teste de interação).
 - Nenhum botão de contato sem canal (G-19).
 - Capturas: `motorista/M09-{padrao,carregando,confirmar,confirmar-longe,finalizando,sem-rede,sem-permissao,texto-longo}-{320x568,360x800,390x844,430x932}.png`.
