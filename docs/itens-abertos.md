@@ -1,0 +1,312 @@
+# Itens abertos, na ordem de execução
+
+Fila ordenada do projeto, montada pelo Atlas em 03/12/2026 a partir de uma varredura de **todos** os
+documentos (`PROGRESSO.md` inteiro, os cinco planos, as decisões, as lacunas jurídicas, os vereditos
+da Íris e um grep do código). São **~160 itens**. Cada um tem a fonte em `arquivo:linha`.
+
+**Este arquivo é a fila; o [`PLANO.md`](PLANO.md) é o plano.** Lá estão os marcos, o estado e as suas
+ações. Aqui está o detalhe, item por item, na ordem em que se executa.
+
+**Como ler:** 🧑 = só o dono faz · ⚖️ = advogado ou contador · 🏢 = fornecedor · (sem marca) = equipe.
+"Fecha" diz o que o bloco entrega. Um bloco só começa quando o de que ele depende acabou.
+
+---
+
+## Bloco 0 — Em voo agora
+
+Nada aqui espera decisão. É o que está nas mãos da equipe neste momento.
+
+| ID | O quê | Estado |
+|---|---|---|
+| PG-06 | Portão que recusa rota nova sem teste de integração pela porta da frente | Construído e provado (achou as 2 rotas sem teste). **Falta rodar a suíte real depois do meu conserto da guarda de homologação e commitar** |
+| CFG-SQL | Migrações 0039 a 0044 da configuração pelo painel, com privilégio por coluna | Cronos rodando contra Postgres real |
+| VER-01 | **Conferir os 20 itens marcados "NÃO CONFIRMADO"** na varredura: estão abertos ou já foram fechados sem registro? | A fazer. Barato, e limpa a fila |
+| PAR-FAKE | **Tirar o dado falso da Home do motorista**: `São Paulo - SP`, `R$ 247,90`, `12`, `4,95`, `92%` fixos no código, **fora do modo simulado** (`apps/driver/app/(app)/index.tsx:108-111`) | A fazer. Barato, e tem de sair antes de qualquer pessoa de fora ver o app |
+| VER-02 | Resolver 2 contradições entre documentos: o H0 (pilha de homologação) foi entregue ou é pendência do dono? o HTTPS do `painel.` está no ar ou autoassinado? | Só o dono confirma, olhando o Easypanel |
+
+> **Já resolvido nesta varredura:** o `lacunas-que-faltam.md` afirmava que a exclusão de conta não
+> existe. **Existe** (rota, serviço e telas nos dois apps) — corrigido em 03/12, porque isso iria para
+> o advogado como informação falsa. O que falta é a regra jurídica e conferir corrida em andamento (PG-23).
+
+---
+
+## Bloco 1 — 🧑 Sua primeira hora: destrava o M2 quase inteiro
+
+**O bloco mais importante do projeto.** São ~1 h suas e ele desbloqueia a prova em aparelho, o
+cadastro real e metade dos critérios do M2. Enquanto não acontece, a equipe não tem como provar nada
+em telefone, e o cadastro responde 503 por desenho.
+
+| ID | O quê | Tempo seu | Fonte |
+|---|---|---|---|
+| PG-F05c-1 | 🧑 Gerar e colar os 3 segredos (`AUTH_PEPPER`, `AUTH_JWT_SECRET`, `ADMIN_TOTP_ENCRYPTION_KEY`) **e a senha do Postgres** | ~20 min | `f05c-o-que-falta-do-dono.md:10` |
+| PG-F05c-2 | 🧑 No MESMO deploy: ativar o papel restrito do banco, trocar `DATABASE_URL`, pôr `RUN_MIGRATIONS_ON_BOOT=false` | ~10 min | `f05c-o-que-falta-do-dono.md:11` |
+| CR-01 / DD-17 | 🧑 Criar a conta Expo (organização) e disparar o primeiro build Android | ~15 min | `cronograma.md:28` |
+| DN-07 | 🧑 Confirmar `com.vuumbora.passenger` / `.driver` **antes** do build (trocar depois exige app novo na loja) | 1 min | `plano-mestre.md:264` |
+| PG-F05c-4 | 🧑 Confirmar `BACKUP_PASSPHRASE` preenchida no serviço `vuumbora-backup` | 2 min | `f05c-o-que-falta-do-dono.md:13` |
+| PG-F05c-3 | 🧑 Pedir `log_error_verbosity = terse` no Postgres de produção | 2 min | `f05c-o-que-falta-do-dono.md:12` |
+| PG-28 / DD-20 | 🧑 HTTPS do `painel.` do Easypanel (ainda autoassinado) e firewall do painel | ~10 min | `decisoes-do-dono.md:817` |
+| PG-29 | 🧑 Desligar o Web Analytics da Cloudflare no `admin.` | 2 min | `PROGRESSO.md:427` |
+| PG-08 / PG-09 | 🧑🏢 Conferir o auto-deploy do `vuumbora-backend` e o token sem permissão de commit status (404) | ~10 min | `PROGRESSO.md:108-113` |
+| JU-21 | 🧑 Nome do provedor de SMTP, para a seção 5 da privacidade | 1 min | `lacunas-que-faltam.md:79` |
+| PG-26 | 🧑 Bucket e serviço de backup externos, com restauração provada **depois** da publicação | fornecedor | `PROGRESSO.md:528-530` |
+| PG-25 | 🧑 Monitor externo de disponibilidade (fora do servidor) | fornecedor | `PROGRESSO.md:530` |
+
+**Fecha:** quase todos os 8 critérios do M2. Sobram os da equipe: PG-27 (`TRUST_PROXY` provado),
+PG-12, PG-33, PG-34, PG-37, PG-38, e a prova em aparelho (Bloco 5).
+
+---
+
+## Bloco 2 — Configuração pelo painel, fases F0 a F2
+
+Não espera decisão nenhuma. Desenho em [`arquitetura-configuracao-painel.md`](arquitetura-configuracao-painel.md).
+
+| ID | O quê | Depende de |
+|---|---|---|
+| CFG-F0 | Extrair o step-up do serviço de SMTP para módulo comum; helper de auditoria que mascara segredo por construção | CFG-SQL |
+| CFG-F1 | Rotas e telas de **despacho** e **categorias** (inclui P5-11: os parâmetros hoje são constante no código) | CFG-F0 |
+| CFG-F2 | Rotas e telas de **Mapbox** e **armazenamento**, com botão de teste | CFG-F0 |
+| CP1 / CP2 | 🧑 Perfis `operacao` e `financeiro` podem editar/ver configuração? (recomendação na §7 do desenho) | — |
+
+**Fecha:** mudar parâmetro de operação deixa de exigir deploy. Prepara o M6 inteiro.
+
+---
+
+## Bloco 3 — As pontas soltas do M5 que não dependem de ninguém
+
+O núcleo da corrida fechou em 03/12. Isto é o que ficou declarado como dívida.
+
+| ID | O quê | Fonte |
+|---|---|---|
+| PG-02 | Adaptador HTTP de `AdminTripPort` (só mock existe) | `PROGRESSO.md:62` |
+| PG-03 / CD-02 | Rota de **conceder categoria** ao motorista no servidor (adiada de propósito) | `PROGRESSO.md:63` |
+| PG-07 | Tela de **alertas de SOS** no painel (`GET /v1/admin/safety-alerts` existe, a tela não) | `PROGRESSO.md:27` |
+| PG-04 / P5-12 | E-mail de aviso do SOS (D-15), e avaliar WhatsApp Cloud API × SMS | `PROGRESSO.md:64` |
+| PG-05 / JU-16 | **Agendar a retenção**: `trips:anonymize-addresses` e `quotes:purge` são script e nada os roda | `PROGRESSO.md:65` |
+| PG-17 | Prova por mutação da fatia C5 (despacho) — a única sem | `PROGRESSO.md:277` |
+| PG-18 | Prova da C7 (adaptadores HTTP) contra Postgres e API reais | `PROGRESSO.md:278` |
+| PG-19 | 4 achados "importantes" do Órion sobre C5+C6, abertos | `PROGRESSO.md:279` |
+| PG-23 | `deleteAccount` não confere corrida em andamento | `PROGRESSO.md:435` |
+| JU-26 | Bloqueio de novas corridas até o aceite dos textos: previsto e **não ligado** | `lacunas-que-faltam.md:89` |
+| P5-03 a P5-07 | **Os 4 critérios de carga nunca medidos** (p95 < 2 s, queda de rede de 30 s, favorito que recusa, Motorista mulher sem vazamento) + o arnês de 1.000 pedidos em homologação | `veredito-iris-m5-carga.md` |
+| PG-20 / PG-21 | A conferir na documentação: limite real da Matrix do Mapbox (~60/min, de memória) e o corte de conexão ociosa da Cloudflare (~100 s) sobre o WebSocket | `plano-m5.md:378-380` |
+| P5-13 a P5-16 | Dívidas conscientes: sem Redis (gatilho escrito), chegada longe do ponto não bloqueia, PIN em texto no banco, motorista não bloqueia passageiro | `plano-m5.md:389-390` |
+| **A6** | **MAPA REAL nas telas dos apps** — o `@rnmapbox/maps` só existe em `(dev)/mapbox-check.tsx`. Nenhuma tela mostra mapa de verdade: nem escolher destino, nem ver o motorista chegando. **Não havia fatia para isso em plano nenhum.** Condicionado pela licença do Mapbox (M5-9b) | `paridade-uber-99.md` §4 (A6) |
+| **A9** | **Contato durante a corrida** — "contato mascarado" está no MVP desde o começo e nunca teve fatia. Chat de texto pelo WebSocket que já existe (a ligação mascarada vai para a trilha paralela, é serviço pago à parte) | `paridade-uber-99.md` §4 (A9); `plano-sistema.md` §2 |
+| A3, A7, A8, A10 a A13 | As outras lacunas de paridade que são trabalho de equipe — ver `paridade-uber-99.md` §3 grupo (a) | `paridade-uber-99.md` §3 |
+| CD-01 | M13 "Dados pessoais" do motorista em demonstração: `GET /v1/me` não existe | `apps/driver/app/(app)/perfil/dados.tsx:12` |
+| FT-05 | Rota de histórico do motorista (M12) não existe no plano — pedido de contrato | `fichas-de-tela/README.md:186` |
+
+**Fecha:** o M5 menos o teste de campo (Bloco 5).
+
+---
+
+## Bloco 4 — Fechar o M4 (geografia, categorias e preço)
+
+A estrutura existe. Falta uma rota, a precisão dos endereços e **os seus números**.
+
+| ID | O quê | Depende de |
+|---|---|---|
+| M4-K0 | **`POST /fare-tables` não existe no servidor** (conferido por busca em 03/12) | — |
+| CR-03 / DZ-06 | 🧑 **Decisão 7**: bandeira, preço por km, por minuto, corrida mínima, tarifa dinâmica | simulador pronto |
+| DD-10 a DD-13 | 🧑 Os cortes da faixa 20–25%: dias, corridas, nota; frequência de recálculo; se pode piorar e com quanto aviso; faixa do motorista novo | CR-03 |
+| P34-02 | Tarifa no admin: versões + simulador ligado ao `computeFare` | CR-03, CFG-F1 |
+| CR-06 | 86 de 100 endereços de Natal resolvem (abaixo dos 90%) — plano alternativo em `area-de-servico-natal.md` §5 | — |
+| PG-47 | PostGIS não está na imagem do banco; revisitar com medição (N7) | 🧑 imagem |
+| PM-07 | 🧑 **Restringir o token do Mapbox** por app e domínio — pendente desde 18/11 | — |
+| CR-21 | 🧑 Criar a chave secreta do Mapbox do servidor e o alerta de cobrança | — |
+| CR-20 / DD-M5-9b | 🧑🏢 Termos do Mapbox: geocodificação permanente, acordo escrito, e se o app do motorista exige licença comercial | — |
+| CR-22 | ⚖️ Atualizar a Política §2.4 e §5 (Mapbox nos EUA recebe texto e coordenadas) | CR-20 |
+| DD-M5-10, b, c | 🧑⚖️ As 3 perguntas do M5-10 sobre guardar distância, auditoria de preço e se o preço conta como resultado do Mapbox | — |
+| CR-19 | 🧑 Confirmar a área atendida (Natal, Parnamirim, São Gonçalo, Macaíba, Extremoz) e os textos das categorias | — |
+| DZ-07 | Refazer a conta do PP-12 quando a tarifa sair (tarifa pública + ganho exato permitem estimar o km) | CR-03 |
+| FT-01 / FT-03 | Rótulo do valor na oferta e comprovante detalhado dependem da decisão 7 | CR-03 |
+
+**Fecha:** o M4 e, com o Bloco 6, **abrir o cadastro ao público**.
+
+---
+
+## Bloco 5 — 🧑 Prova em aparelho real (depende do Bloco 1)
+
+**Hoje não existe uma única prova em telefone.** Tudo foi emulador, teste automatizado e API real.
+
+| ID | O quê |
+|---|---|
+| PA-02 | B5: cadastro → código → login → app morto → 15 min em 2º plano → modo avião → sair → esqueci a senha, em Android real |
+| P5-02 / CR-07 | 🧑 Teste de campo: 10 corridas em ruas de Natal, dois Android (um com economia de bateria agressiva), duas pessoas, ~1 dia |
+| P5-08 | Critério "posição sem buraco > 30 s" nas 10 corridas |
+| P5-17 / PG-22 | Risco R1: o Android mata a captura de localização? E o serviço em primeiro plano dispensa a permissão de 2º plano? |
+| JU-17 | 🧑⚖️ Localização em segundo plano vai existir? Nenhum texto pode prometer antes |
+| VI-03 / VI-07 / PA-08 | Onda 4 e onda 2 nunca verificadas em bundle de produção, WebKit, Firefox, aparelho real, fonte 200%, TalkBack/VoiceOver |
+| PA-05 / DN-06 | 🧑 Tolerância a refresh perdido em rede móvel — decidir **com o dado** da B5 |
+| PG-38 | Serializar a renovação de token nos apps (duas simultâneas derrubam a sessão) |
+
+**Fecha:** o critério 8 do M2 e o teste de campo do M5. É o que transforma "funciona" em "funciona no telefone de uma pessoa real".
+
+---
+
+## Bloco 6 — Fechar o M3 e **abrir o cadastro ao público**
+
+O código está na main e aprovado. O marco não fecha por **um fornecedor e três decisões**.
+
+| ID | O quê | Quem |
+|---|---|---|
+| CR-02 / P34-01 | **Contratar o armazenamento no Brasil** (Magalu `br-se1` recomendada, ou AWS `sa-east-1`) e criar credencial por prefixo | 🧑 |
+| CR-14 / JU-08 | **Procurar a STTU**: lista de documentos exigidos em Natal, com número e data da lei municipal | 🧑 |
+| P34-04 | Risco: lista da STTU muito diferente da semente federal pode exigir tipo de arquivo novo | equipe |
+| CR-15 / JU-07 | Aprovar o prazo de análise (48 h corridas no código × "2 dias úteis" no plano — divergem) | 🧑 |
+| CR-16 | Aprovar os 11 motivos de recusa propostos e a idade máxima do veículo (10 anos, provisório) | 🧑 |
+| CR-17 | Aprovar o teto de validade por documento (CNH 10 anos, CRLV 2 anos, antecedentes 1 ano) | 🧑 |
+| PG-32 / DN-05 | Reavaliar o achado médio da rodada 3c (pista de bcrypt sufocável) **antes de abrir ao público** | 🧑 |
+| PG-11 | `DocumentReviewDriverPage` nunca exercitada com motorista e documentos reais | equipe |
+| PG-35 | Contradição de copy na Home do motorista: "Cadastro em análise" × o compromisso público de 18/11 | equipe |
+| PG-F05c-6 | ⚖️ Advogado revisa e aprova os 3 textos; depois a equipe publica | 🧑⚖️ |
+| CR-03 | 🧑 **Decisão 7 publicada** — é o gate público do cadastro | 🧑 |
+| P34-03 | ⚖️ Prazo de guarda do documento do motorista (hoje guarda enquanto a conta existir) | ⚖️ |
+
+**Fecha:** o M3, e com ele **o compromisso público de 18/11** de abrir o cadastro de motoristas.
+
+---
+
+## Bloco 7 — M6: pagamentos e repasse
+
+A estrutura (F3 e F4) **pode ser construída antes da escolha do gateway**, com adaptador FAKE. Só o
+adaptador real (F5) espera.
+
+| ID | O quê | Espera P1? |
+|---|---|---|
+| CFG-F3 | Porta, vocabulário, registro, `gateway-config.ts`, **adaptador FAKE**, rotas e tela de Pagamentos | **Não** |
+| CFG-F4 | Comissão e taxa de cancelamento versionadas + `POST /fare-tables` (M4-K0) | Não (estrutura) |
+| DZ-01 | 🧑🏢 **P1: qual gateway** — pedir proposta à Pagar.me (Flex) e comparar com Mercado Pago; Efí reserva | — |
+| DZ-05 | 🧑 Reconferir os preços antes de assinar (a tabela é de 22/11) | DZ-01 |
+| DZ-02 | 🧑 P2: quem paga a taxa do gateway (recomendação: a plataforma absorve) | — |
+| DZ-04 | 🧑 P5: prazo de recebimento do cartão (14 dias a 4,49% × na hora, +0,5 ponto) | — |
+| DZ-03 / CR-23 | ⚖️ P4: validação do contador (4 perguntas prontas no comparativo §8) | — |
+| DD-04 | 🧑⚖️ Decisão 6: saque do motorista — frequência, taxa, valor mínimo, prazo | DZ-01 |
+| DD-01 / DD-02 / DD-03 | 🧑 Carteira com saldo, transferência entre usuários, indique-e-ganhe com crédito (recomendação: não fazer nenhum dos três) | — |
+| DD-08 / CR-15x | 🧑 **Decisão 15**: janela sem custo, multa com motorista a caminho, quanto vai ao motorista | — |
+| JU-01 a JU-05 | 🧑⚖️ Quanto a plataforma retém; quando o passageiro é cobrado; prazo de repasse; cobrança com motorista a caminho; penalidades de cancelamento | — |
+| CFG-F5 | Adaptador do gateway escolhido, `driver_payment_accounts`, motorista como recebedor | **Sim** |
+| CR-08 | M6 propriamente: ledger, webhook idempotente, 200 corridas em sandbox fechando ao centavo | Sim |
+| PG-16 | Distância auto-declarada pelo aparelho passa a valer dinheiro no repasse variável (D-23) | Sim |
+| FT-04 / CD-03 | Aba "Ganhos" escondida até a M11; corrida sem cobrança responde 503 fora da homologação | Sim |
+
+---
+
+## Bloco 8 — M7: operação no painel
+
+| ID | O quê | Quem |
+|---|---|---|
+| CR-09 | Toda ação de escrita com teste que confere a linha no `audit_log`; roteiro executado por quem não construiu o painel | equipe |
+| JU-09 | 🧑 Canal de denúncia, prazo de resposta e efeito, para os dois lados | 🧑 |
+| JU-10 / JU-11 | 🧑 Prazo de resposta do suporte; quem atende e se há contrato | 🧑 |
+| P5-01 / PA-03 | 🧑 Push remoto: o dono cria o projeto Firebase (o M5 fecha sem push, e isso vira item do M7) | 🧑 |
+| A-BLOQ | **Bloquear passageiro**: não existe rota nem tela (a Nova propõe o M7). Paridade com as duas | equipe |
+| DD-18 | 🧑 Avaliação mútua ou canal de denúncia sem nota (hoje só o passageiro avalia) | 🧑 |
+
+---
+
+## Bloco 9 — ⚖️ M8: segurança, LGPD e prontidão legal
+
+**O bloco mais dependente de terceiros do projeto.** Dez perguntas são do advogado, e nenhuma a
+equipe pode responder.
+
+| ID | O quê |
+|---|---|
+| AD-01 a AD-10 | ⚖️ Razão social e endereço; enquadramento como intermediária (Lei 12.587/2012, arts. 11-A e 11-B) e natureza da relação com o motorista; obrigações tributárias e previdenciárias; responsabilidade civil, limitação e foro; conteúdo das avaliações no Marco Civil; base legal do aceite e teste de balanceamento; transferência internacional (art. 33 da LGPD) e aviso à ANPD; comunicação de incidente; aviso de cookies no site; contratos com operadores |
+| **J1 a J6** | ⚖️ **Perguntas de marca e concorrência** (novas, 03/12): chamar a categoria de **"Conforto"** ao lado do "Comfort" da Uber; publicidade comparativa; usar azul e amarelo ao lado da 99; registro no INPI; patentes; gravação de áudio. Detalhe em `paridade-uber-99.md` §1 |
+| CR-24 / D-11 | 🧑⚖️ **Seguro APP**: a plataforma contrata ou exige do motorista — obrigatório antes do beta |
+| CR-26 | ⚖️ Checklist legal assinado |
+| CR-25 | 🧑 Conta de empresa no Google Play |
+| JU-12 / JU-14 / JU-18 / JU-19 / JU-27 | 🧑⚖️ Prazos de guarda: histórico depois do encerramento, candidatura e trilha de auditoria, `access_log` (90 dias no código × 6 meses no plano), IP em claro, hash do IP de aceite (DN-03) |
+| JU-13 | Regra jurídica da exclusão de conta: o que apaga, o que anonimiza, o que a lei obriga a guardar |
+| JU-23 | 🧑 Encarregado (DPO): nome ou função e contato |
+| JU-25 | 🧑⚖️ Versão de publicação dos textos, onde ficam as antigas e por quanto tempo |
+| CR-10 | Órion sem crítico nem alto; retenção apagando de verdade em homologação; build aceito no teste interno do Google Play |
+| CR-18 | 🧑⚖️ Motorista excluído que se recadastra reaproveita a candidatura? lista de impedidos e por quanto tempo (decisão 16) |
+| CR-28 / CR-29 | ⚖️ Parecer jurídico para **ligar** Motorista mulher, Pet e Entrega (hoje ocultas, por desenho) + a pré-condição técnica de privacidade |
+| DD-16 | 🧑⚖️ Razão social completa (LTDA/ME/EIRELI) para o aviso legal |
+| JU-20 | 🧑 O servidor e a conta do Easypanel são da Innovare Code ou da pessoa do dono (lista de operadores) |
+
+---
+
+## Bloco 10 — 🧑 M8i: o bloco iOS
+
+**O maior risco não estimável do projeto (R-01).** Zero prova de iOS é possível hoje.
+
+| ID | O quê |
+|---|---|
+| CR-27 | 🧑 Conta Apple Developer (o D-U-N-S leva dias) |
+| PA-01 | Primeiro build em iPhone (development build EAS com UDID) |
+| CR-11 | Localização em segundo plano no iPhone com o critério do M5; push com APNs; TestFlight |
+
+---
+
+## Bloco 11 — M9 e M10: beta e lançamento
+
+| ID | O quê |
+|---|---|
+| CR-12 | Beta fechado em Natal: ≥ 300 corridas pagas, conciliação 100% diária, ≥ 99% de sessões sem travar |
+| PA-04 | Prontidão de loja: textos de permissão, vídeo da localização em 2º plano, formulário de segurança de dados, rótulos de privacidade, classificação etária, capturas |
+| CR-13 | Lançamento: aprovado nas duas lojas; RPO ≤ 15 min provado com restauração |
+| PM-05 | 🧑 Risco R-06: site, API, banco e painel na mesma máquina — segundo servidor só no M10 |
+
+---
+
+## Trilha paralela — site, UI e processo (sem marco)
+
+Não bloqueia marco nenhum e não deve atrasar os blocos acima. Entra quando houver folga.
+
+| ID | O quê |
+|---|---|
+| PG-40 | Linha do tempo do "ONDE ESTAMOS" é estática abaixo de 900 px |
+| PG-41 | `carrossel-repasse-rapido.jpg` com texto cortado na borda — recortar de `Imagens_Site/` |
+| PG-42 | 🧑 Cartão de *motorista favorito* na seção de categorias e ícones dos cartões, pedidos pelo dono e não feitos |
+| PG-43 | Imagem Docker do site nunca construída localmente (não há Docker na máquina) |
+| PG-44 | Site nunca aberto em Android/iOS real, leitor de tela, Safari ou Firefox |
+| PG-45 | Dedup por e-mail e normalização de telefone provados só contra Postgres local |
+| PG-10 | 🧑 Recuo do `h1` entre breakpoints (~55 px no desktop por causa do selo) |
+| PG-13 / PG-14 | 4 CSS Modules restantes; a barra do admin repete o título do `PageHeader` |
+| VI-01 | P09 a 320 px sem rede: o banner empurra "Ligar 190" para baixo da dobra |
+| VI-02 / VI-06 | Contêineres de rolagem focáveis sem anel de foco (P07, P07c, P08, M06), vindo do `AppShell` |
+| VI-04 | M05 mostra "Taxa de aceitação" em vez de "Tempo online" (lacuna 7 / D-17) |
+| VI-05 | `ConfirmDialog` do perfil não testado com Shift+Tab |
+| FT-06 / FT-07 | A sonda do portão conta o `NetworkBanner` no limite de amarelo; linha de base do comparador visual obsoleta |
+| PM-04 | Risco R-09: `packages/ui` é zona de travamento e a Lyra cobre três apps + o design system |
+| PG-39 | Processo: a regra de zonas foi quebrada pelo Atlas (Íris mutando `apps/api` com o Vega escrevendo) — reforçar |
+| PG-36 | Backlog Q6: outliers de 231 a 289 ms no `/healthz`, causa não provada |
+| PG-46 / DD-15 | 🧑⚖️ Nascido em 29/02 e unicidade do e-mail por tipo de conta (DN-04) |
+| DD-05 / DD-07 | 🧑 Login com Google e Apple (fora do MVP); agendamento de corrida (pós-lançamento) |
+| DD-09 | 🧑🏢 Mascarar o número nas ligações (serviço à parte, custo por chamada) |
+| DD-06 / FT-02 | 🧑 Decisão 10: navegação por app externo (Waze/Maps) ou própria |
+| DD-14 | 🧑 O passageiro também entra por e-mail e senha, ou só o motorista? |
+| DD-19 | 🧑 Mostrar o destino antes do aceite muda o comportamento: taxa mínima de aceitação, prioridade na fila, ou aceitar o efeito |
+| DD-M5-10b | 🧑 Trocar a conta exata de auditoria de preço por conferência de consistência? |
+| P5-09 / P5-10 / P5-11 | 🧑 Motorista que deixa 2 ofertas vencerem fica offline sozinho? Conforto também recebe VuumBora e qual o critério do veículo? Parâmetros de despacho nos padrões até ajustar |
+| JU-06 / JU-15 / JU-22 / JU-24 | 🧑 Confirmar como regra o que o código já faz no cancelamento; posição do motorista fora da corrida; Google Fonts no site; consentimento separado para marketing |
+| PM-06 | 🧑 Risco R-07: Mapbox sem token restrito, gateway, lojas, advogado e contador fora da conta de infra |
+| CR-30 / CR-31 | 🧑 Orçamento mensal de infra por fase (D-01) e prazo para beta e lançamento (D-02) |
+| PM-01 / PM-02 | Estado do CI em `818d655` e `c6bacca` nunca conferido; `da9db50` sem veredito próprio da Íris |
+| PM-03 | 🧑 Estado real do Easypanel só conhecido por leitura de documento |
+| PG-12 / PG-33 / PG-34 / PG-37 | Diálogos da tela de Segurança não abertos na rodada de layout; o cliente real não manda as versões dos Termos (cadastro real daria 400); `SessionManager` apaga sessão por status HTTP sem olhar o `code`; validador "falha fechado" em `driverApplications`, `emailSettings` e `twoFactor` |
+| PG-30 / PG-31 | HSTS no proxy (I-8) e usuário SMTP em claro na auditoria (S-3) |
+| PA-06 / PA-07 | `server_busy` (503) cai em erro genérico no passageiro; Termos e Política só abrem deslogado |
+| PG-24 | `BottomTabBar` sem `aria-selected` (causa raiz: `accessibilityState` é código morto na biblioteca) |
+| PAR-NC | **Reconferir as 9 células `(NC)`** do mapa de paridade com navegador real (o site da 99 deu 429 e páginas da Uber deram 406). **Nada marcado (NC) pode ir para material público** — afirmar o que o concorrente faz sem conferir é risco de publicidade comparativa indevida |
+| PAR-LIG | Ligação mascarada passageiro ↔ motorista (serviço pago à parte, custo por chamada) — ver DD-09 |
+| PAR-LOJA | Vulcano: conferir no texto da política das lojas a regra sobre citar marca de terceiro na ficha do app |
+| PG-15 | 🧑 Metade da exposição ao Mapbox de pé: `fare_quotes` guarda distância e duração da Directions |
+
+---
+
+## O que ficou **fechado** e ainda constava como aberto
+
+A varredura achou itens declarados abertos que entregas posteriores fecharam sem atualizar o
+documento de origem. Ficam listados para ninguém reabrir: avaliação, favorito, SOS e link de corrida
+compartilhada (fechados em C11+C12, `c153a1e`); a segunda transição do aceite; o portão de qualidade
+no painel admin (`9944928`, 30/11); `me()` com e-mail e telefone, PP-8 e os tamanhos de `Avatar`;
+favicon do painel; Órion 3b M-3 e B-9 (`0fe8883`); backlog Q1 a Q4 da Íris; o cancelamento depois do
+aceite; a etapa 1 do cronograma; e as decisões já tomadas (cidade = Natal, fontes, permissões por
+setor, formas de pagamento, M5-3 a M5-9a).
+
+**Lição de processo:** item fechado precisa ser marcado como fechado **no documento onde foi
+declarado aberto**, não só no diário. Foi isso que fez a fila parecer maior do que é.

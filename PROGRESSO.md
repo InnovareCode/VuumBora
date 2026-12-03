@@ -1,5 +1,8 @@
 # PROGRESSO — VuumBora
 
+> **Este arquivo e o DIARIO do projeto**, em ordem cronologica invertida — nao e o plano. Para saber onde o projeto esta e o que vem depois, leia [`docs/PLANO.md`](docs/PLANO.md).
+
+
 Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta e estimativa por etapa: [`docs/cronograma.md`](docs/cronograma.md)** (27/11/2026; os vereditos de 30/11 não mudaram a ordem das etapas).

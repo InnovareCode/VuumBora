@@ -1,5 +1,12 @@
 # Cronograma vivo do VuumBora
 
+> ## ⚠️ SUBSTITUÍDO
+>
+> **Este arquivo foi substituído por [`PLANO.md`](PLANO.md) em 03/12/2026.** O retrato abaixo é de
+> 27/11 e está vencido: o núcleo da corrida (M5) fechou em 03/12, e o estado dos marcos mudou.
+> Fica como histórico. Para saber onde o projeto está e o que vem depois, leia o `PLANO.md`.
+
+
 Atlas, 27/11/2026. Responde a pergunta do dono "quais etapas já foram concluídas, quais restam e em que ordem". **Não reabre
 o plano:** os marcos, os critérios de aceite e o processo continuam em `docs/plano-mestre.md` (§2 a §7) e as fases S0 a S9 em
 `docs/plano-sistema.md` §8. Este arquivo é só o retrato de hoje e a ordem do que falta. Atualizar a cada marco fechado.

@@ -1051,6 +1051,20 @@ indicação, ele seguiu a recomendação da equipe.
 |---|---|---|
 | 7 e D-03 | Tarifa (base, km, minuto, mínimo, dinâmica e faixas da taxa) e gateway | **A equipe prepara, e o dono decide com os números na mão:** um simulador de tarifa e uma comparação de gateways com o custo do Pix numa corrida de R$ 15 a 30. Lembrete da Nova (PP-12): com tarifa pública e ganho exato na oferta, dá para estimar o km; refazer essa conta quando a tarifa sair. |
 
+### Alvo de produto (03/12/2026)
+
+| # | Decisão | O que foi decidido |
+|---|---|---|
+| D-16 | **Nível de funcionalidade** | **Paridade funcional com Uber e 99 — "praticamente as mesmas funcionalidades, de maneira aprimorada" — e sem plágio.** Palavras do dono em 03/12/2026. Isto **amplia o escopo além do MVP** dos marcos M1 a M10, que foram desenhados para tirar uma corrida do início ao fim em Natal. O mapa de paridade e o que falta estão em [`paridade-uber-99.md`](paridade-uber-99.md); a ordem de execução, em [`PLANO.md`](PLANO.md). |
+
+**O que "sem plágio" proíbe na prática.** Funcionalidade, fluxo e modelo de negócio são livres —
+pedir corrida, estimar preço, despachar pelo mais próximo, rastrear em mapa e avaliar motorista
+são como o setor funciona, não propriedade de ninguém. O que não se copia: **marca, nome, logo,
+arte de tela, ícone característico e texto de copy** dos concorrentes. A VuumBora tem identidade
+própria (ver `identidade-visual.md` e `tipografia.md`) e isso é o que a mantém do lado certo.
+Nenhum arquivo do projeto deve conter captura de tela, ícone ou texto copiado dos dois aplicativos,
+nem no código, nem em documento, nem em material de marketing. A conferência final é do advogado.
+
 ### Pagamento (03/12/2026)
 
 | # | Decisão | O que foi decidido |

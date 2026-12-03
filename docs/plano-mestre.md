@@ -1,5 +1,8 @@
 # Plano mestre de execução — VuumBora
 
+> **Este arquivo e a REFERENCIA** de criterio de aceite de cada marco (§2), zonas de arquivo (§3), pipeline de cada fatia (§4) e o calendario completo de decisoes (§6). Ele continua valendo. Para o estado de hoje e a ordem do que falta, leia [`PLANO.md`](PLANO.md).
+
+
 Nova, 22/11/2026. Pedido do dono (decisão 4 de 22/11/2026, `docs/decisoes-do-dono.md:945-947`): plano organizado e
 orquestrado, com padrão premium e tratamento de layout tela a tela, com portão de qualidade antes de qualquer tela ser dada
 como pronta.
