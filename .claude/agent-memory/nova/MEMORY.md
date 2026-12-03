@@ -10,3 +10,4 @@
 - [Oferta na cotação N23](project_oferta_na_cotacao.md) — sem valor fixo, sem Matrix na cotação, faixa por linha reta e cache, fatia C5b; minuto é do dono (2026-12-01)
 - [Saídas cotação Mapbox](project_saidas_cotacao_mapbox.md) — S0-S4 para fare_quotes.distance_m; 4 leitores da coluna; preço é derivado; dono decide (2026-12-02)
 - [Padrão de layout do admin](project_padrao_layout_admin.md) — focus/form/detail/list 448/768/1152/1280, à esquerda, grupo layoutDesktop no JSON, Page/StandaloneFrame (2026-12-03)
+- [Configuração pelo painel](project_configuracao_painel.md) — fronteira Q1-Q3, tabelas tipadas 0039-0044, GRANT por coluna, gateway sem env, F0-F4 antes do P1 (2026-12-03)
