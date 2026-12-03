@@ -192,6 +192,30 @@ completo (por que um SVG só funciona em claro/escuro, prova medida) em
 `.claude/agent-memory/lyra/project_mapbox_attribution_p05_p06.md`. **Pendência:** `apps/driver` ainda
 não tem tela de cotação/rota própria — quando ganhar uma, precisa do mesmo tratamento.
 
+## Telemetria (VT-04) — o que apuramos nas fontes oficiais, em 03/12/2026
+
+O mapa manda evento para `events.mapbox.com/events/v2` a cada sessão. O que as páginas oficiais
+dizem, lidas nesta data:
+
+- **Web (GL JS).** Não existe API pública para desligar a telemetria de eventos. A única chave de
+  envio documentada é `performanceMetricsCollection` (padrão `true`), e ela cobre **métricas de
+  performance**, não os eventos de mapa — e **só existe a partir do GL JS v3**: este projeto usa
+  **2.15.0** nos dois apps, onde a opção nem compila (tentei, o `tsc` recusou, revertido). Ou seja:
+  no web, hoje, não há o que desligar por código.
+- **Nativo.** O `@rnmapbox/maps` expõe `Mapbox.setTelemetryEnabled(false)`, documentado.
+- **Proibição.** Nenhuma. Nem os Termos de Serviço (31/03/2024) nem as páginas de documentação lidas
+  proíbem desligar ou bloquear a telemetria. **Ressalva honesta:** os *Product Terms* (PDF de
+  20/10/2026) **não foram lidos** — o PDF baixado veio truncado e não deu para extrair o texto aqui.
+  É justamente ali que poderia existir cláusula sobre telemetria e sobre aviso a *End Users*.
+- **Obrigação que existe.** Para **iOS e Android**, quem não usa o botão de informação embutido do
+  Mapbox **precisa oferecer opt-out de telemetria em outro lugar do app** (guia de atribuição;
+  abordagem customizada exige aprovação da Mapbox). Para web, essa exigência não é declarada.
+
+**O que isso deixa para decidir (é do dono, com o advogado):** como o envio no web não se desliga,
+ele precisa estar **declarado na Política de Privacidade** como dado enviado a terceiro, com
+finalidade e país. E, nos apps nativos, decidir entre manter o botão de informação do Mapbox ou
+oferecer o opt-out em Ajustes — é uma linha de código (`setTelemetryEnabled`), não um projeto.
+
 ## Observação (fora do escopo desta entrega)
 
 `npm run check` passa limpo nas partes tocadas aqui (`apps/passenger`,

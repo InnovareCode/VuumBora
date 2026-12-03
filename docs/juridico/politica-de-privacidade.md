@@ -166,7 +166,7 @@ Não vendemos dados pessoais. Compartilhamos apenas o necessário com:
 | Servidor de hospedagem (Easypanel, em servidor do dono; [A CONFIRMAR: se o servidor e a conta são da Innovare Code ou da pessoa do dono]) | todos os dados das seções 2.1 a 2.6 | operar o serviço | ativo |
 | Provedor de envio de e-mail (SMTP do domínio do controlador) | e-mail do destinatário e o conteúdo do aviso (código, aviso de troca de senha) | enviar códigos e avisos | ativo. [A DEFINIR PELO DONO: nome do provedor, a confirmar] |
 | Google Fonts | endereço IP e dados técnicos do navegador, ao abrir o site | carregar a fonte do site | ativo no site. [A DEFINIR PELO DONO: ver seção 7] |
-| Mapbox | coordenadas para desenhar o mapa, sem nome | mapa e rota | previsto, ainda não ativo no produto |
+| Mapbox | coordenadas para desenhar o mapa e calcular a rota, sem nome; e dados técnicos da sessão de mapa (telemetria do próprio SDK, enviada a `events.mapbox.com`) | mapa, rota e medição de uso do SDK pelo fornecedor | **ativo** no app do passageiro desde 03/12/2026. [REVISAR COM O ADVOGADO: a telemetria do SDK não tem como ser desligada na versão web em uso — ver pendência 28] |
 | Expo (notificações push) | token do aparelho e texto da notificação | avisar corridas e eventos | previsto, ainda não implementado |
 | Provedor de pagamento | dados de pagamento necessários | cobrar e repassar | [A DEFINIR PELO DONO] |
 | Autoridades públicas | dados quando houver ordem legal | cumprir a lei | quando exigido |

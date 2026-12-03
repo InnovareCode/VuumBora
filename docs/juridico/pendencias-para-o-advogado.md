@@ -285,6 +285,21 @@ mostra quem precisa mexer no código se a resposta mudar.
   sem prometer mais que isso.
 - **Impacto:** política seção 10.
 
+**28. Telemetria do SDK de mapa (Mapbox).** `bloqueia publicação` (da política)
+- **Situação verificada (Atlas, 03/12/2026, nas fontes oficiais):** o mapa manda evento
+  para `events.mapbox.com/events/v2` a cada sessão. No **web** não existe chave para
+  desligar na versão em uso (a opção só existe no GL JS v3; usamos 2.15). No **nativo**
+  existe `setTelemetryEnabled(false)`. Nenhuma fonte oficial lida proíbe desligar — mas
+  os *Product Terms* (PDF de 20/10/2026) **não foram lidos**, o arquivo veio truncado.
+- **Pergunta:** esse envio precisa de base legal própria e de menção expressa na
+  política, além da linha da tabela de terceiros? E a exigência do Mapbox de oferecer
+  opt-out em iOS/Android muda o que precisamos dizer ou construir?
+- **Recomendação:** declarar o envio (já ajustado na tabela da seção 9) e decidir se
+  os apps nativos desligam a telemetria ou oferecem o opt-out em Ajustes. É uma linha
+  de código, não um projeto.
+- **Impacto:** política seções 9 e 10; uma chamada em cada app nativo. Detalhe técnico
+  em `docs/mapbox.md` §Telemetria.
+
 **24. Critério de mudança relevante ou editorial.**
 - **Pergunta:** o que conta como mudança relevante (exige novo aceite) e o que é
   correção editorial?
