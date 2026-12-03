@@ -7,6 +7,8 @@ import { createHttpDocumentReviewAdapter, type DocumentReviewPort } from './docu
 import { createMockDocumentReviewAdapter } from './documentReviewMock';
 import { createHttpAdminTripAdapter, type AdminTripPort } from './adminTrip';
 import { createMockAdminTripAdapter } from './adminTripMock';
+import { createHttpSafetyAlertAdapter, type SafetyAlertPort } from './safetyAlert';
+import { createMockSafetyAlertAdapter } from './safetyAlertMock';
 
 export type { AuthPort } from './auth';
 export type { TwoFactorPort } from './twoFactor';
@@ -15,8 +17,10 @@ export type { DriverApplicationPort } from './driverApplications';
 export type { AdminUserPort } from './adminUsers';
 export type { DocumentReviewPort } from './documentReview';
 export type { AdminTripPort } from './adminTrip';
+export type { SafetyAlertPort } from './safetyAlert';
 export * from './documentReviewTypes';
 export * from './adminTripTypes';
+export * from './safetyAlertTypes';
 export * from './types';
 export * from './result';
 export { onUnauthorized } from './client';
@@ -30,6 +34,7 @@ export interface Api {
   readonly adminUsers: AdminUserPort;
   readonly documentReview: DocumentReviewPort;
   readonly adminTrip: AdminTripPort;
+  readonly safetyAlert: SafetyAlertPort;
 }
 
 /**
@@ -52,6 +57,7 @@ export function createApi(): Api {
       // O papel vem da sessão mock a cada chamada: o 403 por papel aparece igual ao do servidor.
       documentReview: createMockDocumentReviewAdapter({ role: readMockSessionRole }),
       adminTrip: createMockAdminTripAdapter({ role: readMockSessionRole }),
+      safetyAlert: createMockSafetyAlertAdapter({ role: readMockSessionRole }),
     };
   }
 
@@ -68,5 +74,6 @@ export function createApi(): Api {
     adminUsers: createHttpAdminUserAdapter(baseUrl),
     documentReview: createHttpDocumentReviewAdapter(baseUrl),
     adminTrip: createHttpAdminTripAdapter(baseUrl),
+    safetyAlert: createHttpSafetyAlertAdapter(baseUrl),
   };
 }

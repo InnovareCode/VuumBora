@@ -1,7 +1,8 @@
-import { FileCheck2, Mail, Radio, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import { FileCheck2, Mail, Radio, ShieldCheck, Siren, UserCheck, Users } from 'lucide-react';
 import type { AdminRole } from '../api/types';
 import { DOCUMENT_REVIEW_ROLES } from '../api/documentReviewTypes';
 import { ADMIN_TRIP_ROLES } from '../api/adminTripTypes';
+import { SAFETY_ALERT_ROLES } from '../api/safetyAlertTypes';
 import type { NavGroup, NavItem } from './types';
 import { filterNavForRole, flattenNav, matchNavItem } from './types';
 
@@ -62,6 +63,16 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         // primeira área de `dono`/`operacao` continua sendo o pré-cadastro (`homePathForRole`) — não
         // pedido nesta entrega mudar a tela de pós-login, só acrescentar a rota ao menu.
         roles: ADMIN_TRIP_ROLES,
+      },
+      {
+        label: 'Alertas de SOS',
+        href: '/safety-alerts',
+        icon: Siren,
+        hint: 'Todo acionamento de SOS no app, do mais recente para o mais antigo',
+        // Espelha o MESMO `preHandler` (`requireTripOpsAccess`) de "Corridas ao vivo" — é a rota
+        // `/v1/admin/safety-alerts` do mesmo arquivo de rota. O servidor devolve 403 para os demais;
+        // isto só evita oferecer uma porta que o papel não abre.
+        roles: SAFETY_ALERT_ROLES,
       },
     ],
   },

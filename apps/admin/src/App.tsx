@@ -48,6 +48,9 @@ const DocumentReviewDriverPage = lazy(() =>
 const ActiveTripsPage = lazy(() => import('./pages/ActiveTripsPage').then((m) => ({ default: m.ActiveTripsPage })));
 const TripDetailPage = lazy(() => import('./pages/TripDetailPage').then((m) => ({ default: m.TripDetailPage })));
 
+// Quadro ops.sos (§8/C15): mesmo papel, mesma razão de lazy load por rota.
+const SafetyAlertsPage = lazy(() => import('./pages/SafetyAlertsPage').then((m) => ({ default: m.SafetyAlertsPage })));
+
 /**
  * Rota de layout: decide entre checando/deslogado/logado e, só quando
  * logado, monta `<AppShell/>` (que renderiza `<Outlet/>`). Por ser uma rota
@@ -121,6 +124,14 @@ export function App() {
           element={
             <Suspense fallback={<LoadingState label="Carregando…" />}>
               <TripDetailPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/safety-alerts"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <SafetyAlertsPage />
             </Suspense>
           }
         />
