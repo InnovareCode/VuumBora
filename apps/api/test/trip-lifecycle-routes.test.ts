@@ -22,6 +22,8 @@ import pg from 'pg';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import type { AdminRole } from '../src/domain/admin.js';
+import { setAvailabilityPersisted } from '../src/dispatch/availability-service.js';
+import { createDispatchJobHandler, type DispatchJobDeps } from '../src/dispatch/dispatch-job.js';
 import { haversineMeters, MAX_PLAUSIBLE_DISTANCE_M, MAX_SPEED_MPS } from '../src/trips/distance-measurement.js';
 import { prepararBanco } from '../src/migrate.js';
 import { startAdminSession } from '../src/services/admin-auth-service.js';
@@ -411,6 +413,64 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
   });
 
   /**
+   * Regressão (bug real, encontrado pelo Atlas em produção, 03/12/2026): `acceptOffer` parava a corrida em
+   * `driver_assigned` e NUNCA fazia a segunda transição automática `-> driver_en_route` que §2.1 exige do
+   * `system`, na MESMA transação do aceite. Como `trip_status_transitions` (0027) só tem a aresta
+   * `driver_assigned -> driver_en_route` (não `searching_driver -> driver_en_route` direto), toda corrida
+   * ficava TRAVADA em `driver_assigned` depois do aceite — `arrived()`/`start()`/`complete()` caíam SEMPRE
+   * em `invalid_transition`, para QUALQUER cliente (não só o app). Ninguém via isso porque a suíte de
+   * despacho fabrica `driver_en_route` por SQL (`advanceTo`/`completedTripBetween`) e nunca passa por
+   * `acceptOffer` de verdade seguido da rota de `arrived()`.
+   *
+   * Este teste NÃO fabrica `driver_assigned`/`driver_en_route` por SQL: o pedido nasce por `POST /v1/trips`,
+   * a oferta nasce do job de despacho REAL (`createDispatchJobHandler`, o mesmo código do `worker.ts`), o
+   * aceite é a ROTA `POST /v1/driver/offers/:id/accept`, e `arrived()` também é a rota — a cadeia completa
+   * pela porta da frente que faltava.
+   */
+  test('§2.1/C5: acceptOffer (pela rota) deixa a corrida em driver_en_route; arrived() (pela rota) funciona na sequência, sem fabricar estado por SQL', async () => {
+    const { passenger, driver } = await newPassengerAndDriver(app);
+    const onlineOutcome = await setAvailabilityPersisted(apiPool, driver.account.id, true, { latitude: ORIGIN.lat, longitude: ORIGIN.lng });
+    assert.equal(onlineOutcome.kind, 'ok', JSON.stringify(onlineOutcome));
+
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    assert.equal(requested.status, 200, JSON.stringify(requested.body));
+    const tripId = requested.body.data.tripId;
+
+    // Despacho REAL (produção, não SQL) para ESTE trip especificamente — nunca `claimAndRun`/a fila
+    // genérica aqui: o banco persiste entre execuções e outros testes de despacho (`dispatch-flow.test.ts`)
+    // deixam trabalhos `dispatch` antigos pendentes na MESMA tabela; drenar a fila inteira correria o risco
+    // de um trabalho de OUTRA corrida (na mesma área de serviço) reivindicar este motorista primeiro.
+    const dispatchDeps: DispatchJobDeps = { cityCode: 'natal', matrix: null };
+    const client = await apiPool.connect();
+    try {
+      await client.query('BEGIN');
+      await createDispatchJobHandler(dispatchDeps)({ id: randomUUID(), kind: 'dispatch', tripId, payload: {}, attempts: 0 }, client);
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    const offer = (await owner.query<{ id: string }>(`SELECT id FROM trip_offers WHERE trip_id = $1 AND status = 'pending'`, [tripId])).rows[0];
+    assert.ok(offer, 'o despacho real deveria ter gerado uma oferta pendente para o motorista online');
+
+    // Aceite PELA ROTA — é exatamente o código que tinha o bug (offer-service.ts#acceptOffer).
+    const accepted = await call(app, 'POST', `/v1/driver/offers/${offer!.id}/accept`, { bearer: driver.accessToken, idempotencyKey: randomUUID() });
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+
+    const afterAccept = (await owner.query<{ status: string }>(`SELECT status FROM trips WHERE id = $1`, [tripId])).rows[0]!;
+    assert.equal(afterAccept.status, 'driver_en_route', 'acceptOffer precisa deixar a corrida em driver_en_route (§2.1), não travada em driver_assigned');
+
+    // arrived() PELA ROTA: sem a segunda transição do aceite, isto caía SEMPRE em 409 invalid_transition.
+    const arrived = await call(app, 'POST', `/v1/driver/trips/${tripId}/arrived`, { bearer: driver.accessToken, idempotencyKey: randomUUID() });
+    assert.equal(arrived.status, 200, JSON.stringify(arrived.body));
+    assert.equal(arrived.body.data.status, 'driver_arrived');
+  });
+
+  /**
    * Leva uma corrida até `in_progress` pela rota de verdade (mesmo caminho do teste acima) e backdata
    * `started_at` 5 minutos — só para abrir espaço real para uma trilha de alguns pontos entre `started_at`
    * e o `completed_at` que o `/complete` vai gravar a seguir. UPDATE direto por fora da transição de
@@ -771,5 +831,56 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     const supportAdmin = await adminSession('suporte');
     const res = await app.inject({ method: 'GET', url: '/v1/admin/trips?status=active', headers: { cookie: `vb_admin_session=${supportAdmin.cookie}` } });
     assert.equal(res.statusCode, 403);
+  });
+
+  test('admin: papel suporte também não acessa o DETALHE nem o CANCELAMENTO (403 nas 3 rotas, não só na lista)', async () => {
+    const { passenger } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+
+    const supportAdmin = await adminSession('suporte');
+    const detail = await app.inject({ method: 'GET', url: `/v1/admin/trips/${tripId}`, headers: { cookie: `vb_admin_session=${supportAdmin.cookie}` } });
+    assert.equal(detail.statusCode, 403, 'GET /trips/:id deveria ser 403 para papel sem acesso');
+
+    const cancel = await app.inject({
+      method: 'POST',
+      url: `/v1/admin/trips/${tripId}/cancel`,
+      headers: { cookie: `vb_admin_session=${supportAdmin.cookie}`, 'x-csrf-token': supportAdmin.csrf, 'idempotency-key': randomUUID() },
+      payload: { reason: 'tentativa sem papel — teste automatizado' },
+    });
+    assert.equal(cancel.statusCode, 403, 'POST /trips/:id/cancel deveria ser 403 para papel sem acesso, ANTES de qualquer efeito');
+
+    const untouched = await owner.query<{ status: string }>(`SELECT status FROM trips WHERE id = $1`, [tripId]);
+    assert.notEqual(untouched.rows[0]!.status, 'cancelled', 'a corrida não pode ter sido cancelada pela tentativa sem papel');
+  });
+
+  test('N18: admin cancela de QUALQUER fase não terminal, não só in_progress (achado da Íris na C15) — e grava admin_audit_log', async () => {
+    const { passenger, driver, vehicleId } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+    // Só até driver_assigned (bem antes de in_progress) — a régua é `CANCELLABLE_FROM.admin` (@vuumbora/domain),
+    // não um cheque fixo em "in_progress".
+    await advanceTo(tripId, ['driver_assigned'], driver.account.id, vehicleId);
+
+    const opAdmin = await adminSession('operacao');
+    const cancel = await app.inject({
+      method: 'POST',
+      url: `/v1/admin/trips/${tripId}/cancel`,
+      headers: { cookie: `vb_admin_session=${opAdmin.cookie}`, 'x-csrf-token': opAdmin.csrf, 'idempotency-key': randomUUID() },
+      payload: { reason: 'cancelamento em driver_assigned — teste automatizado' },
+    });
+    const cancelBody = JSON.parse(cancel.body);
+    assert.equal(cancel.statusCode, 200, JSON.stringify(cancelBody));
+    assert.equal(cancelBody.data.status, 'cancelled');
+
+    const audit = await owner.query<{ action: string; target_type: string; target_id: string; after: { reason?: string } }>(
+      `SELECT action, target_type, target_id, after FROM admin_audit_log WHERE admin_id = $1 AND action = 'trip.admin_cancelled' AND target_id = $2`,
+      [opAdmin.id, tripId],
+    );
+    assert.equal(audit.rowCount, 1, 'o cancelamento administrativo precisa deixar rastro em admin_audit_log');
+    assert.equal(audit.rows[0]!.target_type, 'trip');
+    assert.equal(audit.rows[0]!.after.reason, 'cancelamento em driver_assigned — teste automatizado');
   });
 });

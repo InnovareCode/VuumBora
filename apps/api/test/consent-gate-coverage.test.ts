@@ -117,6 +117,19 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'POST /v1/driver/trips/:id/complete': { kind: 'account-exempt', reason: 'concluir corrida: nunca bloqueado por aceite pendente (mesmo espírito do comentário do portão)' },
   'POST /v1/driver/trips/:id/cancel': { kind: 'account-exempt', reason: 'cancelar/devolver corrida: nunca bloqueado por aceite pendente' },
 
+  // M5, fatia C11+C12 (avaliação, favorito, SOS, compartilhar): nenhuma dessas cria compromisso NOVO
+  // com outra pessoa — todas agem sobre uma corrida que já existe (ou, no caso do SOS, são a saída de
+  // emergência, que nunca pode ficar atrás de uma tela de reaceite).
+  'POST /v1/trips/:id/rating': { kind: 'account-exempt', reason: 'avaliar corrida já concluída: não cria compromisso novo' },
+  'GET /v1/favorite-driver': { kind: 'account-exempt', reason: 'leitura da própria preferência: não cria compromisso' },
+  'PUT /v1/favorite-driver': { kind: 'account-exempt', reason: 'marcar motorista favorito é preferência de pareamento futuro, não um compromisso novo' },
+  'DELETE /v1/favorite-driver': { kind: 'account-exempt', reason: 'remover preferência é o oposto de um compromisso novo' },
+  'POST /v1/trips/:id/sos': { kind: 'account-exempt', reason: 'SOS é segurança: nunca pode ser bloqueado por aceite pendente' },
+  'POST /v1/driver/trips/:id/sos': { kind: 'account-exempt', reason: 'SOS é segurança: nunca pode ser bloqueado por aceite pendente' },
+  'POST /v1/trips/:id/share': { kind: 'account-exempt', reason: 'compartilhar uma corrida já pedida: não cria compromisso novo' },
+  // `GET /v1/share/:token` é a página pública do link (sem sessão, sem Authorization): visitante nunca tem conta aqui.
+  'GET /v1/share/:token': { kind: 'public' },
+
   // M5, fatia C5 (despacho): ofertas e posição não criam compromisso NOVO — a oferta já nasce de uma
   // corrida que o passageiro pediu (compromisso dela é o `POST /v1/trips`, já `account-gated`).
   'GET /v1/driver/offers/current': { kind: 'account-exempt', reason: 'leitura da própria oferta pendente: não cria compromisso' },

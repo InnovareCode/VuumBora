@@ -33,7 +33,7 @@ import { registerLegalRoutes } from './routes/legal-route.js';
 import { registerR0WsEchoRoute, shouldEnableR0WsEcho } from './routes/realtime-echo-route.js';
 import { registerWaitlistRoute } from './routes/waitlist-route.js';
 import { registerRealtimeRoute } from './realtime/index.js';
-import { registerAdminTripRoutes, registerDriverTripRoutes, registerPassengerTripRoutes } from './trips/index.js';
+import { registerAdminTripRoutes, registerDriverTripRoutes, registerPassengerTripRoutes, registerTripRelationRoutes } from './trips/index.js';
 import { registerDispatchOfferRoutes } from './dispatch/offer-route.js';
 import { registerDispatchLocationRoutes } from './dispatch/location-route.js';
 
@@ -307,6 +307,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     // `POST /v1/trips` responde 503.
     registerPassengerTripRoutes(instance, { pool, log: instance.log, legal, allowUnbilledTrips });
     registerDriverTripRoutes(instance, { pool, log: instance.log });
+    // Favorito, avaliação, SOS e link compartilhado (M5, fatia C11+C12): mesma família pública (Bearer,
+    // sem cookie) — exceto `GET /v1/share/:token`, que é pública mesmo sem Bearer (C12).
+    registerTripRelationRoutes(instance, { pool, log: instance.log });
     // Despacho (M5, fatia C5): oferta do motorista e envio de posição. Mesma família pública (Bearer, sem cookie).
     registerDispatchOfferRoutes(instance, { pool, log: instance.log });
     registerDispatchLocationRoutes(instance, { pool, log: instance.log });

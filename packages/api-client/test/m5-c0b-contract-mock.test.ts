@@ -168,12 +168,13 @@ describe('papel — AdminTripPort/AdminDriverCategoriesPort só dono/operacao', 
 });
 
 describe('AdminTripPort.activeTrips() — exclui corrida TERMINAL da lista', () => {
-  test('a semente padrão tem 2 ativas (das 3) — a `completed` fica de fora', async () => {
+  test('a semente padrão tem 2 ativas (das 3) — a `completed` fica de fora; SEM paginação (array simples, igual ao servidor)', async () => {
     const { port } = createMockAdminTrip({ role: 'operacao' });
     const result = await port.activeTrips();
     assert.ok(result.ok);
-    assert.equal(result.data.items.length, 2);
-    assert.ok(result.data.items.every((item) => item.status !== 'completed'));
+    assert.equal(result.data.length, 2);
+    assert.ok(result.data.every((item) => item.status !== 'completed'));
+    assert.ok(result.data.every((item) => typeof item.passengerId === 'string' && !('passengerFirstName' in item)), 'ID puro, não nome');
   });
 
   test('mas trip() ainda encontra a corrida TERMINAL — não é "lista inteira", é 404 só por id errado', async () => {
@@ -189,9 +190,9 @@ describe('AdminTripPort.activeTrips() — exclui corrida TERMINAL da lista', () 
     expectError(result, 'not_found', 'not_found');
   });
 
-  test('`limit` fora de 1..50: 400 invalid_body', async () => {
+  test('`status` fora de "active": 400 invalid_body', async () => {
     const { port } = createMockAdminTrip({ role: 'dono' });
-    const result = await port.activeTrips({ limit: 0 });
+    const result = await port.activeTrips({ status: 'bogus' as never });
     expectError(result, 'validation', 'invalid_body');
   });
 });
@@ -199,7 +200,7 @@ describe('AdminTripPort.activeTrips() — exclui corrida TERMINAL da lista', () 
 describe('AdminTripPort.trip() — a linha do tempo (I7: só acréscimo)', () => {
   test('control.advanceTrip grava um evento por transição, mais antigo primeiro', async () => {
     const { port, control } = createMockAdminTrip({ role: 'dono', trips: [] });
-    const tripId = control.seedTrip({ status: 'requested', categorySlug: 'vuumbora', passengerFirstName: 'Ana' });
+    const tripId = control.seedTrip({ status: 'requested', categoryId: 'vuumbora', passengerId: 'passenger-ana' });
     control.advanceTrip(tripId, 'searching_driver', 'system');
     control.advanceTrip(tripId, 'driver_assigned', 'system');
 
@@ -214,13 +215,16 @@ describe('AdminTripPort.trip() — a linha do tempo (I7: só acréscimo)', () =>
 });
 
 describe('AdminTripPort.cancel() — N18 pela MESMA regra do domínio, não uma lista copiada', () => {
-  test('corrida TRAVADA em in_progress: admin cancela (é o caso de uso do N18)', async () => {
+  test('corrida TRAVADA em in_progress: admin cancela (é o caso de uso do N18); devolve só { status }, o detalhe sai de trip()', async () => {
     const { port } = createMockAdminTrip({ role: 'operacao' });
     const result = await port.cancel('admin-demo-trip-2' as TripId, { reason: 'corrida travada, cliente pediu suporte' }, 'k1');
     assert.ok(result.ok);
-    assert.equal(result.data.status, 'cancelled');
-    const lastEvent = result.data.events[result.data.events.length - 1];
-    assert.equal(lastEvent?.actor, 'admin');
+    assert.deepEqual(result.data, { status: 'cancelled' });
+
+    const detail = await port.trip('admin-demo-trip-2' as TripId);
+    assert.ok(detail.ok);
+    const lastEvent = detail.data.events[detail.data.events.length - 1];
+    assert.equal(lastEvent?.actorType, 'admin');
     assert.equal(lastEvent?.reason, 'corrida travada, cliente pediu suporte');
   });
 
@@ -241,9 +245,10 @@ describe('AdminTripPort.cancel() — N18 pela MESMA regra do domínio, não uma 
     assert.equal(result.error.kind, 'conflict');
   });
 
-  test('motivo curto (< 10 caracteres): 400 validation_failed, ANTES de tocar a corrida', async () => {
+  test('motivo vazio (só espaços, trim <1 caractere): 400 validation_failed, ANTES de tocar a corrida', async () => {
+    // A regra real é 1..300 (mesma do servidor), não 10..500 — "curto" de 5 caracteres passaria hoje.
     const { port } = createMockAdminTrip({ role: 'dono' });
-    const result = await port.cancel('admin-demo-trip-1' as TripId, { reason: 'curto' }, 'k1');
+    const result = await port.cancel('admin-demo-trip-1' as TripId, { reason: '   ' }, 'k1');
     expectError(result, 'validation', 'validation_failed');
   });
 

@@ -11,7 +11,7 @@
  * e não depende deste pacote. Estes tipos não usam DOM nem React Native: o painel pode importá-los
  * direto, ou só espelhá-los. A escolha é de quem integra (D7).
  */
-import type { BoundingBox, GeoJsonPolygon, ServiceArea, TripId, TripStatus } from '@vuumbora/domain';
+import type { BoundingBox, GeoJsonPolygon, GeoPoint, ServiceArea, TripId, TripStatus } from '@vuumbora/domain';
 import type { DriverDocumentStatus, VerificationStatus } from '@vuumbora/domain/driver';
 import type { CursorPage, Result } from '../index';
 import type { ErrorCatalog } from '../server-error';
@@ -303,48 +303,59 @@ export const FARE_ADMIN_ERRORS = {
 export type FareAdminErrorCode = keyof typeof FARE_ADMIN_ERRORS;
 
 // ------------------------------------------------------------------ corrida administrativa (M5 §9, fatia C0b)
+//
+// Reconciliado com o servidor real (`apps/api/src/trips/admin-service.ts`/`admin-route.ts`, C11+C12,
+// 03/12/2026) — ANTES deste acerto, esta porta documentava um formato que a API nunca devolveu
+// (`passengerFirstName`/`categorySlug`/`actor` como objeto único, `cancel()` devolvendo a corrida
+// inteira, `activeTrips()` paginado): o painel teve de espelhar a forma de verdade à mão em vez de usar
+// este pacote. O plano (`docs/plano-m5.md` §9) não fixa nomes de campo — só "linha do tempo de
+// trip_events; N18; toda escrita no audit_log" — então a forma do SERVIDOR é a fonte da verdade aqui,
+// não o inverso. Nenhum adaptador `http` existe ainda para esta porta (nem para o resto de `./admin` —
+// ver a "Nota para o painel" no topo do arquivo); só o mock.
 
-/** `GET /v1/admin/trips?status=active&cursor&limit`. Hoje só existe o filtro `active` (padrão). */
+/** `GET /v1/admin/trips?status=active`. Hoje só existe o filtro `active` (padrão) — SEM paginação (lista operacional, teto fixo de 200, nunca "todas de uma vez"). */
 export interface AdminTripListInput {
   readonly status?: 'active';
-  readonly cursor?: string;
-  readonly limit?: number;
 }
 
-/** Item da lista — sem o detalhe da linha do tempo (isso só vem em `trip()`). */
+/** Item da lista — sem o detalhe da linha do tempo (isso só vem em `trip()`). IDs puros (não nomes) — o painel resolve nome/foto por fora, se precisar. */
 export interface AdminTripSummary {
   readonly tripId: TripId;
   readonly status: TripStatus;
-  readonly categorySlug: string;
+  readonly passengerId: string;
+  /** `null` antes da atribuição, ou depois de o motorista deixar de ser o atribuído (A2) — nunca ausente. */
+  readonly driverId: string | null;
+  readonly categoryId: string;
   /** ISO 8601 — quando a corrida foi pedida. */
   readonly requestedAt: string;
-  readonly passengerFirstName: string;
-  /** Ausente antes da atribuição, ou depois de o motorista deixar de ser o atribuído (A2). */
-  readonly driverFirstName?: string;
 }
 
 /**
- * Uma linha de `trip_events` (`docs/plano-m5.md` §10/I7): acréscimo puro, nunca editada ou
- * apagada. `actor` reaproveita `CancelActor` (`@vuumbora/domain/trip-lifecycle`, via `../trip/types`)
- * porque é a MESMA família de quem move uma corrida — admin/sistema incluídos (N18) — e não um
- * vocabulário novo só para a trilha.
+ * Uma linha de `trip_events` (`docs/plano-m5.md` §10/I7): acréscimo puro, nunca editada ou apagada.
+ * `actorType` reaproveita `CancelActor` (`@vuumbora/domain/trip-lifecycle`, via `../trip/types`) porque é
+ * a MESMA família de quem move uma corrida — admin/sistema incluídos (N18); `actorId` é SEPARADO (não um
+ * objeto único `actor`) porque o servidor grava os dois como colunas distintas (`trip_events.actor_type`/
+ * `actor_id`) e `actor_id` pode ser `null` (ex.: `actorType: 'system'`, como no vencimento da busca).
  */
 export interface AdminTripEvent {
-  readonly at: string;
-  readonly fromStatus?: TripStatus;
+  readonly createdAt: string;
+  readonly fromStatus: TripStatus | null;
   readonly toStatus: TripStatus;
-  readonly actor: CancelActor;
-  readonly reason?: string;
+  readonly actorType: CancelActor;
+  readonly actorId: string | null;
+  readonly reason: string | null;
 }
 
-/** `GET /v1/admin/trips/:id` — o resumo mais a linha do tempo inteira, mais antigo primeiro. */
+/** `GET /v1/admin/trips/:id` — o resumo mais origem/destino (só rótulo e endereço) e a linha do tempo inteira, mais antigo primeiro. */
 export interface AdminTripDetail extends AdminTripSummary {
+  readonly origin: { readonly label: string; readonly address: string };
+  readonly destination: { readonly label: string; readonly address: string };
   readonly events: readonly AdminTripEvent[];
 }
 
 /** `POST /v1/admin/trips/:id/cancel`. O motivo é OBRIGATÓRIO (toda escrita de admin é auditada). */
 export interface AdminCancelTripInput {
-  /** 10 a 500 caracteres depois do trim — mesma régua de `SuspendDriverInput.reason`. */
+  /** 1 a 300 caracteres depois do trim (`admin-route.ts#cancelBodySchema`) — NÃO a régua de 10 a 500 de `SuspendDriverInput.reason`, que é de outra rota. */
   readonly reason: string;
 }
 
@@ -358,16 +369,42 @@ export interface AdminCancelTripInput {
  * lista de estados.
  */
 export interface AdminTripPort {
-  /** Mais antiga primeiro. `400 invalid_cursor`. */
-  activeTrips(input?: AdminTripListInput): Promise<Result<CursorPage<AdminTripSummary>>>;
+  /** Mais recente primeiro. `400 invalid_body` em filtro inválido. */
+  activeTrips(input?: AdminTripListInput): Promise<Result<readonly AdminTripSummary[]>>;
   /** `404 not_found`. Sem filtro de status — qualquer corrida, inclusive já terminal. */
   trip(tripId: TripId): Promise<Result<AdminTripDetail>>;
   /**
    * `404 not_found` · `409 invalid_transition` (corrida já terminal — `completed`/`cancelled`/
    * `failed`) · `409 idempotency_key_reused`. Idempotente: a MESMA chave com o mesmo corpo devolve
-   * a MESMA resposta (a corrida já cancelada por essa chamada).
+   * a MESMA resposta (a corrida já cancelada por essa chamada). Devolve só o `status` novo — não a
+   * corrida inteira; quem quiser o detalhe atualizado chama `trip()` depois.
    */
-  cancel(tripId: TripId, input: AdminCancelTripInput, idempotencyKey: string): Promise<Result<AdminTripDetail>>;
+  cancel(tripId: TripId, input: AdminCancelTripInput, idempotencyKey: string): Promise<Result<{ readonly status: TripStatus }>>;
+  /**
+   * `GET /v1/admin/safety-alerts?cursor&limit` (§8/C15, quadro `ops.sos`) — o alerta que
+   * `SafetyPort.raiseAlert` (`../trip/types`) grava, do lado de quem opera. Mais RECENTE primeiro, por
+   * cursor — a tabela é `append-only` e cresce sem teto, nunca "todas de uma vez" (diferente de
+   * `activeTrips`, que é naturalmente limitado a corridas NÃO terminais). `400 invalid_body` em cursor
+   * adulterado.
+   */
+  safetyAlerts(input?: AdminSafetyAlertListInput): Promise<Result<CursorPage<AdminSafetyAlertSummary>>>;
+}
+
+/** `GET /v1/admin/safety-alerts?cursor&limit` — página de 1 a 50 (padrão 20). */
+export interface AdminSafetyAlertListInput {
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+/** Uma linha de `trip_safety_alerts` (0029/§8) — quem alertou, de onde (se tinha GPS na mão) e quando. */
+export interface AdminSafetyAlertSummary {
+  readonly alertId: string;
+  readonly tripId: TripId;
+  readonly raisedByRole: 'passenger' | 'driver';
+  readonly raisedById: string;
+  /** Best effort — ausente quando quem alertou não tinha GPS na mão. */
+  readonly point?: GeoPoint;
+  readonly createdAt: string;
 }
 
 /** Categoria que o admin pode conceder/revogar (§3.4 do `plano-m5.md`) — `vuumbora`/`pet`/`entrega` não entram aqui. */
@@ -397,11 +434,17 @@ export interface AdminDriverCategoriesPort {
   categories(driverId: string): Promise<Result<readonly AdminDriverCategoryGrant[]>>;
 }
 
-/** Catálogo FECHADO dos `code` de corrida administrativa e categoria de motorista. */
+/**
+ * Catálogo FECHADO dos `code` de corrida administrativa e categoria de motorista. `validation_failed`
+ * fica SEM régua de tamanho fixa na mensagem de propósito: `AdminTripPort.cancel` exige 1 a 300
+ * caracteres (`admin-route.ts#cancelBodySchema`, servidor real); `AdminDriverCategoriesPort.set` ainda
+ * não tem rota no servidor (adiado) e hoje só o mock usa 10 a 500 — uma mensagem só não pode citar os
+ * dois números sem mentir para um lado.
+ */
 export const ADMIN_TRIP_ERRORS = {
   invalid_body: { status: 400, message: 'Dados inválidos.' },
   invalid_cursor: { status: 400, message: 'Cursor de paginação inválido.' },
-  validation_failed: { status: 400, message: 'Informe o motivo (10 a 500 caracteres).', field: 'reason' },
+  validation_failed: { status: 400, message: 'Informe o motivo.', field: 'reason' },
   idempotency_key_required: { status: 400, message: 'Informe o cabeçalho Idempotency-Key.' },
   unauthorized: { status: 401, message: 'Sessão expirada.' },
   forbidden: { status: 403, message: 'Seu papel não tem acesso a este recurso.' },

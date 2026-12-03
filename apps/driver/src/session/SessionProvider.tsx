@@ -13,6 +13,7 @@ import type { SessionState } from '@vuumbora/api-client/identity';
 import { identity } from '../identity/identityClient';
 import { useAuthFlowStore } from '../identity/authFlowStore';
 import { resetOnboarding } from '../onboarding/onboardingStore';
+import { driverRide } from '../ride/driverRideClient';
 
 /**
  * Sessão do motorista = a sessão do cliente de identidade (`identity.session`, `@vuumbora/api-client`): quem tem o
@@ -74,6 +75,15 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     });
     return () => subscription.remove();
   }, []);
+
+  // M5/C10: a conexão de tempo real da corrida (SÓ existe em modo `http`, ver `driverRideClient.ts`) liga
+  // quando entra e desliga quando sai — nunca antes (precisa do token) nem depois (`close()` é definitivo:
+  // não reconecta sozinho). Mesmo padrão do passageiro (C9).
+  useEffect(() => {
+    if (driverRide.mode !== 'http') return;
+    if (status === 'signedIn') driverRide.realtime.connect();
+    else driverRide.realtime.close();
+  }, [status]);
 
   // Entrou: o aviso de "saiu sem confirmar" e qualquer resto de fluxo de conta ficam para trás.
   useEffect(() => {

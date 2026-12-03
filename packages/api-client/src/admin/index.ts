@@ -25,6 +25,8 @@ export type {
   AdminDriverDetail,
   AdminDriverDocument,
   AdminRole,
+  AdminSafetyAlertListInput,
+  AdminSafetyAlertSummary,
   AdminTripDetail,
   AdminTripErrorCode,
   AdminTripEvent,
@@ -67,4 +69,4 @@ export type { MockDocumentReview, MockDocumentReviewControl, MockDocumentReviewO
 export { createMockFareAdmin } from './fare-admin-mock-adapter';
 export type { MockFareAdmin, MockFareAdminControl, MockFareAdminOptions } from './fare-admin-mock-adapter';
 export { createMockAdminTrip } from './trip-mock-adapter';
-export type { AdminTripSeed, MockAdminAuditEntry, MockAdminTrip, MockAdminTripControl, MockAdminTripOptions } from './trip-mock-adapter';
+export type { AdminTripSeed, MockAdminAuditEntry, MockAdminTrip, MockAdminTripControl, MockAdminTripOptions, SafetyAlertSeed } from './trip-mock-adapter';

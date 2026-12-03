@@ -94,6 +94,14 @@ export type AcceptOutcome =
  * corrida ter saído de `searching_driver` por cancelamento SEM revogar a oferta pendente — aí a oferta já
  * ficou `accepted` mas a corrida não muda; devolve `offer_expired` e fica como dado órfão, nunca como
  * atribuição incorreta (a corrida continua com o status real dela).
+ *
+ * `driver_assigned` -> `driver_en_route` (§2.1) é a SEGUNDA transição, do `system`, NA MESMA transação
+ * do aceite — nunca uma ação separada do motorista. Bug real (encontrado pelo Atlas, 03/12/2026): esta
+ * função parava em `driver_assigned`; como `trip_status_transitions` não tem a aresta
+ * `searching_driver -> driver_en_route` (só o par `driver_assigned -> driver_en_route`, seed da 0027),
+ * NENHUM cliente (nem o app oficial) conseguia chegar a `arrived()`/`start()`/`complete()` depois de
+ * aceitar — todos caíam em `invalid_transition`. Os testes de despacho fabricavam `driver_en_route`
+ * direto por SQL, então `acceptOffer` -> `arrived()` pela porta da frente nunca foi exercitado.
  */
 export async function acceptOffer(deps: OfferServiceDeps, driverId: string, offerId: string, idempotencyKey: string): Promise<AcceptOutcome> {
   const client = await deps.pool.connect();
@@ -133,6 +141,17 @@ export async function acceptOffer(deps: OfferServiceDeps, driverId: string, offe
           return { status: 409, body: { kind: 'offer_expired' } };
         }
         await insertTripEvent(client, { tripId: trip!.id, fromStatus: 'searching_driver', toStatus: 'driver_assigned', actorType: 'driver', actorId: driverId, idempotencyKey });
+
+        // §2.1: a saída para buscar o passageiro é automática, do `system`, na MESMA transação do aceite —
+        // nunca uma ação separada do motorista. Segunda UPDATE (gatilho incrementa `state_seq` de novo) e
+        // segundo evento, porque o grafo (0027) só tem a aresta `driver_assigned -> driver_en_route`.
+        const enRoute = await applyTripTransition(client, { tripId: trip!.id, from: ['driver_assigned'], to: 'driver_en_route', set: {} });
+        if (!enRoute) {
+          deps.log.error({ event: 'offer_accept_en_route_transition_failed', offerId, tripId: trip!.id });
+          throw new Error('trips: driver_assigned -> driver_en_route falhou logo depois do aceite');
+        }
+        await insertTripEvent(client, { tripId: trip!.id, fromStatus: 'driver_assigned', toStatus: 'driver_en_route', actorType: 'system', actorId: null, idempotencyKey });
+
         await resetMissedOffers(client, driverId);
         return { status: 200, body: { kind: 'ok', tripId: trip!.id } };
       },

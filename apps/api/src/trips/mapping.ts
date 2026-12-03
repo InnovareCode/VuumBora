@@ -10,7 +10,8 @@
 import { isPickupCodeVisible, toApproximatePlace } from '@vuumbora/domain';
 import type { DriverSummaryRow, PassengerSummaryRow, TripRecord } from './types.js';
 
-function firstNameOf(fullName: string): string {
+/** Exportada (não só local): `relation-service.ts` (favorito/link público) reusa, em vez de duplicar. */
+export function firstNameOf(fullName: string): string {
   return fullName.trim().split(/\s+/)[0] ?? fullName;
 }
 

@@ -301,7 +301,7 @@ describe('dispatch-job: sequência e exclusão (§3.1, §3.2)', () => {
     assert.notEqual(offer2!.id, offer1!.id);
   });
 
-  test('aceite (I5): trip vira driver_assigned, driver_id/vehicle_id gravados, current_offer_id limpo', async () => {
+  test('aceite (I5): trip vira driver_en_route (passa por driver_assigned na mesma transação, §2.1), driver_id/vehicle_id gravados, current_offer_id limpo', async () => {
     const zone = freshZone();
     const passengerId = await insertAccount(owner, 'passenger', 'accept-passageiro');
     const driver = await driverWithVehicle('accept-motorista');
@@ -317,11 +317,24 @@ describe('dispatch-job: sequência e exclusão (§3.1, §3.2)', () => {
     const row = (await owner.query<{ status: string; driver_id: string; vehicle_id: string; current_offer_id: string | null; matched_via: string }>(
       `SELECT status, driver_id, vehicle_id, current_offer_id, matched_via FROM trips WHERE id = $1`, [tripId],
     )).rows[0]!;
-    assert.equal(row.status, 'driver_assigned');
+    // §2.1: `driver_assigned` -> `driver_en_route` é automática, do `system`, na MESMA transação do
+    // aceite — a corrida nunca fica parada em `driver_assigned` esperando uma ação própria do motorista.
+    assert.equal(row.status, 'driver_en_route');
     assert.equal(row.driver_id, driver.driverId);
     assert.equal(row.vehicle_id, driver.vehicleId);
     assert.equal(row.current_offer_id, null);
     assert.equal(row.matched_via, 'dispatch');
+
+    const events = (await owner.query<{ from_status: string | null; to_status: string; actor_type: string; actor_id: string | null }>(
+      `SELECT from_status, to_status, actor_type, actor_id FROM trip_events WHERE trip_id = $1 ORDER BY created_at`, [tripId],
+    )).rows;
+    const tail = events.slice(-2);
+    assert.deepEqual(tail.map((e) => [e.from_status, e.to_status, e.actor_type]), [
+      ['searching_driver', 'driver_assigned', 'driver'],
+      ['driver_assigned', 'driver_en_route', 'system'],
+    ]);
+    assert.equal(tail[0]?.actor_id, driver.driverId);
+    assert.equal(tail[1]?.actor_id, null);
 
     // Repetir o aceite com a MESMA chave devolve o mesmo resultado (idempotência) em vez de reexecutar.
     const replay = await acceptOffer({ pool: apiPool, log: { warn: () => undefined, error: () => undefined } as never }, driver.driverId, offer!.id, (await owner.query<{ idempotency_key: string }>(`SELECT idempotency_key FROM idempotency_keys WHERE account_id = $1 LIMIT 1`, [driver.driverId])).rows[0]!.idempotency_key);
@@ -500,7 +513,7 @@ describe('search_timeout (§3.2 passo 5, N14)', () => {
     assert.equal(row.failure_reason, 'no_driver_found');
   });
 
-  test('trabalho repetido/atrasado é inofensivo: corrida já driver_assigned não é tocada', async () => {
+  test('trabalho repetido/atrasado é inofensivo: corrida já atribuída (driver_en_route) não é tocada', async () => {
     const zone = freshZone();
     const passengerId = await insertAccount(owner, 'passenger', 'timeout-late-passageiro');
     const driver = await driverWithVehicle('timeout-late-motorista');
@@ -511,6 +524,6 @@ describe('search_timeout (§3.2 passo 5, N14)', () => {
     await acceptOffer({ pool: apiPool, log: { warn: () => undefined, error: () => undefined } as never }, offer!.driverId, offer!.id, randomUUID());
 
     await runInTransaction((client) => handleSearchTimeoutJob(syntheticJob('search_timeout', tripId), client));
-    assert.equal(await tripStatus(tripId), 'driver_assigned');
+    assert.equal(await tripStatus(tripId), 'driver_en_route');
   });
 });

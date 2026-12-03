@@ -7,7 +7,9 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { Pool } from 'pg';
 import { cancelTrip as decideCancel } from '@vuumbora/domain';
+import { decodeCursor, encodeCursor } from '../domain/pagination.js';
 import { insertAuditLog } from '../repositories/admin-audit-repository.js';
+import { listSafetyAlertsForAdmin } from './relation-repository.js';
 import { applyTripTransition, getTripById, insertTripEvent, listActiveTripsForAdmin, listTripEvents, lockTripById } from './repository.js';
 import { mapTripRow, type TripRecord, type TripStatus } from './types.js';
 
@@ -170,4 +172,52 @@ export async function adminCancelTrip(
   } finally {
     client.release();
   }
+}
+
+// ==================================================================== SOS no painel (§8/C15, quadro ops.sos)
+
+export interface AdminSafetyAlertSummaryDto {
+  readonly alertId: string;
+  readonly tripId: string;
+  readonly raisedByRole: 'passenger' | 'driver';
+  readonly raisedById: string;
+  readonly point?: { readonly latitude: number; readonly longitude: number };
+  readonly createdAt: string;
+}
+
+export interface AdminSafetyAlertListInput {
+  readonly cursor?: string | undefined;
+  readonly limit?: number | undefined;
+}
+
+export type AdminSafetyAlertListOutcome =
+  | { readonly kind: 'ok'; readonly items: readonly AdminSafetyAlertSummaryDto[]; readonly nextCursor?: string }
+  | { readonly kind: 'validation'; readonly fields: Readonly<Record<string, string>> };
+
+const SAFETY_ALERT_LIST_MAX_LIMIT = 50;
+const SAFETY_ALERT_LIST_DEFAULT_LIMIT = 20;
+
+/**
+ * `GET /v1/admin/safety-alerts` — a leitura que falta ao quadro `ops.sos` (§8): o alerta já nascia em
+ * `trip_safety_alerts` desde `relation-service.ts#raiseSafetyAlert` (C11+C12), mas não existia NENHUMA
+ * rota/serviço/tipo para o painel listar — a tela de operação ficava sem a parte de SOS. Mais recente
+ * primeiro, por cursor (nunca "todas de uma vez" — a tabela é `append-only`, cresce sem teto).
+ */
+export async function listSafetyAlertsForAdminPanel(deps: AdminTripServiceDeps, input: AdminSafetyAlertListInput, audit: AdminAuditContext): Promise<AdminSafetyAlertListOutcome> {
+  const limit = Math.min(input.limit && input.limit > 0 ? input.limit : SAFETY_ALERT_LIST_DEFAULT_LIMIT, SAFETY_ALERT_LIST_MAX_LIMIT);
+  const cursor = input.cursor ? decodeCursor(input.cursor) : null;
+  if (input.cursor && !cursor) return { kind: 'validation', fields: { cursor: 'Cursor inválido.' } };
+
+  const page = await listSafetyAlertsForAdmin(deps.pool, { cursor, limit });
+  const items: AdminSafetyAlertSummaryDto[] = page.rows.map((row) => ({
+    alertId: row.id,
+    tripId: row.trip_id,
+    raisedByRole: row.raised_by_role,
+    raisedById: row.raised_by_id,
+    ...(row.point_lat !== null && row.point_lng !== null ? { point: { latitude: row.point_lat, longitude: row.point_lng } } : {}),
+    createdAt: row.created_at.toISOString(),
+  }));
+  await insertAuditLog(deps.pool, { adminId: audit.adminId, action: 'trip.safety_alerts_listed', targetType: 'trip', targetId: null, after: { resultCount: items.length }, ipAddress: audit.ipAddress });
+  const last = page.rows.at(-1);
+  return { kind: 'ok', items, ...(page.hasMore && last ? { nextCursor: encodeCursor(last.created_at.toISOString(), last.id) } : {}) };
 }

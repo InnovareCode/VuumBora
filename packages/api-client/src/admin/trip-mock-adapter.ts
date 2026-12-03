@@ -3,6 +3,13 @@
  * fatia C0b do `docs/plano-m5.md`). Papel: `ADMIN_TRIP_ROLES` (`dono`/`operacao`), `403 forbidden`
  * para o resto, antes de tudo — mesmo padrão de `document-review-mock-adapter.ts`.
  *
+ * **Reconciliado com o servidor real (C11+C12, 03/12/2026):** `AdminTripSummary`/`AdminTripEvent`/
+ * `AdminTripPort.cancel`/`activeTrips` mudaram de forma (ver `types.ts`) para parar de divergir de
+ * `apps/api/src/trips/admin-service.ts` — este mock foi reescrito junto. IDs puros (não mais
+ * `passengerFirstName`/`driverFirstName`), `actorType`+`actorId` separados (não mais `actor` como um
+ * campo único), `activeTrips()` SEM paginação (array simples, igual ao servidor) e `cancel()` devolvendo
+ * só `{ status }` (não a corrida inteira).
+ *
  * **N18 pela porta de verdade, não por uma lista copiada:** `cancel()` chama
  * `cancelTrip(status, 'admin')` do domínio (`@vuumbora/domain/trip-lifecycle`) para decidir se a
  * corrida pode ser cancelada daqui — nunca uma lista de status escrita à mão neste arquivo. Se o
@@ -16,9 +23,13 @@
  * Sem `trips`/`knownDriverIds`, nasce com uma semente pequena de demonstração: três corridas (uma
  * em busca, uma TRAVADA em `in_progress` — o caso de uso do N18 — e uma já `completed`, para provar
  * que `activeTrips()` a exclui mas `trip()` ainda a encontra) e três motoristas conhecidos.
+ *
+ * **SOS (§8/C15, `safetyAlerts()`):** este mock não liga alerta a nenhuma emissão de `SafetyPort`
+ * própria (isso mora em `../passenger/mock-adapter.ts`/`../driver/mock-adapter.ts`) — quem quiser
+ * povoar o quadro `ops.sos` aqui usa `control.seedSafetyAlert`.
  */
 import { cancelTrip, TRIP_TRANSITIONS, transitionTrip } from '@vuumbora/domain';
-import type { TripId, TripStatus, TripTransitionResult } from '@vuumbora/domain';
+import type { GeoPoint, TripId, TripStatus, TripTransitionResult } from '@vuumbora/domain';
 import type { CursorPage, Result } from '../index';
 import { catalogError, NETWORK_FAILURE } from '../server-error';
 import { failWith, succeed } from '../trip/result';
@@ -31,6 +42,8 @@ import {
   type AdminDriverCategoriesPort,
   type AdminDriverCategoryGrant,
   type AdminRole,
+  type AdminSafetyAlertListInput,
+  type AdminSafetyAlertSummary,
   type AdminTripDetail,
   type AdminTripErrorCode,
   type AdminTripEvent,
@@ -42,8 +55,8 @@ import {
 } from './types';
 
 const GRANTABLE_CATEGORIES: readonly GrantableDriverCategory[] = ['conforto', 'motorista_mulher'];
-const DEFAULT_LIMIT = 20;
-const MAX_LIMIT = 50;
+const SAFETY_ALERT_DEFAULT_LIMIT = 20;
+const SAFETY_ALERT_MAX_LIMIT = 50;
 
 /** Terminal = sem saída na máquina de estados do servidor — mesma fórmula do resto do pacote. */
 function isTerminalStatus(status: TripStatus): boolean {
@@ -62,28 +75,44 @@ function isIdempotencyKey(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 200;
 }
 
-/** 10 a 500 caracteres depois do trim — mesma régua de `SuspendDriverInput.reason`. */
-function isValidReason(value: unknown): value is string {
+/** 1 a 300 caracteres depois do trim — MESMA régua de `admin-route.ts#cancelBodySchema` (servidor real). */
+function isValidCancelReason(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length >= 1 && value.trim().length <= 300;
+}
+
+/**
+ * 10 a 500 caracteres — mesma régua de `SuspendDriverInput.reason`. Só o `AdminDriverCategoriesPort`
+ * usa esta régua (a rota de conceder categoria ainda não existe no servidor — adiado; quando nascer,
+ * conferir se a régua real bate com este número antes de confiar nele).
+ */
+function isValidCategoryReason(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length >= 10 && value.trim().length <= 500;
 }
 
 interface TripRecord {
   readonly tripId: TripId;
   status: TripStatus;
-  readonly categorySlug: string;
+  readonly categoryId: string;
   readonly requestedAtMs: number;
-  readonly passengerFirstName: string;
-  driverFirstName?: string;
+  readonly passengerId: string;
+  driverId: string | null;
+  readonly origin: { readonly label: string; readonly address: string };
+  readonly destination: { readonly label: string; readonly address: string };
   readonly events: AdminTripEvent[];
 }
+
+const DEFAULT_ORIGIN = { label: 'Origem de teste', address: 'Rua de teste, 1' };
+const DEFAULT_DESTINATION = { label: 'Destino de teste', address: 'Rua de teste, 2' };
 
 export interface AdminTripSeed {
   readonly tripId?: string;
   readonly status: TripStatus;
-  readonly categorySlug: string;
-  readonly passengerFirstName: string;
-  readonly driverFirstName?: string;
+  readonly categoryId: string;
+  readonly passengerId: string;
+  readonly driverId?: string | null;
   readonly requestedAtMs?: number;
+  readonly origin?: { readonly label: string; readonly address: string };
+  readonly destination?: { readonly label: string; readonly address: string };
 }
 
 export interface MockAdminAuditEntry {
@@ -104,6 +133,14 @@ export interface MockAdminTripOptions {
   readonly knownDriverIds?: readonly string[];
 }
 
+export interface SafetyAlertSeed {
+  readonly tripId: TripId;
+  readonly raisedByRole: 'passenger' | 'driver';
+  readonly raisedById: string;
+  readonly point?: GeoPoint;
+  readonly atMs?: number;
+}
+
 export interface MockAdminTripControl {
   failNext(code: AdminTripErrorCode | 'network'): void;
   setRole(role: AdminRole): void;
@@ -116,6 +153,8 @@ export interface MockAdminTripControl {
    * que um teste monta uma linha do tempo para conferir em `trip()` sem reimplementar o despacho.
    */
   advanceTrip(tripId: TripId, toStatus: TripStatus, actor: CancelActor): TripTransitionResult;
+  /** Povoa o quadro `ops.sos` (§8/C15) — este mock não gera alerta por conta própria. Devolve o `alertId`. */
+  seedSafetyAlert(input: SafetyAlertSeed): string;
 }
 
 export interface MockAdminTrip {
@@ -127,23 +166,23 @@ const DEFAULT_KNOWN_DRIVER_IDS: readonly string[] = ['driver-demo-1', 'driver-de
 
 function defaultSeedTrips(nowMs: number): readonly AdminTripSeed[] {
   return [
-    { tripId: 'admin-demo-trip-1', status: 'searching_driver', categorySlug: 'vuumbora', passengerFirstName: 'Ana', requestedAtMs: nowMs - 10 * 60_000 },
+    { tripId: 'admin-demo-trip-1', status: 'searching_driver', categoryId: 'vuumbora', passengerId: 'passenger-demo-1', requestedAtMs: nowMs - 10 * 60_000 },
     // N18: corrida TRAVADA em andamento — o caso de uso real desta porta.
     {
       tripId: 'admin-demo-trip-2',
       status: 'in_progress',
-      categorySlug: 'conforto',
-      passengerFirstName: 'Bruno',
-      driverFirstName: 'Carlos',
+      categoryId: 'conforto',
+      passengerId: 'passenger-demo-2',
+      driverId: 'driver-demo-1',
       requestedAtMs: nowMs - 30 * 60_000,
     },
     // Já terminal: prova que `activeTrips()` a exclui mas `trip()` ainda a encontra.
     {
       tripId: 'admin-demo-trip-3',
       status: 'completed',
-      categorySlug: 'vuumbora',
-      passengerFirstName: 'Diana',
-      driverFirstName: 'Eduardo',
+      categoryId: 'vuumbora',
+      passengerId: 'passenger-demo-3',
+      driverId: 'driver-demo-2',
       requestedAtMs: nowMs - 2 * 60 * 60_000,
     },
   ];
@@ -161,7 +200,18 @@ export function createMockAdminTrip(options: MockAdminTripOptions): MockAdminTri
   const trips = new Map<TripId, TripRecord>();
   const grants = new Map<string, AdminDriverCategoryGrant>(); // chave: `${driverId}:${categorySlug}`
 
-  const cancelCache = createIdempotencyCache<Result<AdminTripDetail>>();
+  interface SafetyAlertRecord {
+    readonly alertId: string;
+    readonly tripId: TripId;
+    readonly raisedByRole: 'passenger' | 'driver';
+    readonly raisedById: string;
+    readonly point?: GeoPoint;
+    readonly createdAtMs: number;
+  }
+  const safetyAlertRecords: SafetyAlertRecord[] = [];
+  let safetyAlertCounter = 0;
+
+  const cancelCache = createIdempotencyCache<Result<{ readonly status: TripStatus }>>();
   const categoryCache = createIdempotencyCache<Result<AdminDriverCategoryGrant>>();
 
   function seedOne(seed: AdminTripSeed): TripId {
@@ -170,11 +220,13 @@ export function createMockAdminTrip(options: MockAdminTripOptions): MockAdminTri
     const record: TripRecord = {
       tripId,
       status: seed.status,
-      categorySlug: seed.categorySlug,
+      categoryId: seed.categoryId,
       requestedAtMs,
-      passengerFirstName: seed.passengerFirstName,
-      ...(seed.driverFirstName !== undefined ? { driverFirstName: seed.driverFirstName } : {}),
-      events: [{ at: iso(requestedAtMs), toStatus: seed.status, actor: 'system' }],
+      passengerId: seed.passengerId,
+      driverId: seed.driverId ?? null,
+      origin: seed.origin ?? DEFAULT_ORIGIN,
+      destination: seed.destination ?? DEFAULT_DESTINATION,
+      events: [{ createdAt: iso(requestedAtMs), fromStatus: null, toStatus: seed.status, actorType: 'system', actorId: null, reason: null }],
     };
     trips.set(tripId, record);
     return tripId;
@@ -197,40 +249,28 @@ export function createMockAdminTrip(options: MockAdminTripOptions): MockAdminTri
     return {
       tripId: record.tripId,
       status: record.status,
-      categorySlug: record.categorySlug,
+      passengerId: record.passengerId,
+      driverId: record.driverId,
+      categoryId: record.categoryId,
       requestedAt: iso(record.requestedAtMs),
-      passengerFirstName: record.passengerFirstName,
-      ...(record.driverFirstName !== undefined ? { driverFirstName: record.driverFirstName } : {}),
     };
   }
 
   function detailOf(record: TripRecord): AdminTripDetail {
-    return { ...summaryOf(record), events: [...record.events] };
+    return { ...summaryOf(record), origin: record.origin, destination: record.destination, events: [...record.events] };
   }
 
-  async function activeTrips(input: AdminTripListInput = {}): Promise<Result<CursorPage<AdminTripSummary>>> {
+  async function activeTrips(input: AdminTripListInput = {}): Promise<Result<readonly AdminTripSummary[]>> {
     const blocked = guard();
     if (blocked) return blocked;
     if (!isObjectBody(input)) return fail('invalid_body');
     if (input.status !== undefined && input.status !== 'active') return fail('invalid_body');
-    const limit = input.limit ?? DEFAULT_LIMIT;
-    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) return fail('invalid_body');
 
+    // Mais RECENTE primeiro — mesma ordem de `listActiveTripsForAdmin` (`ORDER BY created_at DESC`).
     const active = [...trips.values()]
       .filter((record) => !isTerminalStatus(record.status))
-      .sort((a, b) => a.requestedAtMs - b.requestedAtMs || a.tripId.localeCompare(b.tripId));
-
-    let start = 0;
-    if (input.cursor !== undefined) {
-      const at = active.findIndex((record) => record.tripId === input.cursor);
-      if (at === -1) return fail('invalid_cursor');
-      start = at + 1;
-    }
-    const page = active.slice(start, start + limit);
-    const items = page.map(summaryOf);
-    const last = page[page.length - 1];
-    const hasMore = start + limit < active.length;
-    return succeed({ items, ...(hasMore && last ? { nextCursor: last.tripId } : {}) });
+      .sort((a, b) => b.requestedAtMs - a.requestedAtMs || b.tripId.localeCompare(a.tripId));
+    return succeed(active.map(summaryOf));
   }
 
   async function trip(tripId: TripId): Promise<Result<AdminTripDetail>> {
@@ -241,11 +281,11 @@ export function createMockAdminTrip(options: MockAdminTripOptions): MockAdminTri
     return succeed(detailOf(record));
   }
 
-  async function cancel(tripId: TripId, input: AdminCancelTripInput, idempotencyKey: string): Promise<Result<AdminTripDetail>> {
+  async function cancel(tripId: TripId, input: AdminCancelTripInput, idempotencyKey: string): Promise<Result<{ readonly status: TripStatus }>> {
     const blocked = guard();
     if (blocked) return blocked;
     if (!isIdempotencyKey(idempotencyKey)) return fail('idempotency_key_required');
-    if (!isObjectBody(input) || !isValidReason((input as { readonly reason?: unknown }).reason)) return fail('validation_failed');
+    if (!isObjectBody(input) || !isValidCancelReason((input as { readonly reason?: unknown }).reason)) return fail('validation_failed');
     const reason = input.reason.trim();
 
     // R6 (lição da reconferência da Nova sobre `PassengerRidePort.cancel`): a impressão inclui o
@@ -255,16 +295,18 @@ export function createMockAdminTrip(options: MockAdminTripOptions): MockAdminTri
     const cached = cancelCache.get(idempotencyKey);
     if (cached) return cached.fingerprint === body ? cached.result : fail('idempotency_key_reused');
 
-    const result = ((): Result<AdminTripDetail> => {
+    const result = ((): Result<{ readonly status: TripStatus }> => {
       const record = typeof tripId === 'string' ? trips.get(tripId) : undefined;
       if (!record) return failWith(catalogError(ADMIN_TRIP_ERRORS, 'not_found'));
       const outcome = cancelTrip(record.status, 'admin'); // N18: a MESMA regra do domínio, não uma lista copiada aqui
       if (!outcome.ok) return failWith(catalogError(ADMIN_TRIP_ERRORS, 'invalid_transition'));
       const fromStatus = record.status;
       record.status = outcome.state;
-      record.events.push({ at: iso(clock()), fromStatus, toStatus: outcome.state, actor: 'admin', reason });
+      // Sem `actorId`: o PORT não recebe identidade de admin (vem da sessão/cookie no adaptador `http`,
+      // invisível aqui) — mesmo motivo de o servidor real tirar `adminId` da sessão, não do corpo.
+      record.events.push({ createdAt: iso(clock()), fromStatus, toStatus: outcome.state, actorType: 'admin', actorId: null, reason });
       audit.push({ action: 'trip.cancel', targetId: record.tripId, actorRole: role, atMs: clock() });
-      return succeed(detailOf(record));
+      return succeed({ status: outcome.state });
     })();
 
     cancelCache.set(idempotencyKey, body, result);
@@ -284,7 +326,7 @@ export function createMockAdminTrip(options: MockAdminTripOptions): MockAdminTri
     const active = (input as { readonly active?: unknown }).active;
     if (!isValidCategorySlug(categorySlug)) return fail('invalid_body');
     if (typeof active !== 'boolean') return fail('invalid_body');
-    if (!isValidReason((input as { readonly reason?: unknown }).reason)) return fail('validation_failed');
+    if (!isValidCategoryReason((input as { readonly reason?: unknown }).reason)) return fail('validation_failed');
     const reason = input.reason.trim();
 
     const body = fingerprint({ driverId, categorySlug, active, reason });
@@ -311,6 +353,39 @@ export function createMockAdminTrip(options: MockAdminTripOptions): MockAdminTri
     return succeed(found);
   }
 
+  function summaryOfAlert(record: SafetyAlertRecord): AdminSafetyAlertSummary {
+    return {
+      alertId: record.alertId,
+      tripId: record.tripId,
+      raisedByRole: record.raisedByRole,
+      raisedById: record.raisedById,
+      ...(record.point ? { point: record.point } : {}),
+      createdAt: iso(record.createdAtMs),
+    };
+  }
+
+  async function safetyAlerts(input: AdminSafetyAlertListInput = {}): Promise<Result<CursorPage<AdminSafetyAlertSummary>>> {
+    const blocked = guard();
+    if (blocked) return blocked;
+    if (!isObjectBody(input)) return fail('invalid_body');
+    const limit = input.limit ?? SAFETY_ALERT_DEFAULT_LIMIT;
+    if (!Number.isInteger(limit) || limit < 1 || limit > SAFETY_ALERT_MAX_LIMIT) return fail('invalid_body');
+
+    // Mais RECENTE primeiro — mesma ordem do servidor real (`listSafetyAlertsForAdmin`, `ORDER BY created_at DESC`).
+    const sorted = [...safetyAlertRecords].sort((a, b) => b.createdAtMs - a.createdAtMs || b.alertId.localeCompare(a.alertId));
+    let start = 0;
+    if (input.cursor !== undefined) {
+      const at = sorted.findIndex((record) => record.alertId === input.cursor);
+      if (at === -1) return fail('invalid_body');
+      start = at + 1;
+    }
+    const page = sorted.slice(start, start + limit);
+    const items = page.map(summaryOfAlert);
+    const last = page[page.length - 1];
+    const hasMore = start + limit < sorted.length;
+    return succeed({ items, ...(hasMore && last ? { nextCursor: last.alertId } : {}) });
+  }
+
   const control: MockAdminTripControl = {
     failNext(code) {
       forcedFailure = code;
@@ -331,14 +406,26 @@ export function createMockAdminTrip(options: MockAdminTripOptions): MockAdminTri
       if (result.ok) {
         const fromStatus = record.status;
         record.status = result.state;
-        record.events.push({ at: iso(clock()), fromStatus, toStatus: result.state, actor });
+        record.events.push({ createdAt: iso(clock()), fromStatus, toStatus: result.state, actorType: actor, actorId: null, reason: null });
       }
       return result;
+    },
+    seedSafetyAlert(input) {
+      const alertId = `admin-safety-alert-${++safetyAlertCounter}`;
+      safetyAlertRecords.push({
+        alertId,
+        tripId: input.tripId,
+        raisedByRole: input.raisedByRole,
+        raisedById: input.raisedById,
+        ...(input.point ? { point: input.point } : {}),
+        createdAtMs: input.atMs ?? clock(),
+      });
+      return alertId;
     },
   };
 
   return {
-    port: { activeTrips, trip, cancel, set: setCategory, categories },
+    port: { activeTrips, trip, cancel, safetyAlerts, set: setCategory, categories },
     control,
   };
 }

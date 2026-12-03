@@ -1,9 +1,10 @@
 /**
- * Rotas de OPERAÇÃO da corrida no painel (M5, fatia C4 — `docs/plano-m5.md` §9, N18):
+ * Rotas de OPERAÇÃO da corrida no painel (M5, fatia C4 — `docs/plano-m5.md` §9, N18; SOS — §8/C15):
  *
  *   GET  /v1/admin/trips?status=active     corridas NÃO terminais agora        → AdminTripSummary[]
  *   GET  /v1/admin/trips/:id                detalhe + linha do tempo           → AdminTripDetail
  *   POST /v1/admin/trips/:id/cancel [operacao] saída administrativa de `in_progress` (N18) → { status }
+ *   GET  /v1/admin/safety-alerts?cursor&limit  quadro `ops.sos` (§8)            → { items, nextCursor? }
  *
  * Caminhos RELATIVOS ao prefixo `/v1/admin` (aplicado em `app.ts`). Papel: `dono`/`operacao` (mesma
  * matriz das candidaturas de motorista). A MUTAÇÃO (cancelar) exige `requireCsrfToken` DEPOIS do papel —
@@ -16,7 +17,7 @@ import { z } from 'zod';
 import { requireAdminRole, requireCsrfToken } from '../hooks/require-admin.js';
 import { adminRouteRateLimit } from '../lib/admin-rate-limit.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
-import { adminCancelTrip, getTripForAdmin, listActiveTrips, type AdminTripServiceDeps } from './admin-service.js';
+import { adminCancelTrip, getTripForAdmin, listActiveTrips, listSafetyAlertsForAdminPanel, type AdminTripServiceDeps } from './admin-service.js';
 
 const ERRORS = {
   invalid_body: [400, 'Dados inválidos.'],
@@ -70,6 +71,7 @@ function readIdempotencyKey(request: FastifyRequest, reply: FastifyReply): strin
 const idParamSchema = z.object({ id: z.string().uuid() });
 const cancelBodySchema = z.object({ reason: z.string().trim().min(1).max(300) });
 const listQuerySchema = z.object({ status: z.literal('active').optional() });
+const safetyAlertListQuerySchema = z.object({ cursor: z.string().trim().min(1).max(500).optional(), limit: z.coerce.number().int().min(1).max(50).optional() });
 
 export interface AdminTripRouteSetup {
   readonly pool: Pool;
@@ -123,6 +125,21 @@ export function registerAdminTripRoutes(app: FastifyInstance, setup: AdminTripRo
       return refuse(request, reply, 'admin_trip_cancel_refused', outcome.kind);
     } catch (err) {
       return internalFailure(request, reply, err, 'admin_trip_cancel_failed_internal');
+    }
+  });
+
+  // Quadro `ops.sos` (§8/C15): o alerta já nascia em `trip_safety_alerts` desde C11+C12 (`SafetyPort`),
+  // mas faltava rota/serviço/tipo para o painel LISTAR — sem isto a tela de operação ficava sem a parte
+  // de SOS. Mesmo papel (`dono`/`operacao`) e mesma cota de leitura das outras rotas deste arquivo.
+  app.get('/safety-alerts', readOnly, async (request, reply) => {
+    const parsed = safetyAlertListQuerySchema.safeParse(request.query);
+    if (!parsed.success) return refuse(request, reply, 'admin_safety_alert_list_refused', 'invalid_body');
+    try {
+      const outcome = await listSafetyAlertsForAdminPanel(deps, parsed.data, { adminId: request.admin!.id, ipAddress: request.ip });
+      if (outcome.kind === 'validation') return refuse(request, reply, 'admin_safety_alert_list_refused', 'validation_failed', outcome.fields);
+      return ok(reply, { items: outcome.items, ...(outcome.nextCursor ? { nextCursor: outcome.nextCursor } : {}) });
+    } catch (err) {
+      return internalFailure(request, reply, err, 'admin_safety_alert_list_failed_internal');
     }
   });
 }

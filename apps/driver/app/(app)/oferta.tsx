@@ -6,6 +6,7 @@ import {
   AppShell,
   FooterActions,
   InlineAlert,
+  LoadingSkeleton,
   MockBadge,
   MoneyText,
   NetworkBanner,
@@ -25,10 +26,13 @@ import {
   declineCurrentOffer,
   expireCurrentOffer,
   forceOfferTakenForDev,
+  getRideMode,
   getServerClockOffsetMs,
+  refreshCurrentOfferFromServer,
   startNewOfferCycle,
   subscribeCurrentOffer,
 } from '../../src/ride/driverRideClient';
+import type { RideOffer } from '@vuumbora/domain/driver';
 import { OfferCountdown } from '../../src/components/ride/OfferCountdown';
 import { formatPickupDistance, formatPickupEta, formatTripDistanceRange, formatTripDurationRange } from '../../src/utils/offerFormat';
 
@@ -80,7 +84,9 @@ const REVOKED_MESSAGE: Record<'taken' | 'expired' | 'cancelled', string> = {
  * `?devEstado=` (`__DEV__`, removido do bundle de produção): força os estados que dependem do
  * servidor para a ferramenta de qualidade-tela fotografar sem esperar por um despacho real.
  * `?devSkewMs=` (`__DEV__`): desvia o relógio do MOCK (não só a conta da tela) para provar a
- * correção com um desvio real de até ±30 s.
+ * correção com um desvio real de até ±30 s. Os dois são conveniências de MOCK — em `http` (C10) a
+ * oferta vem do despacho real: a tela busca a que já está pendente (`refreshCurrentOfferFromServer`)
+ * em vez de fabricar uma.
  */
 export default function RideOfferScreen() {
   const { devEstado, devSkewMs: devSkewMsParam } = useLocalSearchParams<{ devEstado?: string; devSkewMs?: string }>();
@@ -89,17 +95,44 @@ export default function RideOfferScreen() {
   const { height: windowHeight } = useWindowDimensions();
   const compactHeight = windowHeight < SHORT_WINDOW_HEIGHT;
   const online = useNetworkStatus();
+  const rideMode = getRideMode();
 
-  // Um ciclo NOVO = uma oferta REAL nova no mock (síncrono no 1º render, não um `useEffect`, para já
-  // valer antes de qualquer toque em "Aceitar"). `ttlMs`/`clockSkewMs`/`longText` só existem para o
-  // `devEstado`/`devSkewMs` — fora de DEV, cria a oferta padrão de 15 s.
-  const [offer] = useState(() =>
-    startNewOfferCycle({
-      clockSkewMs: devSkewMs,
-      ttlMs: forcedState === 'zero' ? -1 : OFFER_TTL_S * 1000,
-      longText: forcedState === 'texto-longo',
-    }),
+  // mock: um ciclo NOVO = uma oferta REAL nova no mock (síncrono no 1º render, não um `useEffect`,
+  // para já valer antes de qualquer toque em "Aceitar"). `ttlMs`/`clockSkewMs`/`longText` só existem
+  // para o `devEstado`/`devSkewMs` — fora de DEV, cria a oferta padrão de 15 s.
+  // http: não há o que criar aqui — a oferta já existe no servidor (o despacho real a criou); o
+  // efeito abaixo busca a que está pendente.
+  const [offer, setOffer] = useState<RideOffer | null>(() =>
+    rideMode === 'mock'
+      ? startNewOfferCycle({
+          clockSkewMs: devSkewMs,
+          ttlMs: forcedState === 'zero' ? -1 : OFFER_TTL_S * 1000,
+          longText: forcedState === 'texto-longo',
+        })
+      : null,
   );
+
+  // http: busca a oferta pendente no servidor UMA vez, ao montar — sem ela, não há nada para mostrar
+  // (a notificação/deep link que traria o `offerId` direto é F06, ainda não existe). Sem oferta
+  // nenhuma (ou erro), volta ao painel: esta tela nunca inventa uma oferta para preencher a UI.
+  // `offer === null` cobre os dois momentos sem nada real a mostrar (carregando e o instante antes
+  // do `router.replace`) — ver o retorno antecipado mais abaixo.
+  useEffect(() => {
+    if (rideMode !== 'http') return undefined;
+    let active = true;
+    void refreshCurrentOfferFromServer().then((result) => {
+      if (!active) return;
+      if (result.ok && result.data) {
+        setOffer(result.data);
+      } else {
+        router.replace('/');
+      }
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só roda uma vez, no modo http.
+  }, []);
 
   const offline = forcedState === 'sem-rede' || !online;
 
@@ -119,38 +152,43 @@ export default function RideOfferScreen() {
   // (`probes/ofertaValorAcimaDoRodape.mjs`) pega antes de virar reprovação de novo.
   const tallFooter = compactHeight && acceptNetworkError;
 
-  // Corrige `expiresAt` pelo desvio medido do relógio do servidor — o MESMO instante que o mock usa
-  // para decidir expiração por baixo (`createRide`/`getServerClockOffsetMs`, `driverRideClient.ts`),
-  // nunca o `Date.now()` puro do aparelho. `useSecondsUntil` é a MESMA leitura que o `OfferCountdown`
-  // usa (por instante) — os dois nunca podem discordar sobre quando zerou.
-  const adjustedExpiresAt = new Date(Date.parse(offer.expiresAt) - getServerClockOffsetMs()).toISOString();
+  // Corrige `expiresAt` pelo desvio medido do relógio do servidor — o MESMO instante que o mock (ou,
+  // em http, a conexão de tempo real de verdade) usa para decidir expiração por baixo
+  // (`getServerClockOffsetMs`, `driverRideClient.ts`), nunca o `Date.now()` puro do aparelho.
+  // `useSecondsUntil` é a MESMA leitura que o `OfferCountdown` usa (por instante) — os dois nunca
+  // podem discordar sobre quando zerou. Sem oferta ainda (http carregando), usa "agora" — não é
+  // renderizado (ver o retorno antecipado mais abaixo), só precisa não lançar.
+  const adjustedExpiresAt = offer ? new Date(Date.parse(offer.expiresAt) - getServerClockOffsetMs()).toISOString() : new Date().toISOString();
   const secondsLeft = useSecondsUntil(Date.parse(adjustedExpiresAt));
 
   // Revogação REAL (tomada por outro motorista, expirada) chega por aqui — a mesma assinatura que o
   // despacho de verdade usaria. `?devEstado=tomada`/`expirou` só disparam o lado do MOCK (efeito
   // abaixo); a tela nunca sabe que foi um atalho de dev que causou isso.
   useEffect(() => {
+    if (!offer) return undefined;
     return subscribeCurrentOffer((event) => {
       if (event.type === 'offer.revoked' && event.offerId === offer.offerId) setRevokedReason(event.reason);
     });
-  }, [offer.offerId]);
+  }, [offer]);
 
   useEffect(() => {
+    if (!offer) return;
     if (forcedState === 'tomada') forceOfferTakenForDev();
     else if (forcedState === 'expirou') expireCurrentOffer();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só dispara pelo devEstado forçado no mount, não a cada render.
-  }, [forcedState]);
+  }, [forcedState, offer]);
 
   // M06 §5 ("contador local em zero"): o anel chega a 0 e os botões CONTINUAM ativos (o servidor é
-  // quem decide, não o relógio local) — só depois de 3 s sem resposta nenhuma a tela desiste.
-  // Nesta fatia (contra o mock) não existe o trabalho `expire_offer` rodando por fora: é o PRÓPRIO
-  // APP quem avisa o mock que o tempo acabou (`expireCurrentOffer`), e a revogação chega de volta
-  // pela MESMA assinatura de sempre — nunca um estado local paralelo.
+  // quem decide, não o relógio local) — só depois de 3 s sem resposta nenhuma a tela desiste. Em
+  // mock, não existe o trabalho `expire_offer` rodando por fora: é o PRÓPRIO APP quem avisa o mock
+  // que o tempo acabou (`expireCurrentOffer`), e a revogação chega de volta pela MESMA assinatura de
+  // sempre — nunca um estado local paralelo. Em http, `expireCurrentOffer` é no-op (o despacho real
+  // expira sozinho): o `setTimeout` é inofensivo.
   useEffect(() => {
-    if (secondsLeft > 0 || revokedReason || accepting || declining) return undefined;
+    if (!offer || secondsLeft > 0 || revokedReason || accepting || declining) return undefined;
     const timer = setTimeout(expireCurrentOffer, AUTO_EXPIRE_AFTER_ZERO_MS);
     return () => clearTimeout(timer);
-  }, [secondsLeft, revokedReason, accepting, declining]);
+  }, [offer, secondsLeft, revokedReason, accepting, declining]);
 
   const navigatedAwayRef = useRef(false);
 
@@ -208,6 +246,25 @@ export default function RideOfferScreen() {
     setDeclining(true);
     void declineCurrentOffer(); // idempotente: fecha mesmo sem esperar a confirmação do servidor
     setTimeout(() => router.replace('/'), 500);
+  }
+
+  // http: enquanto a oferta pendente não chegou do servidor (ou não existe nenhuma — o efeito acima
+  // já mandou de volta ao painel nesse caso), nada real para mostrar. Em mock isto nunca é
+  // verdadeiro (a oferta já existe desde o 1º render).
+  if (!offer) {
+    return (
+      <AppShell scroll testID="oferta-screen">
+        <View style={styles.content}>
+          <NetworkBanner testID="oferta-network-banner" />
+          <ScreenHeader title="Nova corrida" testID="oferta-header" />
+          <View style={styles.cardsBlock} testID="oferta-carregando">
+            <LoadingSkeleton variant="block" height={88} />
+            <LoadingSkeleton variant="block" height={88} />
+            <LoadingSkeleton variant="block" height={56} />
+          </View>
+        </View>
+      </AppShell>
+    );
   }
 
   return (
