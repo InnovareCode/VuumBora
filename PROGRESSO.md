@@ -4,6 +4,51 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta e estimativa por etapa: [`docs/cronograma.md`](docs/cronograma.md)** (27/11/2026; os vereditos de 30/11 não mudaram a ordem das etapas).
 
+## Estado em 03/12/2026 (tarde): a API voltou a chegar em producao
+
+**A API nao buildava no deploy desde 27/11 e ninguem sabia.** `apps/api` passou a importar
+`@vuumbora/domain` no commit `1a490e2` sem declarar a dependencia, e nenhum dos dois Dockerfiles
+copiava `packages/`. Na raiz do monorepo o npm workspaces cria o link, entao o build local **e o
+job `api` do CI** passavam limpos; dentro do Docker, onde so `apps/api` e copiado, o `tsc` morria
+com `TS2307`. Seis dias de entregas (M3, M4, M5) represadas: a producao rodava a imagem de 27/11.
+
+**Tres defeitos, uma raiz comum.** O `packages/domain` nao tem `dist/` e aponta para `.ts` cru.
+O Node, desde a 22, detecta sintaxe de modulo e reclassifica o arquivo como ESM, passando a exigir
+extensao explicita nos imports relativos — `ERR_MODULE_NOT_FOUND` antes de abrir a porta. Isso so
+aparece com o carregador NATIVO (`node dist/server.js`); com `tsx` nunca. Por isso derrubava o
+passo do `/healthz` no CI (vermelho desde 02/12) e derrubaria qualquer imagem sem contorno.
+Correcao: o estagio de build compila a raiz do `domain` para CommonJS e troca o link antes do
+runtime. **`packages/domain` ficou intocado** — Metro, Vite e os testes nao sentiram nada.
+
+**O CI ganhou o que faltava.** O job `api` compila na raiz do monorepo e por isso nunca pegaria
+essa classe de erro. Agora existe o job `docker-build`, que monta as 4 imagens do monorepo com o
+mesmo contexto do deploy, **e roda a imagem da API** — apontando para um host `.invalid` e
+exigindo ver no log a tentativa de conexao com o banco. Criterio positivo, nao mera ausencia de
+erro: se o boot mudar de forma que esse log suma, o job reprova em vez de passar calado.
+Isso fecha a diferenca entre "a imagem monta" e "a imagem sobe", que era o modo de falha caro:
+conteiner sobe, aplica migracao e so entao morre, deixando banco migrado e API fora do ar.
+
+**Deploy conferido (03/12).** `/healthz` devolve `unbilledTripsAllowed` (so existe na imagem
+nova); `GET /v1/trips/:id/receipt` responde 401 e nao 404 (codigo pos-27/11 ativo); as migracoes
+0024-0038 entraram, porque rodam no boot e falha impediria subir. `verificar-pos-deploy.mjs`:
+11 OK, 2 avisos (textos legais, conhecidos), 0 falhas — identico a linha de base tirada antes.
+A API nao piscou em nenhuma das 40 checagens durante a janela.
+
+### Achado operacional: o Easypanel NAO dispara sozinho
+
+O push para a `main` **nao** disparou o deploy — 20 minutos sem nada. O dono clicou em Deploy no
+painel e o build passou normalmente. Ou seja: **merge na main nao e deploy.** Enquanto isso nao
+mudar, toda entrega que precisa chegar em producao exige o clique. Vale conferir a configuracao
+de auto-deploy do servico `vuumbora-backend` (e tambem que o token do Easypanel nao consegue
+escrever commit status no GitHub — `404` no log, por isso nao existe sinal de fora).
+
+### Licao que custou o dia
+
+Build nao e teste, e teste verde nao e imagem que sobe. O trabalho de layout do admin
+(`dfa0352`) quebrou um teste do admin e **tres commits foram empurrados por cima sem ninguem
+olhar o CI** — a Lyra rodou typecheck e build, a Iris mediu no navegador, o Atlas rodou
+`npm run build`. Ninguem rodou a suite. Corrigido em `723d5ec`.
+
 ## Estado em 03/12/2026: padrao unico de layout no admin (L01-L03)
 
 O dono pediu que todas as telas do admin obedecessem ao mesmo padrao de espacamento, para
