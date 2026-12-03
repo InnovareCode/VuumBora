@@ -12,7 +12,6 @@ import {
   FooterActions,
   InlineAlert,
   LoadingSkeleton,
-  MapPreviewBackground,
   MockBadge,
   NetworkBanner,
   PrimaryButton,
@@ -77,9 +76,13 @@ const LONG_DESTINATION_LABEL = 'Shopping Midway Mall, Av. Bernardo Vieira';
  * do servidor ou do GPS, para a ferramenta de qualidade-tela fotografar sem precisar de nenhum dos
  * dois — mesmo padrão de `?devCenario=`/`?devEstado=` já usado na M05/M08/M12.
  *
- * Mapa real (A6, 03/12/2026) só na fase `in_progress` (M09, `RideRouteMap`) — escopo pedido pelo
- * Atlas foi só "a corrida em andamento"; M07 (`en_route`) segue com `MapPreviewBackground
- * variant="motorista"` (placeholder, fora desta fatia) e M08 (`arrived`) nunca teve mapa. C-02
+ * Mapa real (A6, 03/12/2026, ampliado no bloco 3 do mesmo dia): M07 (`en_route`) e M09
+ * (`in_progress`) usam `RideRouteMap` de verdade — a ficha M07 já previa isto ("até o C-12",
+ * `docs/fichas-de-tela/M07-a-caminho-do-embarque.md:61`, e o C-12 é exatamente este componente).
+ * M08 (`arrived`) continua **sem** mapa de propósito (D-35, ficha M08 §"sem mapa": o motorista está
+ * parado no ponto, o mapa não acrescenta nada) — nenhuma tela nova aqui. M06 (`oferta.tsx`) também
+ * continua sem mapa (decisão explícita na própria ficha: o ponto da oferta é arredondado demais e
+ * induziria o motorista a erro; "o mapa entra na M07, com o endereço exato"). C-02
  * (`BottomSheet` arrastável) também não existe em `packages/ui` ainda: o painel de baixo é um
  * `SurfaceRaised` fixo (sem gesto), mesmo substituto local já usado em `categoria.tsx` do
  * passageiro (`role.surface` + `elevation.3` + `radius.xxl` + `layout.sheetHandle{Width,Height}`).
@@ -321,7 +324,17 @@ export default function RideInProgressScreen() {
         <View style={styles.enRouteContent}>
           <NetworkBanner testID="corrida-network-banner" />
           <View style={styles.mapBlock}>
-            <MapPreviewBackground variant="motorista" style={styles.mapFill} />
+            {/* A6/bloco 3 (03/12/2026): mapa real — só o embarque (a M07 é "a caminho do
+                embarque", o destino nem entrou no mock ainda nesta fase). 1 ponto só: câmera
+                centrada, sem `fitBounds` (a ressalva de altura do cartão do topo só importa
+                quando há 2+ pontos a enquadrar). */}
+            <View style={styles.mapFill} testID="corrida-mapa">
+              <RideRouteMap
+                points={[{ id: 'pickup', coordinate: MOCK_PICKUP_POINT, color: tokens.color.map.pickup }]}
+                accessibilityLabel={`Mapa até o embarque em ${pickupAddress}`}
+                testID="corrida-mapa-mapbox"
+              />
+            </View>
             <View style={styles.topCard} testID="corrida-topo">
               <Text style={styles.topCardLabel}>Embarque</Text>
               <View style={styles.topCardRow}>

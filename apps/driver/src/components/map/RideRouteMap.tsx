@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Mapbox, { Camera, MapView, PointAnnotation } from '@rnmapbox/maps';
-import { theme } from '@vuumbora/ui';
+import Mapbox, { Camera, LineLayer, MapView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
+import { theme, tokens } from '@vuumbora/ui';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);
@@ -9,6 +9,7 @@ if (token) Mapbox.setAccessToken(token);
 const PADDING = 56;
 const SINGLE_POINT_ZOOM = 15;
 const DOT_SIZE = 16;
+const ROUTE_LINE_SOURCE_ID = 'ride-route-line';
 
 export interface RideRoutePoint {
   readonly id: string;
@@ -16,36 +17,75 @@ export interface RideRoutePoint {
   readonly color: string;
 }
 
+export interface RideRouteLinePoint {
+  readonly latitude: number;
+  readonly longitude: number;
+}
+
 export interface RideRouteMapProps {
-  /** 1+ pontos (embarque/destino) — o mapa se ajusta a todos de uma vez. */
+  /** 1+ pontos (embarque/destino, conforme a fase) — o mapa se ajusta a todos de uma vez. */
   readonly points: readonly RideRoutePoint[];
+  /**
+   * Traço da rota (polilinha JÁ decodificada por quem chama), puramente decorativo sobre o mapa
+   * real — nunca resultado de uma chamada a Directions/Matrix feita por este componente (§2.10.1).
+   * `undefined`/menos de 2 pontos: nenhum traço, só os `points`.
+   */
+  readonly routeLine?: readonly RideRouteLinePoint[] | undefined;
   /** Descreve o que o mapa mostra DE VERDADE — nunca "ilustrativo": o mapa é real (A6). */
   readonly accessibilityLabel: string;
+  /**
+   * Canto do logo + "i" de atribuição do Mapbox (sempre visível, nunca removido — exigência do
+   * provedor). Padrão `'bottom-left'`: livre na maioria das telas. `'top-right'`: pra quando o
+   * rodapé do mapa já tem conteúdo de ponta a ponta.
+   */
+  readonly attributionCorner?: 'bottom-left' | 'top-right';
+  /**
+   * Folga, em pontos, entre o conteúdo (pinos + rota) e cada borda do mapa ao enquadrar. Padrão:
+   * `PADDING` nos quatro lados. Quem desenha cartões POR CIMA do mapa passa a altura real deles —
+   * senão o enquadramento usa a caixa inteira e os pontos das pontas nascem embaixo dos cartões.
+   */
+  readonly fitPadding?: { readonly top: number; readonly bottom: number; readonly left: number; readonly right: number } | undefined;
   readonly testID?: string;
 }
 
-function boundsFor(points: readonly RideRoutePoint[]) {
-  const lats = points.map((point) => point.coordinate.latitude);
-  const lngs = points.map((point) => point.coordinate.longitude);
+function boundsFor(points: readonly RideRoutePoint[], line: readonly RideRouteLinePoint[], padding: RideRouteMapProps['fitPadding']) {
+  const coords = [...points.map((point) => point.coordinate), ...line];
+  const lats = coords.map((coord) => coord.latitude);
+  const lngs = coords.map((coord) => coord.longitude);
   return {
     ne: [Math.max(...lngs), Math.max(...lats)] as [number, number],
     sw: [Math.min(...lngs), Math.min(...lats)] as [number, number],
-    paddingLeft: PADDING,
-    paddingRight: PADDING,
-    paddingTop: PADDING,
-    paddingBottom: PADDING,
+    paddingLeft: padding?.left ?? PADDING,
+    paddingRight: padding?.right ?? PADDING,
+    paddingTop: padding?.top ?? PADDING,
+    paddingBottom: padding?.bottom ?? PADDING,
+  };
+}
+
+function lineStringFrom(line: readonly RideRouteLinePoint[]) {
+  return {
+    type: 'Feature' as const,
+    properties: {},
+    geometry: {
+      type: 'LineString' as const,
+      coordinates: line.map((point) => [point.longitude, point.latitude] as [number, number]),
+    },
   };
 }
 
 /**
- * Mapa real (Mapbox) da corrida em andamento (M09, A6, 03/12/2026) — substitui a ausência total
- * de mapa que a fase `in_progress` de `corrida.tsx` tinha (só um cartão de texto). Os pontos vêm
- * de `MOCK_PICKUP_POINT`/`MOCK_DESTINATION_POINT` (mesma corrida de demonstração do resto da
- * tela, já com `MockBadge "corrida de demonstração"`) — o mapa em si é infraestrutura real, só os
- * DADOS da corrida é que são mock enquanto não há `DriverTripPort` ligado a um backend de verdade.
+ * Mapa real (Mapbox) das fases de `/corrida` do motorista (A6, 03/12/2026; ampliado em bloco 3 do
+ * mesmo dia para a M07 "a caminho do embarque" — até então `MapPreviewBackground` ilustrativo,
+ * "até o C-12" segundo a ficha, e o C-12 já existe). Mostra só pontos REAIS (embarque/destino do
+ * mock tipado pelo contrato, ver `corrida.tsx`) — nunca a posição do próprio motorista (sem
+ * `locationPort` neste app ainda).
+ *
+ * Mesmo design de `apps/passenger/src/components/ride/RideRouteMap.tsx` (cópia local, não
+ * compartilhada — ver `[[project_a6_mapa_real_corrida_e_destino]]` do porquê), mantido IDÊNTICO
+ * para os dois apps resolverem os mesmos bugs juntos no futuro.
  */
-export const RideRouteMap = memo(function RideRouteMap({ points, accessibilityLabel, testID }: RideRouteMapProps) {
-  if (!token || points.length === 0) {
+export const RideRouteMap = memo(function RideRouteMap({ points, routeLine, accessibilityLabel, attributionCorner = 'bottom-left', fitPadding, testID }: RideRouteMapProps) {
+  if (!token) {
     return (
       <View style={styles.fallback} accessibilityRole="image" accessibilityLabel={accessibilityLabel} testID={testID}>
         <Text style={styles.fallbackText}>Mapa indisponível</Text>
@@ -53,16 +93,36 @@ export const RideRouteMap = memo(function RideRouteMap({ points, accessibilityLa
     );
   }
 
-  const first = points[0]!;
+  // `points` pode chegar vazio por um instante — mostra o mapa mesmo assim, sem `Camera` até
+  // haver algo pra enquadrar (nunca um centro inventado; ver aprendizado do passageiro, mesmo dia:
+  // um mapa sem nenhum ponto NÃO fica "quase vazio", fica o oceano em [0,0]).
+  const first = points[0];
+  const hasLine = (routeLine?.length ?? 0) > 1;
 
   return (
     <View style={styles.root} accessibilityRole="image" accessibilityLabel={accessibilityLabel} testID={testID}>
-      <MapView style={styles.map} styleURL={Mapbox.StyleURL.Dark} scaleBarEnabled={false} pitchEnabled={false}>
-        {points.length > 1 ? (
-          <Camera bounds={boundsFor(points)} animationDuration={0} />
-        ) : (
+      <MapView
+        style={styles.map}
+        styleURL={Mapbox.StyleURL.Dark}
+        scaleBarEnabled={false}
+        pitchEnabled={false}
+        logoPosition={attributionCorner === 'top-right' ? { top: 8, right: 40 } : { bottom: 8, left: 8 }}
+        attributionPosition={attributionCorner === 'top-right' ? { top: 8, right: 8 } : { bottom: 8, left: 40 }}
+      >
+        {points.length > 1 || hasLine ? (
+          <Camera bounds={boundsFor(points, hasLine ? routeLine! : [], fitPadding)} animationDuration={0} />
+        ) : first ? (
           <Camera centerCoordinate={[first.coordinate.longitude, first.coordinate.latitude]} zoomLevel={SINGLE_POINT_ZOOM} animationDuration={0} />
-        )}
+        ) : null}
+        {hasLine ? (
+          <ShapeSource id={ROUTE_LINE_SOURCE_ID} shape={lineStringFrom(routeLine!)}>
+            <LineLayer
+              id={`${ROUTE_LINE_SOURCE_ID}-casing`}
+              style={{ lineColor: tokens.color.map.balloon, lineWidth: 10, lineCap: 'round', lineJoin: 'round', lineOpacity: 0.6 }}
+            />
+            <LineLayer id={`${ROUTE_LINE_SOURCE_ID}-main`} style={{ lineColor: tokens.color.map.route, lineWidth: 5, lineCap: 'round', lineJoin: 'round' }} />
+          </ShapeSource>
+        ) : null}
         {points.map((point) => (
           <PointAnnotation key={point.id} id={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]}>
             <View style={[styles.dot, { backgroundColor: point.color }]} />
