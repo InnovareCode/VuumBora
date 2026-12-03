@@ -496,3 +496,26 @@ passar o ambiente selecionado em vez do carimbado no estorno. Cada um tem de que
 Várias instâncias da API: o `NOTIFY` já resolve a invalidação; os limites em memória (`geo-budget`, Matrix por
 minuto) passam a valer por instância — mover para o banco ou Redis. Muitos segredos por motorista: considerar
 KMS com chave por envelope. Nada disso é necessário para Natal no lançamento.
+
+---
+
+## Adendo do Atlas — 03/12/2026, decisão CP1a e o limite do gatilho
+
+O dono decidiu que **ligar e desligar categoria fica no painel** (CP1a, contra a minha
+recomendação). A proteção do D-08/D-09 mudou de camada em vez de desaparecer: a 0040 ganhou
+`legal_clearance_required` nas três categorias bloqueadas, e ligar uma delas é recusado até existir
+`legal_cleared_at`. A liberação é definitiva e o gatilho exige que `legal_cleared_by` aponte para um
+admin de papel `dono` com acesso ativo — `42501`, com nome de restrição próprio.
+
+**O limite, declarado em vez de escondido.** O banco não sabe quem está autenticado: ele consegue
+provar que o id gravado **é** de um dono ativo, mas não que é o dono que está na sessão. É a mesma
+limitação que `platform_fee_versions.created_by` já tem, e o projeto a aceitou ali.
+
+**Por isso, obrigatório na rota (Vega):** `legal_cleared_by` vem **da sessão autenticada**, nunca do
+corpo da requisição. Se a rota aceitar esse campo do cliente, um `operacao` que conheça o UUID de um
+dono concede a liberação sozinho, e as duas camadas caem juntas. O teste de integração desta rota tem
+de incluir: `operacao` mandando o id de um `dono` no corpo recebe 403, não 200.
+
+**E a trava não é só para o lançamento.** Depois do parecer, o registro datado de quem liberou e
+quando é o que diferencia "o dono liberou depois do parecer jurídico" de "alguém ligou e ninguém sabe
+quando" — é prova, não burocracia.
