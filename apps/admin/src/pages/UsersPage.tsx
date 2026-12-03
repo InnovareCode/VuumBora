@@ -4,6 +4,7 @@ import { useAdminUsers, type RoleFilter } from '../hooks/useAdminUsers';
 import { useAuth } from '../context/AuthContext';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestState';
 import { PageHeader } from '../components/PageHeader';
+import { Page } from '../components/layout/Page';
 import { FilterTabs, filterTabId } from '../components/FilterTabs';
 import { ROLE_LABEL } from '../lib/roleLabel';
 import { formatDateTime } from '../lib/format';
@@ -41,41 +42,44 @@ export function UsersPage() {
   const empty = !loading && !error && items.length === 0;
 
   return (
-    <section>
-      <PageHeader
-        icon={Users}
-        title="Usuários"
-        description="Contas do painel administrativo e os papéis de cada uma."
-        className="mb-6"
-        actions={
-          <button
-            type="button"
-            onClick={() => setOpen({ kind: 'create' })}
-            className="flex min-h-11 items-center gap-2 rounded-pill bg-cta px-5 py-2.5 text-small font-bold text-on-cta outline-none transition-colors hover:bg-cta-pressed focus-visible:ring-2 focus-visible:ring-info"
-          >
-            <UserPlus className="h-4 w-4" aria-hidden="true" />
-            Criar usuário
-          </button>
-        }
-      />
+    <Page
+      width="list"
+      header={
+        <PageHeader
+          icon={Users}
+          title="Usuários"
+          description="Contas do painel administrativo e os papéis de cada uma."
+          actions={
+            <button
+              type="button"
+              onClick={() => setOpen({ kind: 'create' })}
+              className="flex min-h-11 items-center gap-2 rounded-pill bg-cta px-5 py-2.5 text-small font-bold text-on-cta outline-none transition-colors hover:bg-cta-pressed focus-visible:ring-2 focus-visible:ring-info"
+            >
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              Criar usuário
+            </button>
+          }
+        />
+      }
+      toolbar={
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <FilterTabs label="Filtrar por papel" options={TABS} value={role} onChange={setRole} idPrefix={idPrefix} panelId={panelId} />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <FilterTabs label="Filtrar por papel" options={TABS} value={role} onChange={setRole} idPrefix={idPrefix} panelId={panelId} />
-
-        {/* O rótulo inteiro é o alvo (44 px de altura), não só a caixinha — mas o anel vai no
-            PRÓPRIO checkbox (é ele que recebe o foco de verdade; um anel só no `label` via
-            `has-[:focus-visible]` não é visível no retângulo do elemento focado). */}
-        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg pr-1 text-small font-medium text-text-secondary">
-          <input
-            type="checkbox"
-            checked={includeDeactivated}
-            onChange={(e) => setIncludeDeactivated(e.target.checked)}
-            className="h-5 w-5 cursor-pointer accent-cta outline-none focus-visible:ring-2 focus-visible:ring-info focus-visible:ring-offset-2"
-          />
-          Ver desativados
-        </label>
-      </div>
-
+          {/* O rótulo inteiro é o alvo (44 px de altura), não só a caixinha — mas o anel vai no
+              PRÓPRIO checkbox (é ele que recebe o foco de verdade; um anel só no `label` via
+              `has-[:focus-visible]` não é visível no retângulo do elemento focado). */}
+          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg pr-1 text-small font-medium text-text-secondary">
+            <input
+              type="checkbox"
+              checked={includeDeactivated}
+              onChange={(e) => setIncludeDeactivated(e.target.checked)}
+              className="h-5 w-5 cursor-pointer accent-cta outline-none focus-visible:ring-2 focus-visible:ring-info focus-visible:ring-offset-2"
+            />
+            Ver desativados
+          </label>
+        </div>
+      }
+    >
       <div role="tabpanel" id={panelId} aria-labelledby={filterTabId(idPrefix, role)} tabIndex={loading || empty ? 0 : undefined} className="rounded-xxl">
         {loading ? <LoadingState label="Carregando usuários…" /> : null}
         {!loading && error ? <ErrorState message={error} onRetry={reload} /> : null}
@@ -175,7 +179,7 @@ export function UsersPage() {
           }}
         />
       )}
-    </section>
+    </Page>
   );
 }
 

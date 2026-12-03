@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Clock } from 'lucide-react';
 import { errorMessage, type ApiError } from '../api';
 import { useCountdown } from '../hooks/useCountdown';
+import { StandaloneFrame } from './layout/StandaloneFrame';
 
 function explain(problem: ApiError | null): string {
   switch (problem?.kind) {
@@ -38,13 +39,13 @@ export function SessionUnavailable({ problem, onRetry }: { readonly problem: Api
   }, []);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-screen p-6">
+    <StandaloneFrame variant="center">
       <div
         role="alert"
         className={
           mismatch
-            ? 'w-full max-w-md space-y-3 rounded-xxl border border-danger/30 bg-danger-fill p-6 text-text'
-            : 'w-full max-w-md space-y-3 rounded-xxl border border-warning/40 bg-warning/10 p-6 text-text'
+            ? 'space-y-3 rounded-xxl border border-danger/30 bg-danger-fill p-6 text-text'
+            : 'space-y-3 rounded-xxl border border-warning/40 bg-warning/10 p-6 text-text'
         }
       >
         <div className="flex items-center gap-2.5">
@@ -84,6 +85,6 @@ export function SessionUnavailable({ problem, onRetry }: { readonly problem: Api
           Tentar de novo
         </button>
       </div>
-    </div>
+    </StandaloneFrame>
   );
 }

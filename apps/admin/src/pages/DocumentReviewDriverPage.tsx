@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { Ban, X } from 'lucide-react';
 import { useAdminDriverDetail } from '../hooks/useAdminDriverDetail';
 import { useAuth } from '../context/AuthContext';
@@ -10,6 +10,9 @@ import { DriverRegistrationPanel } from '../components/documents/DriverRegistrat
 import { ApproveDocumentDialog } from '../components/documents/ApproveDocumentDialog';
 import { RejectDocumentDialog } from '../components/documents/RejectDocumentDialog';
 import { SuspendDriverDialog } from '../components/documents/SuspendDriverDialog';
+import { PageHeader } from '../components/PageHeader';
+import { Page } from '../components/layout/Page';
+import { PageSection } from '../components/layout/PageSection';
 import { canReviewDocuments } from '../lib/permissions';
 import { formatDateTime } from '../lib/format';
 import type { AdminDriverDocument, DocumentDecision } from '../api';
@@ -98,21 +101,36 @@ export function DocumentReviewDriverPage() {
   }
 
   return (
-    <section>
-      <Link
-        to="/document-reviews"
-        className="mb-4 inline-flex min-h-11 items-center gap-1 rounded-sm text-small text-text-secondary outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-info"
-      >
-        ← Voltar para a fila
-      </Link>
-
+    <Page
+      width="detail"
+      back={{ to: '/document-reviews', label: 'Voltar para a fila' }}
+      header={
+        <PageHeader
+          title={data ? data.fullName : 'Motorista'}
+          badge={data && <VerificationStatusPill status={data.status} />}
+          description={data?.email}
+          actions={
+            data && canDecide && data.status !== 'suspended' ? (
+              <button
+                type="button"
+                onClick={() => setOpen({ kind: 'suspend' })}
+                className="flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-pill border border-danger/40 px-4 py-2.5 text-small font-bold text-danger outline-none transition-colors hover:bg-danger-fill hover:text-white focus-visible:ring-2 focus-visible:ring-info"
+              >
+                <Ban className="h-4 w-4" aria-hidden="true" />
+                Suspender motorista
+              </button>
+            ) : null
+          }
+        />
+      }
+    >
       {notice && (
         <div
           role="status"
           className={
             notice.tone === 'success'
-              ? 'mb-5 flex items-start justify-between gap-3 rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-small text-text'
-              : 'mb-5 flex items-start justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-small text-text'
+              ? 'flex items-start justify-between gap-3 rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-small text-text'
+              : 'flex items-start justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-small text-text'
           }
         >
           <span>{notice.text}</span>
@@ -128,7 +146,7 @@ export function DocumentReviewDriverPage() {
       )}
 
       {refreshError && (
-        <p role="alert" className="mb-5 rounded-xl border border-danger/30 bg-danger-fill px-4 py-3 text-small text-text">
+        <p role="alert" className="rounded-xl border border-danger/30 bg-danger-fill px-4 py-3 text-small text-text">
           A decisão foi registrada, mas não foi possível atualizar a tela: {refreshError}{' '}
           <button type="button" onClick={() => void reload()} className="font-bold underline outline-none focus-visible:ring-2 focus-visible:ring-info">
             Atualizar
@@ -146,58 +164,37 @@ export function DocumentReviewDriverPage() {
       {!loading && !error && !data ? <EmptyState title="Motorista não encontrado" /> : null}
 
       {!loading && !error && data ? (
-        <div aria-busy={refreshing || undefined}>
-          <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-3">
-                <h1 className="break-words text-title font-bold tracking-tight text-text sm:text-heading">{data.fullName}</h1>
-                <VerificationStatusPill status={data.status} />
-              </div>
-              <p className="mt-1 break-all text-small text-text-secondary">{data.email}</p>
-            </div>
-            {canDecide && data.status !== 'suspended' ? (
-              <button
-                type="button"
-                onClick={() => setOpen({ kind: 'suspend' })}
-                className="flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-pill border border-danger/40 px-4 py-2.5 text-small font-bold text-danger outline-none transition-colors hover:bg-danger-fill hover:text-white focus-visible:ring-2 focus-visible:ring-info"
-              >
-                <Ban className="h-4 w-4" aria-hidden="true" />
-                Suspender motorista
-              </button>
-            ) : null}
-          </header>
-
+        <div aria-busy={refreshing || undefined} className="flex flex-col gap-(--admin-gap-section)">
           {data.suspension ? (
-            <div ref={suspensionRef} tabIndex={-1} className="mb-6 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-small text-text outline-none focus-visible:ring-2 focus-visible:ring-info">
+            <div ref={suspensionRef} tabIndex={-1} className="rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-small text-text outline-none focus-visible:ring-2 focus-visible:ring-info">
               <p className="font-semibold">Suspenso em {formatDateTime(data.suspension.suspendedAt)}.</p>
               <p className="mt-0.5 text-text-secondary">Motivo: {data.suspension.reason}</p>
             </div>
           ) : null}
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px]">
-            <section aria-labelledby="driver-documents-title" className="min-w-0">
-              <h2 id="driver-documents-title" className="mb-3 text-subtitle font-bold text-text">
-                Documentos <span className="font-medium text-text-muted">({data.documents.length})</span>
-              </h2>
-              {data.documents.length === 0 ? (
-                <EmptyState title="Nenhum documento enviado" hint="Os documentos aparecem aqui quando o motorista envia pelo app." />
-              ) : (
-                <div className="flex flex-col gap-4">
-                  {data.documents.map((document) => (
-                    <DriverDocumentCard
-                      key={document.documentId}
-                      document={document}
-                      driverName={data.fullName}
-                      highlighted={document.documentId === requestedDocumentId}
-                      canDecide={canDecide}
-                      focusTick={focusTarget?.documentId === document.documentId ? focusTarget.tick : 0}
-                      onDecide={onDecide}
-                      onForbidden={revokeAccess}
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
+            <div className="min-w-0">
+              <PageSection title={`Documentos (${data.documents.length})`}>
+                {data.documents.length === 0 ? (
+                  <EmptyState title="Nenhum documento enviado" hint="Os documentos aparecem aqui quando o motorista envia pelo app." />
+                ) : (
+                  <div className="flex flex-col gap-4">
+                    {data.documents.map((document) => (
+                      <DriverDocumentCard
+                        key={document.documentId}
+                        document={document}
+                        driverName={data.fullName}
+                        highlighted={document.documentId === requestedDocumentId}
+                        canDecide={canDecide}
+                        focusTick={focusTarget?.documentId === document.documentId ? focusTarget.tick : 0}
+                        onDecide={onDecide}
+                        onForbidden={revokeAccess}
+                      />
+                    ))}
+                  </div>
+                )}
+              </PageSection>
+            </div>
 
             {/* No desktop, o cadastro acompanha a rolagem: o revisor confere o arquivo de baixo da lista contra o CPF
                 e a CNH sem subir a página. `self-start`, senão o item da grade estica e o sticky não tem para onde ir. */}
@@ -242,6 +239,6 @@ export function DocumentReviewDriverPage() {
           onClose={() => setOpen(null)}
         />
       ) : null}
-    </section>
+    </Page>
   );
 }

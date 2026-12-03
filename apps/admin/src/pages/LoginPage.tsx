@@ -1,9 +1,7 @@
 import { useCallback, useId, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, KeyRound, Lock, Mail, UserCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useApi } from '../context/ApiContext';
-import { DemoModeBanner } from '../components/DemoModeBanner';
-import { AuthSplitLayout } from '../components/auth/AuthSplitLayout';
+import { StandaloneFrame } from '../components/layout/StandaloneFrame';
 import { LabeledIconInput } from '../components/auth/LabeledIconInput';
 import { AuthAlert } from '../components/auth/AuthAlert';
 import { TwoFactorAlert } from '../components/auth/TwoFactorAlert';
@@ -180,37 +178,31 @@ type Stage =
  * em storage, URL ou contexto global — e some quando o componente desmonta.
  */
 export function LoginPage() {
-  const api = useApi();
   const { acceptSession } = useAuth();
   const [stage, setStage] = useState<Stage>({ name: 'credentials', notice: null });
-
 
   const backToCredentials = useCallback((message?: string) => {
     setStage({ name: 'credentials', notice: message ?? null });
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col bg-screen">
-      {api.mode === 'mock' ? <DemoModeBanner /> : null}
-
-      <AuthSplitLayout
-        heroTitle="Acesso restrito à equipe VuumBora"
-        heroSubtitle="Entre com sua conta de administrador para acompanhar e gerenciar o pré-cadastro de motoristas."
-        heroFeatures={HERO_FEATURES}
-      >
-        {stage.name === 'credentials' && (
-          <CredentialsStep
-            notice={stage.notice}
-            onChallenge={(name, challenge) => setStage({ name, challenge })}
-          />
-        )}
-        {stage.name === 'second_factor_required' && (
-          <SecondFactorStep challenge={stage.challenge} onSuccess={acceptSession} onBackToCredentials={backToCredentials} />
-        )}
-        {stage.name === 'enrollment_required' && (
-          <EnrollmentStep challenge={stage.challenge} onDone={acceptSession} onBackToCredentials={backToCredentials} />
-        )}
-      </AuthSplitLayout>
-    </div>
+    <StandaloneFrame
+      variant="split"
+      hero={{
+        heroTitle: 'Acesso restrito à equipe VuumBora',
+        heroSubtitle: 'Entre com sua conta de administrador para acompanhar e gerenciar o pré-cadastro de motoristas.',
+        heroFeatures: HERO_FEATURES,
+      }}
+    >
+      {stage.name === 'credentials' && (
+        <CredentialsStep notice={stage.notice} onChallenge={(name, challenge) => setStage({ name, challenge })} />
+      )}
+      {stage.name === 'second_factor_required' && (
+        <SecondFactorStep challenge={stage.challenge} onSuccess={acceptSession} onBackToCredentials={backToCredentials} />
+      )}
+      {stage.name === 'enrollment_required' && (
+        <EnrollmentStep challenge={stage.challenge} onDone={acceptSession} onBackToCredentials={backToCredentials} />
+      )}
+    </StandaloneFrame>
   );
 }

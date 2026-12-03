@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Mail } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
+import { Page } from '../components/layout/Page';
 import { ErrorState, LoadingState } from '../components/RequestState';
 import { DeliverabilityNotice } from '../components/email/DeliverabilityNotice';
 import { EmailSettingsForm } from '../components/email/EmailSettingsForm';
@@ -21,13 +22,16 @@ export function EmailSettingsPage() {
   const [dirty, setDirty] = useState(false);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader
-        title="E-mail"
-        icon={Mail}
-        description="Servidor SMTP que envia os e-mails do VuumBora, como a verificação de e-mail e a recuperação de senha."
-      />
-
+    <Page
+      width="form"
+      header={
+        <PageHeader
+          title="E-mail"
+          icon={Mail}
+          description="Servidor SMTP que envia os e-mails do VuumBora, como a verificação de e-mail e a recuperação de senha."
+        />
+      }
+    >
       {state.status === 'loading' && <LoadingState label="Carregando…" />}
       {state.status === 'error' && <ErrorState message={errorMessage(state.error)} onRetry={retry} />}
 
@@ -46,6 +50,6 @@ export function EmailSettingsPage() {
           <DeliverabilityNotice />
         </>
       )}
-    </div>
+    </Page>
   );
 }

@@ -63,6 +63,13 @@ if (raw.layout) {
     lines.push(`  --layout-${kebab(key)}: ${token.$value};`);
   }
 }
+// `layoutDesktop` (docs/padrao-layout-admin.md §4.1): grupo exclusivo do admin, emitido só aqui —
+// `packages/tokens` só lê os grupos que nomeia (não inclui este), então nenhum app React Native o enxerga.
+if (raw.layoutDesktop) {
+  for (const [key, token] of Object.entries(raw.layoutDesktop)) {
+    lines.push(`  --layout-desktop-${kebab(key)}: ${token.$value};`);
+  }
+}
 
 // Família web: um único nome real de fonte (Google Fonts), peso via
 // --font-weight-*. Ver nota de topo.

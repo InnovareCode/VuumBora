@@ -4,6 +4,7 @@ import { AlarmClock, FileCheck2 } from 'lucide-react';
 import { useDocumentReviewQueue } from '../hooks/useDocumentReviewQueue';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestState';
 import { PageHeader } from '../components/PageHeader';
+import { Page } from '../components/layout/Page';
 import { FilterTabs, filterTabId } from '../components/FilterTabs';
 import { DocumentStatusPill } from '../components/documents/DocumentStatusPills';
 import { formatDateTime } from '../lib/format';
@@ -35,36 +36,40 @@ export function DocumentReviewQueuePage() {
   const panelId = `${idPrefix}-panel`;
 
   return (
-    <section>
-      <PageHeader
-        icon={FileCheck2}
-        title="Documentos"
-        description="Confira os documentos enviados pelos motoristas, do mais antigo para o mais novo."
-        className="mb-6"
-      />
-
-      {/* Mesmo padrão completo do pré-cadastro e dos usuários: uma aba no Tab, setas só movem o foco (trocar a
-          situação chama a API), conteúdo num `tabpanel` rotulado pela aba ativa. */}
-      <FilterTabs
-        label="Filtrar documentos por situação"
-        options={TABS}
-        value={status}
-        onChange={setStatus}
-        idPrefix={idPrefix}
-        panelId={panelId}
-        className="mb-4"
-      />
-
-      {/* Sem nada focável dentro (carregando, vazio, erro sem "tentar de novo"), o próprio painel entra no Tab. */}
+    <Page
+      width="list"
+      header={
+        <PageHeader
+          icon={FileCheck2}
+          title="Documentos"
+          description="Confira os documentos enviados pelos motoristas, do mais antigo para o mais novo."
+        />
+      }
+      toolbar={
+        // Mesmo padrão completo do pré-cadastro e dos usuários: uma aba no Tab, setas só movem o foco (trocar a
+        // situação chama a API), conteúdo num `tabpanel` rotulado pela aba ativa.
+        <FilterTabs
+          label="Filtrar documentos por situação"
+          options={TABS}
+          value={status}
+          onChange={setStatus}
+          idPrefix={idPrefix}
+          panelId={panelId}
+        />
+      }
+    >
+      {/* Sem nada focável dentro (carregando, vazio, erro sem "tentar de novo"), o próprio painel entra no Tab.
+          O aviso de prazo vencido é mais uma seção deste painel — mesmo vão de seção que o resto da tela, não
+          uma margem própria. */}
       <div
         role="tabpanel"
         id={panelId}
         aria-labelledby={filterTabId(idPrefix, status)}
         tabIndex={loading || empty || (error && errorKind === 'forbidden') ? 0 : undefined}
-        className="rounded-xxl"
+        className="flex flex-col gap-(--admin-gap-section) rounded-xxl"
       >
         {!loading && !error && overdueCount > 0 ? (
-          <p className="mb-4 flex items-start gap-2 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-small font-semibold text-text">
+          <p className="flex items-start gap-2 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-small font-semibold text-text">
             <AlarmClock className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
             {overdueCount === 1
               ? '1 documento desta lista passou do prazo de análise.'
@@ -78,7 +83,7 @@ export function DocumentReviewQueuePage() {
         {empty ? <EmptyState title={tab.empty} hint="Troque o filtro para ver outras situações." /> : null}
 
         {!loading && !error && items.length > 0 ? (
-          <>
+          <div>
             {/* `relative`: a legenda `sr-only` (absoluta) fica presa a este contêiner, não alarga a página. */}
             <div className="relative overflow-x-auto rounded-xxl border border-border bg-surface">
               <table className="w-full text-left text-small">
@@ -118,10 +123,10 @@ export function DocumentReviewQueuePage() {
                 </button>
               </div>
             ) : null}
-          </>
+          </div>
         ) : null}
       </div>
-    </section>
+    </Page>
   );
 }
 

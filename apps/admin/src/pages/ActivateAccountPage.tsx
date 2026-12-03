@@ -3,8 +3,7 @@ import { Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck, UserCheck } from 'lucid
 import { Link, useNavigate } from 'react-router-dom';
 import { useApi } from '../context/ApiContext';
 import { useAuth } from '../context/AuthContext';
-import { DemoModeBanner } from '../components/DemoModeBanner';
-import { AuthSplitLayout } from '../components/auth/AuthSplitLayout';
+import { StandaloneFrame } from '../components/layout/StandaloneFrame';
 import { LabeledIconInput } from '../components/auth/LabeledIconInput';
 import { ActivationField, isPlausibleActivation } from '../components/auth/CodeField';
 import { AuthAlert } from '../components/auth/AuthAlert';
@@ -91,10 +90,14 @@ export function ActivateAccountPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-screen">
-      {api.mode === 'mock' ? <DemoModeBanner /> : null}
-
-      <AuthSplitLayout heroTitle="Defina sua senha de acesso" heroSubtitle="Use o código de ativação que lhe foi entregue para criar sua senha." heroFeatures={HERO_FEATURES}>
+    <StandaloneFrame
+      variant="split"
+      hero={{
+        heroTitle: 'Defina sua senha de acesso',
+        heroSubtitle: 'Use o código de ativação que lhe foi entregue para criar sua senha.',
+        heroFeatures: HERO_FEATURES,
+      }}
+    >
         {phase.name === 'form' && (
           <>
             <div className="mb-8 space-y-2 text-left">
@@ -240,7 +243,6 @@ export function ActivateAccountPage() {
             </Link>
           </div>
         )}
-      </AuthSplitLayout>
-    </div>
+    </StandaloneFrame>
   );
 }

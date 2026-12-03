@@ -259,9 +259,15 @@ interface StandaloneFrameProps {
 
 ### 5.4 Ajustes em peças existentes
 
-- **`AppShell`:** `<main>` passa a `px-[--admin-gutter] pt-[--admin-gutter] pb-[--admin-page-end]` (ou um
+- **`AppShell`:** `<main>` passa a `px-(--admin-gutter) pt-(--admin-gutter) pb-(--admin-page-end)` (ou um
   `@utility` equivalente); a barra superior usa o mesmo `--admin-gutter`; a sidebar usa
-  `w-[--layout-desktop-sidebar-width]`.
+  `w-(--layout-desktop-sidebar-width)`.
+
+  > ⚠️ **Parênteses, não colchetes.** No Tailwind v4 (4.3.5, o desta instalação) `px-[--admin-gutter]` gera
+  > `padding-inline:--admin-gutter` — CSS **inválido**, que o navegador ignora em silêncio. `typecheck` e
+  > `build` passam limpos; a tela sai sem padding nenhum. Para referenciar uma custom property use
+  > `px-(--var)`. A primeira versão desta spec trazia a forma errada; a Lyra pegou medindo no navegador
+  > (03/12/2026), não lendo o CSS.
 - **`PageHeader`:** ganha `badge?: ReactNode` (ao lado do título, para `StatusPill`), o que permite aos dois
   detalhes usarem o cabeçalho padrão em vez de cabeçalho próprio. O `className` deixa de ser usado para margem.
 - **CSS Modules em página:** proibidos. O `DriverApplicationDetailPage.module.css` é migrado para Tailwind e apagado.

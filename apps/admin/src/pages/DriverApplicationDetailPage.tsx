@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useState, type ReactNode } from 'react';
+import { useParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { useDriverApplicationDetail } from '../hooks/useDriverApplicationDetail';
 import { useAuth } from '../context/AuthContext';
@@ -8,9 +8,10 @@ import { StatusPill } from '../components/StatusPill';
 import { CopyButton } from '../components/CopyButton';
 import { DecisionActions } from '../components/DecisionActions';
 import { DecisionRecord } from '../components/DecisionRecord';
+import { PageHeader } from '../components/PageHeader';
+import { Page } from '../components/layout/Page';
 import { canDecideDriverApplications } from '../lib/permissions';
 import { formatDateTime, formatTristate } from '../lib/format';
-import styles from './DriverApplicationDetailPage.module.css';
 
 export function DriverApplicationDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -22,15 +23,21 @@ export function DriverApplicationDetailPage() {
   const [conflictNotice, setConflictNotice] = useState<string | null>(null);
 
   return (
-    <section>
-      <Link className={styles['back']} to="/driver-applications">
-        ← Voltar para a lista
-      </Link>
-
+    <Page
+      width="detail"
+      back={{ to: '/driver-applications', label: 'Voltar para a lista' }}
+      header={
+        <PageHeader
+          title={data ? data.name : 'Candidatura de motorista'}
+          badge={data && <StatusPill status={data.status} />}
+          description={data && `Candidatura recebida em ${formatDateTime(data.createdAt)} · origem: ${data.source}`}
+        />
+      }
+    >
       {conflictNotice && (
         <div
           role="alert"
-          className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-small text-text"
+          className="flex items-start justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-small text-text"
         >
           <span>{conflictNotice}</span>
           <button
@@ -44,82 +51,69 @@ export function DriverApplicationDetailPage() {
         </div>
       )}
 
-      {/* Sem dados (carregando, erro, não encontrada) a tela ainda precisa de um título: o `<h1>` com o nome só vem depois. */}
-      {!data ? <h1 className="sr-only">Candidatura de motorista</h1> : null}
       {loading ? <LoadingState label="Carregando candidatura…" /> : null}
       {!loading && error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!loading && !error && !data ? <EmptyState title="Candidatura não encontrada" /> : null}
 
       {!loading && !error && data ? (
         <>
-          <div className={styles['header']}>
-            <h1 className={styles['name']}>{data.name}</h1>
-            <StatusPill status={data.status} />
-          </div>
-          <p className={styles['meta']}>
-            Candidatura recebida em {formatDateTime(data.createdAt)} · origem: {data.source}
-          </p>
-
           {data.status === 'pending' && canDecideDriverApplications(admin?.role) ? (
-            <div className="mb-6">
-              <DecisionActions
-                applicationId={data.id}
-                applicantName={data.name}
-                onDecided={() => {
-                  setConflictNotice(null);
-                  void reload();
-                }}
-                onConflict={() => {
-                  setConflictNotice(
-                    'Esta candidatura já foi decidida (por você ou por outra pessoa) enquanto a confirmação estava em andamento. A situação atual está abaixo.',
-                  );
-                  void reload();
-                }}
-              />
-            </div>
+            <DecisionActions
+              applicationId={data.id}
+              applicantName={data.name}
+              onDecided={() => {
+                setConflictNotice(null);
+                void reload();
+              }}
+              onConflict={() => {
+                setConflictNotice(
+                  'Esta candidatura já foi decidida (por você ou por outra pessoa) enquanto a confirmação estava em andamento. A situação atual está abaixo.',
+                );
+                void reload();
+              }}
+            />
           ) : null}
 
-          {data.status !== 'pending' ? (
-            <div className="mb-6">
-              <DecisionRecord application={data} />
-            </div>
-          ) : null}
+          {data.status !== 'pending' ? <DecisionRecord application={data} /> : null}
 
-          <div className={styles['card']}>
-            <div className={styles['grid']}>
-              <div className={styles['field']}>
-                <span className={styles['label']}>E-mail</span>
+          <div className="rounded-xxl border border-border bg-surface p-6">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <Field label="E-mail">
                 <CopyButton value={data.email} label="e-mail" />
-              </div>
-              <div className={styles['field']}>
-                <span className={styles['label']}>Telefone</span>
+              </Field>
+              <Field label="Telefone">
                 <CopyButton value={data.phone} label="telefone" />
-              </div>
-              <div className={styles['field']}>
-                <span className={styles['label']}>Cidade</span>
-                <span className={styles['value']}>{data.city}</span>
-              </div>
-              <div className={styles['field']}>
-                <span className={styles['label']}>Estado</span>
-                <span className={styles['value']}>{data.state}</span>
-              </div>
-              <div className={styles['field']}>
-                <span className={styles['label']}>Já dirige por aplicativo</span>
-                <span className={styles['value']}>{formatTristate(data.alreadyDrivesForApp)}</span>
-              </div>
-              <div className={styles['field']}>
-                <span className={styles['label']}>Tem veículo próprio</span>
-                <span className={styles['value']}>{formatTristate(data.hasOwnVehicle)}</span>
-              </div>
+              </Field>
+              <Field label="Cidade">
+                <span className="text-body text-text">{data.city}</span>
+              </Field>
+              <Field label="Estado">
+                <span className="text-body text-text">{data.state}</span>
+              </Field>
+              <Field label="Já dirige por aplicativo">
+                <span className="text-body text-text">{formatTristate(data.alreadyDrivesForApp)}</span>
+              </Field>
+              <Field label="Tem veículo próprio">
+                <span className="text-body text-text">{formatTristate(data.hasOwnVehicle)}</span>
+              </Field>
             </div>
 
-            <p className={styles['note']}>
+            <p className="mt-6 border-t border-dashed border-border pt-4 text-small text-text-muted">
               Esta é a candidatura da etapa 1 (pré-cadastro, pelo site). Documento, veículo detalhado e endereço são
               coletados na etapa 2, dentro do app do motorista, depois da aprovação aqui.
             </p>
           </div>
         </>
       ) : null}
-    </section>
+    </Page>
+  );
+}
+
+function Field({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-caption font-semibold uppercase tracking-wide text-text-muted">{label}</span>
+      {children}
+    </div>
   );
 }

@@ -7,6 +7,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestState';
 import { StatusPill } from '../components/StatusPill';
 import { PageHeader } from '../components/PageHeader';
+import { Page } from '../components/layout/Page';
 import { FilterTabs, filterTabId, type FilterTabOption } from '../components/FilterTabs';
 import { formatDate, formatTristate } from '../lib/format';
 import type { DriverApplication } from '../api';
@@ -41,35 +42,37 @@ export function DriverApplicationsListPage() {
   const empty = !loading && !error && items.length === 0;
 
   return (
-    <section>
-      {/* Mesmo ícone do item "Pré-cadastro" no menu (nav/adminNav.ts) — o
-          cabeçalho confirma onde a pessoa está. */}
-      <PageHeader
-        icon={UserCheck}
-        title="Pré-cadastro de motorista"
-        description="Avalie, aprove ou reprove as candidaturas recebidas pelo site."
-        className="mb-6"
-      />
+    <Page
+      width="list"
+      header={
+        // Mesmo ícone do item "Pré-cadastro" no menu (nav/adminNav.ts) — o cabeçalho confirma onde a pessoa está.
+        <PageHeader
+          icon={UserCheck}
+          title="Pré-cadastro de motorista"
+          description="Avalie, aprove ou reprove as candidaturas recebidas pelo site."
+        />
+      }
+      toolbar={
+        <div className="flex flex-wrap items-center gap-3">
+          <FilterTabs label="Filtrar por status" options={tabs} value={status} onChange={setStatus} idPrefix={idPrefix} panelId={panelId} />
 
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <FilterTabs label="Filtrar por status" options={tabs} value={status} onChange={setStatus} idPrefix={idPrefix} panelId={panelId} />
-
-        <div className="relative w-full sm:max-w-sm sm:flex-1">
-          <label className="sr-only" htmlFor="driver-application-search">
-            Buscar por nome, e-mail, telefone ou cidade
-          </label>
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden="true" />
-          <input
-            id="driver-application-search"
-            type="search"
-            placeholder="Buscar por nome, e-mail, telefone ou cidade…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="h-12 w-full text-ellipsis rounded-xl border border-border-control bg-input pl-11 pr-4 text-body text-text outline-none transition-colors placeholder:text-text-muted focus:border-cta-pressed focus-visible:ring-2 focus-visible:ring-info"
-          />
+          <div className="relative w-full sm:max-w-sm sm:flex-1">
+            <label className="sr-only" htmlFor="driver-application-search">
+              Buscar por nome, e-mail, telefone ou cidade
+            </label>
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+            <input
+              id="driver-application-search"
+              type="search"
+              placeholder="Buscar por nome, e-mail, telefone ou cidade…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-12 w-full text-ellipsis rounded-xl border border-border-control bg-input pl-11 pr-4 text-body text-text outline-none transition-colors placeholder:text-text-muted focus:border-cta-pressed focus-visible:ring-2 focus-visible:ring-info"
+            />
+          </div>
         </div>
-      </div>
-
+      }
+    >
       {/* Painel das abas: só o resultado do filtro. Sem nada focável dentro (carregando/vazio/erro sem botão), ele
           mesmo entra no Tab — padrão WAI-ARIA, para quem troca de aba alcançar o conteúdo. */}
       <div role="tabpanel" id={panelId} aria-labelledby={filterTabId(idPrefix, status)} tabIndex={loading || empty ? 0 : undefined} className="rounded-xxl">
@@ -121,7 +124,7 @@ export function DriverApplicationsListPage() {
           </>
         ) : null}
       </div>
-    </section>
+    </Page>
   );
 }
 

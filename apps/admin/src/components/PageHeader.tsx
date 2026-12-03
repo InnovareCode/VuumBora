@@ -17,6 +17,7 @@ export function PageHeader({
   title,
   description,
   icon: Icon,
+  badge,
   actions,
   className,
 }: {
@@ -25,8 +26,11 @@ export function PageHeader({
   readonly description?: ReactNode;
   /** Ícone da área — o mesmo do menu. */
   readonly icon?: LucideIcon;
+  /** Ao lado do título (ex. `StatusPill`) — para detalhes que hoje montam cabeçalho próprio só por isto. */
+  readonly badge?: ReactNode;
   /** Ação principal da tela. */
   readonly actions?: ReactNode;
+  /** Só para a exceção registrada no padrão — nunca para margem (docs/padrao-layout-admin.md §3). */
   readonly className?: string;
 }) {
   return (
@@ -41,7 +45,10 @@ export function PageHeader({
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-title font-bold tracking-tight text-text sm:text-heading">{title}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-title font-bold tracking-tight text-text sm:text-heading">{title}</h1>
+            {badge}
+          </div>
           {description && <p className="mt-1 text-small font-medium text-text-secondary">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

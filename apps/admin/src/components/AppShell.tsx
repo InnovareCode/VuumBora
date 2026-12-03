@@ -110,7 +110,7 @@ export function AppShell() {
 
       <div className="flex flex-1">
         {/* ── Sidebar desktop ────────────────────────────────────────── */}
-        <aside className="sticky top-0 hidden max-h-screen w-[272px] shrink-0 flex-col overflow-y-auto bg-navy lg:flex">
+        <aside className="sticky top-0 hidden max-h-screen w-(--layout-desktop-sidebar-width) shrink-0 flex-col overflow-y-auto bg-navy lg:flex">
           <div className="flex h-20 shrink-0 items-center border-b border-white/10 px-6">
             <BrandLogo className="h-7" />
           </div>
@@ -155,7 +155,7 @@ export function AppShell() {
 
         {/* ── Conteúdo ───────────────────────────────────────────────── */}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-screen/90 px-4 backdrop-blur-sm sm:px-6 lg:h-20 lg:px-8">
+          <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-screen/90 px-(--admin-gutter) backdrop-blur-sm lg:h-20">
             {/* Abaixo de 1024 px a sidebar some: a marca vem para o topo (antes era um "●" solto). */}
             <BrandLogo className="h-6 shrink-0 lg:hidden" />
 
@@ -194,7 +194,9 @@ export function AppShell() {
             </div>
           </header>
 
-          <main className="flex-1 p-4 sm:p-6 lg:p-8">{deniedItem ? <NoAccessPage item={deniedItem} role={admin?.role} /> : <Outlet />}</main>
+          <main className="flex-1 px-(--admin-gutter) pt-(--admin-gutter) pb-(--admin-page-end)">
+            {deniedItem ? <NoAccessPage item={deniedItem} role={admin?.role} /> : <Outlet />}
+          </main>
         </div>
       </div>
 

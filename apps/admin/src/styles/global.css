@@ -98,6 +98,14 @@
 
   /* Família — substitui o `font-sans` padrão do Tailwind pela fonte do dono. */
   --font-sans: var(--font-family-base);
+
+  /* Largura máxima de conteúdo (docs/padrao-layout-admin.md §2/§4.1) — vira max-w-focus/form/detail/list.
+     Lido de --layout-desktop-content-* (tokens.css); nome do alias DIFERENTE do token de origem (mesma
+     regra do resto deste arquivo), e prefixo --container- é o namespace que o Tailwind v4 usa para max-w-*. */
+  --container-focus: var(--layout-desktop-content-focus);
+  --container-form: var(--layout-desktop-content-form);
+  --container-detail: var(--layout-desktop-content-detail);
+  --container-list: var(--layout-desktop-content-list);
 }
 
 :root {
@@ -129,6 +137,34 @@
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-regular);
   line-height: 1.5;
+
+  /*
+   * Papéis de layout do admin (docs/padrao-layout-admin.md §1/§3/§4.2). Só alias para `--space-*`
+   * já gerado em tokens.css — nenhum literal novo. Prefixo `--admin-` (e não `--layout-`) de
+   * propósito: `--layout-*` é o espaço do arquivo GERADO, e um alias com o mesmo nome de um token
+   * gerado vira referência circular (mesma armadilha documentada para as cores/espaçamento acima).
+   */
+  --admin-gutter: var(--space-4); /* lateral e topo do <main> e da barra */
+  --admin-page-end: var(--space-9); /* base do <main> */
+  --admin-gap-header: var(--space-6); /* cabeçalho → conteúdo */
+  --admin-gap-section: var(--space-5); /* seção → seção */
+  --admin-gap-toolbar: var(--space-4); /* ferramentas → conteúdo que elas filtram */
+  --admin-gap-heading: var(--space-3); /* h2 de seção → corpo */
+}
+
+@media (min-width: 640px) {
+  :root {
+    --admin-gutter: var(--space-6);
+    --admin-gap-header: var(--space-7);
+    --admin-gap-section: var(--space-6);
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --admin-gutter: var(--space-8);
+    --admin-page-end: var(--space-10);
+  }
 }
 
 @layer base {

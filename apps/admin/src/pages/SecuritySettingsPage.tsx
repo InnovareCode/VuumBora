@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { KeyRound, RefreshCw, ShieldCheck, ShieldOff } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
+import { Page } from '../components/layout/Page';
 import { ErrorState, LoadingState } from '../components/RequestState';
 import { CodeConfirmDialog, type CodeConfirmAction } from '../components/security/CodeConfirmDialog';
 import { EnableTwoFactorDialog } from '../components/security/EnableTwoFactorDialog';
@@ -23,13 +24,16 @@ export function SecuritySettingsPage() {
   const [open, setOpen] = useState<OpenDialog>(null);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <PageHeader
-        title="Segurança"
-        icon={ShieldCheck}
-        description="Verificação em duas etapas com app autenticador e códigos de recuperação."
-      />
-
+    <Page
+      width="form"
+      header={
+        <PageHeader
+          title="Segurança"
+          icon={ShieldCheck}
+          description="Verificação em duas etapas com app autenticador e códigos de recuperação."
+        />
+      }
+    >
       {state.status === 'loading' && <LoadingState label="Carregando…" />}
       {state.status === 'error' && <ErrorState message={errorMessage(state.error)} onRetry={retry} />}
 
@@ -114,6 +118,6 @@ export function SecuritySettingsPage() {
       {(open === 'regenerate' || open === 'disable') && (
         <CodeConfirmDialog action={open} onClose={() => setOpen(null)} onChanged={reload} />
       )}
-    </div>
+    </Page>
   );
 }

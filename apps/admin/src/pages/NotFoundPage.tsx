@@ -1,17 +1,17 @@
 import { Link } from 'react-router-dom';
 import { Compass } from 'lucide-react';
-import { BrandLogo } from '../components/BrandLogo';
+import { StandaloneFrame } from '../components/layout/StandaloneFrame';
 
 /**
- * Rota que não existe (A07). Fica fora da casca (`AppShell`) porque vale logado ou não — por isso traz a própria marca
- * e um `<main>`. A saída vai para `/`, que decide o destino: a primeira área do papel logado (o revisor de documentos
- * cai na fila dele, não no "sem acesso" do pré-cadastro) ou o login, para quem não entrou.
+ * Rota que não existe (A07). Fica fora da casca (`AppShell`) porque vale logado ou não — por isso vai dentro do
+ * `StandaloneFrame` (marca + `DemoModeBanner` próprios). A saída vai para `/`, que decide o destino: a primeira
+ * área do papel logado (o revisor de documentos cai na fila dele, não no "sem acesso" do pré-cadastro) ou o
+ * login, para quem não entrou.
  */
 export function NotFoundPage() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-screen px-6 py-12">
-      <BrandLogo className="mb-8 h-8" />
-      <section aria-labelledby="not-found-title" className="flex max-w-md flex-col items-center gap-4 text-center">
+    <StandaloneFrame variant="center">
+      <section aria-labelledby="not-found-title" className="flex flex-col items-center gap-4 text-center">
         <span className="flex h-14 w-14 items-center justify-center rounded-xxl bg-cta/10 text-cta-pressed" aria-hidden="true">
           <Compass className="h-6 w-6" />
         </span>
@@ -26,6 +26,6 @@ export function NotFoundPage() {
           Ir para o início
         </Link>
       </section>
-    </main>
+    </StandaloneFrame>
   );
 }

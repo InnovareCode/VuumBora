@@ -8,7 +8,18 @@ import { DriverApplicationsListPage } from './pages/DriverApplicationsListPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { LoadingState } from './components/RequestState';
 import { SessionUnavailable } from './components/SessionUnavailable';
+import { StandaloneFrame } from './components/layout/StandaloneFrame';
 import { homePathForRole } from './nav/adminNav';
+
+/** Tela #5 do padrão de layout (docs/padrao-layout-admin.md §6): mesma casca da Não encontrada/Sessão
+ * indisponível, para não "piscar" de layout ao trocar de uma para a outra. */
+function CheckingSession() {
+  return (
+    <StandaloneFrame variant="center">
+      <LoadingState label="Verificando sessão…" />
+    </StandaloneFrame>
+  );
+}
 
 // Detalhe é a tela mais pesada (grade de campos + botão de copiar) e não é a
 // primeira coisa que o admin vê — lazy load por rota.
@@ -42,7 +53,7 @@ const DocumentReviewDriverPage = lazy(() =>
  */
 function RequireAuth() {
   const { status, sessionProblem, retrySession } = useAuth();
-  if (status === 'checking') return <LoadingState label="Verificando sessão…" />;
+  if (status === 'checking') return <CheckingSession />;
   // 429/rede/5xx em `GET /me` NÃO é "sessão caiu": não vai ao login, avisa e deixa tentar de novo.
   if (status === 'unavailable') return <SessionUnavailable problem={sessionProblem} onRetry={retrySession} />;
   if (status === 'signedOut') return <Navigate to="/login" replace />;
@@ -112,7 +123,7 @@ export function App() {
       </Route>
       {/* Espera a sessão: o destino depende do papel, e decidir antes (papel ainda nulo) mandaria todo mundo para
           a primeira área sem restrição. */}
-      <Route path="/" element={status === 'checking' ? <LoadingState label="Verificando sessão…" /> : <Navigate to={homePath} replace />} />
+      <Route path="/" element={status === 'checking' ? <CheckingSession /> : <Navigate to={homePath} replace />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
