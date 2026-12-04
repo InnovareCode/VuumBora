@@ -235,3 +235,18 @@ export const PRIVACY_CORRECTION_FIELD_LABEL: Readonly<Record<PrivacyCorrectionFi
   fullName: 'nome',
   phone: 'telefone',
 };
+
+/**
+ * `POST /v1/admin/privacy/requests/:id/fulfil/export` (fase L2) — monta o pacote de dados do titular e
+ * manda por e-mail um link de USO ÚNICO. Só `dono`, com step-up, e `Idempotency-Key` obrigatória.
+ */
+export interface FulfilPrivacyExportInput {
+  readonly stepUp: { readonly password: string; readonly code: string };
+}
+
+export interface FulfilPrivacyExportResult {
+  /** `false` quando o e-mail falhou DEPOIS do link já existir: o link vale, mas não chegou. */
+  readonly emailSent: boolean;
+  /** ISO 8601 — até quando o link vale. O token em si NUNCA volta nesta resposta (LG4/LG5). */
+  readonly expiresAt: string;
+}

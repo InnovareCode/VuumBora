@@ -1,13 +1,13 @@
 /** Entrega dos e-mails da identidade via `MailPort`, com teto de tempo. Nunca loga mensagem nem destinatário. */
 import { withTimeout } from '../lib/background-tasks.js';
 import type { EmailCodePurpose } from '../lib/email-code.js';
-import { buildCodeMail, buildPasswordChangedMail } from '../lib/identity-mail.js';
+import { buildCodeMail, buildPasswordChangedMail, buildPrivacyExportMail } from '../lib/identity-mail.js';
 import type { MailMessage, MailPort } from '../lib/mail-port.js';
 
 const MAIL_TIMEOUT_MS = 10_000;
 
 /** O que estava sendo enviado quando falhou (vai para o log como rótulo; nunca o conteúdo). */
-export type MailKind = EmailCodePurpose | 'password_changed_notice';
+export type MailKind = EmailCodePurpose | 'password_changed_notice' | 'privacy_export';
 
 export interface MailDeps {
   readonly mail: MailPort;
@@ -36,4 +36,9 @@ export function deliverCode(
 /** Aviso "sua senha foi alterada" (I-7), depois de uma redefinição bem-sucedida. */
 export function deliverPasswordChangedNotice(deps: MailDeps, input: { to: string; fullName: string }): Promise<boolean> {
   return deliver(deps, 'password_changed_notice', buildPasswordChangedMail(input));
+}
+
+/** Link de uso único do pacote de dados (fase L2 da fila LGPD, §B5) — enviado DEPOIS do commit (mesmo cuidado de `deliverCode`). */
+export function deliverPrivacyExportLink(deps: MailDeps, input: { to: string; fullName: string; url: string; expiresInDays: number }): Promise<boolean> {
+  return deliver(deps, 'privacy_export', buildPrivacyExportMail(input));
 }

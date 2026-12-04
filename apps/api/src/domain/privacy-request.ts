@@ -13,6 +13,10 @@
  * Fase L3 (`POST .../fulfil/correction`, §B2/§B7): `parseCorrectionBody` — `fullName` usa o MESMO limite de
  * `accounts_full_name_len` (0010, 1..120); `phone` reaproveita `normalizeBrazilianPhone` (`domain/phone.ts`,
  * mesma normalização do cadastro) — `null`/`""` limpa o telefone.
+ *
+ * Fase L2 (`POST .../fulfil/export` + `GET /v1/privacy/exports/:token`, §B5/§B7, LG4/LG5): `EXPORT_TOKEN_TTL_DAYS`
+ * é a única regra PURA desta fatia — o corpo de `fulfil/export` é só o `stepUp` (`domain/step-up.ts`, zod,
+ * parseado na ROTA) e o resto (montar o pacote, gerar/conferir o token) é I/O puro, sem parser aqui.
  */
 import { hasControlCharacter, isCalendarDate, isUuid } from './driver-onboarding.js';
 import { normalizeBrazilianPhone } from './phone.js';
@@ -50,6 +54,9 @@ export type DueFilter = (typeof DUE_FILTERS)[number];
 
 /** Situação derivada do prazo (§B3) — NUNCA gravada, sempre calculada contra o relógio no momento da resposta. */
 export type DueStatus = 'on_time' | 'due_soon' | 'overdue';
+
+/** Fase L2 (§B5): validade do link de uso único do pacote de dados — "token, pedido, expires_at (7 dias)". */
+export const EXPORT_TOKEN_TTL_DAYS = 7;
 
 export const DUE_SOON_DAYS = 3;
 export const REQUESTER_EMAIL_MIN = 3;

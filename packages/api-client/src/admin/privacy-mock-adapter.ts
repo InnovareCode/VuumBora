@@ -1,9 +1,12 @@
 /**
- * Adaptador `mock` da fila LGPD no painel (L0+L1+L3, `docs/arquitetura-antifraude-e-fila-lgpd.md` §B). Mesmo
- * molde de `platform-fee-mock-adapter.ts`: papel fecha a porta ANTES de qualquer outra checagem (exceto a
- * recusa de `manual`/`correctSubject` por papel, que são SEMPRE checadas mesmo sem `failNext`, igual ao
- * servidor); `Idempotency-Key` só é exigido em `correctSubject` (o documento só a torna obrigatória em
- * `fulfil/*`).
+ * Adaptador `mock` da fila LGPD no painel (L0+L1+L2+L3, `docs/arquitetura-antifraude-e-fila-lgpd.md` §B).
+ * Mesmo molde de `platform-fee-mock-adapter.ts`: papel fecha a porta ANTES de qualquer outra checagem
+ * (exceto a recusa de `manual`/`correctSubject`/`fulfilExport` por papel, que são SEMPRE checadas mesmo
+ * sem `failNext`, igual ao servidor); `Idempotency-Key` só é exigido em `correctSubject`/`fulfilExport`
+ * (o documento só a torna obrigatória em `fulfil/*`).
+ *
+ * L2: `fulfilExport` nunca devolve o "token" (este mock nem gera um) — só `{ emailSent, expiresAt }`,
+ * mesmo contrato do servidor real; replay por `Idempotency-Key` devolve a MESMA resposta.
  *
  * L1: `subjectLookup` busca nas listas SEMEADAS (`options.subjects`); `linkSubject` e
  * `identity/{send-code,confirm}` modelam de verdade `version` (concorrência otimista) e as transições de
@@ -30,6 +33,8 @@ import {
   type CorrectPrivacySubjectInput,
   type CorrectPrivacySubjectResult,
   type CreatePrivacyRequestInput,
+  type FulfilPrivacyExportInput,
+  type FulfilPrivacyExportResult,
   type LinkPrivacySubjectInput,
   type PrivacyRequestDetail,
   type PrivacyRequestDueStatus,
@@ -82,6 +87,8 @@ const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 const TERMINAL_STATUSES: readonly PrivacyRequestStatus[] = ['fulfilled', 'partially_fulfilled', 'refused', 'withdrawn'];
 const DAY_MS = 86_400_000;
+/** Mesma validade do servidor real (§B5, `EXPORT_TOKEN_TTL_DAYS`). */
+const EXPORT_TOKEN_TTL_MS = 7 * DAY_MS;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -137,6 +144,8 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
   /** `request_id -> quantos códigos enviados nas últimas 24h` (§B7: 3 por pedido por dia). */
   const codesSentAt = new Map<string, number[]>();
   const IDENTITY_CODE_DAILY_LIMIT = 3;
+  /** Replay de `fulfilExport` por `Idempotency-Key` (mesma chave = mesma resposta, sem mintar outro "token"). */
+  const exportReplay = new Map<string, { readonly idempotencyKey: string; readonly result: FulfilPrivacyExportResult }>();
 
   const fail = (code: AdminPrivacyErrorCode) => failWith(catalogError(ADMIN_PRIVACY_ERRORS, code));
 
@@ -365,8 +374,37 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
     return succeed({ fields });
   }
 
+  async function fulfilExport(requestId: string, input: FulfilPrivacyExportInput, idempotencyKey: string): Promise<Result<FulfilPrivacyExportResult>> {
+    // Só dono (LG-D2) — checado SEMPRE, mesmo sem `failNext`, igual ao `correctSubject`.
+    if (role !== 'dono') return fail('forbidden');
+    if (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length === 0) return fail('idempotency_key_required');
+    // Step-up SIMPLIFICADO (mesmo molde de `fare-admin-mock-adapter.ts`): só confere presença de
+    // `password`/`code`; `failNext` simula `password_invalid`/`account_locked`/`two_factor_*`.
+    if (!input.stepUp?.password || !input.stepUp?.code) return fail('invalid_body');
+    const blocked = guard();
+    if (blocked) return blocked;
+
+    const index = requests.findIndex((candidate) => candidate.id === requestId);
+    if (index === -1) return fail('not_found');
+    const found = requests[index]!;
+    if (TERMINAL_STATUSES.includes(found.status)) return fail('request_closed');
+    if (found.subjectKind === 'unidentified') return fail('subject_not_linked');
+    if (found.identityStatus !== 'verified') return fail('identity_not_verified');
+
+    const cached = exportReplay.get(requestId);
+    if (cached && cached.idempotencyKey === idempotencyKey) return succeed(cached.result);
+
+    const result: FulfilPrivacyExportResult = { emailSent: true, expiresAt: new Date(clock() + EXPORT_TOKEN_TTL_MS).toISOString() };
+    exportReplay.set(requestId, { idempotencyKey, result });
+    requests[index] = {
+      ...found,
+      events: [...found.events, { kind: 'export_sent', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(clock()).toISOString() }],
+    };
+    return succeed(result);
+  }
+
   return {
-    port: { queue, create, request, subjectLookup, linkSubject, sendIdentityCode, confirmIdentity, correctSubject },
+    port: { queue, create, request, subjectLookup, linkSubject, sendIdentityCode, confirmIdentity, correctSubject, fulfilExport },
     control: {
       failNext(code) {
         forcedFailure = code;

@@ -137,6 +137,79 @@ export async function lastResolveAudit(db: Queryable, caseId: string): Promise<{
   return row ? { idempotencyKey: row.key } : null;
 }
 
+/** Tipo da conta do sujeito (`accounts.account_type`) — para abrir caso à mão sem o chamador ter que adivinhar. `null` = conta não existe. */
+export async function findSubjectKind(db: Queryable, accountId: string): Promise<RiskSubjectKind | null> {
+  const result = await db.query<{ account_type: string }>(`SELECT account_type FROM accounts WHERE id = $1`, [accountId]);
+  const row = result.rows[0];
+  return row ? (row.account_type as RiskSubjectKind) : null;
+}
+
+/**
+ * Abre caso à mão (`opened_by` preenchido — §A4, diferente de `NULL` da varredura). `ON CONFLICT DO
+ * NOTHING` na MESMA unique parcial da varredura (`risk_cases_one_open_per_subject`, 0051): duas
+ * denúncias do mesmo sujeito nunca duplicam caso. `null` = já havia um caso não resolvido para este
+ * sujeito — o chamador decide o que fazer (409 `case_already_open`, nunca silencioso).
+ */
+export async function insertManualCase(client: PoolClient, input: { readonly subjectAccountId: string; readonly subjectKind: RiskSubjectKind; readonly openedBy: string }): Promise<RiskCaseRow | null> {
+  const result = await client.query<RiskCaseRowRaw>(
+    `INSERT INTO risk_cases (subject_account_id, subject_kind, opened_by)
+          VALUES ($1, $2, $3)
+     ON CONFLICT (subject_account_id) WHERE status <> 'resolved' DO NOTHING
+     RETURNING ${CASE_COLUMNS}`,
+    [input.subjectAccountId, input.subjectKind, input.openedBy],
+  );
+  const row = result.rows[0];
+  return row ? mapCaseRow(row) : null;
+}
+
+/** O caso não resolvido do sujeito — usado para devolver o id existente em `409 case_already_open`. */
+export async function findOpenCaseBySubject(db: Queryable, subjectAccountId: string): Promise<RiskCaseRow | null> {
+  const result = await db.query<RiskCaseRowRaw>(`SELECT ${CASE_COLUMNS} FROM risk_cases WHERE subject_account_id = $1 AND status <> 'resolved'`, [subjectAccountId]);
+  const row = result.rows[0];
+  return row ? mapCaseRow(row) : null;
+}
+
+/**
+ * Última vez que ESTE admin abriu caso à mão com esta `Idempotency-Key`. Diferente de `lastResolveAudit`
+ * (que busca por `target_id`): o recurso NÃO EXISTE antes desta chamada, então o replay procura por
+ * admin+chave, não por caso. Devolve o `after` inteiro (tem `caseId`, `subjectAccountId` e `note`) para o
+ * serviço comparar o conteúdo.
+ */
+export async function lastManualOpenAudit(db: Queryable, adminId: string, idempotencyKey: string): Promise<Record<string, unknown> | null> {
+  const result = await db.query<{ after: Record<string, unknown> }>(
+    `SELECT after FROM admin_audit_log
+      WHERE action = 'risk_case.opened_manually' AND admin_id = $1 AND target_type = 'risk_case' AND after ->> 'idempotencyKey' = $2
+      ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [adminId, idempotencyKey],
+  );
+  return result.rows[0]?.after ?? null;
+}
+
+/**
+ * Assume o caso para si (`assigned_to`) e move para `in_review` — nada no código hoje fazia essa
+ * transição (a varredura só cria `open`; `resolve` só sai de `in_review`/`open` para `resolved`).
+ * Sempre sobrescreve (claim, não exclusividade): só chamar com `status <> 'resolved'` já confirmado.
+ */
+export async function assignCase(client: PoolClient, id: string, assignedTo: string): Promise<RiskCaseRow> {
+  const result = await client.query<RiskCaseRowRaw>(
+    `UPDATE risk_cases SET assigned_to = $2, status = 'in_review', version = version + 1 WHERE id = $1 RETURNING ${CASE_COLUMNS}`,
+    [id, assignedTo],
+  );
+  return mapCaseRow(result.rows[0]!);
+}
+
+/** Última vez que este caso foi assumido — mesmo molde de `lastResolveAudit`, com o admin incluso (§A6: reassumir com a chave de OUTRO admin é chave reusada, não replay). */
+export async function lastAssignAudit(db: Queryable, caseId: string): Promise<{ readonly adminId: string; readonly idempotencyKey: string | null } | null> {
+  const result = await db.query<{ admin_id: string; key: string | null }>(
+    `SELECT admin_id, after ->> 'idempotencyKey' AS key FROM admin_audit_log
+      WHERE target_type = 'risk_case' AND target_id = $1 AND action = 'risk_case.assigned'
+      ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [caseId],
+  );
+  const row = result.rows[0];
+  return row ? { adminId: row.admin_id, idempotencyKey: row.key } : null;
+}
+
 /** Só chamar depois de `lockCaseById` ter confirmado `status <> 'resolved'` e a versão esperada — a trava já garante atomicidade. */
 export async function resolveCase(client: PoolClient, id: string, input: ResolveCaseInput): Promise<RiskCaseRow> {
   const result = await client.query<RiskCaseRowRaw>(
@@ -184,6 +257,8 @@ export async function listSignalsForCase(db: Queryable, caseId: string): Promise
 
 export interface RiskHoldRow {
   readonly id: string;
+  readonly caseId: string;
+  readonly subjectAccountId: string;
   readonly kind: string;
   readonly ruleCode: string;
   readonly startsAt: string;
@@ -193,17 +268,26 @@ export interface RiskHoldRow {
   readonly releaseReason: string | null;
 }
 
-export async function listHoldsForCase(db: Queryable, caseId: string): Promise<readonly RiskHoldRow[]> {
-  const result = await db.query<{
-    id: string; kind: string; rule_code: string; starts_at: Date; expires_at: Date;
-    released_at: Date | null; released_by: string | null; release_reason: string | null;
-  }>(
-    `SELECT id, kind, rule_code, starts_at, expires_at, released_at, released_by, release_reason
-       FROM risk_holds WHERE case_id = $1 ORDER BY starts_at DESC, id DESC`,
-    [caseId],
-  );
-  return result.rows.map((row) => ({
+interface RiskHoldRowRaw {
+  id: string;
+  case_id: string;
+  subject_account_id: string;
+  kind: string;
+  rule_code: string;
+  starts_at: Date;
+  expires_at: Date;
+  released_at: Date | null;
+  released_by: string | null;
+  release_reason: string | null;
+}
+
+const HOLD_COLUMNS = `id, case_id, subject_account_id, kind, rule_code, starts_at, expires_at, released_at, released_by, release_reason`;
+
+function mapHoldRow(row: RiskHoldRowRaw): RiskHoldRow {
+  return {
     id: row.id,
+    caseId: row.case_id,
+    subjectAccountId: row.subject_account_id,
     kind: row.kind,
     ruleCode: row.rule_code,
     startsAt: row.starts_at.toISOString(),
@@ -211,7 +295,49 @@ export async function listHoldsForCase(db: Queryable, caseId: string): Promise<r
     releasedAt: row.released_at ? row.released_at.toISOString() : null,
     releasedBy: row.released_by,
     releaseReason: row.release_reason,
-  }));
+  };
+}
+
+/** Trava a linha para `release` isolado — ninguém mais libera a MESMA contenção ao mesmo tempo. */
+export async function lockHoldById(client: PoolClient, id: string): Promise<RiskHoldRow | null> {
+  const result = await client.query<RiskHoldRowRaw>(`SELECT ${HOLD_COLUMNS} FROM risk_holds WHERE id = $1 FOR UPDATE`, [id]);
+  const row = result.rows[0];
+  return row ? mapHoldRow(row) : null;
+}
+
+/**
+ * Libera uma contenção ISOLADA (§A6 `POST /risk/holds/:id/release`), fora do fluxo de `resolve`.
+ * `release_reason` é SEMPRE `'cleared'` aqui: `'expired'` só nasce da leitura de `expires_at` (nunca de
+ * um humano) e `'converted'` é efeito exclusivo de `resolveCase` ao bloquear/suspender o sujeito. Só
+ * chamar depois de `lockHoldById` confirmar `releasedAt === null`.
+ */
+export async function releaseHoldById(client: PoolClient, id: string, releasedBy: string): Promise<RiskHoldRow> {
+  const result = await client.query<RiskHoldRowRaw>(
+    `UPDATE risk_holds SET released_at = now(), released_by = $2, release_reason = 'cleared' WHERE id = $1 RETURNING ${HOLD_COLUMNS}`,
+    [id, releasedBy],
+  );
+  return mapHoldRow(result.rows[0]!);
+}
+
+/** Última vez que ESTA contenção foi liberada por esta rota — mesmo molde de `lastResolveAudit`. */
+export async function lastHoldReleaseAudit(db: Queryable, holdId: string): Promise<{ readonly idempotencyKey: string | null; readonly note: string | null } | null> {
+  const result = await db.query<{ after: Record<string, unknown> }>(
+    `SELECT after FROM admin_audit_log
+      WHERE target_type = 'risk_hold' AND target_id = $1 AND action = 'risk_hold.released'
+      ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [holdId],
+  );
+  const after = result.rows[0]?.after;
+  if (!after) return null;
+  return { idempotencyKey: (after['idempotencyKey'] as string | undefined) ?? null, note: (after['note'] as string | undefined) ?? null };
+}
+
+export async function listHoldsForCase(db: Queryable, caseId: string): Promise<readonly RiskHoldRow[]> {
+  const result = await db.query<RiskHoldRowRaw>(
+    `SELECT ${HOLD_COLUMNS} FROM risk_holds WHERE case_id = $1 ORDER BY starts_at DESC, id DESC`,
+    [caseId],
+  );
+  return result.rows.map(mapHoldRow);
 }
 
 /** Libera TODAS as contenções ainda vigentes do caso (§A6: "toda resolução libera as contenções vigentes do caso"). Sem efeito se não houver nenhuma. */

@@ -1,10 +1,10 @@
 /**
- * Lógica de negócio do caso humano do antifraude — fase A2 (`docs/arquitetura-antifraude-e-fila-lgpd.md`
- * §A2/§A6). Camadas: rota (`admin-risk-route.ts`, validação de forma) → este serviço (regra + transação) →
+ * Lógica de negócio do caso humano do antifraude — fases A2+A3 (`docs/arquitetura-antifraude-e-fila-lgpd.md`
+ * §A2/§A3/§A6). Camadas: rota (`admin-risk-route.ts`, validação de forma) → este serviço (regra + transação) →
  * `risk-case-repository.ts` (SQL).
  *
- * Escopo: listar a fila, o detalhe (sinais + contenções + sujeito resumido) e `resolve`. Abrir caso à mão,
- * assumir e liberar contenção isolada são A3, fora daqui.
+ * Escopo: listar a fila, o detalhe (sinais + contenções + sujeito resumido), `resolve`, abrir caso à mão
+ * (`openCaseManually`), assumir (`assignCase`) e liberar contenção isolada (`releaseHold`).
  *
  * `resolve` com `blocked`/`suspended` chama `blockPassengerWithClient`/`suspendWithClient` NA MESMA
  * transação (§A6: "chama o mesmo blockPassenger da 0048 na mesma transação") — por isso o risco de
@@ -14,9 +14,25 @@
  * `drivers.suspension_case_id` (migração 0051, "fora desta migração, de propósito") ainda não existem —
  * o vínculo caso→bloqueio fica só em `risk_cases.resolution`/`resolved_at`, nunca em `accounts`/`drivers`.
  * A prova AF10 ("resolver como blocked... e caso vinculado") está no plano faseado sob A3, não aqui.
+ *
+ * SEGUNDA PENDÊNCIA (mesma família): nem `risk_cases` (abertura à mão) nem `risk_holds` (liberação
+ * isolada) ganharam coluna própria para a nota do admin na migração 0051 — só `resolution_note` existe,
+ * e nasce com o `resolve`. O `note` de `openCaseManually`/`releaseHold` vive SÓ em
+ * `admin_audit_log.after.note`, SEM a escrubagem que `resolution_note` já tem prevista. Registrar para o
+ * Cronos decidir se vale uma coluna (`risk_cases.opening_note`/`risk_holds.release_note`) — não inventei
+ * uma aqui para não migrar schema fora do que foi pedido nesta fatia.
+ *
+ * DECISÃO EXPLÍCITA sobre `releaseHold` (pedida no handoff): soltar a contenção `no_new_offers` NÃO
+ * devolve o motorista ao ar sozinho. `risk_holds_force_driver_offline` (0053) só dispara em INSERT —
+ * não existe gatilho simétrico que ligue `driver_online_state.online` de volta num release/expiração.
+ * Isso é intencional: forçar TRUE um estado que o app não pediu (app fechado, turno encerrado, GPS
+ * parado) seria o sistema inventando presença — o mesmo motivo pelo qual o antifraude nunca age sozinho
+ * (§A3, PG-52/AF-D1). Depois do release, `driver_availability_blockers()` já não devolve
+ * `driver_under_review` (a vigência olha `released_at`/`expires_at`), então a PRÓXIMA tentativa do
+ * motorista de ficar online passa — mas é ele quem tem que pedir, pelo caminho normal do app.
  */
 import type { Pool, PoolClient } from 'pg';
-import type { ResolveCaseInput, RiskCaseQueueQuery, RiskCaseResolution } from '../domain/risk-case.js';
+import type { OpenCaseInput, ReleaseHoldInput, ResolveCaseInput, RiskCaseQueueQuery, RiskCaseResolution } from '../domain/risk-case.js';
 import { isResolutionApplicable, isRoleAllowedForResolution } from '../domain/risk-case.js';
 import { decodeCursor, encodeCursor } from '../domain/pagination.js';
 import { isUuid } from '../domain/driver-onboarding.js';
@@ -269,5 +285,161 @@ export async function resolveCase(pool: Pool, caseId: string, input: ResolveCase
       ipAddress: actor.ipAddress,
     });
     return { kind: 'ok', case: { id: resolved.id, status: 'resolved', resolution: input.resolution, resolvedAt: resolved.resolvedAt!, version: resolved.version } };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Abrir caso à mão (POST /risk/cases) — fase A3
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface RiskCaseSummary {
+  readonly id: string;
+  readonly subjectAccountId: string;
+  readonly subjectKind: repo.RiskCaseRow['subjectKind'];
+  readonly status: repo.RiskCaseRow['status'];
+  readonly priority: repo.RiskCaseRow['priority'];
+  readonly openedAt: string;
+  readonly openedBy: string | null;
+  readonly version: number;
+}
+
+function toSummary(row: repo.RiskCaseRow): RiskCaseSummary {
+  return {
+    id: row.id, subjectAccountId: row.subjectAccountId, subjectKind: row.subjectKind, status: row.status,
+    priority: row.priority, openedAt: row.openedAt, openedBy: row.openedBy, version: row.version,
+  };
+}
+
+export type OpenCaseOutcome =
+  | { readonly kind: 'ok'; readonly case: RiskCaseSummary }
+  | { readonly kind: 'not_found' }
+  | { readonly kind: 'case_already_open'; readonly caseId: string }
+  | { readonly kind: 'idempotency_key_reused' };
+
+/**
+ * `POST /risk/cases` (§A6) — abre caso quando a suspeita vem de denúncia, não da varredura (A1).
+ * `opened_by` SEMPRE `actor.adminId` (nunca o corpo).
+ *
+ * Idempotência: diferente de `resolveCase`, o recurso NÃO EXISTE antes desta chamada — não há linha
+ * para travar com `FOR UPDATE`. O replay procura a última vez que ESTE admin usou esta `Idempotency-Key`
+ * (`lastManualOpenAudit`, por admin+chave, não por `target_id`): mesmo sujeito e mesma nota devolvem o
+ * MESMO caso; conteúdo diferente é `idempotency_key_reused`.
+ *
+ * Um sujeito só tem UM caso não resolvido (`risk_cases_one_open_per_subject`, 0051) — se já existe,
+ * `409 case_already_open` com o id do caso existente (o admin navega até lá); nunca duplica nem alimenta
+ * silenciosamente (diferente da varredura, que soma sinal — aqui não há sinal nenhum para somar).
+ */
+export async function openCaseManually(pool: Pool, input: OpenCaseInput, actor: RiskActor, idempotencyKey: string): Promise<OpenCaseOutcome> {
+  return attempt<OpenCaseOutcome>(pool, async (client) => {
+    const replay = await repo.lastManualOpenAudit(client, actor.adminId, idempotencyKey);
+    if (replay) {
+      if (replay['subjectAccountId'] !== input.subjectAccountId || replay['note'] !== input.note) {
+        throw new Abort<OpenCaseOutcome>({ kind: 'idempotency_key_reused' });
+      }
+      const row = await repo.findCaseById(client, replay['caseId'] as string);
+      if (row) throw new Abort<OpenCaseOutcome>({ kind: 'ok', case: toSummary(row) });
+      // O caso do replay sumiu (nunca deveria — risk_cases não tem DELETE para vuumbora_api): segue e abre de novo.
+    }
+
+    const subjectKind = await repo.findSubjectKind(client, input.subjectAccountId);
+    if (!subjectKind) throw new Abort<OpenCaseOutcome>({ kind: 'not_found' });
+
+    const created = await repo.insertManualCase(client, { subjectAccountId: input.subjectAccountId, subjectKind, openedBy: actor.adminId });
+    if (!created) {
+      const existing = await repo.findOpenCaseBySubject(client, input.subjectAccountId);
+      throw new Abort<OpenCaseOutcome>({ kind: 'case_already_open', caseId: existing!.id });
+    }
+
+    await insertAuditLog(client, {
+      adminId: actor.adminId, action: 'risk_case.opened_manually', targetType: 'risk_case', targetId: created.id,
+      after: { caseId: created.id, subjectAccountId: input.subjectAccountId, note: input.note, idempotencyKey },
+      ipAddress: actor.ipAddress,
+    });
+    return { kind: 'ok', case: toSummary(created) };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Assumir (POST /risk/cases/:id/assign) — fase A3
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type AssignOutcome =
+  | { readonly kind: 'ok'; readonly case: { readonly id: string; readonly assignedTo: string; readonly version: number } }
+  | { readonly kind: 'not_found' | 'case_already_resolved' | 'idempotency_key_reused' };
+
+/**
+ * `POST /risk/cases/:id/assign` (§A6) — reivindica o caso para SI MESMO. `assignedTo` é SEMPRE
+ * `actor.adminId` (não há corpo: "a si mesmo"). Sempre sobrescreve qualquer responsável anterior — é
+ * um claim, não uma exclusividade: evita um caso ficar preso a um admin que saiu de férias. Também move
+ * `open` → `in_review` (nada no código fazia essa transição até aqui: a varredura só cria `open`, e
+ * `resolve` só sai dela para `resolved`).
+ *
+ * Idempotência: o único "conteúdo" de um assign é QUEM assina (não há corpo) — então o replay (mesma
+ * chave) só é válido se for o MESMO admin de antes; a mesma chave usada por um admin DIFERENTE é
+ * `idempotency_key_reused` (mesmo molde de `replayOrConflict` do `resolveCase`, adaptado: aqui o "campo
+ * que pode divergir" é o ator, não um campo do corpo).
+ */
+export async function assignCase(pool: Pool, caseId: string, actor: RiskActor, idempotencyKey: string): Promise<AssignOutcome> {
+  return attempt<AssignOutcome>(pool, async (client) => {
+    const row = await repo.lockCaseById(client, caseId);
+    if (!row) throw new Abort<AssignOutcome>({ kind: 'not_found' });
+    if (row.status === 'resolved') throw new Abort<AssignOutcome>({ kind: 'case_already_resolved' });
+
+    const last = await repo.lastAssignAudit(client, caseId);
+    if (last && last.idempotencyKey === idempotencyKey) {
+      if (last.adminId !== actor.adminId) throw new Abort<AssignOutcome>({ kind: 'idempotency_key_reused' });
+      // Replay: o MESMO admin, a MESMA chave — não reassume de novo nem bate a versão outra vez.
+      return { kind: 'ok', case: { id: row.id, assignedTo: row.assignedTo ?? actor.adminId, version: row.version } };
+    }
+
+    const updated = await repo.assignCase(client, caseId, actor.adminId);
+    await insertAuditLog(client, {
+      adminId: actor.adminId, action: 'risk_case.assigned', targetType: 'risk_case', targetId: caseId,
+      before: { assignedTo: row.assignedTo, status: row.status }, after: { assignedTo: actor.adminId, status: 'in_review', idempotencyKey },
+      ipAddress: actor.ipAddress,
+    });
+    return { kind: 'ok', case: { id: updated.id, assignedTo: updated.assignedTo!, version: updated.version } };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Liberar contenção isolada (POST /risk/holds/:id/release) — fase A3
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type ReleaseHoldOutcome =
+  | { readonly kind: 'ok'; readonly hold: { readonly id: string; readonly caseId: string; readonly releasedAt: string; readonly releasedBy: string; readonly releaseReason: 'cleared' } }
+  | { readonly kind: 'not_found' | 'hold_already_released' | 'idempotency_key_reused' };
+
+/**
+ * `POST /risk/holds/:id/release` (§A6) — solta a contenção antes do prazo. `release_reason` é SEMPRE
+ * `'cleared'` aqui (nunca `'expired'`, que só nasce sozinho da leitura de `expires_at`; nunca
+ * `'converted'`, que é efeito exclusivo de `resolveCase` ao bloquear/suspender o sujeito). Ver o
+ * cabeçalho do arquivo para a decisão sobre o motorista NÃO voltar ao ar sozinho.
+ *
+ * Idempotência: mesmo molde de `replayOrConflict` do `resolveCase` — já liberada + mesma chave + mesma
+ * nota = replay (devolve o resultado de quando liberou de fato); mesma chave com nota diferente =
+ * `idempotency_key_reused`; chave diferente = `hold_already_released`.
+ */
+export async function releaseHold(pool: Pool, holdId: string, input: ReleaseHoldInput, actor: RiskActor, idempotencyKey: string): Promise<ReleaseHoldOutcome> {
+  return attempt<ReleaseHoldOutcome>(pool, async (client) => {
+    const row = await repo.lockHoldById(client, holdId);
+    if (!row) throw new Abort<ReleaseHoldOutcome>({ kind: 'not_found' });
+
+    if (row.releasedAt !== null) {
+      const last = await repo.lastHoldReleaseAudit(client, holdId);
+      if (last && last.idempotencyKey === idempotencyKey) {
+        if (last.note !== input.note) throw new Abort<ReleaseHoldOutcome>({ kind: 'idempotency_key_reused' });
+        throw new Abort<ReleaseHoldOutcome>({ kind: 'ok', hold: { id: row.id, caseId: row.caseId, releasedAt: row.releasedAt, releasedBy: row.releasedBy!, releaseReason: 'cleared' } });
+      }
+      throw new Abort<ReleaseHoldOutcome>({ kind: 'hold_already_released' });
+    }
+
+    const released = await repo.releaseHoldById(client, holdId, actor.adminId);
+    await insertAuditLog(client, {
+      adminId: actor.adminId, action: 'risk_hold.released', targetType: 'risk_hold', targetId: holdId,
+      before: { releasedAt: null }, after: { note: input.note, idempotencyKey },
+      ipAddress: actor.ipAddress,
+    });
+    return { kind: 'ok', hold: { id: released.id, caseId: released.caseId, releasedAt: released.releasedAt!, releasedBy: released.releasedBy!, releaseReason: 'cleared' } };
   });
 }

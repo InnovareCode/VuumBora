@@ -36,6 +36,7 @@ import { registerAdminPlatformFeeRoutes } from './routes/admin-platform-fee-rout
 import { registerAdminUserActivationRoute, registerAdminUserRoutes } from './routes/admin-user-route.js';
 import { registerAdminPassengerRoutes } from './routes/admin-passenger-route.js';
 import { registerAdminPrivacyRoutes } from './routes/admin-privacy-route.js';
+import { registerPrivacyExportRoutes } from './routes/privacy-export-route.js';
 import { registerAdminRiskRoutes } from './routes/admin-risk-route.js';
 import { registerAdminRiskRuleRoutes } from './routes/admin-risk-rule-route.js';
 import { registerDriverApplicationRoute } from './routes/driver-application-route.js';
@@ -359,6 +360,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     });
     registerWaitlistRoute(instance);
     registerDriverApplicationRoute(instance);
+    // Fase L2 da fila LGPD: leitura PÚBLICA do pacote de dados pelo link de uso único (sem sessão, sem Bearer).
+    registerPrivacyExportRoutes(instance);
     // Documentos legais (M-3): uma leitura da configuração serve ao catálogo público e ao aceite da identidade.
     const legal = loadLegalConfig();
     registerLegalRoutes(instance, legal);

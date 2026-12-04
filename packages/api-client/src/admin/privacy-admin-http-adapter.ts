@@ -1,9 +1,9 @@
 /**
- * Adaptador `http` de `AdminPrivacyPort` (L0+L1+L3): `GET/POST /v1/admin/privacy/requests`,
+ * Adaptador `http` de `AdminPrivacyPort` (L0+L1+L2+L3): `GET/POST /v1/admin/privacy/requests`,
  * `GET /v1/admin/privacy/requests/:id`, `POST /v1/admin/privacy/subject-lookup`,
- * `POST /v1/admin/privacy/requests/:id/subject`, `.../identity/{send-code,confirm}` e
- * `.../fulfil/correction` (`apps/api/src/routes/admin-privacy-route.ts`). Mesmo transporte de
- * `platform-fee-admin-http-adapter.ts` (`./admin-http`).
+ * `POST /v1/admin/privacy/requests/:id/subject`, `.../identity/{send-code,confirm}`,
+ * `.../fulfil/correction` e `.../fulfil/export` (`apps/api/src/routes/admin-privacy-route.ts`). Mesmo
+ * transporte de `platform-fee-admin-http-adapter.ts` (`./admin-http`).
  */
 import type { CursorPage } from '../index';
 import { fieldsOfCatalog } from '../server-error';
@@ -17,6 +17,8 @@ import {
   type CorrectPrivacySubjectInput,
   type CorrectPrivacySubjectResult,
   type CreatePrivacyRequestInput,
+  type FulfilPrivacyExportInput,
+  type FulfilPrivacyExportResult,
   type LinkPrivacySubjectInput,
   type PrivacyRequestDetail,
   type PrivacyRequestEvent,
@@ -171,6 +173,11 @@ function parseCorrectionResult(value: unknown): CorrectPrivacySubjectResult | nu
   return { fields: fields as CorrectPrivacySubjectResult['fields'] };
 }
 
+function parseFulfilExportResult(value: unknown): FulfilPrivacyExportResult | null {
+  if (!isRecord(value) || typeof value['emailSent'] !== 'boolean' || !isText(value['expiresAt'])) return null;
+  return { emailSent: value['emailSent'], expiresAt: value['expiresAt'] };
+}
+
 export function createHttpAdminPrivacy(options: PrivacyAdminHttpOptions): AdminPrivacyPort {
   const request = createAdminHttpRequester(options, 'createHttpAdminPrivacy');
   return {
@@ -236,6 +243,16 @@ export function createHttpAdminPrivacy(options: PrivacyAdminHttpOptions): AdminP
         headers: { 'Idempotency-Key': idempotencyKey },
         fields: FIELDS,
         parse: parseCorrectionResult,
+      });
+    },
+    async fulfilExport(requestId: string, input: FulfilPrivacyExportInput, idempotencyKey: string) {
+      return request({
+        method: 'POST',
+        path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/fulfil/export`,
+        body: { stepUp: input.stepUp },
+        headers: { 'Idempotency-Key': idempotencyKey },
+        fields: FIELDS,
+        parse: parseFulfilExportResult,
       });
     },
   };

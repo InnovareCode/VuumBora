@@ -2,6 +2,7 @@ import {
   PRIVACY_REQUEST_STATUSES,
   PRIVACY_REQUEST_TYPES,
   type CorrectPrivacySubjectResult,
+  type FulfilPrivacyExportResult,
   type PrivacyCorrectionField,
   type PrivacyRequestDetail,
   type PrivacyRequestEvent,
@@ -290,4 +291,15 @@ export function parseCorrectPrivacySubjectResult(raw: unknown): Parsed<CorrectPr
     fields.push(entry as PrivacyCorrectionField);
   }
   return ok({ fields });
+}
+
+/** Pacote de dados (L2): a resposta diz se o e-mail saiu e até quando o link vale — nunca o token. */
+export function parseFulfilPrivacyExportResult(raw: unknown): Parsed<FulfilPrivacyExportResult> {
+  const body = requireObject(raw, 'envio do pacote de dados');
+  if (!body.ok) return body;
+  const emailSent = body.value['emailSent'];
+  if (typeof emailSent !== 'boolean') return fail(`envio do pacote de dados: campo "emailSent": esperado booleano, veio ${typeOf(emailSent)}`);
+  const expiresAt = text(body.value, 'expiresAt');
+  if (!expiresAt.ok) return expiresAt;
+  return ok({ emailSent, expiresAt: expiresAt.value });
 }

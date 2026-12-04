@@ -9,6 +9,8 @@ import {
   type CorrectPrivacySubjectInput,
   type CorrectPrivacySubjectResult,
   type CreatePrivacyRequestInput,
+  type FulfilPrivacyExportInput,
+  type FulfilPrivacyExportResult,
   type LinkPrivacySubjectInput,
   type PrivacyRequestDetail,
   type PrivacyRequestDueStatus,
@@ -27,6 +29,7 @@ import {
 } from './privacyTypes';
 import {
   parseCorrectPrivacySubjectResult,
+  parseFulfilPrivacyExportResult,
   parsePrivacyIdentityEmailSent,
   parsePrivacyRequestDetail,
   parsePrivacyRequestQueueItem,
@@ -68,6 +71,14 @@ export interface PrivacyPort {
    * `503 unavailable`.
    */
   correctSubject(requestId: string, input: CorrectPrivacySubjectInput, idempotencyKey: string): Promise<Result<CorrectPrivacySubjectResult>>;
+  /**
+   * `POST .../fulfil/export` (fase L2, só `dono`, com step-up). `404 not_found` ·
+   * `409 request_closed`/`subject_not_linked`/`identity_not_verified`/`two_factor_not_enrolled` ·
+   * `403 forbidden`/`csrf_token_invalid`/`password_invalid` · `401 invalid_second_factor` ·
+   * `429 account_locked`/`two_factor_locked` · `400 invalid_body`/`idempotency_key_required` ·
+   * `503 unavailable` (link não configurado no servidor)/`two_factor_unavailable`.
+   */
+  fulfilExport(requestId: string, input: FulfilPrivacyExportInput, idempotencyKey: string): Promise<Result<FulfilPrivacyExportResult>>;
 }
 
 const FIELD_BY_CODE: Readonly<Record<string, string>> = {
@@ -146,6 +157,16 @@ export function createHttpPrivacyAdapter(baseUrl: string): PrivacyPort {
         fieldByCode: FIELD_BY_CODE,
       });
       return finish(result, parseCorrectPrivacySubjectResult);
+    },
+    async fulfilExport(requestId, input, idempotencyKey) {
+      const result = await request<unknown>({
+        path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/fulfil/export`,
+        method: 'POST',
+        body: { stepUp: { password: input.stepUp.password, code: input.stepUp.code } },
+        idempotencyKey,
+        fieldByCode: FIELD_BY_CODE,
+      });
+      return finish(result, parseFulfilPrivacyExportResult);
     },
   };
 }
@@ -494,6 +515,32 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
         events: [...found.events, { kind: 'corrected', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
       };
       return { ok: true, data: { fields }, origin: 'mock' };
+    },
+
+    async fulfilExport(requestId, input, idempotencyKey) {
+      // Só `dono` (LG-D2), igual à rota real — e a checagem vem ANTES de qualquer outra, como no servidor.
+      if (options.role() !== 'dono') return { ok: false, error: FORBIDDEN };
+      if (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length === 0) {
+        return { ok: false, error: { kind: 'unknown', message: 'Informe o cabeçalho Idempotency-Key.' } };
+      }
+      // Exportar EXIGE step-up: sem senha e código, o servidor recusa antes de olhar o pedido.
+      if (!input.stepUp?.password || !input.stepUp?.code) return { ok: false, error: INVALID_BODY };
+
+      const index = requests.findIndex((candidate) => candidate.id === requestId);
+      if (index === -1) return { ok: false, error: NOT_FOUND };
+      const found = requests[index]!;
+      if (TERMINAL_STATUSES.includes(found.status)) return { ok: false, error: { kind: 'conflict', reason: 'request_closed' } };
+      if (found.subjectKind === 'unidentified') return { ok: false, error: { kind: 'conflict', reason: 'subject_not_linked' } };
+      if (found.identityStatus !== 'verified') return { ok: false, error: { kind: 'conflict', reason: 'identity_not_verified' } };
+
+      const nowMs = now();
+      // 7 dias, como o servidor (`EXPORT_TOKEN_TTL_DAYS`). O token em si nunca aparece aqui.
+      const expiresAt = new Date(nowMs + 7 * 24 * 60 * 60 * 1000).toISOString();
+      requests[index] = {
+        ...found,
+        events: [...found.events, { kind: 'exported', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
+      };
+      return { ok: true, data: { emailSent: true, expiresAt }, origin: 'mock' };
     },
   };
 }

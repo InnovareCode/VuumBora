@@ -68,6 +68,46 @@ export function parseCaseId(value: unknown): string | null {
   return isUuid(value) ? value.toLowerCase() : null;
 }
 
+export function parseHoldId(value: unknown): string | null {
+  return isUuid(value) ? value.toLowerCase() : null;
+}
+
+export interface OpenCaseInput {
+  readonly subjectAccountId: string;
+  readonly note: string;
+}
+
+/**
+ * `POST /risk/cases` (§A6, abrir à mão): `{ subjectAccountId, note }`. Mesma cota de nota de
+ * `ResolveCaseInput` — mas aqui é o CONTEXTO da denúncia (por que alguém acha que este sujeito merece
+ * revisão), nunca a conduta decidida. `null` = `400 validation_failed`.
+ */
+export function parseOpenCaseBody(body: unknown): OpenCaseInput | null {
+  if (!isRecord(body)) return null;
+  const { subjectAccountId, note } = body;
+  if (typeof subjectAccountId !== 'string' || !isUuid(subjectAccountId)) return null;
+  if (typeof note !== 'string') return null;
+  const trimmedNote = note.trim();
+  if (trimmedNote.length < RESOLUTION_NOTE_MIN || trimmedNote.length > RESOLUTION_NOTE_MAX) return null;
+  if (hasControlCharacter(trimmedNote)) return null;
+  return { subjectAccountId: subjectAccountId.toLowerCase(), note: trimmedNote };
+}
+
+export interface ReleaseHoldInput {
+  readonly note: string;
+}
+
+/** `POST /risk/holds/:id/release` (§A6): `{ note }`. Mesma cota de nota das demais. `null` = `400 validation_failed`. */
+export function parseReleaseHoldBody(body: unknown): ReleaseHoldInput | null {
+  if (!isRecord(body)) return null;
+  const { note } = body;
+  if (typeof note !== 'string') return null;
+  const trimmedNote = note.trim();
+  if (trimmedNote.length < RESOLUTION_NOTE_MIN || trimmedNote.length > RESOLUTION_NOTE_MAX) return null;
+  if (hasControlCharacter(trimmedNote)) return null;
+  return { note: trimmedNote };
+}
+
 export interface ResolveCaseInput {
   readonly resolution: RiskCaseResolution;
   readonly note: string;

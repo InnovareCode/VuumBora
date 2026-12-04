@@ -135,6 +135,11 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   // `GET /v1/share/:token` é a página pública do link (sem sessão, sem Authorization): visitante nunca tem conta aqui.
   'GET /v1/share/:token': { kind: 'public' },
 
+  // L2: o pacote de dados do titular (LGPD). É pública de propósito — quem pediu os dados pode nem ter
+  // acesso ao app (conta excluída, candidatura recusada), e exigir sessão aqui negaria o direito. Quem
+  // guarda a porta é o token de uso único, não o aceite dos termos.
+  'GET /v1/privacy/exports/:token': { kind: 'public' },
+
   // M5, fatia C5 (despacho): ofertas e posição não criam compromisso NOVO — a oferta já nasce de uma
   // corrida que o passageiro pediu (compromisso dela é o `POST /v1/trips`, já `account-gated`).
   'GET /v1/driver/offers/current': { kind: 'account-exempt', reason: 'leitura da própria oferta pendente: não cria compromisso' },

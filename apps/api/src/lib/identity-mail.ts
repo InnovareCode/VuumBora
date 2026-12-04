@@ -48,6 +48,20 @@ export function buildCodeMail(input: { purpose: EmailCodePurpose; to: string; fu
 }
 
 /**
+ * Link de uso único do pacote de dados (fase L2 da fila LGPD, §B5). O corpo NUNCA leva o `type` do pedido
+ * nem o protocolo (mesmo cuidado de `buildCodeMail('privacy_request')`): só o link e o prazo. `url` já é
+ * um endereço pronto (`lib/privacy-export-config.ts#exportDownloadUrl`), nunca construído aqui.
+ */
+export function buildPrivacyExportMail(input: { to: string; fullName: string; url: string; expiresInDays: number }): MailMessage {
+  const greeting = greetingFor(input.fullName);
+  return {
+    to: input.to,
+    subject: 'Seus dados no VuumBora — link para download',
+    text: `${greeting}\n\nAlguém atendeu a um pedido seu (ou feito em seu nome) para receber os dados que o VuumBora tem sobre você. O link abaixo baixa o arquivo:\n\n${input.url}\n\nEle funciona só UMA VEZ e vale por ${input.expiresInDays} dias. Se você não pediu isso, não compartilhe o link e avise o suporte do VuumBora.\n\nEquipe VuumBora`,
+  };
+}
+
+/**
  * Aviso depois de uma redefinição de senha (I-7): quem recebe sabe na hora se a troca não foi dele. NÃO leva
  * código, senha nem link — só o fato, e o que fazer se não foi a própria pessoa.
  */

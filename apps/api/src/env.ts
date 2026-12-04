@@ -171,6 +171,16 @@ const schema = z.object({
   ADMIN_PRIVACY_SUBJECT_LOOKUP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   ADMIN_PRIVACY_SUBJECT_LOOKUP_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(1),
 
+  /**
+   * Fila LGPD (fase L2, §B5/§B7): `GET /v1/privacy/exports/:token` — a superfície PÚBLICA mais exposta
+   * desta fatia (sem sessão, sem CSRF). Cota PRÓPRIA por IPv4 ou /48 IPv6 (`routeRateLimitKey`, o balde
+   * GROSSO dos limites por rota que gastam recurso caro): baixa de propósito, para desencorajar varrer o
+   * espaço de tokens — o token em si já é de alta entropia (32 bytes aleatórios), este limite é a segunda
+   * linha de defesa, nunca a primeira.
+   */
+  PRIVACY_EXPORT_ROUTE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  PRIVACY_EXPORT_ROUTE_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(1),
+
   /** Expiração deslizante da sessão de admin (cookie httpOnly) — renovada a cada requisição autenticada. */
   ADMIN_SESSION_TTL_HOURS: z.coerce.number().int().positive().default(12),
 

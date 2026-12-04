@@ -11,15 +11,21 @@
  *   POST /privacy/requests/:id/identity/confirm  { code, expectedVersion } OU
  *        { method:"manual", note, expectedVersion }              confere identidade (L1)
  *   POST /privacy/requests/:id/fulfil/correction  { fullName?, phone? }    corrige a CONTA vinculada (L3)
+ *   POST /privacy/requests/:id/fulfil/export  { stepUp }             gera e manda o link de uso único (L2)
  *
  * Papéis: `dono` e `suporte` (§B7 — é quem lê o `contato@` na prática, LG-D1); `manual` só `dono`
  * (checado no SERVIÇO, não aqui — a rota recusa com o mesmo `forbidden` de `requireAdminRole`).
- * `fulfil/correction` é **só `dono`** (LG-D2) — checado NA ROTA (`requireAdminRole('dono')`), diferente do
- * `manual` acima.
+ * `fulfil/correction`/`fulfil/export` são **só `dono`** (LG-D2) — checados NA ROTA
+ * (`requireAdminRole('dono')`), diferente do `manual` acima. `fulfil/export` também exige STEP-UP
+ * (senha + TOTP, §B7: "sessão roubada = exfiltrar dado pessoal de qualquer pessoa") — `fulfil/correction`
+ * não.
  *
  * `Idempotency-Key` NÃO é exigido em L0/L1: o documento só a torna obrigatória em `fulfil/*` (execução
- * irreversível) — `fulfil/correction` EXIGE o cabeçalho (400 `idempotency_key_required` sem ele). Exportar/
- * excluir (L2/L4) ainda não têm rota.
+ * irreversível) — `fulfil/correction`/`fulfil/export` EXIGEM o cabeçalho (400 `idempotency_key_required`
+ * sem ele). Exclusão (L4) ainda não tem rota.
+ *
+ * A leitura PÚBLICA do link (`GET /v1/privacy/exports/:token`) mora em `privacy-export-route.ts` — fora
+ * do prefixo `/v1/admin` deste arquivo, sem sessão nem CSRF (§B5: o titular não precisa do painel).
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db.js';
@@ -27,14 +33,19 @@ import {
   parseConfirmIdentityBody, parseCorrectionBody, parseCreateRequestBody, parseIdempotencyKey,
   parseLinkSubjectBody, parseQueueQuery, parseRequestId, parseSubjectLookupBody,
 } from '../domain/privacy-request.js';
+import { stepUpSchema } from '../domain/step-up.js';
 import { env } from '../env.js';
 import { requireAdminRole, requireCsrfToken } from '../hooks/require-admin.js';
 import { adminRouteRateLimit } from '../lib/admin-rate-limit.js';
 import { loadAuthConfig } from '../lib/auth-config.js';
 import { routeRateLimitKey } from '../lib/ip-bucket.js';
 import type { MailPort } from '../lib/mail-port.js';
+import { loadPrivacyExportConfig } from '../lib/privacy-export-config.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
+import { twoFactorConfig } from '../lib/two-factor-config.js';
+import * as exportService from '../services/privacy-export-service.js';
 import * as service from '../services/privacy-request-service.js';
+import { sendStepUpFailure } from './admin-step-up-http.js';
 
 const ERRORS = {
   invalid_body: [400, 'Dados inválidos.'],
@@ -88,6 +99,9 @@ function internalFailure(request: FastifyRequest, reply: FastifyReply, err: unkn
 
 const actorOf = (request: FastifyRequest): service.AdminActor => ({ adminId: request.admin!.id, role: request.admin!.role, ipAddress: request.ip });
 
+/** Mesmo molde de `admin-fare-route.ts#contextOf` — `encryptionKey: null` porque o step-up desta fatia não lê segredo cifrado. */
+const stepUpContextOf = (request: FastifyRequest): exportService.SettingsContext => ({ ipAddress: request.ip, encryptionKey: null, twoFactor: twoFactorConfig, log: request.log });
+
 /** `POST /privacy/subject-lookup`: §B7 pede "limite de taxa próprio" (é busca de pessoa por e-mail), mais
  * estrito que o teto genérico por rota — bucket NOVO (`routeRateLimitKey`), nunca somado a outra rota. */
 function subjectLookupRateLimit() {
@@ -120,6 +134,11 @@ export function registerAdminPrivacyRoutes(app: FastifyInstance, options: AdminP
   // `send-code`/`confirm` (caminho `email_code`) falham fechado (503) — o resto da fila LGPD segue de pé.
   const authConfig = loadAuthConfig();
   if (!authConfig) app.log.error({ event: 'privacy_identity_code_unavailable', reason: 'auth_config_missing_or_invalid' });
+
+  // `PRIVACY_EXPORT_BASE_URL` (lib/privacy-export-config.ts) — fase L2. Sem config válida, `fulfil/export`
+  // falha fechado (503); o resto da fila LGPD (inclusive a correção, L3) segue de pé.
+  const exportConfig = loadPrivacyExportConfig();
+  if (!exportConfig) app.log.error({ event: 'privacy_export_unavailable', reason: 'export_base_url_missing_or_invalid' });
 
   app.get('/privacy/requests', read, async (request, reply) => {
     const query = parseQueueQuery(request.query);
@@ -231,6 +250,27 @@ export function registerAdminPrivacyRoutes(app: FastifyInstance, options: AdminP
       return ok(reply, { fields: outcome.fields });
     } catch (err) {
       return internalFailure(request, reply, err, 'privacy_request_correction_failed_internal');
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/privacy/requests/:id/fulfil/export', execute, async (request, reply) => {
+    const key = parseIdempotencyKey(request.headers['idempotency-key']);
+    if (!key) return refuse(request, reply, 'privacy_request_export_refused', 'idempotency_key_required');
+    const parsed = stepUpSchema.safeParse((request.body as Record<string, unknown> | null)?.['stepUp']);
+    if (!parsed.success) return refuse(request, reply, 'privacy_request_export_refused', 'invalid_body');
+    const id = parseRequestId(request.params.id);
+    if (!id) return refuse(request, reply, 'privacy_request_export_refused', 'not_found');
+    try {
+      const outcome = await exportService.fulfilExport(
+        pool, id, { stepUp: parsed.data }, actorOf(request), request.admin!, key, stepUpContextOf(request), exportConfig,
+        { mail: options.mail, onMailFailure: (kind, err) => request.log.error({ event: 'privacy_export_mail_send_failed', purpose: kind, ...describeErrorForLog(err) }) },
+      );
+      if (outcome.kind === 'step_up_failed') return sendStepUpFailure(request, reply, outcome.failure);
+      if (outcome.kind !== 'ok') return refuse(request, reply, 'privacy_request_export_refused', outcome.kind);
+      request.log.info({ event: 'privacy_request_export_sent', requestId: id, emailSent: outcome.emailSent });
+      return ok(reply, { emailSent: outcome.emailSent, expiresAt: outcome.expiresAt });
+    } catch (err) {
+      return internalFailure(request, reply, err, 'privacy_request_export_failed_internal');
     }
   });
 }

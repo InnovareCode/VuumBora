@@ -708,10 +708,26 @@ export interface CorrectPrivacySubjectResult {
 }
 
 /**
- * Fases L0+L1+L3: registrar, listar, ver detalhe, buscar/vincular sujeito, verificar identidade e corrigir
- * nome/telefone. `Idempotency-Key` NÃO é exigido em L0/L1 — o documento só a torna obrigatória em
- * `fulfil/*` (execução irreversível): `correctSubject` EXIGE o cabeçalho. Exportar/excluir (L2/L4) ainda
- * não têm porta.
+ * `POST /v1/admin/privacy/requests/:id/fulfil/export` — fase L2 (§B5/§B7). `stepUp` é SEMPRE obrigatório
+ * aqui (diferente de `FareTableDraft.stepUp`, condicional): toda execução desta rota exige reautenticação.
+ */
+export interface FulfilPrivacyExportInput {
+  readonly stepUp: StepUpInput;
+}
+
+export interface FulfilPrivacyExportResult {
+  /** `false` quando o provedor de e-mail falhou DEPOIS do token já criado — o link existe, mas não foi
+   * entregue (o admin decide se tenta de novo com outra `Idempotency-Key`). */
+  readonly emailSent: boolean;
+  /** ISO 8601 — validade do link (7 dias, §B5), nunca o token em si (LG4/LG5: o token não aparece aqui). */
+  readonly expiresAt: string;
+}
+
+/**
+ * Fases L0+L1+L2+L3: registrar, listar, ver detalhe, buscar/vincular sujeito, verificar identidade,
+ * exportar e corrigir nome/telefone. `Idempotency-Key` NÃO é exigido em L0/L1 — o documento só a torna
+ * obrigatória em `fulfil/*` (execução irreversível): `correctSubject`/`fulfilExport` EXIGEM o cabeçalho.
+ * Exclusão (L4) ainda não tem porta.
  */
 export interface AdminPrivacyPort {
   /** `400 invalid_body` · `400 invalid_cursor`. */
@@ -742,9 +758,21 @@ export interface AdminPrivacyPort {
    * `400 invalid_body` · `400 idempotency_key_required`.
    */
   correctSubject(requestId: string, input: CorrectPrivacySubjectInput, idempotencyKey: string): Promise<Result<CorrectPrivacySubjectResult>>;
+  /**
+   * Fase L2. Só `dono` (`403 forbidden`, LG-D2). `404 not_found` · `409 request_closed` ·
+   * `409 subject_not_linked` (pedido `unidentified`) · `409 identity_not_verified` (LG1) ·
+   * `400 invalid_body` · `400 idempotency_key_required` · `503 unavailable` (link não configurado) ·
+   * mais os códigos do step-up (`401 invalid_second_factor`, `403 password_invalid`,
+   * `409 two_factor_not_enrolled`, `429 account_locked`, `429 two_factor_locked`,
+   * `503 two_factor_unavailable`) — mesmos de `FareAdminPort.createFareTable`.
+   */
+  fulfilExport(requestId: string, input: FulfilPrivacyExportInput, idempotencyKey: string): Promise<Result<FulfilPrivacyExportResult>>;
 }
 
-/** Catálogo FECHADO dos `code` da fila LGPD (fases L0+L1+L3). */
+/** Catálogo FECHADO dos `code` da fila LGPD (fases L0+L1+L2+L3). Acréscimo do L2 (step-up, §B7): os
+ * mesmos códigos de `FARE_ADMIN_ERRORS` (`invalid_second_factor`, `password_invalid`, `account_locked`,
+ * `two_factor_not_enrolled`, `two_factor_locked`, `two_factor_unavailable`) — nenhum deles existia antes
+ * porque a fila LGPD não tinha mutação com step-up. */
 export const ADMIN_PRIVACY_ERRORS = {
   invalid_body: { status: 400, message: 'Dados inválidos.' },
   invalid_cursor: { status: 400, message: 'Cursor de paginação inválido.' },
@@ -752,8 +780,10 @@ export const ADMIN_PRIVACY_ERRORS = {
   code_expired: { status: 400, message: 'Código expirado ou inexistente. Peça um novo código.' },
   idempotency_key_required: { status: 400, message: 'Informe o cabeçalho Idempotency-Key.' },
   unauthorized: { status: 401, message: 'Sessão expirada.' },
+  invalid_second_factor: { status: 401, message: 'Código inválido.' },
   forbidden: { status: 403, message: 'Seu papel não tem acesso a este recurso.' },
   csrf_token_invalid: { status: 403, message: 'Token CSRF ausente ou inválido.' },
+  password_invalid: { status: 403, message: 'Senha atual incorreta.' },
   not_found: { status: 404, message: 'Pedido não encontrado.' },
   subject_not_found: { status: 404, message: 'Sujeito não encontrado.' },
   received_at_out_of_range: {
@@ -766,8 +796,152 @@ export const ADMIN_PRIVACY_ERRORS = {
   subject_not_linked: { status: 409, message: 'Vincule o pedido a um sujeito antes de verificar a identidade.' },
   type_not_applicable: { status: 409, message: 'Este método de verificação não se aplica a este tipo de sujeito.' },
   identity_not_verified: { status: 409, message: 'Verifique a identidade do titular antes de executar este pedido.' },
+  two_factor_not_enrolled: { status: 409, message: 'Ative a verificação em duas etapas antes de alterar esta configuração.' },
   code_locked: { status: 429, message: 'Muitas tentativas com este código. Peça um novo código.' },
   code_rate_limited: { status: 429, message: 'Limite de códigos deste pedido hoje foi atingido. Tente novamente mais tarde.' },
+  account_locked: { status: 429, message: 'Muitas tentativas com senha incorreta. Aguarde antes de tentar de novo.' },
+  two_factor_locked: { status: 429, message: 'Muitas tentativas com código errado. Tente novamente mais tarde.' },
+  two_factor_unavailable: { status: 503, message: 'Verificação em duas etapas indisponível. Contate o responsável técnico.' },
+  unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
+} as const satisfies ErrorCatalog;
+
+// ------------------------------------------------------------------ pacote de dados público (fase L2, `GET /v1/privacy/exports/:token`)
+//
+// Leitura PÚBLICA do link de uso único (§B5) — nenhuma conta por trás desta porta (nem admin, nem app) e
+// nenhuma sessão: mesmo raciocínio de `PublicShareViewPort` (`../trip/types.ts`, C12) — quem CRIA o link é
+// o painel (`AdminPrivacyPort.fulfilExport`, acima), quem LÊ é a página pública, então a porta é outra.
+
+export interface PrivacyExportConsent {
+  readonly document: string;
+  readonly version: string;
+  readonly acceptedAt: string;
+}
+
+/** Sem `installationId` (§B5). */
+export interface PrivacyExportDevice {
+  readonly platform: string;
+  readonly deviceLabel: string | null;
+  readonly appVersion: string | null;
+  readonly firstSeenAt: string;
+  readonly lastSeenAt: string;
+  readonly revokedAt: string | null;
+}
+
+/** Endereços como estão HOJE: se a corrida já passou pela anonimização por retenção, já vêm anonimizados — este tipo não distingue os dois casos. */
+export interface PrivacyExportTrip {
+  readonly id: string;
+  readonly role: 'passenger' | 'driver';
+  readonly status: string;
+  readonly categorySlug: string;
+  readonly originLabel: string;
+  readonly originAddress: string;
+  readonly destinationLabel: string;
+  readonly destinationAddress: string;
+  readonly finalPriceCents: number | null;
+  readonly requestedAt: string;
+  readonly completedAt: string | null;
+  readonly cancelledAt: string | null;
+}
+
+/** Só avaliações DADAS pelo titular (nunca as recebidas, §B5). */
+export interface PrivacyExportRatingGiven {
+  readonly tripId: string;
+  readonly stars: number;
+  readonly comment: string | null;
+  readonly createdAt: string;
+}
+
+/** Sem `suspensionReason` nem id de quem suspendeu (nota/ator interno, LG5). CPF/CNH ficam dentro: são dado do PRÓPRIO titular. */
+export interface PrivacyExportDriverProfile {
+  readonly status: string;
+  readonly linkedAt: string;
+  readonly approvedAt: string | null;
+  readonly suspendedAt: string | null;
+  readonly cpf: string | null;
+  readonly cnhNumber: string | null;
+  readonly cnhCategory: string | null;
+  readonly cnhExpiresOn: string | null;
+}
+
+export interface PrivacyExportVehicle {
+  readonly plate: string;
+  readonly brand: string;
+  readonly model: string;
+  readonly manufactureYear: number;
+  readonly color: string;
+  readonly status: string;
+  readonly createdAt: string;
+}
+
+/** Só metadados (tipo, situação, datas) — nunca o arquivo, `storageKey`, hash nem nota interna do revisor (LG5). */
+export interface PrivacyExportDriverDocument {
+  readonly typeCode: string;
+  readonly status: string;
+  readonly createdAt: string;
+  readonly submittedAt: string | null;
+  readonly reviewedAt: string | null;
+  readonly expiresOn: string | null;
+  readonly rejectionCode: string | null;
+}
+
+export interface PrivacyExportAccountSubject {
+  readonly kind: 'account';
+  readonly accountType: 'passenger' | 'driver';
+  readonly email: string;
+  readonly fullName: string;
+  readonly phone: string | null;
+  readonly birthDate: string | null;
+  readonly status: string;
+  readonly createdAt: string;
+  readonly consents: readonly PrivacyExportConsent[];
+  readonly devices: readonly PrivacyExportDevice[];
+  readonly trips: readonly PrivacyExportTrip[];
+  readonly ratingsGiven: readonly PrivacyExportRatingGiven[];
+  /** Só presente para conta `passenger` com favorito definido. */
+  readonly favoriteDriverId?: string;
+  /** Só presente para conta `driver` já vinculada em `drivers`. */
+  readonly driver?: PrivacyExportDriverProfile & { readonly vehicles: readonly PrivacyExportVehicle[]; readonly documents: readonly PrivacyExportDriverDocument[] };
+}
+
+export interface PrivacyExportDriverApplicationSubject {
+  readonly kind: 'driver_application';
+  readonly name: string;
+  readonly email: string;
+  readonly phone: string;
+  readonly city: string;
+  readonly state: string;
+  readonly status: string;
+  readonly createdAt: string;
+}
+
+export interface PrivacyExportWaitlistSubject {
+  readonly kind: 'waitlist';
+  readonly email: string;
+  readonly profile: string | null;
+  readonly createdAt: string;
+}
+
+export type PrivacyExportSubject = PrivacyExportAccountSubject | PrivacyExportDriverApplicationSubject | PrivacyExportWaitlistSubject;
+
+/** O que `GET /v1/privacy/exports/:token` devolve. `protocol` identifica o pedido sem expor o id interno. */
+export interface PrivacyExportPackage {
+  readonly protocol: string;
+  readonly generatedAt: string;
+  readonly subject: PrivacyExportSubject;
+}
+
+export interface PublicPrivacyExportPort {
+  /**
+   * `404 not_found`: token inexistente, já usado ou vencido — os três iguais, de propósito (LG4, mesmo
+   * padrão de `PublicShareViewPort.view`). Uso único: uma segunda chamada com o MESMO token também
+   * devolve `not_found`.
+   */
+  view(token: string): Promise<Result<PrivacyExportPackage>>;
+}
+
+/** Catálogo FECHADO da leitura pública do pacote (fase L2). */
+export const PRIVACY_EXPORT_PUBLIC_ERRORS = {
+  not_found: { status: 404, message: 'Link inválido, vencido ou já usado.' },
   unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
 } as const satisfies ErrorCatalog;
 
@@ -928,11 +1102,51 @@ export interface ResolveRiskCaseResult {
   readonly version: number;
 }
 
+/** `POST /v1/admin/risk/cases` — abrir caso à mão (§A6). `opened_by` é SEMPRE o admin da sessão. */
+export interface OpenRiskCaseInput {
+  readonly subjectAccountId: string;
+  /** 10 a 500 caracteres — o CONTEXTO da denúncia, nunca a conduta decidida (isso só nasce no `resolve`). */
+  readonly note: string;
+}
+
+/** Forma reduzida do caso (sem sujeito/sinais/contenções) — devolvida por `openCase` e `assignCase`. */
+export interface OpenRiskCaseResult {
+  readonly id: string;
+  readonly subjectAccountId: string;
+  readonly subjectKind: RiskSubjectKind;
+  readonly status: RiskCaseStatus;
+  readonly priority: RiskCasePriority;
+  readonly openedAt: string;
+  readonly openedBy: string | null;
+  readonly version: number;
+}
+
+export interface AssignRiskCaseResult {
+  readonly id: string;
+  readonly assignedTo: string;
+  readonly version: number;
+}
+
+/** `POST /v1/admin/risk/holds/:id/release` — soltar a contenção antes do prazo (§A6). */
+export interface ReleaseRiskHoldInput {
+  /** 10 a 500 caracteres. */
+  readonly note: string;
+}
+
+/** `releaseReason` é SEMPRE `'cleared'` aqui — `'expired'`/`'converted'` nunca nascem desta rota. */
+export interface ReleaseRiskHoldResult {
+  readonly id: string;
+  readonly caseId: string;
+  readonly releasedAt: string;
+  readonly releasedBy: string;
+  readonly releaseReason: 'cleared';
+}
+
 /**
- * Fase A2: listar a fila, o detalhe e resolver. `Idempotency-Key` É exigido em `resolve` (mutação de caso,
- * padrão de `admin-passenger-route.ts`) — SEM step-up (decisão de caso, não de configuração, §A6). Abrir
- * caso à mão e assumir (`assign`) continuam fora daqui; as rotas de REGRA (`rules`/`updateRule`, fase A3)
- * entraram abaixo, no mesmo port — erros delas estão em `ADMIN_RISK_RULE_ERRORS`, não aqui.
+ * Fases A2+A3: listar a fila, o detalhe, abrir caso à mão, assumir, resolver e liberar contenção isolada.
+ * `Idempotency-Key` É exigido em TODA mutação (padrão de `admin-passenger-route.ts`) — SEM step-up (são
+ * decisões de CASO/contenção, não mutação de configuração, §A6). As rotas de REGRA (`rules`/`updateRule`,
+ * fase A3) entraram abaixo, no mesmo port — erros delas estão em `ADMIN_RISK_RULE_ERRORS`, não aqui.
  */
 export interface AdminRiskPort {
   /** `400 invalid_query` · `400 invalid_cursor`. */
@@ -940,12 +1154,29 @@ export interface AdminRiskPort {
   /** `404 not_found`. Cada chamada é uma visualização auditada (`risk_case.viewed`). */
   caseDetail(caseId: string): Promise<Result<RiskCaseDetail>>;
   /**
+   * `404 not_found` (sujeito não existe) · `409 case_already_open` (já existe caso não resolvido deste
+   * sujeito — o erro traz `caseId` do caso existente) · `409 idempotency_key_reused`.
+   */
+  openCase(input: OpenRiskCaseInput, idempotencyKey: string): Promise<Result<OpenRiskCaseResult>>;
+  /**
+   * Reivindica o caso para o ADMIN DA SESSÃO (nunca do corpo — não há corpo); sobrescreve qualquer
+   * responsável anterior e move `open` → `in_review`. `404 not_found` · `409 case_already_resolved` ·
+   * `409 idempotency_key_reused` (mesma chave usada por um admin DIFERENTE do que assumiu antes).
+   */
+  assignCase(caseId: string, idempotencyKey: string): Promise<Result<AssignRiskCaseResult>>;
+  /**
    * `403 own_registration` · `409 case_already_resolved` · `409 case_conflict` ·
    * `409 resolution_not_applicable` · `403 driver_suspend_role_required` (o gatilho `drivers_suspender_role`
    * do banco só aceita `suspended_by` de `dono`/`revisor_documentos` — `operacao` nunca consegue `suspended`,
    * mesmo tendo acesso à rota).
    */
   resolveCase(caseId: string, input: ResolveRiskCaseInput, idempotencyKey: string): Promise<Result<ResolveRiskCaseResult>>;
+  /**
+   * Solta a contenção antes do prazo — NÃO devolve o motorista ao ar sozinho (só a PRÓXIMA tentativa dele
+   * de ficar online passa a valer; ver o comentário em `risk-case-service.ts#releaseHold` no servidor).
+   * `404 not_found` · `409 hold_already_released` · `409 idempotency_key_reused`.
+   */
+  releaseHold(holdId: string, input: ReleaseRiskHoldInput, idempotencyKey: string): Promise<Result<ReleaseRiskHoldResult>>;
   /** `GET /v1/admin/risk/rules` (fase A3, §A6) — o catálogo FECHADO inteiro (14 linhas), por código. Só `dono`. */
   rules(): Promise<Result<readonly RiskRule[]>>;
   /**
@@ -960,19 +1191,21 @@ export interface AdminRiskPort {
   updateRule(code: RiskRuleCode, patch: RiskRulePatchInput): Promise<Result<RiskRule>>;
 }
 
-/** Catálogo FECHADO dos `code` dos casos do antifraude (fase A2). */
+/** Catálogo FECHADO dos `code` dos casos do antifraude (fases A2+A3). */
 export const ADMIN_RISK_ERRORS = {
   invalid_query: { status: 400, message: 'Parâmetros de filtro inválidos.' },
   invalid_cursor: { status: 400, message: 'Cursor de paginação inválido.' },
-  validation_failed: { status: 400, message: 'Dados inválidos. Informe resolução, nota (10 a 500 caracteres) e a versão esperada.', field: 'note' },
+  validation_failed: { status: 400, message: 'Dados inválidos. Confira os campos informados (nota entre 10 e 500 caracteres).', field: 'note' },
   idempotency_key_required: { status: 400, message: 'Informe o cabeçalho Idempotency-Key.' },
   unauthorized: { status: 401, message: 'Sessão expirada.' },
   forbidden: { status: 403, message: 'Seu papel não tem acesso a este recurso.' },
   csrf_token_invalid: { status: 403, message: 'Token CSRF ausente ou inválido.' },
   own_registration: { status: 403, message: 'Ninguém decide sobre o próprio cadastro.' },
   driver_suspend_role_required: { status: 403, message: 'Só revisor_documentos ou dono podem suspender motorista.' },
-  not_found: { status: 404, message: 'Caso não encontrado.' },
+  not_found: { status: 404, message: 'Caso ou contenção não encontrado(a).' },
   case_already_resolved: { status: 409, message: 'Este caso já foi resolvido.' },
+  case_already_open: { status: 409, message: 'Já existe um caso não resolvido para este sujeito.' },
+  hold_already_released: { status: 409, message: 'Esta contenção já foi liberada.' },
   idempotency_key_reused: { status: 409, message: 'Esta chave já foi usada com outro conteúdo.' },
   case_conflict: { status: 409, message: 'Outra pessoa já alterou este caso. Recarregue e tente novamente.' },
   resolution_not_applicable: { status: 409, message: 'Esta resolução não se aplica ao tipo de sujeito deste caso.' },
