@@ -27,6 +27,7 @@ import { registerAdminAuthRoutes } from './routes/admin-auth-route.js';
 import { registerAdminTwoFactorRoutes } from './routes/admin-two-factor-route.js';
 import { registerAdminEmailSettingsRoutes } from './routes/admin-email-settings-route.js';
 import { registerAdminDriverApplicationRoutes } from './routes/admin-driver-application-route.js';
+import { registerAdminDriverCategoryRoutes } from './routes/admin-driver-category-route.js';
 import { registerAdminDocumentReviewRoutes } from './routes/admin-document-review-route.js';
 import { registerAdminOperationsSettingsRoutes } from './routes/admin-operations-settings-route.js';
 import { registerAdminUserActivationRoute, registerAdminUserRoutes } from './routes/admin-user-route.js';
@@ -347,8 +348,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     // Documentos legais (M-3): uma leitura da configuração serve ao catálogo público e ao aceite da identidade.
     const legal = loadLegalConfig();
     registerLegalRoutes(instance, legal);
-    // Sem adaptador injetado (produção): SMTP configurado no painel/ambiente, lido a cada envio.
-    registerAuthRoutes(instance, { legal, mail: options.mail ?? createSmtpMailer({ pool, encryptionKey: twoFactorConfig.encryptionKey, log: instance.log }) });
+    // Sem adaptador injetado (produção): SMTP configurado no painel/ambiente, lido a cada envio. UMA instância
+    // só, reaproveitada pelo aviso de SOS (D-15) abaixo — nunca duas conexões/configurações lidas em paralelo
+    // pelo mesmo processo.
+    const mail: MailPort = options.mail ?? createSmtpMailer({ pool, encryptionKey: twoFactorConfig.encryptionKey, log: instance.log });
+    registerAuthRoutes(instance, { legal, mail });
     // Cadastro do motorista (M3, fatia D4): Bearer de conta `driver`, mesma família pública (sem cookie, sem credentials no CORS).
     registerDriverRoutes(instance, { legal, documents: getDocuments });
     // Busca, área, categorias e cotação do passageiro (M4, fatias G3/G4): Bearer de conta, mesma família pública.
@@ -359,7 +363,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerDriverTripRoutes(instance, { pool, log: instance.log });
     // Favorito, avaliação, SOS e link compartilhado (M5, fatia C11+C12): mesma família pública (Bearer,
     // sem cookie) — exceto `GET /v1/share/:token`, que é pública mesmo sem Bearer (C12).
-    registerTripRelationRoutes(instance, { pool, log: instance.log });
+    registerTripRelationRoutes(instance, { pool, log: instance.log, mail });
     // Despacho (M5, fatia C5): oferta do motorista e envio de posição. Mesma família pública (Bearer, sem cookie).
     registerDispatchOfferRoutes(instance, { pool, log: instance.log });
     registerDispatchLocationRoutes(instance, { pool, log: instance.log });
@@ -404,6 +408,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerAdminTwoFactorRoutes(instance);
     registerAdminEmailSettingsRoutes(instance);
     registerAdminDriverApplicationRoutes(instance);
+    // Concessão/revogação de categoria MODIFIER a um motorista específico (PG-03/CD-02): dono/operacao.
+    registerAdminDriverCategoryRoutes(instance);
     // Revisão de documentos do motorista (M3, fatia D5): revisor_documentos e dono; a visualização usa o armazenamento.
     registerAdminDocumentReviewRoutes(instance, { documents: getDocuments });
     registerAdminUserRoutes(instance);

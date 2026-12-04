@@ -61,3 +61,4 @@
 - [Concorrência otimista com timestamp sem coluna própria](feedback_concorrencia_otimista_timestamp_sem_coluna_propria.md) — Date do JS trunca microssegundo, 409 falso na 1ª tentativa; calcular bigint de época, nunca comparar updated_at bruto
 - [Teste sem afterEach(close) vaza LISTEN e trava a suíte](feedback_teste_sem_afterEach_close_vaza_listen.md) — sintoma é trava silenciosa minutos depois dos testes verdes, não erro visível
 - [Gatilho imutável bloqueia a própria restauração do teste](feedback_gatilho_imutavel_bloqueia_a_propria_restauracao_do_teste.md) — 42501 no after() tentando desfazer; desligar/religar o gatilho só para o restore; só aparece rodando a suíte inteira
+- [PG-03/CD-02 (categoria) e D-15 (e-mail SOS)](project_pg03_cd02_d15_categoria_sos_email.md) — migração 0047, grant/revoke idempotente por resultado, e-mail nunca desfaz alerta, bug do guard "só ao ativar" quebrava o INSERT antigo

@@ -13,6 +13,10 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Pool } from 'pg';
 import { findDriverPresence } from '../dispatch/repository.js';
+import type { MailPort } from '../lib/mail-port.js';
+import { runInBackground } from '../lib/background-tasks.js';
+import { describeErrorForLog } from '../lib/safe-error.js';
+import { listActiveAdminEmailsByRole } from '../repositories/admin-user-repository.js';
 import { firstNameOf } from './mapping.js';
 import {
   clearFavoriteDriver as clearFavoriteDriverRow,
@@ -30,6 +34,9 @@ import type { TripStatus } from './types.js';
 
 export interface RelationServiceDeps {
   readonly pool: Pool;
+  /** D-15: aviso por e-mail quando o SOS é acionado. Sempre presente (nunca `null`) — sem SMTP configurado,
+   *  `send()` rejeita com `EmailNotConfiguredError` e o aviso só falha (logado), nunca o alerta em si. */
+  readonly mail: MailPort;
   readonly log: FastifyBaseLogger;
 }
 
@@ -170,6 +177,56 @@ export type RaiseSafetyAlertOutcome =
   | { readonly kind: 'idempotency_key_reused' }
   | { readonly kind: 'unavailable' };
 
+/** Quem recebe o aviso do SOS (D-15) — o mesmo papel que já lê `GET /v1/admin/safety-alerts` (admin-route.ts). */
+const SAFETY_ALERT_RECIPIENT_ROLES = ['dono', 'operacao'] as const;
+
+/** Texto do aviso (D-15). Puro — sem I/O, testável sem banco nem SMTP. Nunca inclui o `to` (quem chama preenche). */
+export function safetyAlertNoticeMessage(input: {
+  readonly tripId: string;
+  readonly raisedByRole: 'passenger' | 'driver';
+  readonly point: { readonly lat: number; readonly lng: number } | null;
+}): { readonly subject: string; readonly text: string } {
+  const who = input.raisedByRole === 'passenger' ? 'o passageiro' : 'o motorista';
+  const where = input.point ? `Localização informada: ${input.point.lat.toFixed(5)}, ${input.point.lng.toFixed(5)}.` : 'Sem localização no momento do alerta.';
+  return {
+    subject: `VuumBora: SOS acionado numa corrida (${input.tripId.slice(0, 8)})`,
+    text: [
+      'Um botão de SOS foi acionado agora numa corrida.',
+      '',
+      `Corrida: ${input.tripId}`,
+      `Acionado por: ${who}.`,
+      where,
+      '',
+      'Abra o painel administrativo (Operação > SOS) para ver os detalhes e agir.',
+    ].join('\n'),
+  };
+}
+
+/**
+ * Aviso em segundo plano (D-15): o tempo da resposta do SOS não muda, e falha de e-mail (SMTP ausente ou
+ * fora do ar) NUNCA desfaz o alerta já gravado — ele continua visível em `GET /v1/admin/safety-alerts`
+ * mesmo sem nenhum e-mail entregue. Cada destinatário é tentado de forma independente: um endereço que
+ * rejeita não impede os outros. Log só com contagens/códigos — nunca endereço de e-mail nem localização.
+ */
+async function notifySafetyAlertByEmail(
+  deps: RelationServiceDeps,
+  input: { readonly tripId: string; readonly raisedByRole: 'passenger' | 'driver'; readonly point: { readonly lat: number; readonly lng: number } | null },
+): Promise<void> {
+  const recipients = await listActiveAdminEmailsByRole(deps.pool, SAFETY_ALERT_RECIPIENT_ROLES);
+  if (recipients.length === 0) {
+    deps.log.warn({ event: 'safety_alert_email_no_recipients' });
+    return;
+  }
+  const message = safetyAlertNoticeMessage(input);
+  for (const to of recipients) {
+    try {
+      await deps.mail.send({ ...message, to });
+    } catch (err) {
+      deps.log.warn({ event: 'safety_alert_email_failed', ...describeErrorForLog(err) });
+    }
+  }
+}
+
 /**
  * Comum aos dois apps (`POST /v1/trips/:id/sos` e `POST /v1/driver/trips/:id/sos`) — `role`/`actorId` já
  * vêm resolvidos e CONFERIDOS pela rota (A3: dono da corrida ou motorista ATRIBUÍDO; nunca `403`, sempre
@@ -177,9 +234,11 @@ export type RaiseSafetyAlertOutcome =
  * `trip_safety_alerts_guard` (0029) é a SEGUNDA camada da mesma regra — defesa em profundidade, não a
  * única linha de defesa.
  *
- * "Chega ao painel" (§8) porque a linha nasce em `trip_safety_alerts`, a fonte que a fatia C15 (ainda não
- * construída — operação ao vivo no painel) vai listar; e-mail de aviso (D-15, 7h-22h) também é C15/C12
- * posterior — fora do escopo desta fatia, registrado como pendência.
+ * "Chega ao painel" (§8) porque a linha nasce em `trip_safety_alerts`, a fonte que a fatia C15 já lista
+ * (`GET /v1/admin/safety-alerts`). O e-mail de aviso (D-15) só dispara numa inserção FRESCA — `freshAlertId`
+ * só é preenchido DENTRO do `run()` de `withIdempotency`, que não roda de novo num replay (mesma
+ * `Idempotency-Key`); sem essa distinção, repetir a chamada (rede caindo, retry do app) reenviaria o
+ * aviso a cada tentativa.
  */
 export async function raiseSafetyAlert(
   deps: RelationServiceDeps,
@@ -190,6 +249,7 @@ export async function raiseSafetyAlert(
   idempotencyKey: string,
 ): Promise<RaiseSafetyAlertOutcome> {
   const client = await deps.pool.connect();
+  let freshAlertId: string | null = null;
   try {
     await client.query('BEGIN');
     const outcome = await withIdempotency<{ kind: string; alertId?: string }>(
@@ -203,11 +263,22 @@ export async function raiseSafetyAlert(
 
         const point = input.point ? { lat: input.point.latitude, lng: input.point.longitude } : null;
         const alertId = await insertSafetyAlert(client, { tripId, role, actorId, point });
+        freshAlertId = alertId;
         return { status: 200, body: { kind: 'ok', alertId } };
       },
     );
     await client.query('COMMIT');
-    if (outcome.body.kind === 'ok') return { kind: 'ok', alertId: outcome.body.alertId! };
+    if (outcome.body.kind === 'ok') {
+      const alertId = outcome.body.alertId!;
+      if (freshAlertId === alertId) {
+        const point = input.point ? { lat: input.point.latitude, lng: input.point.longitude } : null;
+        runInBackground(
+          () => notifySafetyAlertByEmail(deps, { tripId, raisedByRole: role, point }),
+          (err) => deps.log.warn({ event: 'safety_alert_email_failed_internal', ...describeErrorForLog(err) }),
+        );
+      }
+      return { kind: 'ok', alertId };
+    }
     return outcome.body as RaiseSafetyAlertOutcome;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);

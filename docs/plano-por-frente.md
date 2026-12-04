@@ -13,14 +13,16 @@ Legenda: ✅ existe · 🟡 existe parcial · 🔴 não existe · 🧑 trava em 
 > **Atualizado na madrugada de 04/12/2026**, depois de sete commits. Fecharam: o mapa real nas duas
 > pontas (passageiro e motorista), o dado falso da Home do motorista, "Meus dados" do motorista
 > lendo o servidor, a tela de Alertas de SOS no painel e **as rotas** de configuração de operação.
-> O que essas entregas NÃO fizeram está dito em cada seção — em especial: as rotas de configuração
-> existem e **as telas do painel ainda não**.
+> **Revisto mais adiante no dia 04/12:** as três telas de configuração do painel (Despacho,
+> Categorias, Integrações) foram entregues, e com isso a frase acima — "as telas do painel ainda
+> não" — deixou de valer. O que essas entregas NÃO fizeram continua dito em cada seção.
 
 ---
 
 # 1. Painel admin (`apps/admin`)
 
-**Hoje: 14 páginas, 9 áreas funcionais** (contadas em `apps/admin/src/pages/`, 04/12). É a frente
+**Hoje: 17 páginas, 12 áreas funcionais** (contadas em `apps/admin/src/pages/`, 04/12, depois das três
+telas de configuração). É a frente
 mais madura do projeto.
 
 | Área | Estado | Onde |
@@ -32,22 +34,26 @@ mais madura do projeto.
 | Corridas ao vivo e linha do tempo da corrida | ✅ (entregue em 03/12) | `ActiveTripsPage`, `TripDetailPage` |
 | Configuração de e-mail (SMTP cifrado no banco) | ✅ | `EmailSettingsPage` |
 | Alertas de SOS (lista, quem acionou, localização) | ✅ (04/12, `67301e5`) | `SafetyAlertsPage` |
+| Despacho por cidade (parâmetros de oferta, busca, cotação) | ✅ (04/12, `7a149e8`) | `DispatchSettingsPage` |
+| Categorias (editar, ligar/desligar, liberação jurídica) | ✅ (04/12) | `CategoriesPage` |
+| Integrações (Mapbox e armazenamento, segredo opaco) | ✅ (04/12, `1c63c49`) | `IntegrationsSettingsPage` |
 
-### Painel · Fase 1 — Configuração (bloco 2) · **metade feita: servidor sim, tela não**
+### Painel · Fase 1 — Configuração (bloco 2) · ✅ **fechada em 04/12**
 
 **O servidor já aceita toda essa configuração** (`438c852` e `fb13471`, 04/12): despacho por cidade,
 categorias, Mapbox e armazenamento, com permissão por papel, step-up onde precisa, concorrência
 otimista e auditoria que nunca mostra segredo. Auditado pelo Órion: 0 crítico, 2 importantes já
 corrigidos.
 
-**O que falta é a tela** — nenhum desses parâmetros muda pelo painel ainda, e o `packages/api-client`
-também não fala com essas rotas:
+**As três telas foram entregues em 04/12** (`7a149e8` despacho, `1c63c49` integrações, e categorias no
+mesmo par). O `GET /v1/admin/settings` agregado e os botões de teste de conexão **passaram a existir** —
+este documento os listava como inexistentes:
 
-- Tela **Despacho**: tempo de oferta, janela de busca, raio, limite de candidatos, validade da cotação, regras de favorito.
-- Tela **Categorias**: nome, descrição, ordem e **ligar/desligar** (decisão CP1a). As três do D-08/D-09 pedem liberação registrada por você.
-- Tela **Integrações**: Mapbox e armazenamento de documentos, com segredo que nunca aparece na tela — só `definido`, `ausente` ou `ilegível`.
-- Ainda não existem no servidor: o `GET /v1/admin/settings` agregado e os **botões de teste** de conexão do Mapbox e do armazenamento.
-- Mudança de Mapbox e armazenamento **só vale depois de reiniciar a API** (são lidos uma vez no boot); só o despacho é lido sem cache.
+- ✅ Tela **Despacho**: tempo de oferta, janela de busca, raio, limite de candidatos, validade da cotação, regras de favorito.
+- ✅ Tela **Categorias**: nome, descrição, ordem e **ligar/desligar** (decisão CP1a). As três do D-08/D-09 pedem liberação registrada por você.
+- ✅ Tela **Integrações**: Mapbox e armazenamento de documentos, com segredo que nunca aparece na tela — só `definido`, `ausente` ou `ilegível`.
+- ✅ `GET /v1/admin/settings` agregado e **botões de teste** de conexão do Mapbox e do armazenamento.
+- Mudança de Mapbox e armazenamento **vale em até 15 s** (cache-aside por processo, `geo-runtime.ts` / `document-storage-runtime.ts`) — não exige mais reiniciar a API. Exceção registrada na tela: o processo de despacho continua com o valor antigo até ser reiniciado.
 
 ### Painel · Fase 2 — Tarifa e comissão (bloco 4) · 🧑 **decisão 7**
 
@@ -59,7 +65,7 @@ também não fala com essas rotas:
 
 - ~~Tela de **alertas de SOS**~~ — ✅ **feita em 04/12** (`67301e5`). Falta o **e-mail de aviso** do SOS (D-15).
 - **Conceder categoria** a um motorista: não existe rota no servidor.
-- Adaptador HTTP de `AdminTripPort`: só o mock existe, então Corridas ao vivo ainda não fala com a API de verdade.
+- ~~Adaptador HTTP de `AdminTripPort`~~ — **o item estava errado neste documento**: o adaptador nasceu no mesmo commit da tela (`9b78349`) e é ele que `createApi` usa fora do modo mock. Corridas ao vivo já fala com a API.
 
 ### Painel · Fase 4 — Pagamentos (bloco 7)
 

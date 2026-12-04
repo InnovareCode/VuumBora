@@ -63,9 +63,9 @@ Não espera decisão nenhuma. Desenho em [`arquitetura-configuracao-painel.md`](
 | ID | O quê | Depende de |
 |---|---|---|
 | CFG-F0 | Extrair o step-up do serviço de SMTP para módulo comum; helper de auditoria que mascara segredo por construção | CFG-SQL |
-| CFG-F1 | 🟡 **Rotas FEITAS em 04/12** (`438c852`), **telas não.** Despacho e categorias já mudam pela API, com papel, step-up e auditoria — e nada disso muda pelo painel ainda | CFG-F0 |
-| CFG-F2 | 🟡 **Rotas FEITAS em 04/12**, **telas não.** Falta também o botão de teste de conexão (`/settings/geo/test` e `/settings/document-storage/test` não existem) e o `GET /v1/admin/settings` agregado | CFG-F0 |
-| CFG-BOOT | **NOVO (04/12):** Mapbox e armazenamento são lidos **uma vez no boot** — mudar pelo painel não vale até reiniciar a API. Só o despacho é lido sem cache | CFG-F2 |
+| CFG-F1 | ✅ **FECHADO em 04/12.** Rotas em `438c852`; telas de Despacho (`7a149e8`) e Categorias. Papel, step-up e auditoria valem também pela tela | CFG-F0 |
+| CFG-F2 | ✅ **FECHADO em 04/12** (`1c63c49`). Tela de Integrações, os dois botões de teste de conexão e o `GET /v1/admin/settings` agregado existem. O 409 de conflito e o 422 da licença só foram exercitados contra `fetch` falso, não contra a API de verdade | CFG-F0 |
+| CFG-BOOT | ✅ **FECHADO em 04/12.** Cache-aside de 15 s em `geo-runtime.ts` e `document-storage-runtime.ts`: mudança pelo painel vale em até 15 s, sem reiniciar. **Exceção que continua aberta:** o processo de despacho lê o valor no boot e só troca ao reiniciar — está escrito na própria tela | CFG-F2 |
 | CP1a | ✅ **RESPONDIDA em 03/12**: ligar e desligar categoria **fica no painel**, contra a recomendação do Atlas. A proteção do D-08/D-09 muda de camada: gatilho que exige liberação registrada por admin `dono` | em implementação |
 | CP1 / CP2 | 🧑 Perfis `operacao` e `financeiro` podem editar/ver o **resto** da configuração? (recomendação na §7 do desenho) | — |
 
@@ -80,9 +80,9 @@ O núcleo da corrida fechou em 03/12. Isto é o que ficou declarado como dívida
 | ID | O quê | Fonte |
 |---|---|---|
 | PG-02 | Adaptador HTTP de `AdminTripPort` (só mock existe) | `PROGRESSO.md:62` |
-| PG-03 / CD-02 | Rota de **conceder categoria** ao motorista no servidor (adiada de propósito) | `PROGRESSO.md:63` |
+| ~~PG-03 / CD-02~~ | Rota de **conceder categoria** ao motorista no servidor (adiada de propósito) | ✅ **FEITA em 03/12** (migração `0047`): `GET/POST /v1/admin/drivers/:id/categories[/:slug/grant\|revoke]`, papel `dono`/`operacao`, sem step-up (decisão de caso, não de configuração), revogável, idempotente por resultado — revogar nunca afeta corrida em andamento |
 | ~~PG-07~~ | Tela de **alertas de SOS** no painel | ✅ **FEITA em 04/12** (`67301e5`): lista do mais recente ao mais antigo, com corrida, quem acionou e localização — "Sem localização" onde o alerta não tem ponto |
-| PG-04 / P5-12 | E-mail de aviso do SOS (D-15), e avaliar WhatsApp Cloud API × SMS | `PROGRESSO.md:64` |
+| ~~PG-04~~ / P5-12 | E-mail de aviso do SOS (D-15), e avaliar WhatsApp Cloud API × SMS | ✅ **D-15 FEITA em 03/12**: aviso por e-mail a `dono`/`operacao` via SMTP já existente, em segundo plano — falha de entrega nunca desfaz o alerta gravado. **Segue aberto:** avaliar WhatsApp Cloud API × SMS (P5-12, fora do escopo desta entrega) |
 | PG-05 / JU-16 | **Agendar a retenção**: `trips:anonymize-addresses` e `quotes:purge` são script e nada os roda | `PROGRESSO.md:65` |
 | PG-17 | Prova por mutação da fatia C5 (despacho) — a única sem | `PROGRESSO.md:277` |
 | PG-18 | Prova da C7 (adaptadores HTTP) contra Postgres e API reais | `PROGRESSO.md:278` |

@@ -18,9 +18,10 @@
  * `Idempotency-Key` obrigatória em todo `POST` (N10/A4) — INCLUSIVE `/share`, mesmo a idempotência real
  * sendo de negócio (`UNIQUE(trip_id)`), para a mesma convenção valer em toda rota de corrida.
  *
- * Pendência registrada (fora do escopo desta fatia): e-mail de aviso do SOS (D-15, §8) ainda não existe.
- * A leitura administrativa do SOS no painel JÁ existe (`GET /v1/admin/safety-alerts`, `admin-route.ts`,
- * fatia C15) — lê `trip_safety_alerts`, a mesma tabela que `raiseSafetyAlert` grava aqui.
+ * E-mail de aviso do SOS (D-15, §8): dispara em segundo plano para quem tem papel `dono`/`operacao` —
+ * ver `notifySafetyAlertByEmail` em `relation-service.ts`. A leitura administrativa do SOS no painel
+ * também já existe (`GET /v1/admin/safety-alerts`, `admin-route.ts`, fatia C15) — lê `trip_safety_alerts`,
+ * a mesma tabela que `raiseSafetyAlert` grava aqui.
  */
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
@@ -32,6 +33,7 @@ import { requireDriverAccount } from '../hooks/require-driver-account.js';
 import { requirePassengerAccount } from '../hooks/require-passenger-account.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
 import { rateLimitKey } from '../lib/ip-bucket.js';
+import type { MailPort } from '../lib/mail-port.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import {
   clearFavoriteDriver,
@@ -106,6 +108,7 @@ const sosBodySchema = z.object({ point: geoPointSchema.optional() }).optional();
 export interface RelationRouteSetup {
   readonly pool: Pool;
   readonly log: FastifyBaseLogger;
+  readonly mail: MailPort;
 }
 
 /** Traduz os `kind` que `raiseSafetyAlert`/`shareTrip` compartilham (`not_found`/`idempotency_key_reused`/`unavailable`). */
@@ -156,7 +159,7 @@ export function registerTripRelationRoutes(app: FastifyInstance, setup: Relation
   }
 
   const requireAccount = makeRequireAccount(authConfig);
-  const deps: RelationServiceDeps = { pool: setup.pool, log: setup.log };
+  const deps: RelationServiceDeps = { pool: setup.pool, log: setup.log, mail: setup.mail };
   const passengerOnly = { ...limit(), preHandler: [requireAccount, requirePassengerAccount] };
   const driverOnly = { ...limit(), preHandler: [requireAccount, requireDriverAccount] };
 

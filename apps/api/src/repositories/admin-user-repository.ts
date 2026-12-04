@@ -151,6 +151,15 @@ export async function countOtherActiveOwners(client: PoolClient, excludeId: stri
   return result.rows.filter((row) => row.id !== excludeId).length;
 }
 
+/**
+ * E-mail de quem recebe aviso operacional (D-15, SOS): só admin ATIVO nos papéis pedidos. Usado com
+ * `Pool` (leitura fora de transação) — nenhum `FOR UPDATE`, não é decisão que precise de trava.
+ */
+export async function listActiveAdminEmailsByRole(db: Queryable, roles: readonly AdminRole[]): Promise<readonly string[]> {
+  const result = await db.query<{ email: string }>(`SELECT email FROM admin_users WHERE role = ANY($1) AND deactivated_at IS NULL`, [roles]);
+  return result.rows.map((row) => row.email);
+}
+
 /** `null` se já estava desativado (chamador trata como idempotente) — nunca lança para esse caso. */
 export async function setAdminUserDeactivated(client: PoolClient, id: string): Promise<AdminUserManagementRow | null> {
   const result = await client.query<Row>(

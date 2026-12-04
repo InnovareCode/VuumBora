@@ -17,6 +17,7 @@ import pg from 'pg';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import type { AdminRole } from '../src/domain/admin.js';
+import { drainBackgroundTasks } from '../src/lib/background-tasks.js';
 import { prepararBanco } from '../src/migrate.js';
 import { startAdminSession } from '../src/services/admin-auth-service.js';
 import { pool as apiPool, shutdown } from './helpers/harness.js';
@@ -42,11 +43,17 @@ const VALID_UNTIL = isoDaysFromNow(300);
 let reviewerId = '';
 
 async function admin(role: string): Promise<string> {
+  return (await adminWithEmail(role)).id;
+}
+
+/** Mesmo INSERT de `admin()`, mas devolvendo o e-mail gerado — o aviso do SOS (D-15) precisa dele para checar a caixa `mailbox`. */
+async function adminWithEmail(role: string): Promise<{ id: string; email: string }> {
+  const email = `${role}-${randomUUID().slice(0, 8)}@teste.vuumbora.dev`;
   const res = await owner.query<{ id: string }>(
     `INSERT INTO admin_users (name, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id`,
-    [`Admin ${role}`, `${role}-${randomUUID().slice(0, 8)}@teste.vuumbora.dev`, `$2b$04$${'x'.repeat(53)}`, role],
+    [`Admin ${role}`, email, `$2b$04$${'x'.repeat(53)}`, role],
   );
-  return res.rows[0]!.id;
+  return { id: res.rows[0]!.id, email };
 }
 
 /** Sessão de admin pronta (mesmo atalho de `trip-lifecycle-routes.test.ts`): grava direto pelo serviço, sem passar por login/2FA. */
@@ -376,6 +383,75 @@ describe('§8: SOS (POST /v1/trips/:id/sos, POST /v1/driver/trips/:id/sos)', () 
     assert.equal(passengerRes.status, 404);
     const driverRes = await call(app, 'POST', `/v1/driver/trips/${randomUUID()}/sos`, { bearer: driver.accessToken, idempotencyKey: randomUUID() });
     assert.equal(driverRes.status, 404);
+  });
+});
+
+describe('§8/D-15: aviso por e-mail do SOS — nunca o próprio alerta', () => {
+  let app: FastifyInstance;
+  before(async () => {
+    const built = await build();
+    app = built.app;
+    opened.push(app);
+  });
+
+  test('grava o alerta e avisa dono/operacao por e-mail; suporte não participa, não recebe', async () => {
+    const dono = await adminWithEmail('dono');
+    const operacao = await adminWithEmail('operacao');
+    const suporte = await adminWithEmail('suporte');
+    const { passenger } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+
+    const res = await call(app, 'POST', `/v1/trips/${tripId}/sos`, { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { point: { latitude: -5.81, longitude: -35.21 } } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    await drainBackgroundTasks();
+
+    assert.equal(mailbox.to(dono.email).length, 1, 'dono recebe o aviso');
+    assert.equal(mailbox.to(operacao.email).length, 1, 'operacao recebe o aviso');
+    assert.equal(mailbox.to(suporte.email).length, 0, 'suporte não opera o SOS ao vivo, não recebe');
+
+    const sent = mailbox.to(dono.email)[0]!;
+    assert.match(sent.subject, /SOS/);
+    assert.match(sent.text, new RegExp(tripId));
+    assert.match(sent.text, /-5\.81000/);
+  });
+
+  test('repetir com a MESMA Idempotency-Key não dispara um segundo e-mail (só a inserção FRESCA avisa)', async () => {
+    const dono = await adminWithEmail('dono');
+    const { passenger } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+    const key = randomUUID();
+
+    await call(app, 'POST', `/v1/trips/${tripId}/sos`, { bearer: passenger.accessToken, idempotencyKey: key });
+    await drainBackgroundTasks();
+    const replay = await call(app, 'POST', `/v1/trips/${tripId}/sos`, { bearer: passenger.accessToken, idempotencyKey: key });
+    assert.equal(replay.status, 200);
+    await drainBackgroundTasks();
+
+    assert.equal(mailbox.to(dono.email).length, 1, 'o replay não reenvia o aviso');
+  });
+
+  test('entrega de e-mail falhando: o alerta é gravado e a resposta continua 200 (e-mail nunca derruba o SOS)', async () => {
+    const dono = await adminWithEmail('dono');
+    const { passenger } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+
+    mailbox.failing = true;
+    try {
+      const res = await call(app, 'POST', `/v1/trips/${tripId}/sos`, { bearer: passenger.accessToken, idempotencyKey: randomUUID() });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      await drainBackgroundTasks();
+      const rows = await owner.query(`SELECT 1 FROM trip_safety_alerts WHERE trip_id = $1`, [tripId]);
+      assert.equal(rows.rowCount, 1, 'o alerta foi gravado mesmo com a entrega de e-mail falhando');
+      assert.equal(mailbox.to(dono.email).length, 0, 'a falha simulada realmente impediu a entrega (prova de que o teste testa o que diz testar)');
+    } finally {
+      mailbox.failing = false;
+    }
   });
 });
 

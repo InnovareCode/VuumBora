@@ -305,4 +305,28 @@ describe('driver_category_eligibility: só categoria modifier, só motorista app
       'driver_category_eligibility_identity_immutable',
     );
   });
+
+  // Migração 0047 (PG-03/CD-02): antes, "só motorista approved" só era checado no INSERT — reativar uma
+  // linha existente por UPDATE (o caminho da concessão do admin) driblava a defesa inteira.
+  test('0047: reativar por UPDATE (não só inserir) também exige motorista approved', async () => {
+    const { driverId } = await driverWithVehicle('cat-reactivate-pending', reviewerId);
+    await owner.query(`INSERT INTO driver_category_eligibility (driver_id, category_slug, status) VALUES ($1, 'pet', 'pending')`, [driverId]);
+    await owner.query(
+      `UPDATE drivers SET status = 'suspended', suspended_by = $2, suspension_reason = 'Queixa em análise' WHERE account_id = $1`,
+      [driverId, reviewerId],
+    );
+    await rejectsWith(
+      owner.query(`UPDATE driver_category_eligibility SET status = 'active' WHERE driver_id = $1 AND category_slug = 'pet'`, [driverId]),
+      '23514',
+      'driver_category_eligibility_requires_approved_driver',
+    );
+  });
+
+  test('0047: status aceita "revoked" (concessão retirada), e sair de active não exige nada do motorista', async () => {
+    const { driverId } = await driverWithVehicle('cat-revoke', reviewerId);
+    await owner.query(`INSERT INTO driver_category_eligibility (driver_id, category_slug, status) VALUES ($1, 'pet', 'active')`, [driverId]);
+    await owner.query(`UPDATE driver_category_eligibility SET status = 'revoked' WHERE driver_id = $1 AND category_slug = 'pet'`, [driverId]);
+    const row = (await owner.query(`SELECT status FROM driver_category_eligibility WHERE driver_id = $1 AND category_slug = 'pet'`, [driverId])).rows[0];
+    assert.deepEqual(row, { status: 'revoked' });
+  });
 });
