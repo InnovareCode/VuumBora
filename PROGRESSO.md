@@ -7,6 +7,80 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 04/12/2026: o painel admin deixou de esperar codigo e passou a esperar voce
+
+**A decisao que governou o dia:** o dono mandou dedicar 100% ao painel admin ate ele
+ficar pronto, e so depois voltar aos apps e ao site. Foi o que foi feito.
+
+**Fechou hoje, em seis commits empurrados:**
+
+| | |
+|---|---|
+| `f55239d` | conceder/revogar categoria a um motorista (PG-03/CD-02) e o SOS avisando por e-mail (D-15) |
+| `86cab39` | estrutura de pagamentos: porta, registro, adaptador FAKE e 5 rotas (CFG-F3, metade servidor) |
+| `e01c063` | conserto do achado do Orion: a guarda de ambiente valia num sentido so |
+| `811e26b` | tela de Pagamentos — o CFG-F3 fecha inteiro |
+| `18bbbad` | bloquear/desbloquear passageiro no servidor (A-BLOQ, migracao 0048) |
+| `da460d9` | bloquear passageiro na tela — o A-BLOQ fecha inteiro |
+
+Com isso as **Fases 1, 3 e 4** do painel estao fechadas. Sobram a **Fase 2** (tarifa e
+comissao, trava na decisao 7 do dono) e a parte da **Fase 5** que depende de prazos e de
+quem atende — nenhuma das duas e falta de codigo.
+
+Tambem fechou o **PG-11**: a revisao de documento foi exercitada com documento REAL pela
+primeira vez (QA da Iris, APROVADO), sem atalho de seed — candidatura, aprovacao, cadastro,
+e-mail de verificacao capturado de SMTP falso de verdade, upload de PNG e PDF, e a revisao
+pela UI em navegador real.
+
+### O que deu errado, e vale mais que a lista acima
+
+**Quatro agentes travaram o handoff** esperando trabalho de fundo proprio, mesmo com a
+proibicao escrita no briefing. Em todos tive de encerrar a forca e assumir a conferencia.
+Proibir no briefing nao basta — contar com encerrar e assumir, sim.
+
+**Colisao de `.env` entre duas agentes em paralelo no `apps/api`:** uma apontou o arquivo
+para o banco dela, a outra bateu na trava de "banco tem de terminar em _test", e a suite de
+uma **resetou o papel do Postgres no meio do teste da outra**, que teve de refazer o fluxo
+inteiro. Erro meu de orquestracao. Agora cada agente leva banco e porta propria no briefing,
+por variavel de shell — ou vai uma por vez.
+
+**395 falhas que nao eram codigo:** o Postgres da porta 5445 caiu no meio de uma rodada
+(cluster descartavel de outra agente, derrubado ao terminar). Ler o erro antes de ajustar
+evitou mexer em codigo que estava certo.
+
+**Um teste de regressao quase ficou sem dente:** escrito para o achado do Orion, ele
+reprovava contra o codigo antigo — mas por `credential_missing`, porque a fixture tinha o
+slot de producao vazio. O codigo antigo falhava fechado por ACIDENTE e a guarda nunca era
+tocada. Enchendo o slot, o codigo antigo devolveu `{kind:'ok', environment:'PRODUCTION'}`
+com a credencial real decifrada. Teste de regressao que reprova pelo motivo errado nao cobre
+o defeito.
+
+**Reprovei uma entrega da equipe:** a tela de bloqueio veio sem nenhum teste e a suite do
+painel ficou nos mesmos 240. Com a cobertura pedida foi a 278.
+
+**Gastei tres tentativas de CI contra o limite do GitHub** antes de consultar o
+`/rate_limit`, que e gratis e ja estava na memoria. Agendei releitura cedo demais duas
+vezes.
+
+### Decisoes em aberto (do dono)
+
+1. **Decisao 7 — tarifa e comissao.** E o gate da Fase 2 do painel e do cadastro publico.
+2. **Prazos e quem atende o suporte** (JU-09, JU-10, JU-11) — gate da Fase 5.
+3. **F05c** segue parada ha 11 dias: segredos rotacionados, papel restrito no banco, SMTP,
+   textos legais aprovados pelo advogado e HTTPS no painel.
+
+### Pontas registradas, nao esquecidas
+
+- **PG-48:** `DOCUMENT_STORAGE_DRIVER=local` guarda o arquivo so na memoria do processo —
+  reiniciar a API apaga documento ja enviado. Nao serve para homologacao com gente de fora.
+- **PG-49:** um `422` com a mesma mensagem para tres causas diferentes.
+- **PG-50 / PG-51:** as duas sugestoes cosmeticas do Orion na fatia de pagamentos.
+- **PG-52:** assimetria aceita — o motorista tem a trava de consistencia no schema, o
+  passageiro nao. Vai ao Orion na proxima auditoria.
+- Nao existe lista de passageiros no painel: bloquear mora no detalhe da corrida.
+
+---
+
 ## Estado em 03/12/2026 (madrugada): mapa no motorista, SOS no painel, configuracao no servidor — e a main ficou vermelha por typecheck
 
 Quatro fatias na main, todas com CI verde no fim (`438c852`, 5 jobs).

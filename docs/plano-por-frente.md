@@ -61,20 +61,20 @@ este documento os listava como inexistentes:
 - Tela **Comissão e cancelamento**: as faixas de 20–25% e a taxa de cancelamento, versionadas.
 - A rota `POST /fare-tables` **não existe no servidor** e entra aqui.
 
-### Painel · Fase 3 — Segurança e operação ao vivo (bloco 3)
+### Painel · Fase 3 — Segurança e operação ao vivo (bloco 3) · ✅ **fechada em 04/12**
 
-- ~~Tela de **alertas de SOS**~~ — ✅ **feita em 04/12** (`67301e5`). Falta o **e-mail de aviso** do SOS (D-15).
-- **Conceder categoria** a um motorista: não existe rota no servidor.
+- ~~Tela de **alertas de SOS**~~ e ~~**e-mail de aviso** (D-15)~~ — ✅ ambos feitos em 04/12 (`67301e5` e `f55239d`).
+- ~~**Conceder categoria** a um motorista~~ — ✅ feita em 04/12 (`f55239d`, migração 0047).
 - ~~Adaptador HTTP de `AdminTripPort`~~ — **o item estava errado neste documento**: o adaptador nasceu no mesmo commit da tela (`9b78349`) e é ele que `createApi` usa fora do modo mock. Corridas ao vivo já fala com a API.
 
-### Painel · Fase 4 — Pagamentos (bloco 7)
+### Painel · Fase 4 — Pagamentos (bloco 7) · ✅ **estrutura fechada em 04/12** (86cab39 + e01c063 + 811e26b); só o adaptador do gateway real espera a sua escolha
 
 - Tela **Pagamentos**: provedor ativo, seletor SANDBOX/PRODUCTION, credenciais cifradas, roteamento de Pix e cartão. **Pode ser construída antes de você escolher o gateway**, com adaptador FAKE.
 - Depois da escolha (🧑 D-03): **Financeiro** — ledger, conciliação, estorno, repasse.
 
 ### Painel · Fase 5 — Suporte e conformidade (bloco 8 e 9)
 
-- **Suporte e denúncia** (🧑 prazos e quem atende), **bloquear usuário**, **antifraude**, **fila LGPD**, e **auditoria por papel** com teste que confere a linha no `audit_log`.
+- **Suporte e denúncia** (🧑 prazos e quem atende), ~~**bloquear usuário**~~ (✅ feito em 04/12, `18bbbad` + `da460d9`: passageiro ganhou paridade com o motorista), **antifraude**, **fila LGPD**, e **auditoria por papel** com teste que confere a linha no `audit_log`.
 
 ---
 
