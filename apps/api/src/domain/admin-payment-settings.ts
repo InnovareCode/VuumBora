@@ -13,7 +13,32 @@ import { stepUpSchema } from './step-up.js';
 export { stepUpSchema };
 export type { StepUpInput } from './step-up.js';
 
-const expectedVersionField = z.string().trim().min(1).max(40).regex(/^[0-9]+$/, 'Versão esperada inválida (só dígitos).').optional();
+/**
+ * PG-51 (achado do Órion, 04/12/2026; mesmo corte de `domain/admin-operations-settings.ts`): `max(40)` +
+ * regex de dígitos deixava passar um número de até 40 dígitos — `BigInt(raw)` nunca falha para um número
+ * grande, então `parseExpectedVersion` devolvia um bigint válido em JS que o `BIGINT` do Postgres (máx.
+ * 9223372036854775807, 19 dígitos) recusa com overflow — 500 em vez do 400 claro que esta validação
+ * deveria garantir. `.max(19)` sozinho não bastaria (um número de 19 dígitos ainda pode passar do teto),
+ * por isso o `.refine` compara a MAGNITUDE, não só o tamanho do texto.
+ */
+const MAX_POSTGRES_BIGINT = 9223372036854775807n;
+const expectedVersionField = z
+  .string()
+  .trim()
+  .min(1)
+  .max(19, 'Versão esperada inválida (fora da faixa).')
+  .regex(/^[0-9]+$/, 'Versão esperada inválida (só dígitos).')
+  .refine((raw) => {
+    // regex já garante só dígitos, mas o refine roda mesmo quando um validador anterior falhou
+    // (zod acumula issues, não para no primeiro) — sem o try/catch, "abc" faria BigInt() lançar
+    // aqui dentro e o 400 desta validação viraria um 500 não tratado.
+    try {
+      return BigInt(raw) <= MAX_POSTGRES_BIGINT;
+    } catch {
+      return false;
+    }
+  }, 'Versão esperada inválida (fora da faixa).')
+  .optional();
 
 /** Mesmo CHECK de `payment_gateway_configs.provider`/`payment_settings.pix_provider`/`card_provider` (0041) — `'NONE'` também bate. */
 const PROVIDER_ID_PATTERN = /^[A-Z][A-Z0-9_]{1,39}$/;

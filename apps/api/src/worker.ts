@@ -26,6 +26,7 @@ import { runWorker } from './jobs/runner.js';
 import { loadGeoConfig } from './lib/geo-config.js';
 import { twoFactorConfig } from './lib/two-factor-config.js';
 import { runPrivacyDeadlineAlertSweep } from './services/privacy-deadline-alert-service.js';
+import { runRiskSweep } from './services/risk-sweep-service.js';
 import { createSmtpMailer } from './services/mailer.js';
 import { GEO_CITY_CODE } from './services/geo-service.js';
 
@@ -56,6 +57,8 @@ const POLL_INTERVAL_MS = 5_000;
 const HEARTBEAT_MS = 60_000;
 /** Diário (L0, §B3): nenhum pedido LGPD tem prazo em horas, então uma volta por dia basta. */
 const PRIVACY_DEADLINE_ALERT_INTERVAL_MS = 24 * 60 * 60 * 1_000;
+/** A cada 10 minutos (A1, §A5): atraso de minutos é aceitável — nenhuma ação desta fatia é imediata. */
+const RISK_SWEEP_INTERVAL_MS = 10 * 60 * 1_000;
 
 const privacyAlertLog = {
   info: (obj: Record<string, unknown>) => console.log(`[worker] ${JSON.stringify(obj)}`),
@@ -67,6 +70,13 @@ function runPrivacyDeadlineAlertOnce(): void {
   const mail = createSmtpMailer({ pool, encryptionKey: twoFactorConfig.encryptionKey });
   runPrivacyDeadlineAlertSweep({ pool, mailer: mail, log: privacyAlertLog }).catch((err) => {
     console.error(`[worker] alerta de prazo LGPD falhou: ${err instanceof Error ? err.message : String(err)}`);
+  });
+}
+
+/** Mesma trava consultiva de `document-expiry`/`privacy-deadline-alert`: dois trabalhadores nunca varrem juntos. */
+function runRiskSweepOnce(): void {
+  runRiskSweep({ pool, log: privacyAlertLog }).catch((err) => {
+    console.error(`[worker] varredura de antifraude falhou: ${err instanceof Error ? err.message : String(err)}`);
   });
 }
 
@@ -100,10 +110,15 @@ async function main(): Promise<void> {
   runPrivacyDeadlineAlertOnce();
   const privacyDeadlineAlert = setInterval(runPrivacyDeadlineAlertOnce, PRIVACY_DEADLINE_ALERT_INTERVAL_MS);
 
+  // Idem para a varredura de antifraude (A1): roda uma vez no boot e depois a cada 10 minutos.
+  runRiskSweepOnce();
+  const riskSweep = setInterval(runRiskSweepOnce, RISK_SWEEP_INTERVAL_MS);
+
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`[worker] recebido ${signal}, encerrando...`);
     clearInterval(heartbeat);
     clearInterval(privacyDeadlineAlert);
+    clearInterval(riskSweep);
     await handle.stop();
     await closePool();
     process.exit(0);

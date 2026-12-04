@@ -22,8 +22,32 @@ export type { StepUpInput } from './step-up.js';
  * igual. Só dígitos (sem sinal, sem espaço): um valor malformado tem que ser 400 AQUI — se passasse, o
  * serviço trataria "não deu para converter" como "sem versão esperada" e gravaria sem checar conflito
  * nenhum (achado do Órion, 03/12/2026; ver `parseExpectedVersion` em admin-operations-settings-service.ts).
+ *
+ * PG-51 (achado do Órion, 04/12/2026): `max(40)` + o regex de dígitos deixava passar um número de até 40
+ * dígitos — `BigInt(raw)` nunca falha para um número grande (não tem limite), então `parseExpectedVersion`
+ * devolvia um bigint válido em JS que o `BIGINT` do Postgres (máx. 9223372036854775807, 19 dígitos) recusa
+ * com overflow — 500 em vez do 400 claro que esta validação deveria garantir. `.max(19)` sozinho não
+ * bastaria (um número de 19 dígitos ainda pode passar do teto, ex. 9999999999999999999), por isso o
+ * `.refine` abaixo compara a MAGNITUDE, não só o tamanho do texto.
  */
-const expectedVersionField = z.string().trim().min(1).max(40).regex(/^[0-9]+$/, 'Versão esperada inválida (só dígitos).').optional();
+const MAX_POSTGRES_BIGINT = 9223372036854775807n;
+const expectedVersionField = z
+  .string()
+  .trim()
+  .min(1)
+  .max(19, 'Versão esperada inválida (fora da faixa).')
+  .regex(/^[0-9]+$/, 'Versão esperada inválida (só dígitos).')
+  .refine((raw) => {
+    // regex já garante só dígitos, mas o refine roda mesmo quando um validador anterior falhou
+    // (zod acumula issues, não para no primeiro) — sem o try/catch, "abc" faria BigInt() lançar
+    // aqui dentro e o 400 desta validação viraria um 500 não tratado.
+    try {
+      return BigInt(raw) <= MAX_POSTGRES_BIGINT;
+    } catch {
+      return false;
+    }
+  }, 'Versão esperada inválida (fora da faixa).')
+  .optional();
 
 export const cityCodeParamSchema = z.object({ city: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/, 'Cidade inválida.') });
 

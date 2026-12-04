@@ -21,6 +21,7 @@
     "driver-applications:delete": "node scripts/delete-driver-application.mjs",
     "identity:retention": "node scripts/retention-identity.mjs",
     "documents:expiry": "node scripts/document-expiry.mjs",
+    "risk:sweep": "node scripts/risk-sweep.mjs",
     "quotes:purge": "node scripts/purge-fare-quotes.mjs",
     "trips:anonymize-addresses": "node scripts/anonymize-trip-addresses.mjs",
     "legal:publish": "node scripts/publish-legal.mjs",

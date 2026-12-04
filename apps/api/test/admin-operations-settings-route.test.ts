@@ -517,6 +517,25 @@ describe('expectedConfigVersion malformado: 400 nas 4 rotas, nunca "sem proteç�
     assert.equal(vuumboraAfter.configVersion, vuumbora.configVersion, 'nada foi gravado com versão inválida');
   });
 
+  test('PG-51: um número de 40 dígitos (ou de 19 dígitos acima do teto do BIGINT) é 400, nunca 500; nada muda', async () => {
+    const s = await session();
+    const before = await get(s, '/settings/dispatch/natal');
+
+    // "9".repeat(40): passava no regex antigo (só dígitos, até 40 chars) e no BigInt() (sem limite em JS) —
+    // e estourava o BIGINT do Postgres (máx. 9223372036854775807) na hora de comparar a versão.
+    const fortyNines = '9'.repeat(40);
+    // 19 dígitos (o MESMO tamanho do teto), mas maior em valor — prova que o corte é por MAGNITUDE, não só
+    // por tamanho de texto.
+    const nineteenDigitsOverLimit = '9999999999999999999';
+    for (const tooBig of [fortyNines, nineteenDigitsOverLimit]) {
+      const reply = await post(s, '/settings/dispatch/natal', { offerTtlSeconds: 33, expectedConfigVersion: tooBig });
+      assert.equal(reply.status, 400, `"${tooBig}": ${JSON.stringify(reply.body)}`);
+      assert.deepEqual(reply.body.error.fields, ['expectedConfigVersion'], `"${tooBig}"`);
+    }
+    const after = await get(s, '/settings/dispatch/natal');
+    assert.equal(after.body.data.configVersion, before.body.data.configVersion, 'nada foi gravado com versão fora da faixa');
+  });
+
   test('geo: "abc" é 400 validation_failed; nada muda', async () => {
     const s = await session();
     const before = await get(s, '/settings/geo');

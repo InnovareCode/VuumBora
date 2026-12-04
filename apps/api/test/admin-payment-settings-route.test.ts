@@ -128,6 +128,27 @@ describe('POST /settings/payment/providers/:provider', () => {
     assert.equal(reply.body.error.code, 'provider_unknown');
   });
 
+  test('PG-50: step-up vem ANTES de provider_unknown — senha errada com provedor inexistente dá 403 password_invalid, nunca 404', async () => {
+    const s = await session('dono');
+    const code = (await stepUp(s)).code;
+    const reply = await post(s, '/settings/payment/providers/MERCADO_PAGO', { environment: 'SANDBOX', stepUp: { password: 'senha-errada', code } });
+    assert.equal(reply.status, 403, JSON.stringify(reply.body));
+    assert.equal(reply.body.error.code, 'password_invalid', 'sem o 2º fator provado, nem "o provedor existe?" pode ser respondido');
+  });
+
+  test('PG-50: step-up vem ANTES de production_not_allowed_here — senha errada pedindo PRODUCTION dá 403 password_invalid, nunca 422; nada é gravado', async () => {
+    const s = await session('dono');
+    const before = await get(s, '/settings/payment');
+    const code = (await stepUp(s)).code;
+    const reply = await post(s, '/settings/payment/providers/FAKE', { environment: 'PRODUCTION', stepUp: { password: 'senha-errada', code } });
+    assert.equal(reply.status, 403, JSON.stringify(reply.body));
+    assert.equal(reply.body.error.code, 'password_invalid', 'sem o 2º fator provado, nem "esta instância é de produção?" pode ser respondido');
+    const after = await get(s, '/settings/payment');
+    const fakeBefore = before.body.data.providers.find((p: { provider: string }) => p.provider === 'FAKE');
+    const fakeAfter = after.body.data.providers.find((p: { provider: string }) => p.provider === 'FAKE');
+    assert.equal(fakeAfter.configVersion, fakeBefore.configVersion, 'nada mudou');
+  });
+
   test('só dono; operacao 403; sem sessão 401; sem CSRF 403', async () => {
     assert.equal((await send(t.app, 'POST', '/settings/payment/providers/FAKE')).status, 401);
     const operacao = await session('operacao');
@@ -198,6 +219,26 @@ describe('POST /settings/payment/providers/:provider', () => {
     assert.equal(stale.body.error.code, 'config_conflict');
   });
 
+  test('PG-51: um número de 40 dígitos (ou de 19 dígitos acima do teto do BIGINT) é 400, nunca 500; nada muda', async () => {
+    const s = await session('dono');
+    const before = await get(s, '/settings/payment');
+    const fakeBefore = before.body.data.providers.find((p: { provider: string }) => p.provider === 'FAKE');
+
+    // "9".repeat(40): passava no regex antigo (só dígitos, até 40 chars) e no BigInt() (sem limite em JS) —
+    // e estourava o BIGINT do Postgres (máx. 9223372036854775807) na hora de comparar a versão.
+    const fortyNines = '9'.repeat(40);
+    // 19 dígitos (o MESMO tamanho do teto), mas maior em valor — prova que o corte é por MAGNITUDE.
+    const nineteenDigitsOverLimit = '9999999999999999999';
+    for (const tooBig of [fortyNines, nineteenDigitsOverLimit]) {
+      const reply = await post(s, '/settings/payment/providers/FAKE', { statementDescriptor: 'VUUMBORA', expectedConfigVersion: tooBig, stepUp: await stepUp(s) });
+      assert.equal(reply.status, 400, `"${tooBig}": ${JSON.stringify(reply.body)}`);
+      assert.deepEqual(reply.body.error.fields, ['expectedConfigVersion'], `"${tooBig}"`);
+    }
+    const after = await get(s, '/settings/payment');
+    const fakeAfter = after.body.data.providers.find((p: { provider: string }) => p.provider === 'FAKE');
+    assert.equal(fakeAfter.configVersion, fakeBefore.configVersion, 'nada foi gravado com versão fora da faixa');
+  });
+
   test('sem chave de cifra disponível: encryption_unavailable (503), fail-closed, via chamada direta ao serviço', async () => {
     const { saveProviderForAdmin } = await import('../src/services/admin-payment-settings-service.js');
     const s = await session('dono');
@@ -226,6 +267,14 @@ describe('POST /settings/payment/providers/:provider/credentials/remove', () => 
     const reply = await post(s, '/settings/payment/providers/MERCADO_PAGO/credentials/remove', { environment: 'SANDBOX', fields: ['accessToken'], stepUp: await stepUp(s) });
     assert.equal(reply.status, 404);
     assert.equal(reply.body.error.code, 'provider_unknown');
+  });
+
+  test('PG-50: step-up vem ANTES de provider_unknown — senha errada com provedor inexistente dá 403 password_invalid, nunca 404', async () => {
+    const s = await session('dono');
+    const code = (await stepUp(s)).code;
+    const reply = await post(s, '/settings/payment/providers/MERCADO_PAGO/credentials/remove', { environment: 'SANDBOX', fields: ['accessToken'], stepUp: { password: 'senha-errada', code } });
+    assert.equal(reply.status, 403, JSON.stringify(reply.body));
+    assert.equal(reply.body.error.code, 'password_invalid', 'sem o 2º fator provado, nem "o provedor existe?" pode ser respondido');
   });
 
   test('provedor registrado mas sem linha configurada: 404 not_found', async () => {

@@ -153,12 +153,15 @@ export async function saveProviderForAdmin(
   isProductionInstance: boolean,
   context: SettingsContext,
 ): Promise<SaveProviderOutcome> {
-  if (!getProviderDefinition(provider)) return { kind: 'provider_unknown' };
-  if (input.environment === 'PRODUCTION' && !isProductionInstance) return { kind: 'production_not_allowed_here' };
-
-  // §3.2: toda escrita de gateway exige step-up — o schema já garante `stepUp` preenchido.
+  // §3.2 / PG-50 (achado do Órion, 04/12/2026): o step-up vem ANTES de qualquer checagem de negócio — do
+  // contrário, quem só tem cookie+CSRF (sem o segundo fator) usaria `provider_unknown` para sondar quais
+  // provedores existem, e `production_not_allowed_here` para descobrir se esta instância é de produção,
+  // sem nunca provar o segundo fator. Nenhuma informação sobre o provedor ou a instância escapa antes dele.
   const gate = await runStepUp(pool, admin, input.stepUp, context, 'payment_gateway.update');
   if (gate.kind !== 'ok') return { kind: 'step_up_failed', failure: gate };
+
+  if (!getProviderDefinition(provider)) return { kind: 'provider_unknown' };
+  if (input.environment === 'PRODUCTION' && !isProductionInstance) return { kind: 'production_not_allowed_here' };
 
   const needsEncryption = input.credentials?.production?.accessToken !== undefined || input.credentials?.production?.webhookSecret !== undefined
     || input.credentials?.sandbox?.accessToken !== undefined || input.credentials?.sandbox?.webhookSecret !== undefined;
@@ -223,10 +226,12 @@ export async function removeProviderCredentials(
   input: CredentialsRemoveInput,
   context: SettingsContext,
 ): Promise<RemoveCredentialsOutcome> {
-  if (!getProviderDefinition(provider)) return { kind: 'provider_unknown' };
-
+  // Mesma ordem de `saveProviderForAdmin` (PG-50): step-up ANTES de `provider_unknown` — senão quem só tem
+  // cookie+CSRF sondava quais provedores existem sem provar o segundo fator.
   const gate = await runStepUp(pool, admin, input.stepUp, context, 'payment_gateway.credential_remove');
   if (gate.kind !== 'ok') return { kind: 'step_up_failed', failure: gate };
+
+  if (!getProviderDefinition(provider)) return { kind: 'provider_unknown' };
 
   const before = await findPaymentGatewayConfig(pool, provider);
   if (!before) return { kind: 'not_found' };
