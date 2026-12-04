@@ -1,8 +1,10 @@
-import { FileCheck2, Mail, Radio, ShieldCheck, Siren, UserCheck, Users } from 'lucide-react';
+import { FileCheck2, Gauge, Mail, Radio, ShieldCheck, Siren, Tags, UserCheck, Users } from 'lucide-react';
 import type { AdminRole } from '../api/types';
 import { DOCUMENT_REVIEW_ROLES } from '../api/documentReviewTypes';
 import { ADMIN_TRIP_ROLES } from '../api/adminTripTypes';
 import { SAFETY_ALERT_ROLES } from '../api/safetyAlertTypes';
+import { DISPATCH_SETTINGS_ROLES } from '../api/dispatchSettingsTypes';
+import { CATEGORY_READ_ROLES } from '../api/categoryTypes';
 import type { NavGroup, NavItem } from './types';
 import { filterNavForRole, flattenNav, matchNavItem } from './types';
 
@@ -73,6 +75,25 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         // `/v1/admin/safety-alerts` do mesmo arquivo de rota. O servidor devolve 403 para os demais;
         // isto só evita oferecer uma porta que o papel não abre.
         roles: SAFETY_ALERT_ROLES,
+      },
+      {
+        label: 'Despacho',
+        href: '/settings/dispatch',
+        icon: Gauge,
+        hint: 'Tempo de oferta, raio de busca, candidatos, cotação e favorito, por cidade',
+        // Espelha `requireOperationsAccess` (`requireAdminRole('dono', 'operacao')`) em
+        // apps/api/src/routes/admin-operations-settings-route.ts — preHandler PRÓPRIO deste arquivo,
+        // não o mesmo de "Corridas ao vivo" (valores iguais por coincidência, ver dispatchSettingsTypes.ts).
+        roles: DISPATCH_SETTINGS_ROLES,
+      },
+      {
+        label: 'Categorias',
+        href: '/settings/categories',
+        icon: Tags,
+        hint: 'Nome, descrição, ordem, liga/desliga e liberação jurídica de cada categoria',
+        // Leitura: mesmo preHandler de "Despacho". A ESCRITA de alguns campos (ligar/desligar, liberação
+        // jurídica) é só `dono` — a tela esconde os botões para `operacao`; o servidor é a proteção real.
+        roles: CATEGORY_READ_ROLES,
       },
     ],
   },

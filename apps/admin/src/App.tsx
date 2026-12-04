@@ -51,6 +51,10 @@ const TripDetailPage = lazy(() => import('./pages/TripDetailPage').then((m) => (
 // Quadro ops.sos (§8/C15): mesmo papel, mesma razão de lazy load por rota.
 const SafetyAlertsPage = lazy(() => import('./pages/SafetyAlertsPage').then((m) => ({ default: m.SafetyAlertsPage })));
 
+// Configuração operacional (G5/G6): dono/operação, não é a primeira tela de ninguém — lazy por rota.
+const DispatchSettingsPage = lazy(() => import('./pages/DispatchSettingsPage').then((m) => ({ default: m.DispatchSettingsPage })));
+const CategoriesPage = lazy(() => import('./pages/CategoriesPage').then((m) => ({ default: m.CategoriesPage })));
+
 /**
  * Rota de layout: decide entre checando/deslogado/logado e, só quando
  * logado, monta `<AppShell/>` (que renderiza `<Outlet/>`). Por ser uma rota
@@ -132,6 +136,22 @@ export function App() {
           element={
             <Suspense fallback={<LoadingState label="Carregando…" />}>
               <SafetyAlertsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/settings/dispatch"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <DispatchSettingsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/settings/categories"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <CategoriesPage />
             </Suspense>
           }
         />

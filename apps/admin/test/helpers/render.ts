@@ -76,3 +76,16 @@ export async function type(el: MiniElement, value: string): Promise<void> {
   });
   await flush();
 }
+
+/**
+ * Dispara o `onSubmit` de um `<form>`. Clicar num `<button type="submit">` (via `click()`) NÃO basta
+ * aqui: este DOM mínimo não simula o comportamento nativo do navegador de "clique num botão submit
+ * dispara o `submit` do `<form>` pai" — achado medido, não suposto (`DispatchSettingsForm`/
+ * `EditCategoryDialog` usam exatamente esse padrão). Dispara o evento DIRETO no `<form>`.
+ */
+export async function submit(form: MiniElement): Promise<void> {
+  await act(async () => {
+    form.dispatchEvent(new MiniEvent('submit', { bubbles: true, cancelable: true }));
+  });
+  await flush();
+}

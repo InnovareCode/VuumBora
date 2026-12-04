@@ -9,6 +9,8 @@ import { createHttpAdminTripAdapter, type AdminTripPort } from './adminTrip';
 import { createMockAdminTripAdapter } from './adminTripMock';
 import { createHttpSafetyAlertAdapter, type SafetyAlertPort } from './safetyAlert';
 import { createMockSafetyAlertAdapter } from './safetyAlertMock';
+import { createHttpDispatchSettingsAdapter, createMockDispatchSettingsAdapter, type DispatchSettingsPort } from './dispatchSettings';
+import { createHttpCategoryAdapter, createMockCategoryAdapter, type CategoryPort } from './category';
 
 export type { AuthPort } from './auth';
 export type { TwoFactorPort } from './twoFactor';
@@ -18,9 +20,13 @@ export type { AdminUserPort } from './adminUsers';
 export type { DocumentReviewPort } from './documentReview';
 export type { AdminTripPort } from './adminTrip';
 export type { SafetyAlertPort } from './safetyAlert';
+export type { DispatchSettingsPort } from './dispatchSettings';
+export type { CategoryPort } from './category';
 export * from './documentReviewTypes';
 export * from './adminTripTypes';
 export * from './safetyAlertTypes';
+export * from './dispatchSettingsTypes';
+export * from './categoryTypes';
 export * from './types';
 export * from './result';
 export { onUnauthorized } from './client';
@@ -35,6 +41,8 @@ export interface Api {
   readonly documentReview: DocumentReviewPort;
   readonly adminTrip: AdminTripPort;
   readonly safetyAlert: SafetyAlertPort;
+  readonly dispatchSettings: DispatchSettingsPort;
+  readonly category: CategoryPort;
 }
 
 /**
@@ -58,6 +66,8 @@ export function createApi(): Api {
       documentReview: createMockDocumentReviewAdapter({ role: readMockSessionRole }),
       adminTrip: createMockAdminTripAdapter({ role: readMockSessionRole }),
       safetyAlert: createMockSafetyAlertAdapter({ role: readMockSessionRole }),
+      dispatchSettings: createMockDispatchSettingsAdapter({ role: readMockSessionRole }),
+      category: createMockCategoryAdapter({ role: readMockSessionRole }),
     };
   }
 
@@ -75,5 +85,7 @@ export function createApi(): Api {
     documentReview: createHttpDocumentReviewAdapter(baseUrl),
     adminTrip: createHttpAdminTripAdapter(baseUrl),
     safetyAlert: createHttpSafetyAlertAdapter(baseUrl),
+    dispatchSettings: createHttpDispatchSettingsAdapter(baseUrl),
+    category: createHttpCategoryAdapter(baseUrl),
   };
 }

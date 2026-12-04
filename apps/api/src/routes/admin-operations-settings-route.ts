@@ -19,6 +19,7 @@ import { refuseAndStop } from '../lib/early-reply.js';
 import { adminRouteRateLimit } from '../lib/admin-rate-limit.js';
 import { twoFactorConfig } from '../lib/two-factor-config.js';
 import {
+  getAggregatedSettingsForAdmin,
   getDispatchSettingsForAdmin,
   getDocumentStorageSettingsForAdmin,
   getGeoSettingsForAdmin,
@@ -27,7 +28,11 @@ import {
   saveDispatchSettingsForAdmin,
   saveDocumentStorageSettingsForAdmin,
   saveGeoSettingsForAdmin,
+  testDocumentStorageConnection,
+  testGeoConnection,
+  SETTINGS_TEST_LIMIT_PER_HOUR,
   type SettingsContext,
+  type TestConnectionOutcome,
 } from '../services/admin-operations-settings-service.js';
 import { sendStepUpFailure } from './admin-step-up-http.js';
 
@@ -73,7 +78,60 @@ function sendEncryptionUnavailable(reply: FastifyReply): void {
   reply.code(503).send({ ok: false, error: { code: 'encryption_unavailable', message: 'O servidor não tem a chave de cifra configurada; não é possível guardar o segredo no painel.' } });
 }
 
-export function registerAdminOperationsSettingsRoutes(app: FastifyInstance): void {
+/** `missing` nomeia o CAMPO ausente (nunca o valor): o painel usa para apontar o que falta preencher. */
+function sendNotConfigured(reply: FastifyReply, code: string, missing: readonly string[]): void {
+  reply.code(409).send({ ok: false, error: { code, message: 'Configure a credencial antes de testar a conexão.', missing } });
+}
+
+/**
+ * Traduz `TestConnectionOutcome` (comum aos dois testes de conexão) para HTTP. `notConfiguredCode` e os dois
+ * `failedCode` (credencial recusada × falha de conexão) são o único ponto que difere entre Mapbox e armazenamento.
+ */
+function sendTestOutcome(
+  reply: FastifyReply,
+  outcome: TestConnectionOutcome,
+  codes: { readonly notConfigured: string; readonly credentialFailed: string; readonly connectionFailed: string; readonly credentialReasons: readonly string[] },
+): void {
+  switch (outcome.kind) {
+    case 'ok':
+      reply.code(200).send({ ok: true, data: { reachable: true } });
+      return;
+    case 'rate_limited':
+      reply
+        .code(429)
+        .header('Retry-After', String(outcome.retryAfterSeconds))
+        .send({ ok: false, error: { code: 'test_rate_limited', message: `Limite de ${SETTINGS_TEST_LIMIT_PER_HOUR} testes por hora atingido.`, retryAfterSeconds: outcome.retryAfterSeconds } });
+      return;
+    case 'not_configured':
+      sendNotConfigured(reply, codes.notConfigured, outcome.missing);
+      return;
+    case 'encryption_unavailable':
+      sendEncryptionUnavailable(reply);
+      return;
+    case 'failed': {
+      const credential = codes.credentialReasons.includes(outcome.reason);
+      const status = credential ? 422 : 502;
+      const code = credential ? codes.credentialFailed : codes.connectionFailed;
+      reply.code(status).send({ ok: false, error: { code, message: 'O teste de conexão falhou.', details: { reason: outcome.reason, ...(outcome.status !== undefined ? { status: outcome.status } : {}) } } });
+      return;
+    }
+  }
+}
+
+export interface AdminOperationsSettingsRoutesOptions {
+  /** Só os testes: o `fetch` usado pelo teste de conexão do Mapbox (`/settings/geo/test`), para não depender de rede real. */
+  readonly geoTestFetch?: typeof fetch;
+}
+
+export function registerAdminOperationsSettingsRoutes(app: FastifyInstance, options: AdminOperationsSettingsRoutesOptions = {}): void {
+  // --------------------------------------------------------------------------------------- visão agregada (F3)
+  // Qualquer admin autenticado pode chamar; cada seção aparece ou não segundo o MESMO papel da rota
+  // individual (`getAggregatedSettingsForAdmin`) — um papel sem acesso não recebe a chave, não `null`.
+  app.get('/settings', { ...adminRouteRateLimit(), preHandler: requireAdmin }, async (request, reply) => {
+    const data = await getAggregatedSettingsForAdmin(pool, request.admin!.role, twoFactorConfig.encryptionKey);
+    reply.code(200).send({ ok: true, data });
+  });
+
   // ---------------------------------------------------------------------------------------------- despacho (G5)
   app.get<{ Params: { city: string } }>('/settings/dispatch/:city', { ...adminRouteRateLimit(), preHandler: requireOperationsAccess }, async (request, reply) => {
     const params = cityCodeParamSchema.safeParse(request.params);
@@ -167,6 +225,18 @@ export function registerAdminOperationsSettingsRoutes(app: FastifyInstance): voi
     }
   });
 
+  // Teste de conexão (F3): prova o TOKEN salvo com uma chamada real, curta, ao Mapbox — ver o comentário de
+  // `testGeoConnection` (services/admin-operations-settings-service.ts) para o que isto prova e o que não prova.
+  app.post('/settings/geo/test', { ...adminRouteRateLimit(), preHandler: requireOwnerMutation }, async (request, reply) => {
+    const outcome = await testGeoConnection(pool, request.admin!, { ...contextOf(request), ...(options.geoTestFetch ? { fetch: options.geoTestFetch } : {}) });
+    sendTestOutcome(reply, outcome, {
+      notConfigured: 'geo_not_configured',
+      credentialFailed: 'geo_token_invalid',
+      connectionFailed: 'geo_connection_failed',
+      credentialReasons: ['invalid_token', 'token_unreadable'],
+    });
+  });
+
   // ------------------------------------------------------------------------------- armazenamento de documentos (G4)
   app.get('/settings/document-storage', { ...adminRouteRateLimit(), preHandler: requireOwner }, async (_request, reply) => {
     reply.code(200).send({ ok: true, data: await getDocumentStorageSettingsForAdmin(pool, twoFactorConfig.encryptionKey) });
@@ -189,5 +259,17 @@ export function registerAdminOperationsSettingsRoutes(app: FastifyInstance): voi
       case 'ok':
         return reply.code(200).send({ ok: true, data: outcome.view });
     }
+  });
+
+  // Teste de conexão (F3): `HeadObject` real numa chave que não existe — ver `testDocumentStorageConnection`
+  // (services/admin-operations-settings-service.ts) para o que isto prova e o que não prova.
+  app.post('/settings/document-storage/test', { ...adminRouteRateLimit(), preHandler: requireOwnerMutation }, async (request, reply) => {
+    const outcome = await testDocumentStorageConnection(pool, request.admin!, contextOf(request));
+    sendTestOutcome(reply, outcome, {
+      notConfigured: 'document_storage_not_configured',
+      credentialFailed: 'document_storage_access_denied',
+      connectionFailed: 'document_storage_connection_failed',
+      credentialReasons: ['access_denied', 'secret_unreadable', 'bucket_not_found'],
+    });
   });
 }

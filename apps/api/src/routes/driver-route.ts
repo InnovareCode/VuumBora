@@ -115,8 +115,12 @@ function storageUnavailable(request: FastifyRequest, reply: FastifyReply, route:
 
 export interface DriverRoutesOptions {
   readonly legal: LegalConfig | null;
-  /** `null` = armazenamento não configurado: envio e confirmação de documento respondem 503 (falha fechada). */
-  readonly documents: DocumentStorageSetup | null;
+  /**
+   * `null` = armazenamento não configurado: envio e confirmação de documento respondem 503 (falha fechada).
+   * Chamada a CADA requisição (F3, 03/12/2026): em produção é `lib/document-storage-runtime.ts#current`, que
+   * relê `document_storage_settings` sem reiniciar o processo; os testes passam um valor fixo.
+   */
+  readonly documents: () => Promise<DocumentStorageSetup | null>;
 }
 
 export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutesOptions): void {
@@ -201,11 +205,12 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
   app.post('/v1/driver/documents/upload-url', { ...limit(), ...driverOnly }, async (request, reply) => {
     const parsed = parseUploadRequest(request.body, DOCUMENT_MAX_SIZE_BYTES);
     if (!parsed.ok) return refuse(request, reply, 'driver_upload_url_refused', parsed.code);
-    if (!options.documents) return storageUnavailable(request, reply, 'upload-url');
+    const documents = await options.documents();
+    if (!documents) return storageUnavailable(request, reply, 'upload-url');
     try {
       const outcome = await service.requestUploadUrl(pool, request.authAccount!.accountId, parsed.value, {
-        storage: options.documents.storage,
-        urlTtlSeconds: options.documents.urlTtlSeconds,
+        storage: documents.storage,
+        urlTtlSeconds: documents.urlTtlSeconds,
         maxRequestsPerHour: env.DRIVER_UPLOAD_URLS_PER_HOUR,
       });
       if (outcome.kind === 'too_many_requests') return refuse(request, reply, 'driver_upload_url_refused', 'rate_limited');
@@ -221,9 +226,10 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
   app.post<{ Params: { id: string } }>('/v1/driver/documents/:id/submit', { ...limit(), ...driverOnly }, async (request, reply) => {
     // Id que nem é UUID: 404 igual ao de outro motorista (e o `pg` nunca vê um valor inválido para ecoar).
     if (!isUuid(request.params.id)) return refuse(request, reply, 'driver_document_submit_refused', 'not_found');
-    if (!options.documents) return storageUnavailable(request, reply, 'submit');
+    const documents = await options.documents();
+    if (!documents) return storageUnavailable(request, reply, 'submit');
     try {
-      const outcome = await service.submitDocument(pool, request.authAccount!.accountId, request.params.id.toLowerCase(), options.documents.storage);
+      const outcome = await service.submitDocument(pool, request.authAccount!.accountId, request.params.id.toLowerCase(), documents.storage);
       if (outcome.kind !== 'ok') return refuse(request, reply, 'driver_document_submit_refused', outcome.kind);
       request.log.info({ event: 'driver_document_submitted', accountId: request.authAccount!.accountId, documentId: request.params.id });
       return ok(reply, { status: 'submitted' as const });

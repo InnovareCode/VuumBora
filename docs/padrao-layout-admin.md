@@ -53,6 +53,27 @@ Por quê:
 
 ## 2. Largura máxima de conteúdo por tipo de tela
 
+> ## ⚠️ REVOGADA EM 04/12/2026 PELO DONO
+>
+> **"As páginas precisam usar 100% do espaço horizontal."** `form`, `detail` e `list` **não têm mais
+> teto**: ocupam toda a largura que a casca dá, com o mesmo gutter de sempre. Só `focus` continua
+> estreita e centralizada (448), porque são as telas de uma decisão só — login, ativar conta, sem
+> acesso, não encontrada, sessão indisponível — que não têm vizinho com quem alinhar.
+>
+> A regra está num lugar só: `MAX_WIDTH` em `apps/admin/src/components/layout/Page.tsx`. O tipo
+> continua sendo declarado por cada tela (`width="list"` etc.) porque ainda diz o que a tela é, e
+> porque voltar atrás em qualquer um dos tipos é editar uma linha.
+>
+> **O que o dono trocou, sabendo:** os argumentos abaixo (medida de leitura de ~75 caracteres no
+> formulário, e o olho perdendo a linha da tabela acima de ~1280) continuam válidos como teoria
+> tipográfica — e valem cada vez mais quanto maior o monitor. Medido em 04/12 a 1440 px, a diferença
+> é de 768 para 1073 px de conteúdo; num monitor de 2560 o formulário passaria de 768 para ~2200, e
+> aí a leitura piora de verdade. Se isso incomodar quando houver um monitor desses, é esta nota que
+> explica por quê.
+>
+> **O resto deste documento continua valendo**: a escala de padding (§1), o alinhamento à esquerda
+> (§2.1) e o ritmo vertical. Foi só o teto de largura que caiu.
+
 Quatro tipos, quatro larguras, todas múltiplas de 64 (`--space-10`), para a grade ficar coerente com a escala.
 
 | Tipo | Largura | Telas |

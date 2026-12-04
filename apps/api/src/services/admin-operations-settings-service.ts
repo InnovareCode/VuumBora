@@ -2,10 +2,13 @@
  * Regra de negócio das quatro configurações do painel (despacho, categorias, geografia, armazenamento
  * de documentos — F1/F2 de `docs/arquitetura-configuracao-painel.md`). Rota só traduz HTTP; aqui vive
  * step-up, auditoria (before/after sem segredo) e a tradução dos erros do banco.
+ *
+ * F3 (03/12/2026, pendências declaradas na rodada anterior): visão agregada (`getAggregatedSettingsForAdmin`)
+ * e teste de conexão real do Mapbox/armazenamento (`testGeoConnection`/`testDocumentStorageConnection`).
  */
 import type { FastifyBaseLogger } from 'fastify';
 import type { Pool } from 'pg';
-import type { AdminUser } from '../domain/admin.js';
+import type { AdminRole, AdminUser } from '../domain/admin.js';
 import type {
   CategoryPatchInput,
   DispatchSettingsPatchInput,
@@ -15,15 +18,21 @@ import type {
 } from '../domain/admin-operations-settings.js';
 import type { StepUpInput } from '../domain/step-up.js';
 import type { TwoFactorConfig } from '../domain/two-factor.js';
+import { DEFAULT_PROXIMITY } from '../domain/geo-search.js';
 import {
   findDispatchSettingsForAdmin,
   updateDispatchSettingsForAdmin,
   type DispatchSettingsAdminRow,
 } from '../dispatch/repository.js';
 import type { DispatchSettingsRow } from '../dispatch/types.js';
+import { createS3DocumentStorage } from '../lib/document-storage-s3.js';
+import { DOCUMENT_STORAGE_PREFIX } from '../lib/document-storage.js';
+import type { DirectionsProfile } from '../lib/geo-config.js';
+import { createMapboxProvider, GeoProviderError } from '../lib/mapbox.js';
 import { decryptSecret } from '../lib/secret-box.js';
 import { GEO_TOKEN_AAD, STORAGE_SECRET_AAD } from '../lib/operations-settings-seed.js';
 import { insertAuditLog } from '../repositories/admin-audit-repository.js';
+import { GEO_CITY_CODE } from './geo-service.js';
 import {
   findRideCategoryForAdmin,
   listRideCategoriesForAdmin,
@@ -405,4 +414,256 @@ export async function saveDocumentStorageSettingsForAdmin(
     ipAddress: context.ipAddress,
   });
   return { kind: 'ok', view: storageView(outcome.row, context.encryptionKey) };
+}
+
+// =====================================================================================================================
+// Visão agregada (GET /v1/admin/settings) — F3, 03/12/2026: a tela de integrações lê tudo numa chamada só.
+// =====================================================================================================================
+
+export interface AggregatedSettingsView {
+  /** Só `dono`/`operacao`. Hoje só existe a cidade de operação (`GEO_CITY_CODE`); mais de uma cidade é fatia futura. */
+  readonly dispatch?: DispatchSettingsAdminRow;
+  readonly categories?: readonly RideCategoryAdminRow[];
+  /** Só `dono` — mesma trava das rotas individuais (§3.2 do documento). */
+  readonly geo?: GeoSettingsView;
+  readonly documentStorage?: DocumentStorageSettingsView;
+}
+
+/**
+ * Mesma regra de papel de CADA seção individual (nunca mais permissiva que a soma das rotas que ela substitui):
+ * despacho/categorias para `dono`+`operacao`; geografia/armazenamento só `dono`. Um papel sem acesso a uma seção
+ * não recebe a CHAVE no corpo (não `null`) — é o que deixa o painel decidir "não mostrar" em vez de "mostrar vazio".
+ */
+export async function getAggregatedSettingsForAdmin(pool: Pool, role: AdminRole, encryptionKey: Buffer | null): Promise<AggregatedSettingsView> {
+  const canSeeOperations = role === 'dono' || role === 'operacao';
+  const canSeeOwnerOnly = role === 'dono';
+
+  const [dispatchOutcome, categories] = canSeeOperations
+    ? await Promise.all([getDispatchSettingsForAdmin(pool, GEO_CITY_CODE), listCategoriesForAdmin(pool)])
+    : [undefined, undefined];
+  const [geo, documentStorage] = canSeeOwnerOnly
+    ? await Promise.all([getGeoSettingsForAdmin(pool, encryptionKey), getDocumentStorageSettingsForAdmin(pool, encryptionKey)])
+    : [undefined, undefined];
+
+  return {
+    ...(dispatchOutcome?.kind === 'ok' ? { dispatch: dispatchOutcome.row } : {}),
+    ...(categories ? { categories } : {}),
+    ...(geo ? { geo } : {}),
+    ...(documentStorage ? { documentStorage } : {}),
+  };
+}
+
+// =====================================================================================================================
+// Teste de conexão (POST /settings/geo/test, /settings/document-storage/test) — F3, 03/12/2026.
+//
+// Prova a conexão de VERDADE com a configuração JÁ SALVA (nunca um valor rascunho do corpo — mesmo padrão do
+// `/settings/email/test`, que também testa o que está gravado): decifra o segredo salvo e faz UMA chamada real,
+// barata e de curta duração. O QUE ISTO PROVA: o token do Mapbox é aceito por uma chamada de geocodificação
+// reversa real, ou a credencial do bucket alcança um `HeadObject` real. O QUE ISTO NÃO PROVA: que a busca, o
+// pino, a cotação ou o envio de documento inteiros funcionam (eles passam por mais regra, cota e orçamento
+// diário) nem que o restante do orçamento/limite configurado é suficiente para o tráfego real — só que a
+// CONEXÃO em si (rede + credencial) está de pé neste instante.
+// =====================================================================================================================
+
+export const SETTINGS_TEST_LIMIT_PER_HOUR = 10;
+
+export type TestConnectionOutcome =
+  | { readonly kind: 'rate_limited'; readonly retryAfterSeconds: number }
+  | { readonly kind: 'not_configured'; readonly missing: readonly string[] }
+  | { readonly kind: 'encryption_unavailable' }
+  | { readonly kind: 'ok' }
+  | { readonly kind: 'failed'; readonly reason: string; readonly status?: number };
+
+/**
+ * Reserva uma tentativa de teste na janela de 1 hora — MESMA receita do `/settings/email/test`
+ * (`admin-email-settings-service.ts#reserveTestAttempt`): `pg_advisory_xact_lock` por admin+escopo sobre o
+ * `admin_audit_log` (já append-only), para duas requisições simultâneas não passarem do limite juntas.
+ */
+async function reserveSettingsTestAttempt(
+  pool: Pool,
+  scope: 'geo_settings' | 'document_storage_settings',
+  adminId: string,
+  ipAddress: string | null,
+): Promise<{ readonly reserved: true } | { readonly reserved: false; readonly retryAfterSeconds: number }> {
+  const action = `${scope}.test_requested`;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`${scope}.test:${adminId}`]);
+    const recent = await client.query<{ created_at: Date }>(
+      `SELECT created_at FROM admin_audit_log
+       WHERE admin_id = $1 AND action = $2 AND created_at > now() - interval '1 hour'
+       ORDER BY created_at ASC`,
+      [adminId, action],
+    );
+    if (recent.rows.length >= SETTINGS_TEST_LIMIT_PER_HOUR) {
+      await client.query('COMMIT');
+      const oldest = recent.rows[0]!.created_at.getTime();
+      return { reserved: false, retryAfterSeconds: Math.max(1, Math.ceil((oldest + 3_600_000 - Date.now()) / 1000)) };
+    }
+    await client.query(`INSERT INTO admin_audit_log (admin_id, action, target_type, target_id, ip_address) VALUES ($1, $2, $3, '1', $4)`, [
+      adminId,
+      action,
+      scope,
+      ipAddress,
+    ]);
+    await client.query('COMMIT');
+    return { reserved: true };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function recordTestResult(pool: Pool, scope: 'geo_settings' | 'document_storage_settings', adminId: string, ipAddress: string | null, outcome: TestConnectionOutcome): Promise<void> {
+  await insertAuditLog(pool, {
+    adminId,
+    action: `${scope}.test_result`,
+    targetType: scope,
+    targetId: '1',
+    // Nunca o segredo: só o resultado e, se falhou, o MOTIVO e o status HTTP (sem corpo de resposta, sem URL).
+    after: { result: outcome.kind, ...(outcome.kind === 'failed' ? { reason: outcome.reason, status: outcome.status ?? null } : {}) },
+    ipAddress,
+  });
+}
+
+function normalizeDirectionsProfile(value: string): DirectionsProfile {
+  return value === 'driving' ? 'driving' : 'driving-traffic';
+}
+
+/** `GeoProviderError` → motivo seguro para o dono (nunca a URL, nunca o token). */
+function classifyGeoTestFailure(err: unknown): TestConnectionOutcome & { kind: 'failed' } {
+  if (err instanceof GeoProviderError) {
+    if (err.reason === 'http_status' && (err.status === 401 || err.status === 403)) return { kind: 'failed', reason: 'invalid_token', ...(err.status !== undefined ? { status: err.status } : {}) };
+    if (err.reason === 'http_status') return { kind: 'failed', reason: 'http_status', ...(err.status !== undefined ? { status: err.status } : {}) };
+    if (err.reason === 'timeout') return { kind: 'failed', reason: 'timeout' };
+    if (err.reason === 'network') return { kind: 'failed', reason: 'network' };
+  }
+  return { kind: 'failed', reason: 'bad_response' };
+}
+
+/**
+ * Testa o Mapbox com a chamada REAL mais barata disponível (`GeoProvider.reverse` no centro de Natal,
+ * `domain/geo-search.ts#DEFAULT_PROXIMITY`) — não passa pelo orçamento diário (`lib/geo-budget.ts`, que é da
+ * ROTA pública) nem conta no limite por conta: é uma chamada do PAINEL, com o teto próprio desta função.
+ */
+export async function testGeoConnection(
+  pool: Pool,
+  admin: AdminUser,
+  context: SettingsContext & { readonly fetch?: typeof fetch },
+): Promise<TestConnectionOutcome> {
+  const reservation = await reserveSettingsTestAttempt(pool, 'geo_settings', admin.id, context.ipAddress);
+  if (!reservation.reserved) return { kind: 'rate_limited', retryAfterSeconds: reservation.retryAfterSeconds };
+
+  const row = await findGeoProviderSettings(pool);
+  if (!row.serverTokenEnc) {
+    const outcome: TestConnectionOutcome = { kind: 'not_configured', missing: ['serverToken'] };
+    await recordTestResult(pool, 'geo_settings', admin.id, context.ipAddress, outcome);
+    return outcome;
+  }
+  if (!context.encryptionKey) {
+    const outcome: TestConnectionOutcome = { kind: 'encryption_unavailable' };
+    await recordTestResult(pool, 'geo_settings', admin.id, context.ipAddress, outcome);
+    return outcome;
+  }
+
+  let token: string;
+  try {
+    token = decryptSecret(row.serverTokenEnc, context.encryptionKey, GEO_TOKEN_AAD);
+  } catch {
+    const outcome: TestConnectionOutcome = { kind: 'failed', reason: 'token_unreadable' };
+    await recordTestResult(pool, 'geo_settings', admin.id, context.ipAddress, outcome);
+    return outcome;
+  }
+
+  const provider = createMapboxProvider({
+    token,
+    profile: normalizeDirectionsProfile(row.directionsProfile),
+    // Teto próprio, curto, independente do configurado (o teste não deve segurar a requisição do dono por 10 s).
+    timeoutMs: Math.min(row.timeoutMs, 5_000),
+    ...(context.fetch ? { fetch: context.fetch } : {}),
+  });
+
+  let outcome: TestConnectionOutcome;
+  try {
+    await provider.reverse(DEFAULT_PROXIMITY);
+    outcome = { kind: 'ok' };
+  } catch (err) {
+    outcome = classifyGeoTestFailure(err);
+  }
+  await recordTestResult(pool, 'geo_settings', admin.id, context.ipAddress, outcome);
+  return outcome;
+}
+
+/** Erro do SDK da AWS → motivo seguro (nunca URL assinada, nunca credencial). */
+function classifyStorageTestFailure(err: unknown): TestConnectionOutcome & { kind: 'failed' } {
+  const metadata = (err as { $metadata?: { httpStatusCode?: unknown } } | null)?.$metadata;
+  const status = typeof metadata?.httpStatusCode === 'number' ? metadata.httpStatusCode : undefined;
+  const name = (err as { name?: unknown } | null)?.name;
+  if (status === 403 || name === 'AccessDenied' || name === 'InvalidAccessKeyId' || name === 'SignatureDoesNotMatch') return { kind: 'failed', reason: 'access_denied', ...(status !== undefined ? { status } : {}) };
+  if (name === 'NoSuchBucket') return { kind: 'failed', reason: 'bucket_not_found', ...(status !== undefined ? { status } : {}) };
+  if (err instanceof Error && err.name === 'AbortError') return { kind: 'failed', reason: 'timeout' };
+  return { kind: 'failed', reason: 'connection_failed', ...(status !== undefined ? { status } : {}) };
+}
+
+/**
+ * Testa o armazenamento com um `HeadObject` real numa chave que não existe (`inspect`, `lib/document-storage-s3.ts`):
+ * 404 "não existe" já PROVA que a credencial alcançou o bucket; qualquer outro erro (acesso negado, bucket
+ * inexistente, rede) é reportado sem vazar a URL nem a credencial. O cliente S3 é descartável, criado só para
+ * este teste e fechado ao final — nunca o cliente em uso pelas rotas de documento.
+ */
+export async function testDocumentStorageConnection(pool: Pool, admin: AdminUser, context: SettingsContext): Promise<TestConnectionOutcome> {
+  const reservation = await reserveSettingsTestAttempt(pool, 'document_storage_settings', admin.id, context.ipAddress);
+  if (!reservation.reserved) return { kind: 'rate_limited', retryAfterSeconds: reservation.retryAfterSeconds };
+
+  const row = await findDocumentStorageSettings(pool);
+  const missing = [
+    ...(row.region ? [] : ['region']),
+    ...(row.bucket ? [] : ['bucket']),
+    ...(row.accessKeyId ? [] : ['accessKeyId']),
+    ...(row.secretAccessKeyEnc ? [] : ['secretAccessKey']),
+  ];
+  if (missing.length > 0) {
+    const outcome: TestConnectionOutcome = { kind: 'not_configured', missing };
+    await recordTestResult(pool, 'document_storage_settings', admin.id, context.ipAddress, outcome);
+    return outcome;
+  }
+  if (!context.encryptionKey) {
+    const outcome: TestConnectionOutcome = { kind: 'encryption_unavailable' };
+    await recordTestResult(pool, 'document_storage_settings', admin.id, context.ipAddress, outcome);
+    return outcome;
+  }
+
+  let secretAccessKey: string;
+  try {
+    secretAccessKey = decryptSecret(row.secretAccessKeyEnc!, context.encryptionKey, STORAGE_SECRET_AAD);
+  } catch {
+    const outcome: TestConnectionOutcome = { kind: 'failed', reason: 'secret_unreadable' };
+    await recordTestResult(pool, 'document_storage_settings', admin.id, context.ipAddress, outcome);
+    return outcome;
+  }
+
+  const storage = createS3DocumentStorage({
+    ...(row.endpoint ? { endpoint: row.endpoint } : {}),
+    region: row.region!,
+    bucket: row.bucket!,
+    accessKeyId: row.accessKeyId!,
+    secretAccessKey,
+    forcePathStyle: row.forcePathStyle,
+    requestTimeoutMs: 5_000,
+  });
+
+  let outcome: TestConnectionOutcome;
+  try {
+    await storage.inspect(`${DOCUMENT_STORAGE_PREFIX}vuumbora-connection-test`);
+    outcome = { kind: 'ok' };
+  } catch (err) {
+    outcome = classifyStorageTestFailure(err);
+  } finally {
+    await storage.close().catch(() => undefined);
+  }
+  await recordTestResult(pool, 'document_storage_settings', admin.id, context.ipAddress, outcome);
+  return outcome;
 }

@@ -43,11 +43,12 @@ import { AccountRateLimiter } from '../lib/account-rate-limit.js';
 import { GeoDailyBudget, withDailyBudget } from '../lib/geo-budget.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
 import type { GeoConfig } from '../lib/geo-config.js';
+import type { GeoRuntime } from '../lib/geo-runtime.js';
 import { rateLimitKey } from '../lib/ip-bucket.js';
 import type { GeoProvider } from '../lib/mapbox.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
-import { createGeoService } from '../services/geo-service.js';
-import { createQuoteService } from '../services/quote-service.js';
+import { createGeoService, type GeoService } from '../services/geo-service.js';
+import { createQuoteService, type QuoteService } from '../services/quote-service.js';
 
 /** Código → (status, mensagem pt-BR). As mesmas mensagens de `GEO_QUOTE_ERRORS` (o teste confere status e código). */
 const ERRORS = {
@@ -105,19 +106,68 @@ export interface GeoSetup {
   readonly provider: GeoProvider | null;
   /** Só os testes: o relógio do teto diário e das cotas por conta (virar o minuto e o dia sem esperar). */
   readonly now?: () => number;
+  /**
+   * F3 (03/12/2026): quando presente (produção — nunca nos testes, que injetam `config`/`provider` fixos de
+   * propósito), as rotas relêem `config`/`provider` em cada requisição por aqui em vez de usar só o par
+   * acima, capturado no boot. Troca de configuração reconstrói o "pacote" abaixo (`buildBundle`) — o que
+   * inclui ZERAR os limitadores por conta e o orçamento diário (efeito aceito: o mesmo que já acontece hoje
+   * a cada reinício do processo, só que sem precisar reiniciar).
+   */
+  readonly runtime?: GeoRuntime;
+}
+
+interface GeoBundle {
+  readonly provider: GeoProvider | null;
+  readonly geo: GeoService;
+  readonly quotes: QuoteService;
+  readonly searchLimiters: readonly AccountRateLimiter[];
+  readonly reverseLimiters: readonly AccountRateLimiter[];
+  readonly quoteLimiters: readonly AccountRateLimiter[];
 }
 
 const PRIVATE_PATHS = ['/v1/geo/', '/v1/quotes'];
 const CATALOG_PATHS = ['/v1/service-area', '/v1/categories'];
 
 export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
-  const { config } = setup;
-  const budget = new GeoDailyBudget(
-    config.dailyBudget,
-    (engine, dailyLimit) => app.log.warn({ event: 'geo_budget_exhausted', engine, dailyLimit }),
-    setup.now,
-  );
-  const provider = setup.provider ? withDailyBudget(setup.provider, budget) : null;
+  const clock = setup.now ?? Date.now;
+  const db = pool;
+
+  function buildBundle(config: GeoConfig, rawProvider: GeoProvider | null): GeoBundle {
+    const budget = new GeoDailyBudget(
+      config.dailyBudget,
+      (engine, dailyLimit) => app.log.warn({ event: 'geo_budget_exhausted', engine, dailyLimit }),
+      setup.now,
+    );
+    const provider = rawProvider ? withDailyBudget(rawProvider, budget) : null;
+    const geo = createGeoService({ db, provider, config, log: app.log, ...(setup.now ? { now: setup.now } : {}) });
+    const supply = createSupplyEstimator(db, setup.now !== undefined ? { now: setup.now } : {});
+    const quotes = createQuoteService({ pool: db, provider, config, geo, log: app.log, supply });
+    const windows = (perMinute: number, perDay: number) => [new AccountRateLimiter(perMinute, 60_000, clock), new AccountRateLimiter(perDay, DAY_MS, clock)];
+    return {
+      provider,
+      geo,
+      quotes,
+      searchLimiters: windows(config.searchPerMinute, config.searchPerDay),
+      reverseLimiters: windows(config.reversePerMinute, config.reversePerDay),
+      quoteLimiters: [...windows(config.quotesPerMinute, config.quotesPerDay), new AccountRateLimiter(config.quoteSupplyProbePerMinute, 60_000, clock)],
+    };
+  }
+
+  const config = setup.config; // o `routesIpRateLimitMax` do boot é o que vale para o rate limit por IP (registrado abaixo, por rota) — ver `lib/geo-runtime.ts`.
+  let lastSnapshot: { readonly config: GeoConfig; readonly provider: GeoProvider | null } = { config: setup.config, provider: setup.provider };
+  let bundle = buildBundle(lastSnapshot.config, lastSnapshot.provider);
+
+  /** O "pacote" atual — relê `setup.runtime` (se houver) e reconstrói só quando o snapshot mudou de verdade. */
+  async function currentBundle(): Promise<GeoBundle> {
+    if (!setup.runtime) return bundle;
+    const snapshot = await setup.runtime.current();
+    if (snapshot !== lastSnapshot) {
+      lastSnapshot = snapshot;
+      bundle = buildBundle(snapshot.config, snapshot.provider);
+    }
+    return bundle;
+  }
+
   app.addHook('onRequest', (request, reply, done) => {
     const path = request.url.split('?')[0] ?? '';
     if (PRIVATE_PATHS.some((prefix) => path.startsWith(prefix))) reply.header('Cache-Control', 'no-store');
@@ -142,18 +192,6 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
   const requireAccount = makeRequireAccount(authConfig);
   const anyAccount = { preHandler: [requireAccount] };
   const passengerOnly = { preHandler: [requireAccount, requirePassengerAccount] };
-  const geo = createGeoService({ db: pool, provider, config, log: app.log });
-  const supply = createSupplyEstimator(pool, setup.now !== undefined ? { now: setup.now } : {});
-  const quotes = createQuoteService({ pool, provider, config, geo, log: app.log, supply });
-  // Por conta: minuto (rajada) e dia (cota). A janela do dia é de 24 h a partir da primeira chamada.
-  const clock = setup.now ?? Date.now;
-  const windows = (perMinute: number, perDay: number) => [new AccountRateLimiter(perMinute, 60_000, clock), new AccountRateLimiter(perDay, DAY_MS, clock)];
-  const searchLimiters = windows(config.searchPerMinute, config.searchPerDay);
-  const reverseLimiters = windows(config.reversePerMinute, config.reversePerDay);
-  // O terceiro limiter (por minuto, bem mais apertado) é dedicado à mitigação de trilateração via
-  // `availability`/`estimate-supply.ts` — ver `lib/geo-config.ts` (QUOTE_SUPPLY_PROBE_PER_MINUTE). Some aos
-  // dois genéricos (minuto, dia): `overLimit` confere TODOS antes de consumir qualquer um.
-  const quoteLimiters = [...windows(config.quotesPerMinute, config.quotesPerDay), new AccountRateLimiter(config.quoteSupplyProbePerMinute, 60_000, clock)];
 
   /** Confere TODAS as janelas da conta e só então consome uma chamada em cada; recusada = 429 com `Retry-After`. */
   function overLimit(request: FastifyRequest, reply: FastifyReply, limiters: readonly AccountRateLimiter[], event: string): Failure | null {
@@ -172,6 +210,7 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
   app.get('/v1/geo/search', { ...limit(), ...anyAccount }, async (request, reply) => {
     const query = parseSearchQuery(request.query);
     if (!query) return refuse(request, reply, 'geo_search_refused', 'invalid_body');
+    const { provider, geo, searchLimiters } = await currentBundle();
     if (!provider) return refuse(request, reply, 'geo_search_refused', 'geo_unavailable', GEO_NOT_CONFIGURED_STATUS);
     const limited = overLimit(request, reply, searchLimiters, 'geo_search_refused');
     if (limited) return limited;
@@ -191,6 +230,7 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
   app.get('/v1/geo/reverse', { ...limit(), ...anyAccount }, async (request, reply) => {
     const point = parseReverseQuery(request.query);
     if (!point) return refuse(request, reply, 'geo_reverse_refused', 'invalid_body');
+    const { provider, geo, reverseLimiters } = await currentBundle();
     if (!provider) return refuse(request, reply, 'geo_reverse_refused', 'geo_unavailable', GEO_NOT_CONFIGURED_STATUS);
     const limited = overLimit(request, reply, reverseLimiters, 'geo_reverse_refused');
     if (limited) return limited;
@@ -205,6 +245,7 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
 
   app.get('/v1/service-area', { ...limit(), ...anyAccount }, async (request, reply) => {
     try {
+      const { geo } = await currentBundle();
       const area = await geo.serviceArea();
       if (!area) {
         request.log.error({ event: 'service_area_missing' });
@@ -218,6 +259,7 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
 
   app.get('/v1/categories', { ...limit(), ...anyAccount }, async (request, reply) => {
     try {
+      const { geo } = await currentBundle();
       return ok(reply, await geo.categories());
     } catch (err) {
       return internalFailure(request, reply, err, 'categories_failed_internal');
@@ -227,6 +269,7 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
   app.post('/v1/quotes', { ...limit(), ...passengerOnly }, async (request, reply) => {
     const input = parseQuoteBody(request.body);
     if (!input) return refuse(request, reply, 'quote_refused', 'invalid_body');
+    const { quotes, quoteLimiters } = await currentBundle();
     const limited = overLimit(request, reply, quoteLimiters, 'quote_refused');
     if (limited) return limited;
     try {
@@ -250,6 +293,7 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
     // Id que nem é UUID: 404 igual ao de outra conta (e o `pg` nunca vê um valor inválido para ecoar).
     if (!isQuoteId(request.params.id)) return refuse(request, reply, 'quote_read_refused', 'not_found');
     try {
+      const { quotes } = await currentBundle();
       const outcome = await quotes.getQuote(request.authAccount!.accountId, request.params.id.toLowerCase());
       if (outcome.kind !== 'ok') return refuse(request, reply, 'quote_read_refused', outcome.kind);
       return ok(reply, outcome.quote);

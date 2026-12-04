@@ -5,6 +5,8 @@
  */
 import './helpers/setup.js';
 import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import type { AdminRole } from '../src/domain/admin.js';
 import { parseEncryptionKey } from '../src/lib/secret-box.js';
@@ -522,5 +524,190 @@ describe('sem chave de cifra: segredo não é gravado (503), falha fechada', () 
     assert.equal(outcome.kind, 'encryption_unavailable');
     const row = await pool.query('SELECT secret_access_key_enc FROM document_storage_settings WHERE id = 1');
     assert.equal(row.rows[0].secret_access_key_enc, before, 'nada novo foi gravado (o valor anterior, qualquer que fosse, não mudou)');
+  });
+});
+
+// =====================================================================================================================
+// Visão agregada GET /settings (F3, 03/12/2026): cada seção respeita a MESMA regra de papel da rota
+// individual — e quem não pode ver uma seção não recebe a CHAVE no corpo (nunca `null`).
+// =====================================================================================================================
+
+describe('GET /settings (agregado)', () => {
+  test('sem sessão: 401', async () => {
+    assert.equal((await send(t.app, 'GET', '/settings')).status, 401);
+  });
+
+  test('dono vê as 4 seções', async () => {
+    const reply = await get(await session('dono'), '/settings');
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.equal(reply.body.data.dispatch.cityCode, 'natal');
+    assert.ok(Array.isArray(reply.body.data.categories));
+    assert.ok('serverToken' in reply.body.data.geo);
+    assert.ok('secretAccessKey' in reply.body.data.documentStorage);
+  });
+
+  test('operacao vê despacho e categorias, NUNCA a chave geo/documentStorage (não null — ausente)', async () => {
+    const reply = await get(await session('operacao'), '/settings');
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.equal(reply.body.data.dispatch.cityCode, 'natal');
+    assert.ok(Array.isArray(reply.body.data.categories));
+    assert.ok(!('geo' in reply.body.data), 'operacao não vê geo');
+    assert.ok(!('documentStorage' in reply.body.data), 'operacao não vê documentStorage');
+  });
+
+  test('financeiro/suporte/revisor_documentos: corpo sem nenhuma das 4 seções (nenhuma regra de papel lhes dá acesso aqui)', async () => {
+    for (const role of ['financeiro', 'suporte', 'revisor_documentos'] as AdminRole[]) {
+      const reply = await get(await session(role), '/settings');
+      assert.equal(reply.status, 200, role);
+      assert.deepEqual(reply.body.data, {}, role);
+    }
+  });
+});
+
+// =====================================================================================================================
+// Teste de conexão do Mapbox (POST /settings/geo/test, F3): chamada REAL (fetch injetado nos testes — nunca
+// rede verdadeira) contra a configuração JÁ SALVA. Usa um app PRÓPRIO (`geoTestApp`), porque o `fetch` é fixado
+// na montagem do app; o comportamento varia por teste através de `fetchBehavior` (fechado sobre o próprio fake).
+// =====================================================================================================================
+
+describe('POST /settings/geo/test', () => {
+  let geoTestApp: TestApp;
+  let fetchBehavior: 'ok' | 'unauthorized' | 'network' = 'ok';
+
+  const fakeMapboxFetch: typeof fetch = async (..._args) => {
+    if (fetchBehavior === 'network') throw new Error('rede indisponível (teste)');
+    if (fetchBehavior === 'unauthorized') return new Response(JSON.stringify({ message: 'Not Authorized' }), { status: 401 });
+    return new Response(JSON.stringify({ type: 'FeatureCollection', features: [] }), { status: 200 });
+  };
+
+  before(async () => {
+    geoTestApp = await startApp(undefined, { geoTestFetch: fakeMapboxFetch });
+  });
+  after(async () => {
+    await geoTestApp.app.close();
+  });
+
+  const testGet = (s: { cookie: string }, url: string) => send(geoTestApp.app, 'GET', url, { cookie: s.cookie });
+  const testPost = (s: { cookie: string; csrf: string }, url: string, body: unknown = {}) => send(geoTestApp.app, 'POST', url, { cookie: s.cookie, csrf: s.csrf, body });
+
+  test('só dono; operacao 403; sem sessão 401; sem CSRF 403', async () => {
+    assert.equal((await send(geoTestApp.app, 'POST', '/settings/geo/test')).status, 401);
+    assert.equal((await testPost(await session('operacao'), '/settings/geo/test')).status, 403);
+    const dono = await session('dono');
+    assert.equal((await send(geoTestApp.app, 'POST', '/settings/geo/test', { cookie: dono.cookie })).status, 403, 'sem CSRF');
+  });
+
+  test('sem token salvo: 409 geo_not_configured, nenhuma chamada de rede', async () => {
+    await pool.query('UPDATE geo_provider_settings SET server_token_enc = NULL WHERE id = 1');
+    const reply = await testPost(await session('dono'), '/settings/geo/test');
+    assert.equal(reply.status, 409, JSON.stringify(reply.body));
+    assert.equal(reply.body.error.code, 'geo_not_configured');
+    assert.deepEqual(reply.body.error.missing, ['serverToken']);
+  });
+
+  test('token salvo, Mapbox aceita: 200 reachable:true', async () => {
+    const s = await session('dono');
+    await saveGeoSettingsForAdmin(pool, { id: s.admin.id, name: 'x', email: s.admin.email, role: 'dono' }, { serverToken: 'pk.teste.conexao', stepUp: await stepUp(s) }, { encryptionKey: twoFactorConfig.encryptionKey, ipAddress: null, twoFactor: twoFactorConfig });
+    fetchBehavior = 'ok';
+    const reply = await testPost(s, '/settings/geo/test');
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.equal(reply.body.data.reachable, true);
+  });
+
+  test('token salvo, Mapbox recusa (401): 422 geo_token_invalid; nunca o token no corpo', async () => {
+    fetchBehavior = 'unauthorized';
+    const reply = await testPost(await session('dono'), '/settings/geo/test');
+    assert.equal(reply.status, 422, JSON.stringify(reply.body));
+    assert.equal(reply.body.error.code, 'geo_token_invalid');
+    assert.ok(!JSON.stringify(reply.body).includes('pk.teste.conexao'));
+    fetchBehavior = 'ok';
+  });
+
+  test('falha de rede: 502 geo_connection_failed', async () => {
+    fetchBehavior = 'network';
+    const reply = await testPost(await session('dono'), '/settings/geo/test');
+    assert.equal(reply.status, 502, JSON.stringify(reply.body));
+    assert.equal(reply.body.error.code, 'geo_connection_failed');
+    fetchBehavior = 'ok';
+  });
+
+  test('toda chamada (sucesso ou falha) é auditada, sem o token em claro', async () => {
+    const audit = await pool.query("SELECT action, after FROM admin_audit_log WHERE target_type = 'geo_settings' AND action LIKE 'geo_settings.test%' ORDER BY created_at DESC LIMIT 5");
+    assert.ok(audit.rows.length > 0);
+    assert.ok(!JSON.stringify(audit.rows).includes('pk.teste.conexao'));
+  });
+
+  test('limite de 10 por hora: a 11ª chamada (ou mais) vem 429', async () => {
+    const s = await session('dono');
+    const replies = await Promise.all(Array.from({ length: 15 }, () => testPost(s, '/settings/geo/test')));
+    const limited = replies.filter((r) => r.status === 429);
+    assert.ok(limited.length > 0, 'ao menos uma das 15 deveria vir limitada');
+    assert.equal(limited[0]!.body.error.code, 'test_rate_limited');
+    assert.ok(typeof limited[0]!.body.error.retryAfterSeconds === 'number');
+  });
+});
+
+// =====================================================================================================================
+// Teste de conexão do armazenamento (POST /settings/document-storage/test, F3): `HeadObject` real contra um
+// endpoint S3 falso local — a mesma receita de `document-storage.test.ts`. 404 na chave de teste = sucesso
+// (prova que a credencial alcançou o bucket); outro status = falha reportada sem vazar segredo nem URL.
+// =====================================================================================================================
+
+describe('POST /settings/document-storage/test', () => {
+  let server: Server;
+  let endpoint = '';
+  let forcedStatus = 404;
+
+  before(async () => {
+    server = createServer((request, response) => {
+      response.writeHead(forcedStatus).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  after(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  async function configureStorage(endpointUrl: string): Promise<void> {
+    const s = await session('dono');
+    const outcome = await saveDocumentStorageSettingsForAdmin(
+      pool,
+      { id: s.admin.id, name: 'x', email: s.admin.email, role: 'dono' },
+      { endpoint: endpointUrl, region: 'br-se1', bucket: 'vuumbora-docs-teste', accessKeyId: 'AKIATESTE', secretAccessKey: 'segredo-de-teste-conexao', forcePathStyle: true, stepUp: await stepUp(s) },
+      { encryptionKey: twoFactorConfig.encryptionKey, ipAddress: null, twoFactor: twoFactorConfig },
+    );
+    assert.equal(outcome.kind, 'ok', JSON.stringify(outcome));
+  }
+
+  test('só dono; operacao 403; sem sessão 401', async () => {
+    assert.equal((await send(t.app, 'POST', '/settings/document-storage/test')).status, 401);
+    assert.equal((await post(await session('operacao'), '/settings/document-storage/test')).status, 403);
+  });
+
+  test('credencial completa, bucket alcançável (404 na chave de teste = sucesso): 200 reachable:true', async () => {
+    forcedStatus = 404;
+    await configureStorage(endpoint);
+    const reply = await post(await session('dono'), '/settings/document-storage/test');
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.equal(reply.body.data.reachable, true);
+  });
+
+  test('acesso negado (403 do armazenamento): 422 document_storage_access_denied; nunca a chave secreta no corpo', async () => {
+    forcedStatus = 403;
+    const reply = await post(await session('dono'), '/settings/document-storage/test');
+    assert.equal(reply.status, 422, JSON.stringify(reply.body));
+    assert.equal(reply.body.error.code, 'document_storage_access_denied');
+    assert.ok(!JSON.stringify(reply.body).includes('segredo-de-teste-conexao'));
+    forcedStatus = 404;
+  });
+
+  test('sem credencial salva: 409 document_storage_not_configured', async () => {
+    await pool.query('UPDATE document_storage_settings SET bucket = NULL, region = NULL, access_key_id = NULL, secret_access_key_enc = NULL WHERE id = 1');
+    const reply = await post(await session('dono'), '/settings/document-storage/test');
+    assert.equal(reply.status, 409, JSON.stringify(reply.body));
+    assert.equal(reply.body.error.code, 'document_storage_not_configured');
+    assert.ok(reply.body.error.missing.length > 0);
   });
 });

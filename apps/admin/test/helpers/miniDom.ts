@@ -184,6 +184,16 @@ export class MiniElement extends MiniNode {
   readonly namespaceURI: string;
   readonly attributes = new Map<string, string>();
   readonly style: Record<string, string> & { setProperty(name: string, value: string): void; removeProperty(name: string): void };
+  /**
+   * Só para `<input>`: o React trata `type` como PROPRIEDADE do nó (`node.type = …`), nunca
+   * `setAttribute` (confirmado medindo — `getAttribute('type')` sempre vinha `null`). Num navegador de
+   * verdade, `<input>` SEM o atributo já expõe `.type === 'text'` por padrão da spec; sem este default
+   * aqui, um campo cujo JSX nunca passa `type` (ex. `TotpField`, que só manda `inputMode="numeric"`)
+   * fica com `.type === undefined`, e o `ChangeEventPlugin` do react-dom deixa de reconhecer o elemento
+   * como campo de texto — o evento `input` do `type()` do helper de teste some em silêncio, sem erro
+   * nenhum (achado medido, não suposto: `StepUpDialog`/`TotpField`).
+   */
+  type?: string;
   constructor(owner: MiniDocument, tag: string, namespace = 'http://www.w3.org/1999/xhtml') {
     super();
     this.nodeType = 1;
@@ -192,6 +202,7 @@ export class MiniElement extends MiniNode {
     this.namespaceURI = namespace;
     this.tagName = namespace === 'http://www.w3.org/1999/xhtml' ? tag.toUpperCase() : tag;
     this.nodeName = this.tagName;
+    if (this.tagName === 'INPUT') this.type = 'text';
     const style: Record<string, string> = {};
     this.style = Object.assign(style, {
       setProperty(name: string, value: string) {

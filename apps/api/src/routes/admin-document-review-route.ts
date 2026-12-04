@@ -86,8 +86,11 @@ function internalFailure(request: FastifyRequest, reply: FastifyReply, err: unkn
 const actorOf = (request: FastifyRequest): service.AdminActor => ({ adminId: request.admin!.id, ipAddress: request.ip });
 
 export interface AdminDocumentReviewRoutesOptions {
-  /** `null` = armazenamento não configurado: a visualização responde 503 (falha fechada). */
-  readonly documents: DocumentStorageSetup | null;
+  /**
+   * `null` = armazenamento não configurado: a visualização responde 503 (falha fechada). Chamada a CADA
+   * requisição (F3, 03/12/2026) — ver `DriverRoutesOptions.documents` em `driver-route.ts`.
+   */
+  readonly documents: () => Promise<DocumentStorageSetup | null>;
 }
 
 export function registerAdminDocumentReviewRoutes(app: FastifyInstance, options: AdminDocumentReviewRoutesOptions): void {
@@ -133,13 +136,14 @@ export function registerAdminDocumentReviewRoutes(app: FastifyInstance, options:
   app.post<{ Params: { id: string } }>('/documents/:id/view-url', mutate(), async (request, reply) => {
     const documentId = parseDocumentId(request.params.id);
     if (!documentId) return refuse(request, reply, 'document_view_url_refused', 'not_found');
-    if (!options.documents) {
+    const documents = await options.documents();
+    if (!documents) {
       request.log.error({ event: 'document_storage_unavailable', route: 'view-url' });
       reply.code(503);
       return { ok: false as const, error: { code: 'unavailable', message: ERRORS.unavailable[1] } };
     }
     try {
-      const outcome = await service.viewUrl(pool, documentId, actorOf(request), options.documents.storage, options.documents.urlTtlSeconds);
+      const outcome = await service.viewUrl(pool, documentId, actorOf(request), documents.storage, documents.urlTtlSeconds);
       if (outcome.kind !== 'ok') return refuse(request, reply, 'document_view_url_refused', outcome.kind);
       // A URL assinada é credencial temporária: nunca no log, nunca em cache.
       request.log.info({ event: 'document_view_url_issued', documentId });

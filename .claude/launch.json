@@ -57,6 +57,23 @@
         "--strictPort"
       ],
       "port": 4310
+    },
+    {
+      "name": "admin-mock",
+      "runtimeExecutable": "npm.cmd",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "-w",
+        "@vuumbora/admin",
+        "--",
+        "--mode",
+        "mock",
+        "--port",
+        "4320",
+        "--strictPort"
+      ],
+      "port": 4320
     }
   ]
 }

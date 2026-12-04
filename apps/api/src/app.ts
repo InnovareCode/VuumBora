@@ -15,7 +15,9 @@ import { defaultRouteCoverageLogPath, recordRouteHit, routeCoverageEnabled } fro
 import { twoFactorConfig } from './lib/two-factor-config.js';
 import { describeErrorForLog } from './lib/safe-error.js';
 import { documentStorageFromEnv, loadDocumentStorageConfig, type DocumentStorageSetup } from './lib/document-storage-config.js';
+import { createDocumentStorageRuntime } from './lib/document-storage-runtime.js';
 import { loadGeoConfig } from './lib/geo-config.js';
+import { createGeoRuntime } from './lib/geo-runtime.js';
 import { loadHomologationFlags } from './lib/homologation-flags.js';
 import { createMapboxProvider } from './lib/mapbox.js';
 import { seedDocumentStorageSettingsFromEnvOnce, seedGeoProviderSettingsFromEnvOnce } from './lib/operations-settings-seed.js';
@@ -80,6 +82,8 @@ export interface BuildAppOptions {
    * rota depende de o contexto ter poucos `onSend` assíncronos (`test/public-routes-async-onsend.test.ts`).
    */
   readonly rootHooksForTest?: (app: FastifyInstance) => void;
+  /** Só os testes: o `fetch` usado pelo teste de conexão do Mapbox (`POST /v1/admin/settings/geo/test`). */
+  readonly geoTestFetch?: typeof fetch;
 }
 
 /**
@@ -242,6 +246,19 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     await seedDocumentStorageSettingsFromEnvOnce(pool, loadDocumentStorageConfig(), twoFactorConfig.encryptionKey, app.log);
   }
 
+  // F3 (03/12/2026): o painel grava em `geo_provider_settings`/`document_storage_settings` sem nada reler depois —
+  // esta é a peça que faltava (relido a quente, com TTL, em vez de só no boot; `lib/geo-runtime.ts` e
+  // `lib/document-storage-runtime.ts`). Só no caminho REAL do ambiente: um teste que injeta `options.geo`/
+  // `options.documents` está testando outra coisa, e o valor passado por ele é o único que deve valer ali.
+  const geoRuntime = options.geo === undefined
+    ? createGeoRuntime({ pool, encryptionKey: twoFactorConfig.encryptionKey, fallback: { config: geo.config, provider: geo.provider }, log: app.log })
+    : undefined;
+  const documentsRuntime = options.documents === undefined
+    ? createDocumentStorageRuntime({ pool, encryptionKey: twoFactorConfig.encryptionKey, fallback: documents, log: app.log })
+    : undefined;
+  /** Rotas de documento chamam isto a cada requisição — valor fixo para os testes que injetam, vivo em produção. */
+  const getDocuments: () => Promise<DocumentStorageSetup | null> = documentsRuntime ? documentsRuntime.current : async () => documents;
+
   // ANTES de qualquer `register`: o hook só vê as rotas registradas depois dele e é herdado pelos contextos filhos.
   if (options.onRoute) app.addHook('onRoute', options.onRoute);
   options.rootHooksForTest?.(app);
@@ -333,9 +350,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     // Sem adaptador injetado (produção): SMTP configurado no painel/ambiente, lido a cada envio.
     registerAuthRoutes(instance, { legal, mail: options.mail ?? createSmtpMailer({ pool, encryptionKey: twoFactorConfig.encryptionKey, log: instance.log }) });
     // Cadastro do motorista (M3, fatia D4): Bearer de conta `driver`, mesma família pública (sem cookie, sem credentials no CORS).
-    registerDriverRoutes(instance, { legal, documents });
+    registerDriverRoutes(instance, { legal, documents: getDocuments });
     // Busca, área, categorias e cotação do passageiro (M4, fatias G3/G4): Bearer de conta, mesma família pública.
-    registerGeoRoutes(instance, geo);
+    registerGeoRoutes(instance, { ...geo, ...(geoRuntime ? { runtime: geoRuntime } : {}) });
     // Núcleo da corrida (M5, fatia C4): Bearer de conta, mesma família pública. N17: fora da homologação,
     // `POST /v1/trips` responde 503.
     registerPassengerTripRoutes(instance, { pool, log: instance.log, legal, allowUnbilledTrips });
@@ -388,7 +405,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerAdminEmailSettingsRoutes(instance);
     registerAdminDriverApplicationRoutes(instance);
     // Revisão de documentos do motorista (M3, fatia D5): revisor_documentos e dono; a visualização usa o armazenamento.
-    registerAdminDocumentReviewRoutes(instance, { documents });
+    registerAdminDocumentReviewRoutes(instance, { documents: getDocuments });
     registerAdminUserRoutes(instance);
     // Primeiro acesso (F07): SEM sessão, mesma classe de limite do login (pré-autenticação, mesmo risco de martelo).
     registerAdminUserActivationRoute(instance, {
@@ -396,8 +413,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     });
     // Operação ao vivo da corrida (M5, fatia C4, N18): dono/operacao.
     registerAdminTripRoutes(instance, { pool, log: instance.log });
-    // Configuração operacional do painel (F1/F2): despacho, categorias, geografia/Mapbox, armazenamento.
-    registerAdminOperationsSettingsRoutes(instance);
+    // Configuração operacional do painel (F1/F2/F3): despacho, categorias, geografia/Mapbox, armazenamento.
+    registerAdminOperationsSettingsRoutes(instance, { ...(options.geoTestFetch ? { geoTestFetch: options.geoTestFetch } : {}) });
   }, { prefix: '/v1/admin' });
 
   return app;

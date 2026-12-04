@@ -22,11 +22,21 @@ interface PageProps {
   readonly children: ReactNode;
 }
 
-const MAX_WIDTH: Record<PageWidth, string> = {
+/**
+ * 04/12/2026 — decisão do dono, que REVOGA a §2 da spec de layout: "as páginas precisam usar 100%
+ * do espaço horizontal". Formulário, detalhe e lista deixaram de ter teto (eram 768, 1152 e 1280) e
+ * passam a ocupar toda a largura que a casca dá, com o mesmo gutter de sempre.
+ *
+ * `focus` continua estreita e centralizada de propósito: são as telas de UMA decisão (entrar, ativar
+ * conta, sem acesso, não encontrada, sessão indisponível), que não têm vizinho com quem alinhar e
+ * onde esticar o cartão de login por 2.560 px seria pior, não melhor. Se o dono quiser essas também
+ * na largura inteira, é trocar esta linha — está isolada aqui por isso.
+ */
+const MAX_WIDTH: Record<PageWidth, string | null> = {
   focus: 'max-w-focus',
-  form: 'max-w-form',
-  detail: 'max-w-detail',
-  list: 'max-w-list',
+  form: null,
+  detail: null,
+  list: null,
 };
 
 /**

@@ -41,7 +41,7 @@ export interface TestApp {
   logs(): string;
 }
 
-export async function startApp(beforeReady?: (app: FastifyInstance) => void, options: { mail?: MailPort } = {}): Promise<TestApp> {
+export async function startApp(beforeReady?: (app: FastifyInstance) => void, options: { mail?: MailPort; geoTestFetch?: typeof fetch } = {}): Promise<TestApp> {
   let buffer = '';
   const logStream = new Writable({
     write(chunk, _encoding, callback) {
@@ -49,7 +49,7 @@ export async function startApp(beforeReady?: (app: FastifyInstance) => void, opt
       callback();
     },
   });
-  const app = await buildApp({ logStream, ...(options.mail ? { mail: options.mail } : {}) });
+  const app = await buildApp({ logStream, ...(options.mail ? { mail: options.mail } : {}), ...(options.geoTestFetch ? { geoTestFetch: options.geoTestFetch } : {}) });
   beforeReady?.(app);
   await app.ready();
   return { app, logs: () => buffer };
