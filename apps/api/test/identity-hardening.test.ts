@@ -19,7 +19,7 @@ import { buildCodeMail, buildPasswordChangedMail, greetingFor } from '../src/lib
 import { DEFAULT_RETENTION, runIdentityRetention } from '../src/lib/identity-retention.js';
 import { ipBucket, ipBucket48, rateLimitKey, routeRateLimitKey } from '../src/lib/ip-bucket.js';
 import { hmacHex } from '../src/lib/token-crypto.js';
-import { pool, prepareDatabase, shutdown } from './helpers/harness.js';
+import { blockAccountForTest, pool, prepareDatabase, shutdown } from './helpers/harness.js';
 import { ageCodes, makeClient, PASSWORD, PEPPER, REGISTER_EXTRAS, startIdentityApp, uniqueEmail, type Harness } from './helpers/identity-kit.js';
 
 let h: Harness;
@@ -150,8 +150,8 @@ describe('I-4: cadastro sobre conta NÃO verificada', () => {
 
   test('conta bloqueada (não ativa) mesmo sem verificação não é reaproveitada', async () => {
     const email = uniqueEmail('bloqueada');
-    await register(email);
-    await pool.query(`UPDATE accounts SET status = 'blocked' WHERE email = $1`, [email]);
+    const created = await register(email);
+    await blockAccountForTest(created.account.id);
     assert.equal((await signUp(email)).status, 409);
   });
 
@@ -293,7 +293,7 @@ describe('I-4: contas nunca verificadas somem da retenção após 7 dias', () =>
     // A conta verificada também tem o código velho: o que a protege da purga é SÓ o e-mail verificado.
     for (const account of [stale.account, blocked.account, verified.account]) await aged(account.id);
     for (const account of [stale.account, resent.account, blocked.account, verified.account]) await olderThanSevenDays(account.id);
-    await pool.query(`UPDATE accounts SET status = 'blocked' WHERE id = $1`, [blocked.account.id]);
+    await blockAccountForTest(blocked.account.id);
     // "reenviou": a conta nasceu há 30 dias, mas o código dela é de hoje (pediu reenvio) — então não está parada.
 
     const report = await runIdentityRetention(pool, DEFAULT_RETENTION);

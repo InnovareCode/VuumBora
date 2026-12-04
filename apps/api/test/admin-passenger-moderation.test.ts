@@ -206,3 +206,44 @@ describe('contrato', () => {
     assert.equal(res.status, 200);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 0049 (PG-52, A0): `accounts_block_complete` — o CHECK que a 0048 deixou de fora porque, na época, um
+// bloqueio automático futuro não teria autor humano. Esse bloqueio automático nunca chegou a existir
+// (docs/arquitetura-antifraude-e-fila-lgpd.md §A3); agora o banco exige os três campos sempre.
+// ---------------------------------------------------------------------------------------------------------------------
+
+describe('0049: accounts_block_complete', () => {
+  test('UPDATE direto como vuumbora_api: status=blocked sem autor/motivo é recusado pelo banco (23514)', async () => {
+    const id = await newPassenger();
+    await rejectsWith(
+      pool.query(`UPDATE accounts SET status = 'blocked' WHERE id = $1`, [id]),
+      '23514',
+      'accounts_block_complete',
+    );
+    await rejectsWith(
+      pool.query(`UPDATE accounts SET status = 'blocked', blocked_at = now() WHERE id = $1`, [id]),
+      '23514',
+      'accounts_block_complete',
+    );
+  });
+
+  test('UPDATE direto com os três campos juntos passa (é exatamente o que o serviço faz)', async () => {
+    const id = await newPassenger();
+    const admin = operacao.id;
+    await pool.query(
+      `UPDATE accounts SET status = 'blocked', blocked_at = now(), blocked_by = $2, block_reason = 'Teste direto do CHECK.' WHERE id = $1`,
+      [id, admin],
+    );
+    const row = await owner.query(`SELECT status FROM accounts WHERE id = $1`, [id]);
+    assert.equal(row.rows[0]!.status, 'blocked');
+  });
+});
+
+async function rejectsWith(promise: Promise<unknown>, code: string, constraint: string): Promise<void> {
+  await assert.rejects(promise, (err: { code?: string; constraint?: string }) => {
+    assert.equal(err.code, code, JSON.stringify(err));
+    assert.equal(err.constraint, constraint, JSON.stringify(err));
+    return true;
+  });
+}

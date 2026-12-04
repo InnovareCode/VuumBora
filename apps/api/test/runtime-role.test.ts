@@ -101,6 +101,20 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   platform_fee_rates: ['INSERT'],
   // 0044: versão nasce rascunho (INSERT) e publica por UPDATE (o gatilho limita ao rascunho, como fare_rule_versions).
   platform_fee_versions: ['INSERT', 'UPDATE'],
+  // 0050 (L0, fila LGPD): sem DELETE; UPDATE só nos campos de ciclo de vida (GRANT por coluna, ver teste
+  // dedicado abaixo) — requester_email, description, protocol, received_at, due_at,
+  // deadline_days_applied e created_at ficam de fora da matriz (só a criação escreve; mudar depois é
+  // escrubagem da L5, que roda como o dono).
+  privacy_requests: ['INSERT'],
+  // 0050: trilha append-only (LG8) — mesmo padrão de admin_audit_log/trip_events, só INSERT.
+  privacy_request_events: ['INSERT'],
+  // 0050: prazo por tipo — lista fechada semeada pela migração; só o parâmetro muda (GRANT por coluna).
+  privacy_request_deadlines: [],
+  // 0050: token de exportação de uso único — nasce por INSERT; só `used_at` muda (GRANT por coluna).
+  privacy_export_tokens: ['INSERT'],
+  // 0050: grafo da máquina de estados da fila LGPD — catálogo, só o operador muda (mesmo molde de
+  // trip_status_transitions, 0027).
+  privacy_request_transitions: [],
   // 0031 (M5-5): prazo de anonimização do endereço da corrida — dado do operador, a API só LÊ.
   privacy_retention_settings: [],
   refresh_token_families: ['INSERT', 'UPDATE'],
@@ -383,6 +397,40 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await pool.query(`UPDATE document_storage_settings SET bucket = NULL WHERE id = 1`);
   });
 
+  test('0050 (L0, fila LGPD): criar pedido, andar o estado, acrescentar trilha e marcar token usado funcionam de verdade com o papel restrito', async () => {
+    const protocol = `LGPD-2026-${Date.now()}`;
+    const created = await pool.query<{ id: string }>(
+      `INSERT INTO privacy_requests (protocol, type, channel, subject_kind, received_at, due_at, deadline_days_applied)
+       VALUES ($1, 'access', 'email', 'unidentified', now(), now() + interval '15 days', 15) RETURNING id`,
+      [protocol],
+    );
+    const requestId = created.rows[0]!.id;
+
+    await pool.query(`UPDATE privacy_requests SET status = 'identity_pending' WHERE id = $1`, [requestId]);
+    assert.equal((await pool.query(`SELECT status FROM privacy_requests WHERE id = $1`, [requestId])).rows[0]!.status, 'identity_pending');
+    // Transição fora do grafo: recusada pelo gatilho mesmo com a coluna liberada.
+    await assert.rejects(
+      pool.query(`UPDATE privacy_requests SET status = 'fulfilled' WHERE id = $1`, [requestId]),
+      (err: { code?: string }) => err.code === '23514',
+    );
+
+    await pool.query(`INSERT INTO privacy_request_events (request_id, kind, actor) VALUES ($1, 'identity_code_sent', 'system')`, [requestId]);
+    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM privacy_request_events WHERE request_id = $1`, [requestId])).rows[0]!.n, 1);
+
+    const token = await pool.query<{ id: string }>(
+      `INSERT INTO privacy_export_tokens (request_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '7 days') RETURNING id`,
+      [requestId, randomUUID().replace(/-/g, '').padEnd(64, '0')],
+    );
+    await pool.query(`UPDATE privacy_export_tokens SET used_at = now() WHERE id = $1`, [token.rows[0]!.id]);
+    assert.ok((await pool.query(`SELECT used_at FROM privacy_export_tokens WHERE id = $1`, [token.rows[0]!.id])).rows[0]!.used_at);
+
+    await pool.query(`UPDATE privacy_request_deadlines SET days = 20 WHERE type = 'access'`);
+    assert.equal((await pool.query(`SELECT days FROM privacy_request_deadlines WHERE type = 'access'`)).rows[0]!.days, 20);
+    await pool.query(`UPDATE privacy_request_deadlines SET days = 15 WHERE type = 'access'`);
+
+    await owner.query(`DELETE FROM privacy_requests WHERE id = $1`, [requestId]);
+  });
+
   test('a conexão do app é de fato o papel restrito', async () => {
     const who = await pool.query('SELECT current_user AS u');
     assert.equal(who.rows[0].u, 'vuumbora_api');
@@ -512,6 +560,29 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await denied(`UPDATE platform_fee_rates SET commission_bp = 0`);
     await denied(`DELETE FROM platform_fee_rates`);
     await denied(`TRUNCATE platform_fee_rates`);
+    // 0050 (L0, fila LGPD): requester_email/description/protocol/received_at/due_at/
+    // deadline_days_applied/created_at nunca mudam pela API (só a criação os escreve).
+    await denied(`DELETE FROM privacy_requests`);
+    await denied(`TRUNCATE privacy_requests`);
+    await denied(`UPDATE privacy_requests SET requester_email = 'adulterado@teste.dev'`);
+    await denied(`UPDATE privacy_requests SET description = 'adulterado'`);
+    await denied(`UPDATE privacy_requests SET protocol = 'LGPD-2026-999999'`);
+    await denied(`UPDATE privacy_requests SET received_at = now()`);
+    await denied(`UPDATE privacy_requests SET due_at = now()`);
+    await denied(`UPDATE privacy_requests SET deadline_days_applied = 1`);
+    await denied(`UPDATE privacy_requests SET created_at = now()`);
+    await denied(`UPDATE privacy_requests SET created_by = gen_random_uuid()`);
+    // Trilha append-only: nem o dono conseguiria (gatilho), mas a camada 2 (papel) já recusa antes disso.
+    await denied(`UPDATE privacy_request_events SET note = 'adulterado'`);
+    await denied(`DELETE FROM privacy_request_events`);
+    await denied(`TRUNCATE privacy_request_events`);
+    await denied(`INSERT INTO privacy_request_deadlines (type, days) VALUES ('other', 1)`);
+    await denied(`DELETE FROM privacy_request_deadlines`);
+    await denied(`UPDATE privacy_export_tokens SET token_hash = repeat('0', 64)`);
+    await denied(`DELETE FROM privacy_export_tokens`);
+    await denied(`TRUNCATE privacy_export_tokens`);
+    await denied(`UPDATE privacy_request_transitions SET to_status = 'fulfilled'`);
+    await denied(`INSERT INTO privacy_request_transitions (from_status, to_status) VALUES ('fulfilled', 'received')`);
   });
 
   test('0039/0040: privilégio POR COLUNA (information_schema.column_privileges) — um GRANT na tabela inteira passaria batido se o teste olhasse só a tabela', async () => {
@@ -528,6 +599,23 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     ].sort(), 'city_code, created_at e config_version não entram (0039 §2.2 da arquitetura)');
     assert.deepEqual(byTable('ride_categories'), ['description', 'is_enabled', 'legal_cleared_at', 'legal_cleared_by', 'name', 'sort_order'].sort(),
       'legal_clearance_required, slug, kind, seats e carries_passenger não entram (0040) — is_enabled entra, D-08/D-09 agora é gatilho');
+  });
+
+  test('0050: privilégio POR COLUNA da fila LGPD — requester_email/description/protocol/due_at ficam de fora', async () => {
+    const granted = await owner.query<{ table_name: string; column_name: string }>(
+      `SELECT table_name, column_name FROM information_schema.column_privileges
+        WHERE grantee = 'vuumbora_api' AND privilege_type = 'UPDATE'
+          AND table_name IN ('privacy_requests', 'privacy_request_deadlines', 'privacy_export_tokens')
+        ORDER BY table_name, column_name`,
+    );
+    const byTable = (table: string) => granted.rows.filter((r) => r.table_name === table).map((r) => r.column_name).sort();
+    assert.deepEqual(byTable('privacy_requests'), [
+      'assigned_to', 'closed_at', 'closed_by', 'identity_method', 'identity_status', 'outcome',
+      'refusal_basis', 'status', 'subject_account_id', 'subject_application_id', 'subject_kind',
+      'subject_waitlist_id', 'updated_at', 'version',
+    ].sort());
+    assert.deepEqual(byTable('privacy_request_deadlines'), ['days', 'provisional', 'updated_at', 'updated_by'].sort());
+    assert.deepEqual(byTable('privacy_export_tokens'), ['used_at']);
   });
 });
 

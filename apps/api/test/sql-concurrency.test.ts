@@ -20,7 +20,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { after, before, describe, test } from 'node:test';
 import { env } from '../src/env.js';
-import { pool, prepareDatabase, shutdown } from './helpers/harness.js';
+import { blockAccountForTest, pool, prepareDatabase, shutdown } from './helpers/harness.js';
 
 const OLD_HASH = `$2b$04$${'a'.repeat(53)}`;
 const sha = (label: string) => createHash('sha256').update(label).digest('hex');
@@ -193,7 +193,7 @@ describe('rotate_refresh_token com várias conexões', () => {
       const accountId = await newAccount();
       const oldHash = sha(`old-${randomUUID()}`);
       const familyId = await newFamilyWithToken(accountId, oldHash);
-      await pool.query(`UPDATE accounts SET status = 'blocked' WHERE id = $1`, [accountId]);
+      await blockAccountForTest(accountId);
       const results = await fireAll<{ outcome: string }>(conns, ROTATE, (i) => [oldHash, sha(`n-${i}-${randomUUID()}`)]);
       assert.deepEqual(results.filter((r) => !r.ok), []);
       const outcomes = results.map((r) => (r.ok ? r.rows[0]!.outcome : 'erro'));

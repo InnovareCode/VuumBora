@@ -35,6 +35,21 @@ export async function createAdmin(role: AdminRole, label: string = role): Promis
   return { id: result.rows[0]!.id, email };
 }
 
+/**
+ * Bloqueia uma conta por SQL direto, com autor e motivo — fixture para testes que só precisam de "uma
+ * conta bloqueada" (login, retenção, concorrência...), sem passar pela rota/serviço real
+ * (`passenger-moderation-service.ts`). A migração 0049 (`accounts_block_complete`) passou a exigir
+ * blocked_at/blocked_by/block_reason juntos sempre que `status='blocked'` — um UPDATE cru só em `status`
+ * quebra o CHECK.
+ */
+export async function blockAccountForTest(accountId: string): Promise<void> {
+  const admin = await createAdmin('operacao', 'bloqueio-teste');
+  await pool.query(
+    `UPDATE accounts SET status = 'blocked', blocked_at = now(), blocked_by = $2, block_reason = 'Bloqueio simulado em teste.' WHERE id = $1`,
+    [accountId, admin.id],
+  );
+}
+
 export interface TestApp {
   readonly app: FastifyInstance;
   /** Tudo que o app logou até agora, como texto. */

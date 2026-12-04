@@ -8,7 +8,7 @@ import { drainBackgroundTasks } from '../src/lib/background-tasks.js';
 import { DEFAULT_DELAY_SCHEDULE, LOGIN_FAILURE_MEMORY_HOURS } from '../src/lib/progressive-delay.js';
 import { reserveDelayedAttempt } from '../src/repositories/identity-repository.js';
 import { sha256Hex, signAccessToken, verifyAccessToken } from '../src/lib/token-crypto.js';
-import { pool, prepareDatabase, shutdown } from './helpers/harness.js';
+import { blockAccountForTest, pool, prepareDatabase, shutdown } from './helpers/harness.js';
 import {
   containsCode, DEVICE, dumpTables, JWT_SECRET, makeClient, PASSWORD, randomIp, REGISTER_EXTRAS, startIdentityApp, uniqueEmail, type Harness,
 } from './helpers/identity-kit.js';
@@ -201,7 +201,7 @@ describe('login: contas separadas e e-mail verificado', () => {
 
   test('conta bloqueada não entra, com a mesma resposta genérica; login exige accountType', async () => {
     const created = await registerAndLogin();
-    await pool.query(`UPDATE accounts SET status = 'blocked' WHERE id = $1`, [created.account.id]);
+    await blockAccountForTest(created.account.id);
     const response = await call('POST', '/v1/auth/login', { body: { accountType: 'passenger', identifier: created.email, password: PASSWORD } });
     assert.equal(response.status, 401);
     assert.equal(response.body.error.code, 'invalid_credentials');
@@ -389,7 +389,7 @@ describe('renovação (rotate_refresh_token)', () => {
     const loggedOut = await registerAndLogin();
     await call('POST', '/v1/auth/logout', { body: { refreshToken: loggedOut.refreshToken } });
     const blocked = await registerAndLogin();
-    await pool.query(`UPDATE accounts SET status = 'blocked' WHERE id = $1`, [blocked.account.id]);
+    await blockAccountForTest(blocked.account.id);
     const unverified = await registerAndLogin();
     await pool.query(`UPDATE accounts SET email_verified_at = NULL WHERE id = $1`, [unverified.account.id]);
     for (const session of [expired, loggedOut, blocked, unverified]) {

@@ -13,7 +13,7 @@ import { loadLegalConfig } from '../src/lib/legal-config.js';
 import { hmacHex } from '../src/lib/token-crypto.js';
 import { BirthDateRejectedError, insertOrReclaimAccount } from '../src/repositories/identity-repository.js';
 import { registerAccount } from '../src/services/identity-service.js';
-import { pool, prepareDatabase, shutdown } from './helpers/harness.js';
+import { blockAccountForTest, pool, prepareDatabase, shutdown } from './helpers/harness.js';
 import { makeClient, PASSWORD, PEPPER, REGISTER_EXTRAS, startIdentityApp, uniqueEmail, type Harness } from './helpers/identity-kit.js';
 import { BASELINE_VERSION, sha256For } from './helpers/legal-kit.js';
 
@@ -259,7 +259,7 @@ describe('cadastro: aceite dos Termos de Uso e da Política de Privacidade', () 
     const verified = await api.registerAndLogin();
     assert.equal(await fn('passenger', verified.email), false);
     assert.equal((await accountOf(verified.email)).length, 1);
-    await pool.query(`UPDATE accounts SET status = 'blocked' WHERE id = $1`, [verified.account.id]);
+    await blockAccountForTest(verified.account.id);
     assert.equal(await fn('passenger', verified.email), false);
   });
 
