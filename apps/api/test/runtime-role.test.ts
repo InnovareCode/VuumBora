@@ -121,6 +121,16 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   refresh_tokens: ['INSERT', 'UPDATE'],
   // 0026 (G1): categorias (liga/desliga) e área de serviço — a API só LÊ; quem muda é o operador.
   ride_categories: [],
+  // 0051 (A1, antifraude): catálogo de regras semeado desligado — a API só muda parâmetro, e só por
+  // COLUNA (ver teste dedicado); `has_table_privilege` não vê GRANT por coluna, por isso [] aqui, igual
+  // a dispatch_settings/ride_categories/privacy_requests. Nunca INSERT/DELETE (regra nova é migração).
+  risk_rules: [],
+  // 0051: caso humano — nasce e muda de estado; nunca apaga. UPDATE é só por coluna (idem acima).
+  risk_cases: ['INSERT'],
+  // 0051: observação da regra — só entra; UPDATE restrito a case_id na coluna E no gatilho (defesa dupla).
+  risk_signals: ['INSERT'],
+  // 0051: contenção temporária — nasce por INSERT; só os três campos de liberação mudam, por coluna.
+  risk_holds: ['INSERT'],
   schema_migrations: [],
   service_areas: [],
   // 0027 (C1): exclusão de despacho — nasce e não muda; quem apaga o PIN/tentativas é o gatilho SECURITY DEFINER.
@@ -431,6 +441,161 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await owner.query(`DELETE FROM privacy_requests WHERE id = $1`, [requestId]);
   });
 
+  test('0051 (A1, antifraude): seed das 14 regras fica DESLIGADA e sem limiar (R2); abrir caso, gravar sinal e abrir/liberar contenção funcionam de verdade com o papel restrito', async () => {
+    const seeded = await pool.query<{ enabled: boolean; action: string; threshold: number | null; window_hours: number | null; hold_hours: number | null }>(
+      `SELECT enabled, action, threshold, window_hours, hold_hours FROM risk_rules`,
+    );
+    assert.equal(seeded.rowCount, 14, 'as 14 regras do §A1 estão semeadas');
+    for (const r of seeded.rows) {
+      assert.equal(r.enabled, false, 'nenhuma regra nasce ligada (§0 item 3)');
+      assert.notEqual(r.action, 'hold', 'nenhuma regra nasce com contenção automática (§A2: "hold: nenhuma")');
+      assert.equal(r.threshold, null, 'nenhum limiar no repositório (R2)');
+      assert.equal(r.window_hours, null, 'nenhuma janela no repositório (R2)');
+      assert.equal(r.hold_hours, null, 'nenhuma duração de contenção no repositório (R2)');
+    }
+
+    // O dono liga uma regra pelo painel (GRANT por coluna funciona de verdade) — e desfaz, porque
+    // risk_rules é catálogo compartilhado por toda a suíte.
+    const donoAdmin = await owner.query<{ id: string }>(
+      `INSERT INTO admin_users (name, email, password_hash, role) VALUES ('Dono Risco', $1, 'x', 'dono') RETURNING id`,
+      [`dono-risco-${randomUUID().slice(0, 8)}@teste.vuumbora.dev`],
+    );
+    const before = await pool.query<{ config_version: number }>(
+      `SELECT config_version::int AS config_version FROM risk_rules WHERE code = 'DRV_SAFETY_ALERTS'`,
+    );
+    try {
+      await pool.query(
+        `UPDATE risk_rules SET enabled = true, threshold = 5, window_hours = 24, updated_by = $1 WHERE code = 'DRV_SAFETY_ALERTS'`,
+        [donoAdmin.rows[0]!.id],
+      );
+      const afterEnable = await pool.query<{ enabled: boolean; threshold: number; config_version: number }>(
+        `SELECT enabled, threshold, config_version::int AS config_version FROM risk_rules WHERE code = 'DRV_SAFETY_ALERTS'`,
+      );
+      assert.deepEqual(
+        afterEnable.rows[0],
+        { enabled: true, threshold: 5, config_version: before.rows[0]!.config_version + 1 },
+        'config_version sobe pelo gatilho (+1), não pelo cliente',
+      );
+    } finally {
+      // risk_rules é catálogo compartilhado por toda a suíte (banco de teste é PERSISTENTE entre
+      // execuções) — o finally garante a reversão mesmo se a asserção acima falhar.
+      await owner.query(`UPDATE risk_rules SET enabled = false, threshold = NULL, window_hours = NULL, updated_by = NULL WHERE code = 'DRV_SAFETY_ALERTS'`);
+      await owner.query(`DELETE FROM admin_users WHERE id = $1`, [donoAdmin.rows[0]!.id]);
+    }
+
+    const account = await owner.query<{ id: string }>(
+      `INSERT INTO accounts (account_type, email, full_name, birth_date, phone, status)
+       VALUES ('passenger', $1, 'Sujeito Risco', '1990-01-01', '+5584988887777', 'active') RETURNING id`,
+      [`risco-${randomUUID().slice(0, 8)}@teste.vuumbora.dev`],
+    );
+    const subjectId = account.rows[0]!.id;
+    const operacaoAdmin = await owner.query<{ id: string }>(
+      `INSERT INTO admin_users (name, email, password_hash, role) VALUES ('Operação Risco', $1, 'x', 'operacao') RETURNING id`,
+      [`operacao-risco-${randomUUID().slice(0, 8)}@teste.vuumbora.dev`],
+    );
+    const operacaoAdminId = operacaoAdmin.rows[0]!.id;
+
+    const createdCase = await pool.query<{ id: string }>(
+      `INSERT INTO risk_cases (subject_account_id, subject_kind) VALUES ($1, 'passenger') RETURNING id`,
+      [subjectId],
+    );
+    const caseId = createdCase.rows[0]!.id;
+
+    const windowStart = new Date('2026-01-01T00:00:00Z');
+    const signal = await pool.query<{ id: string }>(
+      `INSERT INTO risk_signals (rule_code, subject_account_id, window_start, window_end, observed_value, threshold_applied)
+       VALUES ('PAX_CANCEL_AFTER_ACCEPT', $1, $2::timestamptz, $2::timestamptz + interval '1 hour', 5, 3) RETURNING id`,
+      [subjectId, windowStart],
+    );
+    await pool.query(`UPDATE risk_signals SET case_id = $1 WHERE id = $2`, [caseId, signal.rows[0]!.id]);
+    assert.equal((await pool.query(`SELECT case_id FROM risk_signals WHERE id = $1`, [signal.rows[0]!.id])).rows[0]!.case_id, caseId);
+
+    // AF1: a mesma janela, para o mesmo sujeito e regra, não duplica (varredura repetida é idempotente).
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO risk_signals (rule_code, subject_account_id, window_start, window_end, observed_value, threshold_applied)
+         VALUES ('PAX_CANCEL_AFTER_ACCEPT', $1, $2::timestamptz, $2::timestamptz + interval '1 hour', 9, 3)`,
+        [subjectId, windowStart],
+      ),
+      (err: { code?: string; constraint?: string }) => err.code === '23505' && err.constraint === 'risk_signals_window_unique',
+    );
+
+    const hold = await pool.query<{ id: string }>(
+      `INSERT INTO risk_holds (case_id, subject_account_id, kind, rule_code, starts_at, expires_at)
+       VALUES ($1, $2, 'no_new_trips', 'PAX_CANCEL_AFTER_ACCEPT', now(), now() + interval '2 days') RETURNING id`,
+      [caseId, subjectId],
+    );
+    await pool.query(
+      `UPDATE risk_holds SET released_at = now(), released_by = NULL, release_reason = 'expired' WHERE id = $1`,
+      [hold.rows[0]!.id],
+    );
+    assert.equal((await pool.query(`SELECT release_reason FROM risk_holds WHERE id = $1`, [hold.rows[0]!.id])).rows[0]!.release_reason, 'expired');
+
+    await pool.query(
+      `UPDATE risk_cases SET status = 'resolved', resolved_at = now(), resolved_by = $1, resolution = 'dismissed', resolution_note = 'Falso positivo confirmado.' WHERE id = $2`,
+      [operacaoAdminId, caseId],
+    );
+    assert.equal((await pool.query(`SELECT status FROM risk_cases WHERE id = $1`, [caseId])).rows[0]!.status, 'resolved');
+
+    await owner.query(`DELETE FROM risk_holds WHERE case_id = $1`, [caseId]);
+    await owner.query(`DELETE FROM risk_signals WHERE case_id = $1`, [caseId]);
+    await owner.query(`DELETE FROM risk_cases WHERE id = $1`, [caseId]);
+    await owner.query(`DELETE FROM accounts WHERE id = $1`, [subjectId]);
+    await owner.query(`DELETE FROM admin_users WHERE id = $1`, [operacaoAdminId]);
+  });
+
+  test('0051: risk_holds — o teto de 7 dias é CHECK (nome da constraint, não só o SQLSTATE) e nenhuma contenção nasce sem caso', async () => {
+    const account = await owner.query<{ id: string }>(
+      `INSERT INTO accounts (account_type, email, full_name, birth_date, phone, status)
+       VALUES ('passenger', $1, 'Sujeito Teto', '1990-01-01', '+5584988887766', 'active') RETURNING id`,
+      [`risco-teto-${randomUUID().slice(0, 8)}@teste.vuumbora.dev`],
+    );
+    const subjectId = account.rows[0]!.id;
+    const createdCase = await pool.query<{ id: string }>(
+      `INSERT INTO risk_cases (subject_account_id, subject_kind) VALUES ($1, 'passenger') RETURNING id`,
+      [subjectId],
+    );
+    const caseId = createdCase.rows[0]!.id;
+
+    // Acima do teto: a constraint certa dispara (não qualquer 23514 — poderia ser outra regra coincidindo
+    // no mesmo SQLSTATE, lição já registrada nesta squad).
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO risk_holds (case_id, subject_account_id, kind, rule_code, starts_at, expires_at)
+         VALUES ($1, $2, 'no_new_trips', 'PAX_CANCEL_AFTER_ACCEPT', now(), now() + interval '7 days' + interval '1 second')`,
+        [caseId, subjectId],
+      ),
+      (err: { code?: string; constraint?: string }) => err.code === '23514' && err.constraint === 'risk_holds_expires_at_max_7_days',
+    );
+    // Exatamente no teto: aceito.
+    const atCap = await pool.query<{ id: string }>(
+      `INSERT INTO risk_holds (case_id, subject_account_id, kind, rule_code, starts_at, expires_at)
+       VALUES ($1, $2, 'no_new_trips', 'PAX_CANCEL_AFTER_ACCEPT', now(), now() + interval '7 days') RETURNING id`,
+      [caseId, subjectId],
+    );
+    assert.ok(atCap.rows[0]!.id);
+
+    // Sem caso: estruturalmente impossível (NOT NULL), não só convenção do serviço.
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO risk_holds (case_id, subject_account_id, kind, rule_code, starts_at, expires_at)
+         VALUES (NULL, $1, 'no_new_trips', 'PAX_CANCEL_AFTER_ACCEPT', now(), now() + interval '1 day')`,
+        [subjectId],
+      ),
+      (err: { code?: string }) => err.code === '23502',
+    );
+
+    // Liberação humana sem autor: recusada pelo nome certo (released_by obrigatório fora de 'expired').
+    await assert.rejects(
+      pool.query(`UPDATE risk_holds SET released_at = now(), released_by = NULL, release_reason = 'cleared' WHERE id = $1`, [atCap.rows[0]!.id]),
+      (err: { code?: string; constraint?: string }) => err.code === '23514' && err.constraint === 'risk_holds_release_author_required',
+    );
+
+    await owner.query(`DELETE FROM risk_holds WHERE case_id = $1`, [caseId]);
+    await owner.query(`DELETE FROM risk_cases WHERE id = $1`, [caseId]);
+    await owner.query(`DELETE FROM accounts WHERE id = $1`, [subjectId]);
+  });
+
   test('a conexão do app é de fato o papel restrito', async () => {
     const who = await pool.query('SELECT current_user AS u');
     assert.equal(who.rows[0].u, 'vuumbora_api');
@@ -583,6 +748,31 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await denied(`TRUNCATE privacy_export_tokens`);
     await denied(`UPDATE privacy_request_transitions SET to_status = 'fulfilled'`);
     await denied(`INSERT INTO privacy_request_transitions (from_status, to_status) VALUES ('fulfilled', 'received')`);
+    // 0051 (A1, antifraude): regra nova é migração (nunca INSERT/DELETE); config_version/updated_at só o
+    // gatilho muda (mesma régua de dispatch_settings/0039).
+    await denied(`INSERT INTO risk_rules (code) VALUES ('VEH_PLATE_REUSED')`);
+    await denied(`DELETE FROM risk_rules`);
+    await denied(`TRUNCATE risk_rules`);
+    await denied(`UPDATE risk_rules SET code = 'FORJADO' WHERE code = 'VEH_PLATE_REUSED'`);
+    await denied(`UPDATE risk_rules SET config_version = 999 WHERE code = 'VEH_PLATE_REUSED'`);
+    await denied(`UPDATE risk_rules SET updated_at = now() WHERE code = 'VEH_PLATE_REUSED'`);
+    // risk_signals: nunca apaga; só case_id muda pela coluna, e o gatilho recusa o resto mesmo liberado.
+    await denied(`DELETE FROM risk_signals`);
+    await denied(`TRUNCATE risk_signals`);
+    await denied(`UPDATE risk_signals SET observed_value = 999`);
+    // risk_cases: identidade do caso é fixa; nunca apaga.
+    await denied(`DELETE FROM risk_cases`);
+    await denied(`TRUNCATE risk_cases`);
+    await denied(`UPDATE risk_cases SET subject_account_id = gen_random_uuid()`);
+    await denied(`UPDATE risk_cases SET subject_kind = 'driver'`);
+    await denied(`UPDATE risk_cases SET opened_at = now()`);
+    await denied(`UPDATE risk_cases SET opened_by = gen_random_uuid()`);
+    // risk_holds: nunca apaga; só os três campos de liberação mudam.
+    await denied(`DELETE FROM risk_holds`);
+    await denied(`TRUNCATE risk_holds`);
+    await denied(`UPDATE risk_holds SET expires_at = now() + interval '30 days'`);
+    await denied(`UPDATE risk_holds SET case_id = gen_random_uuid()`);
+    await denied(`UPDATE risk_holds SET kind = 'no_new_offers'`);
   });
 
   test('0039/0040: privilégio POR COLUNA (information_schema.column_privileges) — um GRANT na tabela inteira passaria batido se o teste olhasse só a tabela', async () => {
@@ -616,6 +806,24 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     ].sort());
     assert.deepEqual(byTable('privacy_request_deadlines'), ['days', 'provisional', 'updated_at', 'updated_by'].sort());
     assert.deepEqual(byTable('privacy_export_tokens'), ['used_at']);
+  });
+
+  test('0051: privilégio POR COLUNA do antifraude — risk_rules.config_version/updated_at e a identidade de risk_cases/risk_holds ficam de fora', async () => {
+    const granted = await owner.query<{ table_name: string; column_name: string }>(
+      `SELECT table_name, column_name FROM information_schema.column_privileges
+        WHERE grantee = 'vuumbora_api' AND privilege_type = 'UPDATE'
+          AND table_name IN ('risk_rules', 'risk_cases', 'risk_signals', 'risk_holds')
+        ORDER BY table_name, column_name`,
+    );
+    const byTable = (table: string) => granted.rows.filter((r) => r.table_name === table).map((r) => r.column_name).sort();
+    assert.deepEqual(byTable('risk_rules'), ['action', 'enabled', 'hold_hours', 'threshold', 'updated_by', 'window_hours'].sort(),
+      'code, config_version e updated_at não entram (código é PK; os outros dois só o gatilho muda)');
+    assert.deepEqual(byTable('risk_cases'), [
+      'assigned_to', 'last_signal_at', 'priority', 'resolution', 'resolution_note', 'resolved_at',
+      'resolved_by', 'signal_count', 'status', 'version',
+    ].sort(), 'subject_account_id, subject_kind, opened_at e opened_by são identidade do caso — fixos depois de criado');
+    assert.deepEqual(byTable('risk_signals'), ['case_id']);
+    assert.deepEqual(byTable('risk_holds'), ['released_at', 'released_by', 'release_reason'].sort());
   });
 });
 
