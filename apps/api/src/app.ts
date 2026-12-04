@@ -32,6 +32,7 @@ import { registerAdminDocumentReviewRoutes } from './routes/admin-document-revie
 import { registerAdminOperationsSettingsRoutes } from './routes/admin-operations-settings-route.js';
 import { registerAdminPaymentSettingsRoutes } from './routes/admin-payment-settings-route.js';
 import { registerAdminUserActivationRoute, registerAdminUserRoutes } from './routes/admin-user-route.js';
+import { registerAdminPassengerRoutes } from './routes/admin-passenger-route.js';
 import { registerDriverApplicationRoute } from './routes/driver-application-route.js';
 import { registerDriverRoutes } from './routes/driver-route.js';
 import { registerGeoRoutes, type GeoSetup } from './routes/geo-route.js';
@@ -420,6 +421,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     });
     // Operação ao vivo da corrida (M5, fatia C4, N18): dono/operacao.
     registerAdminTripRoutes(instance, { pool, log: instance.log });
+    // Bloquear/desbloquear conta de passageiro (A-BLOQ, bloco 8): dono/operacao.
+    registerAdminPassengerRoutes(instance, { pool, log: instance.log });
     // Configuração operacional do painel (F1/F2/F3): despacho, categorias, geografia/Mapbox, armazenamento.
     registerAdminOperationsSettingsRoutes(instance, { ...(options.geoTestFetch ? { geoTestFetch: options.geoTestFetch } : {}) });
     // Gateway de pagamento (CFG-F3): porta + registro + adaptador FAKE; adaptador real espera a escolha do gateway (DZ-01).

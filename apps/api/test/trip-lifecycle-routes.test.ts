@@ -883,4 +883,45 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     assert.equal(audit.rows[0]!.target_type, 'trip');
     assert.equal(audit.rows[0]!.after.reason, 'cancelamento em driver_assigned — teste automatizado');
   });
+
+  test('A-BLOQ: bloquear o passageiro com corrida EM ANDAMENTO cancela a corrida na MESMA chamada (admin, trip_events e os dois admin_audit_log)', async () => {
+    const { passenger, driver, vehicleId } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+    await advanceTo(tripId, ['driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress'], driver.account.id, vehicleId);
+
+    const opAdmin = await adminSession('operacao');
+    const block = await app.inject({
+      method: 'POST',
+      url: `/v1/admin/passengers/${passenger.account.id}/block`,
+      headers: { cookie: `vb_admin_session=${opAdmin.cookie}`, 'x-csrf-token': opAdmin.csrf, 'idempotency-key': randomUUID() },
+      payload: { reason: 'bloqueio com corrida em andamento — teste automatizado' },
+    });
+    const blockBody = JSON.parse(block.body);
+    assert.equal(block.statusCode, 200, JSON.stringify(blockBody));
+    assert.equal(blockBody.data.status, 'blocked');
+    assert.equal(blockBody.data.cancelledTripId, tripId, 'a resposta do bloqueio precisa apontar a corrida que cancelou');
+
+    const trip = await owner.query<{ status: string; cancelled_by: string | null }>(`SELECT status, cancelled_by FROM trips WHERE id = $1`, [tripId]);
+    assert.equal(trip.rows[0]!.status, 'cancelled');
+    assert.equal(trip.rows[0]!.cancelled_by, 'admin');
+
+    const event = await owner.query<{ actor_type: string; actor_id: string; to_status: string }>(
+      `SELECT actor_type, actor_id, to_status FROM trip_events WHERE trip_id = $1 AND to_status = 'cancelled' ORDER BY created_at DESC LIMIT 1`,
+      [tripId],
+    );
+    assert.deepEqual(event.rows[0], { actor_type: 'admin', actor_id: opAdmin.id, to_status: 'cancelled' });
+
+    const blockAudit = await owner.query(`SELECT 1 FROM admin_audit_log WHERE admin_id = $1 AND action = 'passenger.blocked' AND target_id = $2`, [opAdmin.id, passenger.account.id]);
+    assert.equal(blockAudit.rowCount, 1, 'o bloqueio da conta precisa deixar rastro em admin_audit_log');
+
+    const tripAudit = await owner.query(`SELECT 1 FROM admin_audit_log WHERE admin_id = $1 AND action = 'trip.cancelled_by_passenger_block' AND target_id = $2`, [opAdmin.id, tripId]);
+    assert.equal(tripAudit.rowCount, 1, 'o cancelamento da corrida (efeito do bloqueio) também precisa de uma linha PRÓPRIA em admin_audit_log (CR-09)');
+
+    // O motorista não vê mais a corrida (mesma visibilidade A3 de qualquer corrida terminal: `current` vira null).
+    const driverView = await call(app, 'GET', '/v1/driver/trips/current', { bearer: driver.accessToken });
+    assert.equal(driverView.status, 200);
+    assert.equal(driverView.body.data, null);
+  });
 });

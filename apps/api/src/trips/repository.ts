@@ -108,6 +108,19 @@ export async function getCurrentTripForPassenger(db: Queryable, passengerId: str
   return result.rows[0] ? mapTripRow(result.rows[0]) : null;
 }
 
+/**
+ * `FOR UPDATE`: usada pelo bloqueio administrativo de passageiro (`passenger-moderation-service.ts`), que
+ * precisa travar a corrida não terminal ANTES de decidir se cancela — mesma trava de `lockTripById`, só que
+ * por passageiro (no máximo uma corrida não terminal por passageiro, `trips_one_active_per_passenger`, I4).
+ */
+export async function lockCurrentTripForPassenger(client: PoolClient, passengerId: string): Promise<TripRecord | null> {
+  const result = await client.query<TripDbRow>(
+    `SELECT * FROM trips WHERE passenger_id = $1 AND status NOT IN ('completed','cancelled','failed') ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+    [passengerId],
+  );
+  return result.rows[0] ? mapTripRow(result.rows[0]) : null;
+}
+
 /** A3: a corrida à qual ESTE motorista está atribuído agora (não terminal). */
 export async function getCurrentTripForDriver(db: Queryable, driverId: string): Promise<TripRecord | null> {
   const result = await db.query<TripDbRow>(
