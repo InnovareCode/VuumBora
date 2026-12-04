@@ -21,7 +21,7 @@ Nada aqui espera decisão. É o que está nas mãos da equipe neste momento.
 | PG-06 | Portão que recusa rota nova sem teste de integração pela porta da frente | Construído e provado (achou as 2 rotas sem teste). **Falta rodar a suíte real depois do meu conserto da guarda de homologação e commitar** |
 | CFG-SQL | Migrações 0039 a 0044 da configuração pelo painel, com privilégio por coluna | Cronos rodando contra Postgres real |
 | VER-01 | **Conferir os itens marcados "NÃO CONFIRMADO"** | ✅ **FEITO em 03/12.** Dos 19: **11 estavam fechados** e ninguém registrou, 6 seguem abertos (com a prova agora), 2 são indetermináveis a partir do código (PG-28 e PM-01). As 11 linhas falsas saíram da fila |
-| PAR-FAKE | **Tirar o dado falso da Home do motorista**: `São Paulo - SP`, `R$ 247,90`, `12`, `4,95`, `92%` fixos no código, **fora do modo simulado** (`apps/driver/app/(app)/index.tsx:108-111`) | A fazer. Barato, e tem de sair antes de qualquer pessoa de fora ver o app |
+| ~~PAR-FAKE~~ | **Tirar o dado falso da Home do motorista** | ✅ **FEITO em 03/12.** Junto saiu "Taxa de aceitação" → "Tempo online hoje" (D-17/VI-04), medido de verdade no aparelho |
 | VER-02 | Resolver 2 contradições entre documentos: o H0 (pilha de homologação) foi entregue ou é pendência do dono? o HTTPS do `painel.` está no ar ou autoassinado? | Só o dono confirma, olhando o Easypanel |
 
 > **Já resolvido nesta varredura:** o `lacunas-que-faltam.md` afirmava que a exclusão de conta não
@@ -63,8 +63,9 @@ Não espera decisão nenhuma. Desenho em [`arquitetura-configuracao-painel.md`](
 | ID | O quê | Depende de |
 |---|---|---|
 | CFG-F0 | Extrair o step-up do serviço de SMTP para módulo comum; helper de auditoria que mascara segredo por construção | CFG-SQL |
-| CFG-F1 | Rotas e telas de **despacho** e **categorias** (inclui P5-11: os parâmetros hoje são constante no código) | CFG-F0 |
-| CFG-F2 | Rotas e telas de **Mapbox** e **armazenamento**, com botão de teste | CFG-F0 |
+| CFG-F1 | 🟡 **Rotas FEITAS em 04/12** (`438c852`), **telas não.** Despacho e categorias já mudam pela API, com papel, step-up e auditoria — e nada disso muda pelo painel ainda | CFG-F0 |
+| CFG-F2 | 🟡 **Rotas FEITAS em 04/12**, **telas não.** Falta também o botão de teste de conexão (`/settings/geo/test` e `/settings/document-storage/test` não existem) e o `GET /v1/admin/settings` agregado | CFG-F0 |
+| CFG-BOOT | **NOVO (04/12):** Mapbox e armazenamento são lidos **uma vez no boot** — mudar pelo painel não vale até reiniciar a API. Só o despacho é lido sem cache | CFG-F2 |
 | CP1a | ✅ **RESPONDIDA em 03/12**: ligar e desligar categoria **fica no painel**, contra a recomendação do Atlas. A proteção do D-08/D-09 muda de camada: gatilho que exige liberação registrada por admin `dono` | em implementação |
 | CP1 / CP2 | 🧑 Perfis `operacao` e `financeiro` podem editar/ver o **resto** da configuração? (recomendação na §7 do desenho) | — |
 
@@ -80,7 +81,7 @@ O núcleo da corrida fechou em 03/12. Isto é o que ficou declarado como dívida
 |---|---|---|
 | PG-02 | Adaptador HTTP de `AdminTripPort` (só mock existe) | `PROGRESSO.md:62` |
 | PG-03 / CD-02 | Rota de **conceder categoria** ao motorista no servidor (adiada de propósito) | `PROGRESSO.md:63` |
-| PG-07 | Tela de **alertas de SOS** no painel (`GET /v1/admin/safety-alerts` existe, a tela não) | `PROGRESSO.md:27` |
+| ~~PG-07~~ | Tela de **alertas de SOS** no painel | ✅ **FEITA em 04/12** (`67301e5`): lista do mais recente ao mais antigo, com corrida, quem acionou e localização — "Sem localização" onde o alerta não tem ponto |
 | PG-04 / P5-12 | E-mail de aviso do SOS (D-15), e avaliar WhatsApp Cloud API × SMS | `PROGRESSO.md:64` |
 | PG-05 / JU-16 | **Agendar a retenção**: `trips:anonymize-addresses` e `quotes:purge` são script e nada os roda | `PROGRESSO.md:65` |
 | PG-17 | Prova por mutação da fatia C5 (despacho) — a única sem | `PROGRESSO.md:277` |
@@ -91,15 +92,15 @@ O núcleo da corrida fechou em 03/12. Isto é o que ficou declarado como dívida
 | P5-03 a P5-07 | **Os 4 critérios de carga nunca medidos** (p95 < 2 s, queda de rede de 30 s, favorito que recusa, Motorista mulher sem vazamento) + o arnês de 1.000 pedidos em homologação | `veredito-iris-m5-carga.md` |
 | PG-20 / PG-21 | A conferir na documentação: limite real da Matrix do Mapbox (~60/min, de memória) e o corte de conexão ociosa da Cloudflare (~100 s) sobre o WebSocket | `plano-m5.md:378-380` |
 | P5-13 a P5-16 | Dívidas conscientes: sem Redis (gatilho escrito), chegada longe do ponto não bloqueia, PIN em texto no banco, motorista não bloqueia passageiro | `plano-m5.md:389-390` |
-| **A6** | **MAPA REAL nas telas dos apps** — o `@rnmapbox/maps` só existe em `(dev)/mapbox-check.tsx`. Nenhuma tela mostra mapa de verdade: nem escolher destino, nem ver o motorista chegando. **Não havia fatia para isso em plano nenhum.** Condicionado pela licença do Mapbox (M5-9b) | `paridade-uber-99.md` §4 (A6) |
+| ~~**A6**~~ | **MAPA REAL nas telas dos apps** | ✅ **FECHADA em 03-04/12.** Passageiro: Home, destino, categoria e corrida. Motorista: M07 e M09 (M06 e M08 seguem sem mapa por decisão de produto). Continua condicionada pela licença do Mapbox (M5-9b) e pelo token sem restrição (PM-07) |
 | ~~**VT-01**~~ | **RESOLVIDO em 03/12/2026** (migração `0045` + `PinPicker`): `service_areas` ganhou `center_lat`/`center_lng` — o centro é DECLARADO, com CHECK que o prende dentro da caixa do polígono, e o app abre nele. Medido no navegador pelo fluxo real: o ponto nasce em −5,7945 / −35,2110 (centro de Natal, ruas do Alecrim/Centro na tela), não mais a 8,3 km em zona rural | `0045_add_service_area_center.sql`, `PinPicker.tsx` |
 | ~~**VT-02**~~ | **RESOLVIDO em 03/12/2026** (Lyra + Atlas): Home e tela de categoria com mapa real. Dois defeitos achados medindo, não lendo: (1) a Home desenhava um mapa VAZIO (oceano em [0,0]) quando a localização era negada — hoje não cria mapa sem ponto; (2) na tela de categoria nada era desenhado sobre o mapa, porque o pedido chegava com o estilo ainda não pronto e nada reagendava, e porque o `mapboxgl.Marker` estourava dentro do `addTo`. Pontos viraram CAMADA `circle` (igual ao nativo) e o enquadramento respeita a altura real dos balões | `RideRouteMap.web.tsx`, `RouteMapBanner.tsx`, `HomeMapPreview.tsx` |
 | **VT-03** | **"Dinheiro" ainda é oferecido como forma de pagamento** na tela de confirmação — contra a decisão **P3** que o dono tomou em 03/12 (sem dinheiro no lançamento) | Atlas conferiu a tela em 03/12; `decisoes-que-destravam.md:27` |
 | **VT-04** | **APURADO em 03/12 (ver `docs/mapbox.md` §Telemetria), falta a DECISÃO do dono.** No web não existe chave para desligar o envio a `events.mapbox.com` (a opção que existiria é do GL JS v3; usamos 2.15 — tentei e não compila). No nativo existe `setTelemetryEnabled(false)`. Nenhuma fonte oficial lida proíbe desligar; os *Product Terms* (PDF de 20/10/2026) **não foram lidos**, o arquivo veio truncado. Obrigação real: em iOS/Android, sem o botão de informação do Mapbox, é preciso oferecer opt-out. **Resta:** declarar o envio na Política de Privacidade (dono + advogado) | Atlas apurou nas fontes oficiais, 03/12 |
-| **VT-05** | **Não conferido:** a prévia de mapa do motorista (`DriverMapPreview`) só aparece depois das 7 etapas do cadastro; não cheguei nela. Precisa entrar na passada da Íris | Atlas, 03/12 |
+| ~~**VT-05**~~ | ✅ **CONFERIDA em 04/12:** a prévia só monta com `?devCenario=aprovado` e "Ficar online" — por isso ninguém tinha visto. **Nenhum defeito nela** | Lyra, 04/12 |
 | **A9** | **Contato durante a corrida** — "contato mascarado" está no MVP desde o começo e nunca teve fatia. Chat de texto pelo WebSocket que já existe (a ligação mascarada vai para a trilha paralela, é serviço pago à parte) | `paridade-uber-99.md` §4 (A9); `plano-sistema.md` §2 |
 | A3, A7, A8, A10 a A13 | As outras lacunas de paridade que são trabalho de equipe — ver `paridade-uber-99.md` §3 grupo (a) | `paridade-uber-99.md` §3 |
-| CD-01 | M13 "Dados pessoais" do motorista em demonstração: `GET /v1/me` não existe | `apps/driver/app/(app)/perfil/dados.tsx:12` |
+| ~~CD-01~~ | M13 "Dados pessoais" do motorista em demonstração | ✅ **FEITO em 04/12** (`8e7db5b`): lê `GET /v1/auth/me` com carregando, erro e sem rede. No caminho apareceu que o `packages/api-client` nunca espelhou o `birthDate` que a API já devolvia — corrigido. **Não provado:** data nula na tela (só no teste de parse) |
 | FT-05 | **ABERTO, confirmado:** não há rota de histórico do motorista no plano de arquitetura (`plano-sistema-arquitetura.md:625-640` lista só verification, preferences, availability, locations, offers, trips/:id, earnings, payouts) e a tela roda em **mock com selo** (`apps/driver/app/(app)/historico.tsx:60`) | `fichas-de-tela/README.md:186` |
 
 **Fecha:** o M5 menos o teste de campo (Bloco 5).

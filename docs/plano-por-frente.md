@@ -10,11 +10,18 @@ fichas de tela — onde as duas discordavam, o código venceu.
 
 Legenda: ✅ existe · 🟡 existe parcial · 🔴 não existe · 🧑 trava em você · ⚖️ trava no advogado
 
+> **Atualizado na madrugada de 04/12/2026**, depois de sete commits. Fecharam: o mapa real nas duas
+> pontas (passageiro e motorista), o dado falso da Home do motorista, "Meus dados" do motorista
+> lendo o servidor, a tela de Alertas de SOS no painel e **as rotas** de configuração de operação.
+> O que essas entregas NÃO fizeram está dito em cada seção — em especial: as rotas de configuração
+> existem e **as telas do painel ainda não**.
+
 ---
 
 # 1. Painel admin (`apps/admin`)
 
-**Hoje: 13 páginas, 8 áreas funcionais.** É a frente mais madura do projeto.
+**Hoje: 14 páginas, 9 áreas funcionais** (contadas em `apps/admin/src/pages/`, 04/12). É a frente
+mais madura do projeto.
 
 | Área | Estado | Onde |
 |---|---|---|
@@ -24,15 +31,23 @@ Legenda: ✅ existe · 🟡 existe parcial · 🔴 não existe · 🧑 trava em 
 | Usuários e papéis, suspender/reativar motorista | ✅ | `UsersPage`, `SuspendDriverDialog` |
 | Corridas ao vivo e linha do tempo da corrida | ✅ (entregue em 03/12) | `ActiveTripsPage`, `TripDetailPage` |
 | Configuração de e-mail (SMTP cifrado no banco) | ✅ | `EmailSettingsPage` |
+| Alertas de SOS (lista, quem acionou, localização) | ✅ (04/12, `67301e5`) | `SafetyAlertsPage` |
 
-### Painel · Fase 1 — Configuração (bloco 2) · **não espera nada**
+### Painel · Fase 1 — Configuração (bloco 2) · **metade feita: servidor sim, tela não**
 
-A fundação: hoje **nenhum parâmetro de operação muda sem deploy**.
+**O servidor já aceita toda essa configuração** (`438c852` e `fb13471`, 04/12): despacho por cidade,
+categorias, Mapbox e armazenamento, com permissão por papel, step-up onde precisa, concorrência
+otimista e auditoria que nunca mostra segredo. Auditado pelo Órion: 0 crítico, 2 importantes já
+corrigidos.
 
-- Tela **Despacho**: tempo de oferta, janela de busca, raio, limite de candidatos, validade da cotação, regras de favorito. Hoje são **constantes no código**.
+**O que falta é a tela** — nenhum desses parâmetros muda pelo painel ainda, e o `packages/api-client`
+também não fala com essas rotas:
+
+- Tela **Despacho**: tempo de oferta, janela de busca, raio, limite de candidatos, validade da cotação, regras de favorito.
 - Tela **Categorias**: nome, descrição, ordem e **ligar/desligar** (decisão CP1a). As três do D-08/D-09 pedem liberação registrada por você.
-- Tela **Integrações**: Mapbox e armazenamento de documentos, com botão de teste e segredo que nunca aparece na tela — só `definido`, `ausente` ou `ilegível`.
-- Reaproveita o step-up de reautenticação que a tela de e-mail já usa.
+- Tela **Integrações**: Mapbox e armazenamento de documentos, com segredo que nunca aparece na tela — só `definido`, `ausente` ou `ilegível`.
+- Ainda não existem no servidor: o `GET /v1/admin/settings` agregado e os **botões de teste** de conexão do Mapbox e do armazenamento.
+- Mudança de Mapbox e armazenamento **só vale depois de reiniciar a API** (são lidos uma vez no boot); só o despacho é lido sem cache.
 
 ### Painel · Fase 2 — Tarifa e comissão (bloco 4) · 🧑 **decisão 7**
 
@@ -42,8 +57,9 @@ A fundação: hoje **nenhum parâmetro de operação muda sem deploy**.
 
 ### Painel · Fase 3 — Segurança e operação ao vivo (bloco 3)
 
-- Tela de **alertas de SOS**: a rota `GET /v1/admin/safety-alerts` já existe, a tela não.
+- ~~Tela de **alertas de SOS**~~ — ✅ **feita em 04/12** (`67301e5`). Falta o **e-mail de aviso** do SOS (D-15).
 - **Conceder categoria** a um motorista: não existe rota no servidor.
+- Adaptador HTTP de `AdminTripPort`: só o mock existe, então Corridas ao vivo ainda não fala com a API de verdade.
 
 ### Painel · Fase 4 — Pagamentos (bloco 7)
 
@@ -63,20 +79,25 @@ A fundação: hoje **nenhum parâmetro de operação muda sem deploy**.
 | Jornada | Estado | Tela |
 |---|---|---|
 | Boas-vindas, entrar, criar conta, código, esqueci e redefinir senha, termos, privacidade | ✅ | `(auth)/*` |
-| Início, origem e destino, categoria, confirmação | 🟡 **sem mapa real** | `index`, `destino`, `categoria`, `confirmacao` |
-| Corrida (buscando, a caminho, em andamento) | 🟡 **sem mapa real** | `corrida` |
+| Início, origem e destino, categoria, confirmação | ✅ **com mapa real desde 03/12** | `index`, `destino`, `categoria`, `confirmacao` |
+| Corrida (buscando, a caminho, em andamento) | ✅ **com mapa real desde 03/12** | `corrida` |
 | Viagem concluída e avaliação | ✅ | `concluida` |
 | Histórico e detalhe/comprovante | 🟡 (o detalhe lê cache da lista) | `historico`, `historico-detalhe` |
 | Perfil, meus dados, configurações, privacidade e termos, sobre, excluir conta | ✅ | `perfil`, `perfil/dados`, `configuracoes`, `excluir-conta` |
 | Ajuda e segurança (SOS, compartilhar corrida) | ✅ | `ajuda` |
 | **Pagamento / carteira (P12)** | 🔴 **não existe** — nem ficha de tela tem | — |
 
-### Passageiro · Fase 1 — Mapa real (bloco 3) · **em execução agora**
+### Passageiro · Fase 1 — Mapa real (bloco 3) · ✅ **FEITA em 03/12**
 
-**A lacuna A6, e a mais séria do projeto.** O `@rnmapbox/maps` só existe em `(dev)/mapbox-check.tsx`:
-nenhuma tela de produto mostra mapa. Escolher destino sem mapa e acompanhar o motorista sem mapa não
-é um app de corrida. Escopo desta fase: escolher origem/destino e acompanhar a corrida.
-🧑 Condicionada pela licença do Mapbox (M5-9b).
+Era a lacuna A6, a mais séria do projeto: nenhuma tela de produto mostrava mapa. Hoje a Home, a
+escolha de destino, a tela de categoria e a corrida mostram mapa de verdade. Três defeitos saíram no
+caminho, achados **medindo no navegador**, não lendo código: mapa vazio no oceano quando a
+localização era negada; nada desenhado sobre o mapa porque o pedido chegava antes do estilo ficar
+pronto; e o pino que nascia a 8,3 km do centro de Natal, em zona rural (migração `0045`).
+
+**O que continua aberto nesta frente:** 🧑 a licença do Mapbox (M5-9b) e o token ainda **sem
+restrição de domínio** (PM-07); e a **telemetria** do SDK, que no web não tem como desligar
+(VT-04) — falta a sua decisão com o advogado.
 
 ### Passageiro · Fase 2 — Contato durante a corrida (bloco 3)
 
@@ -102,24 +123,25 @@ nenhuma tela de produto mostra mapa. Escolher destino sem mapa e acompanhar o mo
 |---|---|---|
 | Entrar, criar conta, código, esqueci e redefinir senha, termos, privacidade | ✅ | `(auth)/*` |
 | Cadastro: dados, veículo, documento, análise | ✅ (🧑 trava na lista da STTU e no bucket) | `(app)/cadastro/*` |
-| Painel do motorista (online/offline) | 🟡 **dado falso em conserto agora** | `(app)/index` |
+| Painel do motorista (online/offline) | ✅ **dado falso removido em 03/12**; "Tempo online" no lugar de "Taxa de aceitação" (D-17) | `(app)/index` |
 | Oferta de corrida em tela cheia | ✅ (contador preso ao servidor, com desvio de relógio corrigido) | `oferta` |
-| Corrida: a caminho, embarque com PIN, em andamento | 🟡 **sem mapa real** | `corrida` |
+| Corrida: a caminho, embarque com PIN, em andamento | ✅ **com mapa real desde 04/12** (`8e47c1a`); M08 e M06 seguem sem mapa por decisão de produto | `corrida` |
 | Corrida finalizada | ✅ | `finalizada` |
-| Histórico e detalhe | 🟡 (sem rota própria no servidor) | `historico`, `historico-detalhe` |
-| Perfil, meus dados, suporte, excluir conta | 🟡 (`GET /v1/me` não existe; "Meus dados" em demonstração) | `perfil`, `suporte` |
+| Histórico e detalhe | 🟡 **mock com selo** — não há rota de histórico do motorista no servidor (FT-05) | `historico`, `historico-detalhe` |
+| Perfil, meus dados, suporte, excluir conta | ✅ **"Meus dados" lê o servidor desde 04/12** (`8e7db5b`) | `perfil`, `perfil/dados`, `suporte` |
 | **Ganhos (M11)** | 🔴 **não existe** — nem ficha de tela tem | — |
 
-### Motorista · Fase 1 — Honestidade de tela (bloco 0) · **em execução agora**
+### Motorista · Fase 1 — Honestidade de tela (bloco 0) · ✅ **FEITA**
 
-- **Tirar o dado falso**: `São Paulo - SP`, `R$ 247,90`, `12`, `4,95`, `92%` fixos no código, fora do modo simulado.
-- Trocar "Taxa de aceitação" por **"Tempo online"** (decisão D-17), no mesmo painel.
-- `GET /v1/me` no servidor para "Meus dados" deixar de ser demonstração.
+- ~~Tirar o dado falso~~ (03/12), ~~"Tempo online" no lugar de "Taxa de aceitação"~~ (D-17),
+  ~~`GET /v1/auth/me` para "Meus dados"~~ (04/12, `8e7db5b`).
+- **Sobra uma desonestidade de tela:** o **histórico** do motorista ainda é mock com selo, porque
+  não existe rota de histórico no servidor (FT-05).
 
-### Motorista · Fase 2 — Mapa real e navegação (bloco 3)
+### Motorista · Fase 2 — Mapa real e navegação (bloco 3) · 🟡 **mapa feito, navegação não**
 
-- Mapa na corrida em andamento (lacuna A6).
-- 🧑 **Decisão 10**: abrir Waze/Google Maps por link, ou navegação dentro do app.
+- ~~Mapa na corrida~~ — ✅ 04/12 (`8e47c1a`): M07 e M09 com mapa real.
+- 🧑 **Decisão 10**: abrir Waze/Google Maps por link, ou navegação dentro do app. **Ainda sua.**
 
 ### Motorista · Fase 3 — Ganhos e repasse (bloco 7) · 🧑 **D-03 e decisão 6**
 
