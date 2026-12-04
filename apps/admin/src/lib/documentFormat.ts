@@ -1,6 +1,7 @@
 /**
- * Formatação só de TELA para a fila de documentos (D7). Nada aqui é regra de negócio: o vencido do prazo
- * vem pronto do servidor (`overdue`), e a validade do documento é conferida por ele (`invalid_expires_on`).
+ * Formatação só de TELA, sem regra de negócio — nasceu para a fila de documentos (D7) e `formatCalendarDate`
+ * passou a servir qualquer outra tela com um campo "dia", não "instante" (ex. fila LGPD, L0): o vencido do
+ * prazo vem pronto do servidor (`overdue`), e a validade/prazo são conferidos por ele, nunca recalculados aqui.
  */
 
 const HOUR = 60 * 60 * 1000;

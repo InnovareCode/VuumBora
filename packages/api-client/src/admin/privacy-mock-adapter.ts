@@ -1,0 +1,221 @@
+/**
+ * Adaptador `mock` da fila LGPD no painel (L0, `docs/arquitetura-antifraude-e-fila-lgpd.md` §B). Mesmo
+ * molde de `platform-fee-mock-adapter.ts`: papel fecha a porta ANTES de qualquer outra checagem; sem
+ * `Idempotency-Key` aqui (o documento só a torna obrigatória em `fulfil/*`, fora desta fatia).
+ *
+ * Fase L0: `channel` nasce sempre `'email'` e `subjectKind` sempre `'unidentified'` — vínculo a conta,
+ * candidatura ou lista de espera é a fase L1. Nenhum campo deste mock finge o que a fase L1 ainda não
+ * tem.
+ */
+import type { CursorPage, Result } from '../index';
+import { catalogError, NETWORK_FAILURE } from '../server-error';
+import { failWith, succeed } from '../trip/result';
+import {
+  ADMIN_PRIVACY_ERRORS,
+  canManagePrivacyQueue,
+  PRIVACY_REQUEST_TYPES,
+  type AdminPrivacyErrorCode,
+  type AdminPrivacyPort,
+  type AdminRole,
+  type CreatePrivacyRequestInput,
+  type PrivacyRequestDetail,
+  type PrivacyRequestDueStatus,
+  type PrivacyRequestEvent,
+  type PrivacyRequestQueueInput,
+  type PrivacyRequestQueueItem,
+  type PrivacyRequestStatus,
+} from './types';
+
+export interface MockAdminPrivacyOptions {
+  /** Papel deste admin. Obrigatório: não há papel padrão. */
+  readonly role: AdminRole;
+  readonly clock?: () => number;
+  readonly nextId?: () => string;
+  /** Pedidos semeados, mais antigo primeiro. Padrão: fila vazia. */
+  readonly requests?: readonly PrivacyRequestDetail[];
+}
+
+export interface MockAdminPrivacyControl {
+  failNext(code: AdminPrivacyErrorCode | 'network'): void;
+  setRole(role: AdminRole): void;
+}
+
+export interface MockAdminPrivacy {
+  readonly port: AdminPrivacyPort;
+  readonly control: MockAdminPrivacyControl;
+}
+
+/** Semeado para TODOS os tipos (§B3: "15 dias corridos para todos os tipos", `provisional=true`). */
+const DEADLINE_DAYS_APPLIED = 15;
+const DUE_SOON_DAYS = 3;
+const RECEIVED_AT_MAX_PAST_DAYS = 30;
+const DESCRIPTION_MAX = 2000;
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 50;
+const TERMINAL_STATUSES: readonly PrivacyRequestStatus[] = ['fulfilled', 'partially_fulfilled', 'refused', 'withdrawn'];
+const DAY_MS = 86_400_000;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isCalendarDate(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+}
+
+/** Mesma forma do CHECK `privacy_requests_requester_email_shape` (0050). */
+function isRequesterEmail(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const email = value.trim();
+  if (email.length < 3 || email.length > 254 || /\s/.test(email)) return false;
+  const at = email.indexOf('@');
+  return at > 0 && at < email.length - 1 && email.indexOf('@', at + 1) === -1;
+}
+
+function isValidCreateInput(input: unknown): input is CreatePrivacyRequestInput {
+  if (!isRecord(input)) return false;
+  const { type, requesterEmail, description, receivedAt } = input;
+  if (typeof type !== 'string' || !(PRIVACY_REQUEST_TYPES as readonly string[]).includes(type)) return false;
+  if (!isRequesterEmail(requesterEmail)) return false;
+  if (description !== undefined && (typeof description !== 'string' || description.length > DESCRIPTION_MAX)) return false;
+  if (!isCalendarDate(receivedAt)) return false;
+  return true;
+}
+
+/** LG9: `receivedAt <= now` e `receivedAt >= now - 30 dias`, contra o relógio do mock (nunca o do processo real). */
+function isReceivedAtInRange(receivedAt: string, nowMs: number): boolean {
+  const receivedMs = Date.parse(`${receivedAt}T00:00:00Z`);
+  return receivedMs <= nowMs && receivedMs >= nowMs - RECEIVED_AT_MAX_PAST_DAYS * DAY_MS;
+}
+
+/** `on_time` / `due_soon` (≤ 3 dias) / `overdue` — nunca para pedido num estado terminal (§B3). */
+function dueStatusOf(dueAt: string, nowMs: number, status: PrivacyRequestStatus): PrivacyRequestDueStatus {
+  if (TERMINAL_STATUSES.includes(status)) return 'on_time';
+  const dueMs = Date.parse(dueAt);
+  if (dueMs < nowMs) return 'overdue';
+  if (dueMs <= nowMs + DUE_SOON_DAYS * DAY_MS) return 'due_soon';
+  return 'on_time';
+}
+
+export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAdminPrivacy {
+  const clock = options.clock ?? Date.now;
+  let counter = 0;
+  const protocolCounters = new Map<number, number>();
+  const nextId = options.nextId ?? (() => `privacy-request-mock-${++counter}`);
+  let role = options.role;
+  let forcedFailure: AdminPrivacyErrorCode | 'network' | undefined;
+  const requests: PrivacyRequestDetail[] = [...(options.requests ?? [])];
+
+  const fail = (code: AdminPrivacyErrorCode) => failWith(catalogError(ADMIN_PRIVACY_ERRORS, code));
+
+  function guard(): { readonly ok: false; readonly error: ReturnType<typeof catalogError> } | undefined {
+    const forced = forcedFailure;
+    forcedFailure = undefined;
+    if (forced === 'network') return failWith(NETWORK_FAILURE);
+    if (forced !== undefined) return fail(forced);
+    if (!canManagePrivacyQueue(role)) return fail('forbidden');
+    return undefined;
+  }
+
+  function nextProtocol(year: number): string {
+    const n = (protocolCounters.get(year) ?? 0) + 1;
+    protocolCounters.set(year, n);
+    return `LGPD-${year}-${String(n).padStart(6, '0')}`;
+  }
+
+  async function queue(input: PrivacyRequestQueueInput = {}): Promise<Result<CursorPage<PrivacyRequestQueueItem>>> {
+    const blocked = guard();
+    if (blocked) return blocked;
+    const limit = input.limit ?? DEFAULT_LIMIT;
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) return fail('invalid_body');
+    const nowMs = clock();
+    let filtered = requests.filter((request) => {
+      if (input.status !== undefined && request.status !== input.status) return false;
+      if (input.type !== undefined && request.type !== input.type) return false;
+      if (input.due !== undefined) {
+        const due = dueStatusOf(request.dueAt, nowMs, request.status);
+        if (input.due === 'overdue' && due !== 'overdue') return false;
+        if (input.due === 'soon' && due !== 'due_soon') return false;
+      }
+      return true;
+    });
+    // Mais recente primeiro (mesma ordem de `privacy-request-repository.ts#listQueue`).
+    filtered = [...filtered].reverse();
+    let start = 0;
+    if (input.cursor !== undefined) {
+      const at = filtered.findIndex((request) => request.id === input.cursor);
+      if (at === -1) return fail('invalid_cursor');
+      start = at + 1;
+    }
+    const page = filtered.slice(start, start + limit);
+    const last = page[page.length - 1];
+    const items: PrivacyRequestQueueItem[] = page.map((request) => ({
+      id: request.id,
+      protocol: request.protocol,
+      type: request.type,
+      channel: request.channel,
+      subjectKind: request.subjectKind,
+      status: request.status,
+      receivedAt: request.receivedAt,
+      dueAt: request.dueAt,
+      deadlineDaysApplied: request.deadlineDaysApplied,
+      dueStatus: dueStatusOf(request.dueAt, nowMs, request.status),
+      createdAt: request.createdAt,
+    }));
+    return succeed({ items, ...(start + limit < filtered.length && last ? { nextCursor: last.id } : {}) });
+  }
+
+  async function create(input: CreatePrivacyRequestInput): Promise<Result<PrivacyRequestQueueItem>> {
+    const blocked = guard();
+    if (blocked) return blocked;
+    if (!isValidCreateInput(input)) return fail('invalid_body');
+    const nowMs = clock();
+    if (!isReceivedAtInRange(input.receivedAt, nowMs)) return fail('received_at_out_of_range');
+
+    const now = new Date(nowMs).toISOString();
+    const receivedAtIso = `${input.receivedAt}T00:00:00.000Z`;
+    const dueAt = new Date(Date.parse(receivedAtIso) + DEADLINE_DAYS_APPLIED * DAY_MS).toISOString();
+    const year = Number(input.receivedAt.slice(0, 4));
+    const event: PrivacyRequestEvent = { kind: 'created', fromStatus: null, toStatus: 'received', adminId: null, actor: 'admin', note: null, createdAt: now };
+    const created: PrivacyRequestDetail = {
+      id: nextId(),
+      protocol: nextProtocol(year),
+      type: input.type,
+      channel: 'email',
+      subjectKind: 'unidentified',
+      status: 'received',
+      receivedAt: receivedAtIso,
+      dueAt,
+      deadlineDaysApplied: DEADLINE_DAYS_APPLIED,
+      dueStatus: dueStatusOf(dueAt, nowMs, 'received'),
+      createdAt: now,
+      requesterEmail: (input.requesterEmail as string).trim().toLowerCase(),
+      description: input.description !== undefined && input.description.trim().length > 0 ? input.description.trim() : null,
+      events: [event],
+    };
+    requests.push(created);
+    const { requesterEmail, description, events, ...queueItem } = created;
+    return succeed(queueItem);
+  }
+
+  async function request(requestId: string): Promise<Result<PrivacyRequestDetail>> {
+    const blocked = guard();
+    if (blocked) return blocked;
+    const found = requests.find((candidate) => candidate.id === requestId);
+    if (!found) return fail('not_found');
+    const nowMs = clock();
+    return succeed({ ...found, dueStatus: dueStatusOf(found.dueAt, nowMs, found.status) });
+  }
+
+  return {
+    port: { queue, create, request },
+    control: {
+      failNext(code) {
+        forcedFailure = code;
+      },
+      setRole(next) {
+        role = next;
+      },
+    },
+  };
+}

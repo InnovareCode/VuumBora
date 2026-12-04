@@ -65,6 +65,10 @@ const PaymentSettingsPage = lazy(() => import('./pages/PaymentSettingsPage').the
 const FareTablesPage = lazy(() => import('./pages/FareTablesPage').then((m) => ({ default: m.FareTablesPage })));
 const PlatformFeesPage = lazy(() => import('./pages/PlatformFeesPage').then((m) => ({ default: m.PlatformFeesPage })));
 
+// Fila LGPD (L0): dono/suporte, não é a primeira tela de ninguém — lazy por rota.
+const PrivacyRequestsQueuePage = lazy(() => import('./pages/PrivacyRequestsQueuePage').then((m) => ({ default: m.PrivacyRequestsQueuePage })));
+const PrivacyRequestDetailPage = lazy(() => import('./pages/PrivacyRequestDetailPage').then((m) => ({ default: m.PrivacyRequestDetailPage })));
+
 /**
  * Rota de layout: decide entre checando/deslogado/logado e, só quando
  * logado, monta `<AppShell/>` (que renderiza `<Outlet/>`). Por ser uma rota
@@ -194,6 +198,22 @@ export function App() {
           element={
             <Suspense fallback={<LoadingState label="Carregando…" />}>
               <PlatformFeesPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/privacy-requests"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <PrivacyRequestsQueuePage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/privacy-requests/:id"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <PrivacyRequestDetailPage />
             </Suspense>
           }
         />

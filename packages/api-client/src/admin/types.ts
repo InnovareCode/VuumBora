@@ -551,3 +551,108 @@ export const ADMIN_TRIP_ERRORS = {
 } as const satisfies ErrorCatalog;
 
 export type AdminTripErrorCode = keyof typeof ADMIN_TRIP_ERRORS;
+
+// ------------------------------------------------------------------ fila LGPD (fase L0, `docs/arquitetura-antifraude-e-fila-lgpd.md` §B)
+
+/** Quem registra, tria e lê a fila LGPD (LG-D1: é quem lê o `contato@` na prática). Exportar/corrigir/excluir (fases L2-L4) fica só com `dono` (LG-D2) — não entra aqui ainda. */
+export const PRIVACY_QUEUE_ROLES: readonly AdminRole[] = ['dono', 'suporte'];
+
+export function canManagePrivacyQueue(role: AdminRole | null | undefined): boolean {
+  return !!role && PRIVACY_QUEUE_ROLES.includes(role);
+}
+
+export const PRIVACY_REQUEST_TYPES = [
+  'confirmation', 'access', 'portability', 'correction', 'deletion', 'sharing_info',
+  'consent_revocation', 'objection', 'automated_review', 'other',
+] as const;
+export type PrivacyRequestType = (typeof PRIVACY_REQUEST_TYPES)[number];
+
+/** Espelha `privacy_requests_status_valid` (0050). Vínculo a sujeito, verificação e execução (fases L1-L4) ainda não têm rota — só a máquina de estados já existe no banco. */
+export type PrivacyRequestStatus =
+  | 'received' | 'identity_pending' | 'in_progress' | 'waiting_requester'
+  | 'fulfilled' | 'partially_fulfilled' | 'refused' | 'withdrawn';
+
+/** Calculado a cada resposta (NUNCA gravado) — `due_soon` é ≤ 3 dias (§B3). */
+export type PrivacyRequestDueStatus = 'on_time' | 'due_soon' | 'overdue';
+
+/** `GET /v1/admin/privacy/requests?status&type&due&cursor&limit`. */
+export interface PrivacyRequestQueueInput {
+  readonly status?: PrivacyRequestStatus;
+  readonly type?: PrivacyRequestType;
+  readonly due?: 'overdue' | 'soon';
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+/** Sem `requesterEmail` nem `description` na lista (mesmo padrão de `DocumentReviewQueueItem` sem CPF/CNH) — só o detalhe mostra. */
+export interface PrivacyRequestQueueItem {
+  readonly id: string;
+  readonly protocol: string;
+  readonly type: PrivacyRequestType;
+  readonly channel: 'email' | 'self_service' | 'app' | 'other';
+  readonly subjectKind: 'account' | 'driver_application' | 'waitlist' | 'unidentified';
+  readonly status: PrivacyRequestStatus;
+  readonly receivedAt: string;
+  readonly dueAt: string;
+  readonly deadlineDaysApplied: number;
+  readonly dueStatus: PrivacyRequestDueStatus;
+  readonly createdAt: string;
+}
+
+/** `POST /v1/admin/privacy/requests` — registra pedido chegado por e-mail (`channel` fica sempre `'email'`; `type='other'` cobre o que não está na lista). */
+export interface CreatePrivacyRequestInput {
+  readonly type: PrivacyRequestType;
+  readonly requesterEmail: string;
+  /** ≤ 2000 caracteres. */
+  readonly description?: string;
+  /** `AAAA-MM-DD` — o dia em que o e-mail CHEGOU, não o dia do registro no painel (§B1; `due_at` conta a partir daqui). */
+  readonly receivedAt: string;
+}
+
+export interface PrivacyRequestEvent {
+  readonly kind: string;
+  readonly fromStatus: PrivacyRequestStatus | null;
+  readonly toStatus: PrivacyRequestStatus | null;
+  readonly adminId: string | null;
+  readonly actor: 'admin' | 'system';
+  readonly note: string | null;
+  readonly createdAt: string;
+}
+
+/** `GET /v1/admin/privacy/requests/:id` — com e-mail do titular e a trilha completa (§B4). */
+export interface PrivacyRequestDetail extends PrivacyRequestQueueItem {
+  readonly requesterEmail: string;
+  readonly description: string | null;
+  readonly events: readonly PrivacyRequestEvent[];
+}
+
+/**
+ * Fase L0: registrar, listar e ver detalhe. `Idempotency-Key` NÃO é exigido aqui — o documento só a torna
+ * obrigatória em `fulfil/*` (execução irreversível, fases L2-L4), fora desta fatia.
+ */
+export interface AdminPrivacyPort {
+  /** `400 invalid_body` · `400 invalid_cursor`. */
+  queue(input?: PrivacyRequestQueueInput): Promise<Result<CursorPage<PrivacyRequestQueueItem>>>;
+  /** `422 received_at_out_of_range` (`fields.receivedAt`) · `400 invalid_body`. */
+  create(input: CreatePrivacyRequestInput): Promise<Result<PrivacyRequestQueueItem>>;
+  /** `404 not_found`. Cada chamada é uma visualização auditada (`privacy_request.viewed`). */
+  request(requestId: string): Promise<Result<PrivacyRequestDetail>>;
+}
+
+/** Catálogo FECHADO dos `code` da fila LGPD (fase L0). */
+export const ADMIN_PRIVACY_ERRORS = {
+  invalid_body: { status: 400, message: 'Dados inválidos.' },
+  invalid_cursor: { status: 400, message: 'Cursor de paginação inválido.' },
+  unauthorized: { status: 401, message: 'Sessão expirada.' },
+  forbidden: { status: 403, message: 'Seu papel não tem acesso a este recurso.' },
+  csrf_token_invalid: { status: 403, message: 'Token CSRF ausente ou inválido.' },
+  not_found: { status: 404, message: 'Pedido não encontrado.' },
+  received_at_out_of_range: {
+    status: 422,
+    message: 'A data em que o e-mail chegou é inválida (não pode ser no futuro nem mais antiga que 30 dias).',
+    field: 'receivedAt',
+  },
+  unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
+} as const satisfies ErrorCatalog;
+
+export type AdminPrivacyErrorCode = keyof typeof ADMIN_PRIVACY_ERRORS;

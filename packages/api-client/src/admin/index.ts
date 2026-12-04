@@ -8,15 +8,18 @@
  *   await port.approve(documentId, { expiresOn }, key);     // N4: pode aprovar a conta
  */
 export {
+  ADMIN_PRIVACY_ERRORS,
   ADMIN_TRIP_ROLES,
   DOCUMENT_REVIEW_ERRORS,
   DOCUMENT_REVIEW_ROLES,
   FARE_ADMIN_ERRORS,
   FARE_ADMIN_ROLES,
   PLATFORM_FEE_ADMIN_ERRORS,
+  PRIVACY_QUEUE_ROLES,
   ADMIN_TRIP_ERRORS,
   canManageFares,
   canManagePlatformFees,
+  canManagePrivacyQueue,
   canOperateTrips,
   canReviewDocuments,
 } from './types';
@@ -26,6 +29,8 @@ export type {
   AdminDriverCategoryGrant,
   AdminDriverDetail,
   AdminDriverDocument,
+  AdminPrivacyPort,
+  AdminPrivacyErrorCode,
   AdminRole,
   AdminSafetyAlertListInput,
   AdminSafetyAlertSummary,
@@ -38,6 +43,7 @@ export type {
   ApproveDocumentInput,
   BoundingBox,
   CategoryFareRates,
+  CreatePrivacyRequestInput,
   DocumentDecision,
   DocumentReviewErrorCode,
   DocumentReviewPort,
@@ -62,6 +68,13 @@ export type {
   PlatformFeeDraft,
   PlatformFeeRates,
   PlatformFeeVersion,
+  PrivacyRequestDetail,
+  PrivacyRequestDueStatus,
+  PrivacyRequestEvent,
+  PrivacyRequestQueueInput,
+  PrivacyRequestQueueItem,
+  PrivacyRequestStatus,
+  PrivacyRequestType,
   RejectDocumentInput,
   ServiceArea,
   SetDriverCategoryInput,
@@ -82,6 +95,10 @@ export { createMockPlatformFee } from './platform-fee-mock-adapter';
 export type { MockPlatformFee, MockPlatformFeeControl, MockPlatformFeeOptions } from './platform-fee-mock-adapter';
 export { createHttpPlatformFeeAdmin } from './platform-fee-admin-http-adapter';
 export type { PlatformFeeAdminHttpOptions } from './platform-fee-admin-http-adapter';
+export { createMockAdminPrivacy } from './privacy-mock-adapter';
+export type { MockAdminPrivacy, MockAdminPrivacyControl, MockAdminPrivacyOptions } from './privacy-mock-adapter';
+export { createHttpAdminPrivacy } from './privacy-admin-http-adapter';
+export type { PrivacyAdminHttpOptions } from './privacy-admin-http-adapter';
 export type { AdminCall, AdminHttpOptions } from './admin-http';
 export { createAdminHttpRequester } from './admin-http';
 export { createMockAdminTrip } from './trip-mock-adapter';

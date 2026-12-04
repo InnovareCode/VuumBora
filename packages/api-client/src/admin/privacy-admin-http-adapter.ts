@@ -1,0 +1,129 @@
+/**
+ * Adaptador `http` de `AdminPrivacyPort` (L0): `GET/POST /v1/admin/privacy/requests` e
+ * `GET /v1/admin/privacy/requests/:id` (`apps/api/src/routes/admin-privacy-route.ts`). Mesmo transporte de
+ * `platform-fee-admin-http-adapter.ts` (`./admin-http`).
+ */
+import type { CursorPage } from '../index';
+import { fieldsOfCatalog } from '../server-error';
+import { createAdminHttpRequester, type AdminHttpOptions } from './admin-http';
+import {
+  ADMIN_PRIVACY_ERRORS,
+  PRIVACY_REQUEST_TYPES,
+  type AdminPrivacyPort,
+  type CreatePrivacyRequestInput,
+  type PrivacyRequestDetail,
+  type PrivacyRequestEvent,
+  type PrivacyRequestQueueItem,
+  type PrivacyRequestStatus,
+  type PrivacyRequestType,
+} from './types';
+
+export type PrivacyAdminHttpOptions = AdminHttpOptions;
+
+const FIELDS = fieldsOfCatalog(ADMIN_PRIVACY_ERRORS);
+const STATUSES: readonly string[] = ['received', 'identity_pending', 'in_progress', 'waiting_requester', 'fulfilled', 'partially_fulfilled', 'refused', 'withdrawn'];
+const CHANNELS: readonly string[] = ['email', 'self_service', 'app', 'other'];
+const SUBJECT_KINDS: readonly string[] = ['account', 'driver_application', 'waitlist', 'unidentified'];
+const DUE_STATUSES: readonly string[] = ['on_time', 'due_soon', 'overdue'];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function isText(value: unknown): value is string {
+  return typeof value === 'string';
+}
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+function isOneOf(value: unknown, allowed: readonly string[]): boolean {
+  return typeof value === 'string' && allowed.includes(value);
+}
+
+function parseQueueItem(value: unknown): PrivacyRequestQueueItem | null {
+  if (!isRecord(value)) return null;
+  const { id, protocol, type, channel, subjectKind, status, receivedAt, dueAt, deadlineDaysApplied, dueStatus, createdAt } = value;
+  if (!isText(id) || !isText(protocol)) return null;
+  if (!isOneOf(type, PRIVACY_REQUEST_TYPES)) return null;
+  if (!isOneOf(channel, CHANNELS) || !isOneOf(subjectKind, SUBJECT_KINDS) || !isOneOf(status, STATUSES) || !isOneOf(dueStatus, DUE_STATUSES)) return null;
+  if (!isText(receivedAt) || !isText(dueAt) || !isFiniteNumber(deadlineDaysApplied) || !isText(createdAt)) return null;
+  return {
+    id,
+    protocol,
+    type: type as PrivacyRequestType,
+    channel: channel as PrivacyRequestQueueItem['channel'],
+    subjectKind: subjectKind as PrivacyRequestQueueItem['subjectKind'],
+    status: status as PrivacyRequestStatus,
+    receivedAt,
+    dueAt,
+    deadlineDaysApplied,
+    dueStatus: dueStatus as PrivacyRequestQueueItem['dueStatus'],
+    createdAt,
+  };
+}
+
+function parseEvent(value: unknown): PrivacyRequestEvent | null {
+  if (!isRecord(value)) return null;
+  const { kind, fromStatus, toStatus, adminId, actor, note, createdAt } = value;
+  if (!isText(kind) || !isText(createdAt)) return null;
+  if (fromStatus !== null && !isOneOf(fromStatus, STATUSES)) return null;
+  if (toStatus !== null && !isOneOf(toStatus, STATUSES)) return null;
+  if (adminId !== null && !isText(adminId)) return null;
+  if (actor !== 'admin' && actor !== 'system') return null;
+  if (note !== null && !isText(note)) return null;
+  return {
+    kind,
+    fromStatus: fromStatus as PrivacyRequestStatus | null,
+    toStatus: toStatus as PrivacyRequestStatus | null,
+    adminId: adminId as string | null,
+    actor,
+    note: note as string | null,
+    createdAt,
+  };
+}
+
+function parseDetail(value: unknown): PrivacyRequestDetail | null {
+  const base = parseQueueItem(value);
+  if (!base || !isRecord(value)) return null;
+  const { requesterEmail, description, events } = value;
+  if (!isText(requesterEmail) || !Array.isArray(events)) return null;
+  if (description !== null && !isText(description)) return null;
+  const parsedEvents = events.map(parseEvent);
+  if (parsedEvents.some((event) => event === null)) return null;
+  return { ...base, requesterEmail, description: description as string | null, events: parsedEvents as PrivacyRequestEvent[] };
+}
+
+function parsePage(value: unknown): CursorPage<PrivacyRequestQueueItem> | null {
+  if (!isRecord(value) || !Array.isArray(value['items'])) return null;
+  const items = value['items'].map(parseQueueItem);
+  if (items.some((item) => item === null)) return null;
+  const nextCursor = value['nextCursor'];
+  return { items: items as PrivacyRequestQueueItem[], ...(isText(nextCursor) ? { nextCursor } : {}) };
+}
+
+export function createHttpAdminPrivacy(options: PrivacyAdminHttpOptions): AdminPrivacyPort {
+  const request = createAdminHttpRequester(options, 'createHttpAdminPrivacy');
+  return {
+    async queue(input = {}) {
+      const query = new URLSearchParams();
+      if (input.status !== undefined) query.set('status', input.status);
+      if (input.type !== undefined) query.set('type', input.type);
+      if (input.due !== undefined) query.set('due', input.due);
+      if (input.cursor !== undefined) query.set('cursor', input.cursor);
+      if (input.limit !== undefined) query.set('limit', String(input.limit));
+      const qs = query.toString();
+      return request({ method: 'GET', path: `/v1/admin/privacy/requests${qs ? `?${qs}` : ''}`, fields: FIELDS, parse: parsePage });
+    },
+    async create(input: CreatePrivacyRequestInput) {
+      return request({
+        method: 'POST',
+        path: '/v1/admin/privacy/requests',
+        body: { type: input.type, requesterEmail: input.requesterEmail, ...(input.description !== undefined ? { description: input.description } : {}), receivedAt: input.receivedAt },
+        fields: FIELDS,
+        parse: parseQueueItem,
+      });
+    },
+    async request(requestId: string) {
+      return request({ method: 'GET', path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}`, fields: FIELDS, parse: parseDetail });
+    },
+  };
+}

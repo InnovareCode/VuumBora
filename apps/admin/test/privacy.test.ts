@@ -1,0 +1,122 @@
+/**
+ * Fila LGPD no painel (L0): o mock (`createMockPrivacyAdapter`) — papel (`dono`/`suporte`), `channel`
+ * sempre `'email'`, `subjectKind` sempre `'unidentified'` (vínculo é fase L1), prazo (15 dias corridos,
+ * §B3) calculado na criação, e e-mail/anotação nunca aparecem no item devolvido pela criação/fila.
+ */
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { createMockPrivacyAdapter } from '../src/api/privacy';
+import type { AdminRole } from '../src/api/types';
+import type { CreatePrivacyRequestInput } from '../src/api/privacyTypes';
+
+const NOW = Date.parse('2026-12-04T12:00:00Z');
+const INPUT: CreatePrivacyRequestInput = { type: 'access', requesterEmail: 'titular@example.com', receivedAt: '2026-12-01' };
+
+function mock(initialRole: AdminRole | null = 'dono') {
+  let role = initialRole;
+  const port = createMockPrivacyAdapter({ role: () => role, now: () => NOW });
+  return { port, setRole: (next: AdminRole | null) => (role = next) };
+}
+
+function ok<T>(result: { readonly ok: boolean; readonly data?: T; readonly error?: unknown }): T {
+  assert.equal(result.ok, true, `esperava ok, veio ${JSON.stringify(result.error)}`);
+  return result.data as T;
+}
+
+describe('papel: dono e suporte', () => {
+  for (const role of ['operacao', 'revisor_documentos', 'financeiro', null] as const) {
+    test(`${role ?? 'sem sessão'}: 403 forbidden em toda rota da fila`, async () => {
+      const { port } = mock(role);
+      assert.deepEqual(await port.queue(), { ok: false, error: { kind: 'forbidden' } });
+      assert.deepEqual(await port.create(INPUT), { ok: false, error: { kind: 'forbidden' } });
+      assert.deepEqual(await port.request('x'), { ok: false, error: { kind: 'forbidden' } });
+    });
+  }
+
+  for (const role of ['dono', 'suporte'] as const) {
+    test(`${role}: passa`, async () => {
+      const { port } = mock(role);
+      const created = ok(await port.create(INPUT));
+      assert.equal(created.channel, 'email');
+    });
+  }
+});
+
+describe('registrar (create)', () => {
+  test('channel sempre email, subjectKind sempre unidentified, protocolo LGPD-<ano>-NNNNNN', async () => {
+    const { port } = mock();
+    const created = ok(await port.create(INPUT));
+    assert.equal(created.channel, 'email');
+    assert.equal(created.subjectKind, 'unidentified');
+    assert.equal(created.status, 'received');
+    assert.match(created.protocol, /^LGPD-2026-\d{6}$/);
+  });
+
+  test('prazo: dueAt = receivedAt + 15 dias, deadlineDaysApplied = 15', async () => {
+    const { port } = mock();
+    const created = ok(await port.create(INPUT));
+    assert.equal(created.deadlineDaysApplied, 15);
+    assert.equal(created.dueAt, new Date(Date.parse('2026-12-01T00:00:00Z') + 15 * 86_400_000).toISOString());
+  });
+
+  test('e-mail/anotação não aparecem no item devolvido (mesmo formato da fila)', async () => {
+    const { port } = mock();
+    const created = ok(await port.create({ ...INPUT, description: 'nota qualquer' }));
+    assert.ok(!('requesterEmail' in created));
+    assert.ok(!('description' in created));
+  });
+
+  test('receivedAt no futuro ou mais de 30 dias atrás: validação', async () => {
+    const { port } = mock();
+    assert.equal((await port.create({ ...INPUT, receivedAt: '2026-12-05' })).ok, false);
+    assert.equal((await port.create({ ...INPUT, receivedAt: '2026-10-01' })).ok, false);
+  });
+
+  test('e-mail inválido, tipo desconhecido ou descrição longa demais: validação', async () => {
+    const { port } = mock();
+    assert.equal((await port.create({ ...INPUT, requesterEmail: 'sem-arroba' })).ok, false);
+    assert.equal((await port.create({ ...INPUT, type: 'inventado' as CreatePrivacyRequestInput['type'] })).ok, false);
+    assert.equal((await port.create({ ...INPUT, description: 'x'.repeat(2001) })).ok, false);
+  });
+});
+
+describe('fila (queue)', () => {
+  test('nasce vazia; filtra por status, tipo e due; mais recente primeiro', async () => {
+    const { port } = mock();
+    const before = ok(await port.queue());
+    assert.equal(before.items.length, 0);
+
+    const first = ok(await port.create({ ...INPUT, type: 'access', receivedAt: '2026-12-01' }));
+    const second = ok(await port.create({ ...INPUT, type: 'deletion', receivedAt: '2026-11-10' }));
+
+    const all = ok(await port.queue());
+    assert.deepEqual(all.items.map((item) => item.id), [second.id, first.id]);
+
+    const byType = ok(await port.queue({ type: 'deletion' }));
+    assert.deepEqual(byType.items.map((item) => item.id), [second.id]);
+
+    const overdue = ok(await port.queue({ due: 'overdue' }));
+    assert.deepEqual(overdue.items.map((item) => item.id), [second.id], 'receivedAt 10/11 + 15 dias (25/11) já venceu em 04/12');
+  });
+
+  test('cursor e erro de validação em cursor inventado', async () => {
+    const { port } = mock();
+    await port.create(INPUT);
+    await port.create({ ...INPUT, receivedAt: '2026-12-02' });
+    const first = ok(await port.queue({ limit: 1 }));
+    assert.ok(first.nextCursor !== null);
+    assert.equal((await port.queue({ cursor: 'inventado' })).ok, false);
+  });
+});
+
+describe('detalhe (request)', () => {
+  test('tem e-mail do titular e a trilha com o evento de criação; not_found para id desconhecido', async () => {
+    const { port } = mock();
+    const created = ok(await port.create(INPUT));
+    const detail = ok(await port.request(created.id));
+    assert.equal(detail.requesterEmail, 'titular@example.com');
+    assert.equal(detail.events.length, 1);
+    assert.equal(detail.events[0]?.toStatus, 'received');
+    assert.deepEqual(await port.request('inventado'), { ok: false, error: { kind: 'not_found' } });
+  });
+});
