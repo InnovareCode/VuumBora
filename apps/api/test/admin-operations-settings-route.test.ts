@@ -161,6 +161,15 @@ describe('GET/POST /settings/dispatch/:city', () => {
     assert.equal(saved.body.data.offerTtlSeconds, 20);
     assert.equal(saved.body.data.searchTimeoutSeconds, 200);
     assert.equal(saved.body.data.updatedBy, s.admin.id);
+
+    // CR-09: a gravação do despacho precisa deixar rastro em admin_audit_log.
+    const audited = await pool.query(
+      `SELECT target_id, after FROM admin_audit_log WHERE admin_id = $1 AND action = 'dispatch_settings.updated' AND target_type = 'dispatch_settings'`,
+      [s.admin.id],
+    );
+    assert.equal(audited.rowCount, 1);
+    assert.equal(audited.rows[0]!.target_id, 'natal');
+    assert.equal(audited.rows[0]!.after.offerTtlSeconds, 20);
   });
 
   test('validação: fora de faixa é 400 com o campo nomeado, nada é gravado', async () => {
@@ -218,6 +227,32 @@ describe('GET /settings/categories, POST /settings/categories/:slug', () => {
     const saved = await post(s, '/settings/categories/vuumbora', { description: 'Descrição nova de teste' });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.equal(saved.body.data.description, 'Descrição nova de teste');
+
+    // CR-09: mudança de texto (sem isEnabled) grava ride_category.updated.
+    const audited = await pool.query(
+      `SELECT 1 FROM admin_audit_log WHERE admin_id = $1 AND action = 'ride_category.updated' AND target_type = 'ride_category' AND target_id = 'vuumbora'`,
+      [s.admin.id],
+    );
+    assert.equal(audited.rowCount, 1);
+  });
+
+  test('ligar/desligar categoria sem exigência jurídica grava ride_category.enabled/disabled em admin_audit_log (CR-09)', async () => {
+    const dono = await session('dono');
+    const off = await post(dono, '/settings/categories/vuumbora', { isEnabled: false });
+    assert.equal(off.status, 200, JSON.stringify(off.body));
+    const on = await post(dono, '/settings/categories/vuumbora', { isEnabled: true, stepUp: await stepUp(dono) });
+    assert.equal(on.status, 200, JSON.stringify(on.body)); // restaura o estado padrão para o resto da suíte
+
+    const disabled = await pool.query(
+      `SELECT 1 FROM admin_audit_log WHERE admin_id = $1 AND action = 'ride_category.disabled' AND target_id = 'vuumbora'`,
+      [dono.admin.id],
+    );
+    assert.equal(disabled.rowCount, 1);
+    const enabled = await pool.query(
+      `SELECT 1 FROM admin_audit_log WHERE admin_id = $1 AND action = 'ride_category.enabled' AND target_id = 'vuumbora'`,
+      [dono.admin.id],
+    );
+    assert.equal(enabled.rowCount, 1);
   });
 
   test('ligar categoria: operacao é 403 (role), mesmo com step-up no corpo', async () => {
@@ -359,8 +394,16 @@ describe('GET/POST /settings/geo', () => {
   test('corpo vazio 400; auditoria nunca grava o token em claro', async () => {
     const s = await session();
     assert.equal((await post(s, '/settings/geo', {})).status, 400);
-    await post(s, '/settings/geo', { serverToken: 'pk.auditoria.segredo', stepUp: await stepUp(s) });
-    const audit = await pool.query("SELECT before, after FROM admin_audit_log WHERE target_type = 'geo_settings' ORDER BY created_at DESC LIMIT 1");
+    const saved = await post(s, '/settings/geo', { serverToken: 'pk.auditoria.segredo', stepUp: await stepUp(s) });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+
+    // CR-09: action/target_id explícitos (não só "existe uma linha") — mesmo padrão do resto do arquivo —
+    // mantendo a prova de que o segredo nunca entra no corpo gravado.
+    const audit = await pool.query(
+      `SELECT before, after FROM admin_audit_log WHERE admin_id = $1 AND action = 'geo_settings.updated' AND target_type = 'geo_settings' AND target_id = '1' ORDER BY created_at DESC LIMIT 1`,
+      [s.admin.id],
+    );
+    assert.equal(audit.rowCount, 1);
     assert.ok(!JSON.stringify(audit.rows).includes('pk.auditoria.segredo'));
   });
 });
@@ -404,7 +447,13 @@ describe('GET/POST /settings/document-storage', () => {
     const row = await pool.query('SELECT secret_access_key_enc FROM document_storage_settings WHERE id = 1');
     assert.ok(!row.rows[0].secret_access_key_enc.includes('segredo-super-sensivel-s3'));
 
-    const audit = await pool.query("SELECT after FROM admin_audit_log WHERE target_type = 'document_storage_settings' ORDER BY created_at DESC LIMIT 1");
+    // CR-09: action/target_id explícitos — mesmo padrão do resto do arquivo — mantendo a prova de que o
+    // segredo nunca entra no corpo gravado.
+    const audit = await pool.query(
+      `SELECT after FROM admin_audit_log WHERE admin_id = $1 AND action = 'document_storage_settings.updated' AND target_type = 'document_storage_settings' AND target_id = '1' ORDER BY created_at DESC LIMIT 1`,
+      [s.admin.id],
+    );
+    assert.equal(audit.rowCount, 1);
     assert.ok(!JSON.stringify(audit.rows).includes('segredo-super-sensivel-s3'));
   });
 
@@ -709,5 +758,25 @@ describe('POST /settings/document-storage/test', () => {
     assert.equal(reply.status, 409, JSON.stringify(reply.body));
     assert.equal(reply.body.error.code, 'document_storage_not_configured');
     assert.ok(reply.body.error.missing.length > 0);
+  });
+
+  test('CR-09: sucesso e falha gravam document_storage_settings.test_result, sem a chave secreta', async () => {
+    forcedStatus = 404;
+    await configureStorage(endpoint);
+    const s = await session('dono');
+    const ok = await post(s, '/settings/document-storage/test');
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+
+    forcedStatus = 403;
+    const failed = await post(s, '/settings/document-storage/test');
+    assert.equal(failed.status, 422, JSON.stringify(failed.body));
+    forcedStatus = 404;
+
+    const audited = await pool.query(
+      `SELECT action, after FROM admin_audit_log WHERE admin_id = $1 AND action = 'document_storage_settings.test_result' AND target_type = 'document_storage_settings' AND target_id = '1' ORDER BY created_at`,
+      [s.admin.id],
+    );
+    assert.equal(audited.rowCount, 2, 'sucesso e falha, ambos auditados');
+    assert.ok(!JSON.stringify(audited.rows).includes('segredo-de-teste-conexao'));
   });
 });

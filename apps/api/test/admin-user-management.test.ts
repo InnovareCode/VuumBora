@@ -130,6 +130,10 @@ describe('primeiro acesso (ativação)', () => {
     assert.equal(activated.body.data.requiresTwoFactorEnrollment, false);
     assert.equal(activated.body.data.enrollmentToken, undefined);
 
+    // CR-09: a ativação do primeiro acesso precisa deixar rastro em admin_audit_log.
+    const activatedAudit = await pool.query(`SELECT 1 FROM admin_audit_log WHERE target_id = $1 AND action = 'admin.user.activated'`, [created.body.data.id]);
+    assert.equal(activatedAudit.rowCount, 1);
+
     const login = await send(t.app, 'POST', '/auth/login', { body: { email, password: 'Senha-Nova-Definida-1' } });
     assert.equal(login.status, 200, JSON.stringify(login.body));
     assert.ok(login.sessionCookie);

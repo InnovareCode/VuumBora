@@ -73,6 +73,20 @@ describe('papéis reais: quem obriga e quem não obriga 2FA', () => {
   }
 });
 
+describe('CR-09: login direto (sem 2FA) e logout gravam sua própria linha', () => {
+  test('login sem 2FA grava admin.login; logout grava admin.logout', async () => {
+    const admin = await createAdmin('suporte');
+    const reply = await login(admin.email);
+    assert.equal(reply.status, 200);
+    assert.equal(reply.body.data.status, 'authenticated');
+    assert.ok((await auditActions(admin.id)).includes('admin.login'));
+
+    const out = await send(t.app, 'POST', '/auth/logout', { cookie: reply.sessionCookie! });
+    assert.equal(out.status, 200);
+    assert.ok((await auditActions(admin.id)).includes('admin.logout'));
+  });
+});
+
 describe('enrolamento obrigatório (dono / financeiro)', () => {
   for (const role of MANDATORY) {
     test(`${role}: enrola, recebe 10 códigos e entra; segundo login pede código`, async () => {
@@ -152,6 +166,12 @@ describe('login em duas etapas', () => {
 
     const next = await verify(await challengeFor(admin.email), codeForStep(spent + 1));
     assert.equal(next.status, 200);
+
+    // CR-09: a conclusão do login via /auth/2fa/verify (não a de /auth/2fa/enroll/confirm, código
+    // compartilhado mas rota DIFERENTE) precisa deixar sua própria linha de admin.login.
+    const logins = await pool.query(`SELECT after FROM admin_audit_log WHERE admin_id = $1 AND action = 'admin.login' ORDER BY created_at`, [admin.id]);
+    assert.ok(logins.rowCount! >= 1);
+    assert.deepEqual(logins.rows.at(-1)!.after, { secondFactor: 'totp' });
   });
 
   test('desafio vale uma única vez', async () => {
@@ -291,6 +311,11 @@ describe('papel com 2FA opcional (suporte): gerência por sessão', () => {
     assert.equal(confirmed.body.data.recoveryCodes.length, 10);
     assert.deepEqual((await send(t.app, 'GET', '/2fa/status', { cookie })).body.data, { enabled: true, required: false, recoveryCodesRemaining: 10 });
 
+    // CR-09: as DUAS rotas de enrolamento por sessão (diferentes de /auth/2fa/enroll/*) gravam sua própria linha.
+    const actions = await auditActions(admin.id);
+    assert.ok(actions.includes('admin.2fa.enroll_started'));
+    assert.ok(actions.includes('admin.2fa.enrolled'));
+
     assert.equal((await login(admin.email)).body.data.status, 'second_factor_required');
     assert.equal((await send(t.app, 'POST', '/2fa/enroll/start', { cookie, csrf, body: { password: PASSWORD } })).status, 409);
   });
@@ -307,6 +332,8 @@ describe('papel com 2FA opcional (suporte): gerência por sessão', () => {
     const regenerated = await send(t.app, 'POST', '/2fa/recovery-codes/regenerate', { cookie, csrf, body: { code: codeAt(secret), password: PASSWORD } });
     assert.equal(regenerated.status, 200);
     assert.equal(regenerated.body.data.recoveryCodes.length, 10);
+    // CR-09: a regeneração por sessão grava sua própria linha.
+    assert.ok((await auditActions(admin.id)).includes('admin.2fa.recovery_codes_regenerated'));
 
     await pool.query(`UPDATE admin_totp SET failed_attempts = 0, locked_until = NULL WHERE admin_id = $1`, [admin.id]);
     const useOld = await verify(await challengeFor(admin.email), old[1]!);

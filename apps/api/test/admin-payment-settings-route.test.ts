@@ -368,6 +368,14 @@ describe('POST /settings/payment/routing', () => {
     assert.equal(reply.body.data.pix, 'FAKE');
     assert.equal(reply.body.data.card, 'NONE');
 
+    // CR-09: a troca de roteamento precisa deixar rastro em admin_audit_log.
+    const audited = await pool.query(
+      `SELECT after FROM admin_audit_log WHERE admin_id = $1 AND action = 'payment_routing.updated' AND target_type = 'payment_settings' AND target_id = '1' ORDER BY created_at DESC LIMIT 1`,
+      [s.admin.id],
+    );
+    assert.equal(audited.rowCount, 1);
+    assert.deepEqual(audited.rows[0]!.after, { pix: 'FAKE', card: 'NONE' });
+
     const stale = await post(s, '/settings/payment/routing', { pix: 'NONE', expectedConfigVersion: before.body.data.routing.configVersion, stepUp: await stepUp(s) });
     assert.equal(stale.status, 409);
     assert.equal(stale.body.error.code, 'config_conflict');
