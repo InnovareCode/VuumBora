@@ -19,6 +19,8 @@ interface ErrorEnvelope {
     readonly reason?: string;
     readonly retryAfterSeconds?: number;
     readonly missing?: readonly string[];
+    /** `400 invalid_code` da fila LGPD (confirmar identidade, §B5): quantas tentativas ainda restam. */
+    readonly attemptsLeft?: number;
     readonly details?: {
       readonly kind?: string;
       readonly serverMessage?: string;
@@ -63,6 +65,10 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
     // `activation_token_invalid` (`POST /auth/activate`) ANTES do genérico: não é um campo de formulário com
     // mensagem própria (é sempre a mesma resposta para as quatro causas — ver o `kind` em result.ts).
     if (err?.code === 'activation_token_invalid') return { kind: 'activation_token_invalid' };
+    // Confirmar identidade da fila LGPD (§B5): código errado (com tentativas restantes) e código vencido
+    // ANTES do genérico — nenhum dos dois é "corpo inválido" de formulário.
+    if (err?.code === 'invalid_code') return { kind: 'privacy_identity_invalid_code', attemptsLeft: err.attemptsLeft ?? 0 };
+    if (err?.code === 'code_expired') return { kind: 'privacy_identity_code_expired' };
     // A maioria das rotas manda `fields` como mapa campo→mensagem; a de e-mail manda só a LISTA de nomes. Normaliza.
     const fields: Readonly<Record<string, string>> | undefined = Array.isArray(err?.fields)
       ? Object.fromEntries((err.fields as readonly string[]).map((name) => [name, '']))
@@ -84,9 +90,15 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   if (status === 403 && err?.code === 'two_factor_required_for_role') return { kind: 'two_factor_required_for_role' };
   // Bloqueio de passageiro (A-BLOQ): o admin é a mesma pessoa do cadastro-alvo — não é "sem permissão de papel".
   if (status === 403 && err?.code === 'own_registration') return { kind: 'own_registration' };
+  // Resolver caso do antifraude como `suspended` (§A6): `operacao` tem acesso à rota, mas o gatilho do banco
+  // nunca aceita `suspended_by` desse papel — ANTES do 403 genérico, senão a tela mostraria "sem permissão".
+  if (status === 403 && err?.code === 'driver_suspend_role_required') return { kind: 'driver_suspend_role_required' };
   if (status === 403) return err?.code === 'csrf_token_invalid' ? { kind: 'csrf_invalid' } : { kind: 'forbidden' };
   // Pagamento (F3): nenhum adaptador registrado no código ANTES do 404 genérico ("provedor ainda não configurado").
   if (status === 404 && err?.code === 'provider_unknown') return { kind: 'payment_provider_unknown' };
+  // Vincular sujeito à fila LGPD (§B6): o id apontado não existe mais na lista escolhida — ANTES do 404 genérico
+  // ("pedido não encontrado" seria a mensagem errada para "a conta/candidatura/inscrição que você escolheu").
+  if (status === 404 && err?.code === 'subject_not_found') return { kind: 'privacy_subject_not_found' };
   if (status === 404) return { kind: 'not_found' };
   // 423 `account_locked` (gestão de usuários, F07): mesma espera progressiva do par e-mail+IP do LOGIN, só que
   // aqui é a senha de reautenticação de uma mutação (criar/desativar/reativar/trocar papel). Status diferente
@@ -107,6 +119,9 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
     // (e não os 15 min do bloqueio do código) — se ainda valer, o próximo 429 traz o tempo real.
     return { kind: 'account_locked', retryAfterSeconds: err.retryAfterSeconds ?? 5 };
   }
+  // Confirmar identidade da fila LGPD (§B5): tentativas esgotadas — o servidor já marcou `identityStatus:
+  // 'failed'`. Mensagem própria ("peça um novo código"), diferente do `rate_limited` genérico.
+  if (status === 429 && err?.code === 'code_locked') return { kind: 'privacy_identity_code_locked' };
   if (status === 429 && err?.code === 'two_factor_locked') {
     // Mesma informação no corpo e no header `Retry-After`; o corpo basta (CORS não expõe o header sem Access-Control-Expose-Headers).
     return { kind: 'two_factor_locked', retryAfterSeconds: err.retryAfterSeconds ?? 15 * 60 };

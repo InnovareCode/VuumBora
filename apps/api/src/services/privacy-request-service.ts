@@ -393,7 +393,10 @@ export async function confirmIdentity(pool: Pool, requestId: string, input: Conf
     if (consumed.outcome === 'locked') {
       await repo.setIdentityStatus(client, requestId, { identityStatus: 'failed', identityMethod: 'email_code' });
       await repo.insertEvent(client, {
-        requestId, kind: 'identity_failed', fromStatus: null, toStatus: null, adminId: actor.adminId, actor: 'admin', note: 'locked',
+        // A trilha é LIDA POR GENTE: prosa em português, nunca o código da causa. O token legível por
+        // máquina já fica no `admin_audit_log` (`after.reason = 'locked'`), que é onde ele serve.
+        requestId, kind: 'identity_failed', fromStatus: null, toStatus: null, adminId: actor.adminId, actor: 'admin',
+        note: 'Verificação por código bloqueada após tentativas erradas demais.',
       });
       await insertAuditLog(client, {
         adminId: actor.adminId, action: 'privacy_request.identity_failed', targetType: 'privacy_request', targetId: requestId,

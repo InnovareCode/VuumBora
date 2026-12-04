@@ -1,13 +1,43 @@
 import type { ApiError, Result } from './result';
 import type { AdminRole } from './types';
 import { createHttpRequester } from './client';
-import { PRIVACY_QUEUE_ROLES, PRIVACY_REQUEST_TYPES, type CreatePrivacyRequestInput, type PrivacyRequestDetail, type PrivacyRequestDueStatus, type PrivacyRequestEvent, type PrivacyRequestQueueInput, type PrivacyRequestQueueItem, type PrivacyRequestQueueResult, type PrivacyRequestStatus } from './privacyTypes';
-import { parsePrivacyRequestDetail, parsePrivacyRequestQueueItem, parsePrivacyRequestQueueResponse, type Parsed } from './privacyResponses';
+import {
+  CONCRETE_SUBJECT_KINDS,
+  PRIVACY_QUEUE_ROLES,
+  PRIVACY_REQUEST_TYPES,
+  type ConfirmPrivacyIdentityInput,
+  type CreatePrivacyRequestInput,
+  type LinkPrivacySubjectInput,
+  type PrivacyRequestDetail,
+  type PrivacyRequestDueStatus,
+  type PrivacyRequestEvent,
+  type PrivacyRequestIdentityMethod,
+  type PrivacyRequestIdentityStatus,
+  type PrivacyRequestQueueInput,
+  type PrivacyRequestQueueItem,
+  type PrivacyRequestQueueResult,
+  type PrivacyRequestStatus,
+  type PrivacySubjectAccountMatch,
+  type PrivacySubjectDriverApplicationMatch,
+  type PrivacySubjectLookupInput,
+  type PrivacySubjectLookupResult,
+  type PrivacySubjectWaitlistMatch,
+} from './privacyTypes';
+import {
+  parsePrivacyIdentityEmailSent,
+  parsePrivacyRequestDetail,
+  parsePrivacyRequestQueueItem,
+  parsePrivacyRequestQueueResponse,
+  parsePrivacySubjectLookupResult,
+  type Parsed,
+} from './privacyResponses';
 
 /**
- * Fila LGPD (L0) — leitura e registro, papéis `dono` e `suporte` (`docs/arquitetura-antifraude-e-fila-lgpd.md`
- * §B7). Rota real: `GET/POST /v1/admin/privacy/requests`, `GET /v1/admin/privacy/requests/:id`. Sem
- * `Idempotency-Key` aqui — o documento só a torna obrigatória em `fulfil/*` (execução, fora desta fatia).
+ * Fila LGPD (L0+L1) — leitura, registro, vínculo do titular e verificação de identidade, papéis `dono` e
+ * `suporte` (`docs/arquitetura-antifraude-e-fila-lgpd.md` §B7; `manual` só `dono`, §B5). Rotas reais:
+ * `GET/POST /v1/admin/privacy/requests`, `GET .../:id`, `POST .../subject-lookup`, `POST .../:id/subject`,
+ * `POST .../:id/identity/{send-code,confirm}`. Sem `Idempotency-Key` aqui — o documento só a torna
+ * obrigatória em `fulfil/*` (execução, fases L2-L4, fora desta fatia).
  */
 export interface PrivacyPort {
   /** `400 invalid_body` · `400 invalid_cursor`. */
@@ -16,6 +46,18 @@ export interface PrivacyPort {
   create(input: CreatePrivacyRequestInput): Promise<Result<PrivacyRequestQueueItem>>;
   /** `404 not_found`. Cada chamada é uma visualização auditada (`privacy_request.viewed`). */
   request(requestId: string): Promise<Result<PrivacyRequestDetail>>;
+  /** `400 invalid_body`. Nunca audita o e-mail buscado, só a contagem de cada tipo. */
+  subjectLookup(input: PrivacySubjectLookupInput): Promise<Result<PrivacySubjectLookupResult>>;
+  /** `404 not_found` · `privacy_subject_not_found` · `409 request_closed`/`request_conflict` · `400 invalid_body`. */
+  linkSubject(requestId: string, input: LinkPrivacySubjectInput): Promise<Result<PrivacyRequestDetail>>;
+  /** `404 not_found` · `409 request_closed`/`subject_not_linked` · `429 code_rate_limited` · `503 unavailable`. */
+  sendIdentityCode(requestId: string): Promise<Result<{ readonly emailSent: boolean }>>;
+  /**
+   * `404 not_found` · `409 request_closed`/`request_conflict`/`subject_not_linked`/`type_not_applicable` ·
+   * `403 forbidden` (`manual` só `dono`) · `privacy_identity_invalid_code`/`privacy_identity_code_expired`/
+   * `privacy_identity_code_locked` · `400 invalid_body`.
+   */
+  confirmIdentity(requestId: string, input: ConfirmPrivacyIdentityInput): Promise<Result<PrivacyRequestDetail>>;
 }
 
 const FIELD_BY_CODE: Readonly<Record<string, string>> = {
@@ -62,6 +104,29 @@ export function createHttpPrivacyAdapter(baseUrl: string): PrivacyPort {
       const result = await request<unknown>({ path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}`, fieldByCode: FIELD_BY_CODE });
       return finish(result, parsePrivacyRequestDetail);
     },
+    async subjectLookup(input) {
+      const result = await request<unknown>({ path: '/v1/admin/privacy/subject-lookup', method: 'POST', body: { email: input.email }, fieldByCode: FIELD_BY_CODE });
+      return finish(result, parsePrivacySubjectLookupResult);
+    },
+    async linkSubject(requestId, input) {
+      if (!(CONCRETE_SUBJECT_KINDS as readonly string[]).includes(input.subjectKind)) throw new TypeError('privacy.linkSubject: subjectKind inválido');
+      const result = await request<unknown>({
+        path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/subject`,
+        method: 'POST',
+        body: { subjectKind: input.subjectKind, subjectId: input.subjectId, expectedVersion: input.expectedVersion },
+        fieldByCode: FIELD_BY_CODE,
+      });
+      return finish(result, parsePrivacyRequestDetail);
+    },
+    async sendIdentityCode(requestId) {
+      const result = await request<unknown>({ path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/identity/send-code`, method: 'POST', body: {}, fieldByCode: FIELD_BY_CODE });
+      return finish(result, parsePrivacyIdentityEmailSent);
+    },
+    async confirmIdentity(requestId, input) {
+      const body = 'method' in input ? { method: input.method, note: input.note, expectedVersion: input.expectedVersion } : { code: input.code, expectedVersion: input.expectedVersion };
+      const result = await request<unknown>({ path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/identity/confirm`, method: 'POST', body, fieldByCode: FIELD_BY_CODE });
+      return finish(result, parsePrivacyRequestDetail);
+    },
   };
 }
 
@@ -72,6 +137,8 @@ export interface MockPrivacyOptions {
 
 const FORBIDDEN: ApiError = { kind: 'forbidden' };
 const NOT_FOUND: ApiError = { kind: 'not_found' };
+const SUBJECT_NOT_FOUND: ApiError = { kind: 'privacy_subject_not_found' };
+const INVALID_BODY: ApiError = { kind: 'unknown', message: 'Dados inválidos.' };
 const DESCRIPTION_MAX = 2000;
 const DEADLINE_DAYS_APPLIED = 15;
 const DUE_SOON_DAYS = 3;
@@ -80,6 +147,38 @@ const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 const DAY_MS = 86_400_000;
 const TERMINAL_STATUSES: readonly PrivacyRequestStatus[] = ['fulfilled', 'partially_fulfilled', 'refused', 'withdrawn'];
+
+/** Nota da verificação manual (§B5) — mesma régua de `IDENTITY_NOTE_MAX` (`privacy-request.ts`, servidor real). */
+const IDENTITY_NOTE_MAX = 500;
+/** `account_email_codes.max_attempts` padrão (migração 0014). */
+const EMAIL_CODE_MAX_ATTEMPTS = 5;
+/** TTL do código de verificação — mesma ordem de grandeza da config real (`AUTH_EMAIL_CODE_TTL_SECONDS`). */
+const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
+/** §B7: no máximo 3 códigos por PEDIDO por dia. */
+const IDENTITY_CODE_DAILY_LIMIT = 3;
+
+/**
+ * Universo FIXO que `subjectLookup` busca por e-mail (L1) — fixture claramente de teste (domínio
+ * `@exemplo.com`, mesmo usado no placeholder de `CreatePrivacyRequestDialog`), não dado real: o mock
+ * precisa de ALGO para achar, senão a tela de vínculo nunca sai do "nenhum resultado" neste modo.
+ */
+const MOCK_SUBJECTS: PrivacySubjectLookupResult = {
+  accounts: [{ id: 'privacy-mock-account-1', accountType: 'passenger', email: 'titular@exemplo.com', fullName: 'Titular de Teste', status: 'active', createdAt: '2026-01-10T12:00:00.000Z' }],
+  driverApplications: [{ id: 'privacy-mock-application-1', email: 'candidato@exemplo.com', name: 'Candidato de Teste', status: 'approved', createdAt: '2026-02-05T09:30:00.000Z' }],
+  waitlistSignups: [{ id: 'privacy-mock-waitlist-1', email: 'espera@exemplo.com', createdAt: '2026-03-01T08:00:00.000Z' }],
+};
+
+function subjectExistsInMock(kind: 'account' | 'driver_application' | 'waitlist', id: string): boolean {
+  if (kind === 'account') return MOCK_SUBJECTS.accounts.some((a) => a.id === id);
+  if (kind === 'driver_application') return MOCK_SUBJECTS.driverApplications.some((a) => a.id === id);
+  return MOCK_SUBJECTS.waitlistSignups.some((a) => a.id === id);
+}
+
+interface MockIdentityCode {
+  readonly code: string;
+  attemptsLeft: number;
+  readonly expiresAtMs: number;
+}
 
 function isCalendarDate(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
@@ -111,6 +210,10 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
   let counter = 0;
   const protocolCounters = new Map<number, number>();
   const requests: PrivacyRequestDetail[] = [];
+  /** `request_id -> código vigente`, só enquanto não confirmado/vencido/travado. */
+  const identityCodes = new Map<string, MockIdentityCode>();
+  /** `request_id -> quando cada código foi enviado` (§B7: 3 por pedido por dia). */
+  const codesSentAt = new Map<string, number[]>();
 
   function denied(): boolean {
     const role = options.role();
@@ -154,11 +257,14 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
         type: request.type,
         channel: request.channel,
         subjectKind: request.subjectKind,
+        identityStatus: request.identityStatus,
+        identityMethod: request.identityMethod,
         status: request.status,
         receivedAt: request.receivedAt,
         dueAt: request.dueAt,
         deadlineDaysApplied: request.deadlineDaysApplied,
         dueStatus: dueStatusOf(request.dueAt, nowMs, request.status),
+        version: request.version,
         createdAt: request.createdAt,
       }));
       return { ok: true, data: { items, nextCursor }, origin: 'mock' };
@@ -188,11 +294,14 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
         type: input.type,
         channel: 'email',
         subjectKind: 'unidentified',
+        identityStatus: 'pending',
+        identityMethod: null,
         status: 'received',
         receivedAt: receivedAtIso,
         dueAt,
         deadlineDaysApplied: DEADLINE_DAYS_APPLIED,
         dueStatus: dueStatusOf(dueAt, nowMs, 'received'),
+        version: 1,
         createdAt,
         requesterEmail: input.requesterEmail.trim().toLowerCase(),
         description: input.description !== undefined && input.description.trim().length > 0 ? input.description.trim() : null,
@@ -209,6 +318,124 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
       if (!found) return { ok: false, error: NOT_FOUND };
       const nowMs = now();
       return { ok: true, data: { ...found, dueStatus: dueStatusOf(found.dueAt, nowMs, found.status) }, origin: 'mock' };
+    },
+
+    async subjectLookup(input) {
+      if (denied()) return { ok: false, error: FORBIDDEN };
+      if (typeof input?.email !== 'string' || input.email.trim().length === 0) return { ok: false, error: INVALID_BODY };
+      const email = input.email.trim().toLowerCase();
+      return {
+        ok: true,
+        data: {
+          accounts: MOCK_SUBJECTS.accounts.filter((a) => a.email.toLowerCase() === email),
+          driverApplications: MOCK_SUBJECTS.driverApplications.filter((a) => a.email.toLowerCase() === email),
+          waitlistSignups: MOCK_SUBJECTS.waitlistSignups.filter((a) => a.email.toLowerCase() === email),
+        },
+        origin: 'mock',
+      };
+    },
+
+    async linkSubject(requestId, input) {
+      if (denied()) return { ok: false, error: FORBIDDEN };
+      const index = requests.findIndex((candidate) => candidate.id === requestId);
+      if (index === -1) return { ok: false, error: NOT_FOUND };
+      const found = requests[index]!;
+      if (TERMINAL_STATUSES.includes(found.status)) return { ok: false, error: { kind: 'conflict', reason: 'request_closed' } };
+      if (found.version !== input.expectedVersion) return { ok: false, error: { kind: 'conflict', reason: 'request_conflict' } };
+      if (!(CONCRETE_SUBJECT_KINDS as readonly string[]).includes(input.subjectKind) || !subjectExistsInMock(input.subjectKind, input.subjectId)) {
+        return { ok: false, error: SUBJECT_NOT_FOUND };
+      }
+      const nowMs = now();
+      const updated: PrivacyRequestDetail = {
+        ...found,
+        subjectKind: input.subjectKind,
+        version: found.version + 1,
+        events: [...found.events, { kind: 'subject_linked', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
+      };
+      requests[index] = updated;
+      return { ok: true, data: { ...updated, dueStatus: dueStatusOf(updated.dueAt, nowMs, updated.status) }, origin: 'mock' };
+    },
+
+    async sendIdentityCode(requestId) {
+      if (denied()) return { ok: false, error: FORBIDDEN };
+      const index = requests.findIndex((candidate) => candidate.id === requestId);
+      if (index === -1) return { ok: false, error: NOT_FOUND };
+      const found = requests[index]!;
+      if (TERMINAL_STATUSES.includes(found.status)) return { ok: false, error: { kind: 'conflict', reason: 'request_closed' } };
+      if (found.subjectKind !== 'account') return { ok: false, error: { kind: 'conflict', reason: 'subject_not_linked' } };
+      const nowMs = now();
+      const sentWithin24h = (codesSentAt.get(requestId) ?? []).filter((at) => at > nowMs - DAY_MS);
+      if (sentWithin24h.length >= IDENTITY_CODE_DAILY_LIMIT) return { ok: false, error: { kind: 'rate_limited' } };
+      codesSentAt.set(requestId, [...sentWithin24h, nowMs]);
+      const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
+      identityCodes.set(requestId, { code, attemptsLeft: EMAIL_CODE_MAX_ATTEMPTS, expiresAtMs: nowMs + EMAIL_CODE_TTL_MS });
+      requests[index] = {
+        ...found,
+        events: [...found.events, { kind: 'identity_code_sent', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
+      };
+      return { ok: true, data: { emailSent: true }, origin: 'mock' };
+    },
+
+    async confirmIdentity(requestId, input) {
+      // `manual` só `dono` — checado SEMPRE, mesmo papel sem acesso à fila, igual ao serviço real.
+      if ('method' in input && input.method === 'manual' && options.role() !== 'dono') return { ok: false, error: FORBIDDEN };
+      if (denied()) return { ok: false, error: FORBIDDEN };
+      const index = requests.findIndex((candidate) => candidate.id === requestId);
+      if (index === -1) return { ok: false, error: NOT_FOUND };
+      const found = requests[index]!;
+      if (TERMINAL_STATUSES.includes(found.status)) return { ok: false, error: { kind: 'conflict', reason: 'request_closed' } };
+      if (found.version !== input.expectedVersion) return { ok: false, error: { kind: 'conflict', reason: 'request_conflict' } };
+      if (found.subjectKind === 'unidentified') return { ok: false, error: { kind: 'conflict', reason: 'subject_not_linked' } };
+
+      const nowMs = now();
+      if ('method' in input) {
+        const note = input.note.trim();
+        if (note.length < 1 || note.length > IDENTITY_NOTE_MAX) return { ok: false, error: INVALID_BODY };
+        const updated: PrivacyRequestDetail = {
+          ...found,
+          identityStatus: 'verified',
+          identityMethod: 'manual',
+          version: found.version + 1,
+          events: [...found.events, { kind: 'identity_verified', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note, createdAt: new Date(nowMs).toISOString() }],
+        };
+        requests[index] = updated;
+        return { ok: true, data: { ...updated, dueStatus: dueStatusOf(updated.dueAt, nowMs, updated.status) }, origin: 'mock' };
+      }
+
+      if (found.subjectKind !== 'account') return { ok: false, error: { kind: 'conflict', reason: 'type_not_applicable' } };
+      if (typeof input.code !== 'string' || !/^\d{6}$/.test(input.code)) return { ok: false, error: INVALID_BODY };
+
+      const pending = identityCodes.get(requestId);
+      if (!pending || pending.expiresAtMs < nowMs) {
+        identityCodes.delete(requestId);
+        return { ok: false, error: { kind: 'privacy_identity_code_expired' } };
+      }
+      if (pending.code !== input.code) {
+        pending.attemptsLeft -= 1;
+        if (pending.attemptsLeft <= 0) {
+          identityCodes.delete(requestId);
+          const updated: PrivacyRequestDetail = {
+            ...found,
+            identityStatus: 'failed',
+            identityMethod: 'email_code',
+            events: [...found.events, { kind: 'identity_failed', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: 'locked', createdAt: new Date(nowMs).toISOString() }],
+          };
+          requests[index] = updated;
+          return { ok: false, error: { kind: 'privacy_identity_code_locked' } };
+        }
+        return { ok: false, error: { kind: 'privacy_identity_invalid_code', attemptsLeft: pending.attemptsLeft } };
+      }
+
+      identityCodes.delete(requestId);
+      const updated: PrivacyRequestDetail = {
+        ...found,
+        identityStatus: 'verified',
+        identityMethod: 'email_code',
+        version: found.version + 1,
+        events: [...found.events, { kind: 'identity_verified', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
+      };
+      requests[index] = updated;
+      return { ok: true, data: { ...updated, dueStatus: dueStatusOf(updated.dueAt, nowMs, updated.status) }, origin: 'mock' };
     },
   };
 }

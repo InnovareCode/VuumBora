@@ -1,14 +1,22 @@
+import { useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { Link2, ShieldCheck } from 'lucide-react';
 import { usePrivacyRequestDetail } from '../hooks/usePrivacyRequestDetail';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestState';
 import { PageHeader } from '../components/PageHeader';
 import { Page } from '../components/layout/Page';
 import { PageSection } from '../components/layout/PageSection';
 import { DueBadge } from '../components/privacy/DueBadge';
+import { LinkSubjectDialog } from '../components/privacy/LinkSubjectDialog';
+import { VerifyIdentityDialog } from '../components/privacy/VerifyIdentityDialog';
 import { CopyButton } from '../components/CopyButton';
 import {
+  CONCRETE_SUBJECT_KINDS,
+  PRIVACY_IDENTITY_METHOD_LABEL,
+  PRIVACY_IDENTITY_STATUS_LABEL,
   PRIVACY_REQUEST_STATUS_LABEL,
   PRIVACY_REQUEST_TYPE_LABEL,
+  type ConcretePrivacySubjectKind,
   type PrivacyRequestEvent,
 } from '../api';
 import { formatDateTime } from '../lib/format';
@@ -33,15 +41,43 @@ const EVENT_ACTOR_LABEL: Record<PrivacyRequestEvent['actor'], string> = {
   system: 'Sistema',
 };
 
+/** Eventos de vínculo/identidade (fase L1) não têm `toStatus` — rótulo próprio, nunca o `kind` cru na tela. */
+const EVENT_KIND_LABEL: Record<string, string> = {
+  subject_linked: 'Titular vinculado ao pedido',
+  identity_code_sent: 'Código de verificação enviado por e-mail',
+  identity_verified: 'Identidade verificada',
+  identity_failed: 'Verificação de identidade falhou',
+};
+
+function eventTitle(event: PrivacyRequestEvent): string {
+  if (event.toStatus) {
+    return event.fromStatus ? `${PRIVACY_REQUEST_STATUS_LABEL[event.fromStatus]} → ${PRIVACY_REQUEST_STATUS_LABEL[event.toStatus]}` : PRIVACY_REQUEST_STATUS_LABEL[event.toStatus];
+  }
+  return EVENT_KIND_LABEL[event.kind] ?? event.kind;
+}
+
+const IDENTITY_PILL_CLASS: Record<string, string> = {
+  pending: 'bg-elevated text-text-secondary',
+  verified: 'bg-success/15 text-success',
+  failed: 'bg-danger/15 text-danger',
+  not_required: 'bg-elevated text-text-secondary',
+};
+
+function isConcreteSubject(subjectKind: string): boolean {
+  return (CONCRETE_SUBJECT_KINDS as readonly string[]).includes(subjectKind);
+}
+
 /**
  * Detalhe de UM pedido da fila LGPD + a trilha completa (§B4). Cada visita a esta tela é uma
  * visualização auditada (`privacy_request.viewed`) — por isso ela nunca pré-carrega em segundo plano.
- * Fase L0: `subjectKind` é sempre "ainda sem vínculo" aqui; verificação de identidade e execução
- * (exportar/corrigir/excluir) são as fases seguintes — por isso não há botão de ação nesta tela ainda.
+ * Fase L1: buscar/vincular o titular e verificar identidade (código por e-mail ou manual) já têm ação
+ * aqui; exportar, corrigir e excluir dado continuam L2-L4, sem botão nesta tela.
  */
 export function PrivacyRequestDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
-  const { data, loading, error, errorKind, reload } = usePrivacyRequestDetail(id);
+  const { data, loading, error, errorKind, reload, applyUpdate, revokeAccess } = usePrivacyRequestDetail(id);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [verifyOpen, setVerifyOpen] = useState(false);
 
   return (
     <Page
@@ -72,7 +108,38 @@ export function PrivacyRequestDetailPage() {
                 </div>
                 <div>
                   <dt className="text-caption font-semibold uppercase tracking-wide text-text-muted">Vínculo</dt>
-                  <dd className="mt-1 text-text-secondary">{SUBJECT_KIND_LABEL[data.subjectKind] ?? data.subjectKind}</dd>
+                  <dd className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <span className="text-text-secondary">{SUBJECT_KIND_LABEL[data.subjectKind] ?? data.subjectKind}</span>
+                    {data.subjectKind === 'unidentified' && (
+                      <button
+                        type="button"
+                        onClick={() => setLinkOpen(true)}
+                        className="flex min-h-9 items-center gap-1.5 rounded-pill bg-cta px-3.5 py-1.5 text-caption font-bold text-on-cta outline-none transition-colors hover:bg-cta-pressed focus-visible:ring-2 focus-visible:ring-info"
+                      >
+                        <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Buscar e vincular titular
+                      </button>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-caption font-semibold uppercase tracking-wide text-text-muted">Identidade</dt>
+                  <dd className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <span className={`rounded-pill px-2.5 py-1 text-caption font-bold ${IDENTITY_PILL_CLASS[data.identityStatus] ?? 'bg-elevated text-text-secondary'}`}>
+                      {PRIVACY_IDENTITY_STATUS_LABEL[data.identityStatus]}
+                    </span>
+                    {data.identityMethod && <span className="text-caption text-text-muted">{PRIVACY_IDENTITY_METHOD_LABEL[data.identityMethod]}</span>}
+                    {isConcreteSubject(data.subjectKind) && data.identityStatus !== 'verified' && (
+                      <button
+                        type="button"
+                        onClick={() => setVerifyOpen(true)}
+                        className="flex min-h-9 items-center gap-1.5 rounded-pill bg-cta px-3.5 py-1.5 text-caption font-bold text-on-cta outline-none transition-colors hover:bg-cta-pressed focus-visible:ring-2 focus-visible:ring-info"
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        Verificar identidade
+                      </button>
+                    )}
+                  </dd>
                 </div>
                 {data.description ? (
                   <div>
@@ -111,13 +178,7 @@ export function PrivacyRequestDetailPage() {
                 {data.events.map((event, index) => (
                   <li key={`${event.createdAt}-${index}`} className="flex gap-3 border-l-2 border-border pl-4">
                     <div className="flex-1">
-                      <p className="text-small font-semibold text-text">
-                        {event.toStatus
-                          ? event.fromStatus
-                            ? `${PRIVACY_REQUEST_STATUS_LABEL[event.fromStatus]} → ${PRIVACY_REQUEST_STATUS_LABEL[event.toStatus]}`
-                            : PRIVACY_REQUEST_STATUS_LABEL[event.toStatus]
-                          : event.kind}
-                      </p>
+                      <p className="text-small font-semibold text-text">{eventTitle(event)}</p>
                       <p className="text-caption text-text-secondary">
                         {formatDateTime(event.createdAt)} · {EVENT_ACTOR_LABEL[event.actor]}
                       </p>
@@ -129,6 +190,41 @@ export function PrivacyRequestDetailPage() {
             )}
           </PageSection>
         </div>
+      ) : null}
+
+      {linkOpen && data ? (
+        <LinkSubjectDialog
+          requestId={data.id}
+          expectedVersion={data.version}
+          onLinked={(updated) => {
+            setLinkOpen(false);
+            applyUpdate(updated);
+          }}
+          onForbidden={() => {
+            setLinkOpen(false);
+            revokeAccess();
+          }}
+          onConflict={() => void reload()}
+          onClose={() => setLinkOpen(false)}
+        />
+      ) : null}
+
+      {verifyOpen && data && isConcreteSubject(data.subjectKind) ? (
+        <VerifyIdentityDialog
+          requestId={data.id}
+          subjectKind={data.subjectKind as ConcretePrivacySubjectKind}
+          expectedVersion={data.version}
+          onVerified={(updated) => {
+            setVerifyOpen(false);
+            applyUpdate(updated);
+          }}
+          onForbidden={() => {
+            setVerifyOpen(false);
+            revokeAccess();
+          }}
+          onConflict={() => void reload()}
+          onClose={() => setVerifyOpen(false)}
+        />
       ) : null}
     </Page>
   );

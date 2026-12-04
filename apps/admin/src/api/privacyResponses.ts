@@ -1,4 +1,15 @@
-import { PRIVACY_REQUEST_STATUSES, PRIVACY_REQUEST_TYPES, type PrivacyRequestDetail, type PrivacyRequestEvent, type PrivacyRequestQueueItem, type PrivacyRequestQueueResult } from './privacyTypes';
+import {
+  PRIVACY_REQUEST_STATUSES,
+  PRIVACY_REQUEST_TYPES,
+  type PrivacyRequestDetail,
+  type PrivacyRequestEvent,
+  type PrivacyRequestQueueItem,
+  type PrivacyRequestQueueResult,
+  type PrivacySubjectAccountMatch,
+  type PrivacySubjectDriverApplicationMatch,
+  type PrivacySubjectLookupResult,
+  type PrivacySubjectWaitlistMatch,
+} from './privacyTypes';
 
 /** Validação das respostas da fila LGPD — mesmo padrão autocontido e FALHA FECHADA de `fareResponses.ts`. */
 
@@ -46,9 +57,17 @@ function oneOf<T extends string>(source: Obj, name: string, allowed: readonly T[
   return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? ok(value as T) : fail(`campo "${name}": esperado um de ${allowed.join('/')}, veio ${typeOf(value)}`);
 }
 
+function nullableOneOf<T extends string>(source: Obj, name: string, allowed: readonly T[]): Parsed<T | null> {
+  const value = source[name];
+  if (value === null) return ok(null);
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? ok(value as T) : fail(`campo "${name}": esperado um de ${allowed.join('/')} ou null, veio ${typeOf(value)}`);
+}
+
 const CHANNELS = ['email', 'self_service', 'app', 'other'] as const;
 const SUBJECT_KINDS = ['account', 'driver_application', 'waitlist', 'unidentified'] as const;
 const DUE_STATUSES = ['on_time', 'due_soon', 'overdue'] as const;
+const IDENTITY_STATUSES = ['pending', 'verified', 'failed', 'not_required'] as const;
+const IDENTITY_METHODS = ['app_session', 'email_code', 'manual'] as const;
 
 export function parsePrivacyRequestQueueItem(raw: unknown): Parsed<PrivacyRequestQueueItem> {
   const body = requireObject(raw, 'pedido da fila LGPD');
@@ -64,6 +83,10 @@ export function parsePrivacyRequestQueueItem(raw: unknown): Parsed<PrivacyReques
   if (!channel.ok) return fail(`pedido da fila LGPD: ${channel.reason}`);
   const subjectKind = oneOf(v, 'subjectKind', SUBJECT_KINDS);
   if (!subjectKind.ok) return fail(`pedido da fila LGPD: ${subjectKind.reason}`);
+  const identityStatus = oneOf(v, 'identityStatus', IDENTITY_STATUSES);
+  if (!identityStatus.ok) return fail(`pedido da fila LGPD: ${identityStatus.reason}`);
+  const identityMethod = nullableOneOf(v, 'identityMethod', IDENTITY_METHODS);
+  if (!identityMethod.ok) return fail(`pedido da fila LGPD: ${identityMethod.reason}`);
   const status = oneOf(v, 'status', PRIVACY_REQUEST_STATUSES);
   if (!status.ok) return fail(`pedido da fila LGPD: ${status.reason}`);
   const receivedAt = text(v, 'receivedAt');
@@ -74,6 +97,8 @@ export function parsePrivacyRequestQueueItem(raw: unknown): Parsed<PrivacyReques
   if (!deadlineDaysApplied.ok) return fail(`pedido da fila LGPD: ${deadlineDaysApplied.reason}`);
   const dueStatus = oneOf(v, 'dueStatus', DUE_STATUSES);
   if (!dueStatus.ok) return fail(`pedido da fila LGPD: ${dueStatus.reason}`);
+  const version = nonNegativeInt(v, 'version');
+  if (!version.ok) return fail(`pedido da fila LGPD: ${version.reason}`);
   const createdAt = text(v, 'createdAt');
   if (!createdAt.ok) return fail(`pedido da fila LGPD: ${createdAt.reason}`);
   return ok({
@@ -82,11 +107,14 @@ export function parsePrivacyRequestQueueItem(raw: unknown): Parsed<PrivacyReques
     type: type.value,
     channel: channel.value,
     subjectKind: subjectKind.value,
+    identityStatus: identityStatus.value,
+    identityMethod: identityMethod.value,
     status: status.value,
     receivedAt: receivedAt.value,
     dueAt: dueAt.value,
     deadlineDaysApplied: deadlineDaysApplied.value,
     dueStatus: dueStatus.value,
+    version: version.value,
     createdAt: createdAt.value,
   });
 }
@@ -154,4 +182,93 @@ export function parsePrivacyRequestDetail(raw: unknown): Parsed<PrivacyRequestDe
     events.push(parsed.value);
   }
   return ok({ ...base.value, requesterEmail: requesterEmail.value, description: description.value, events });
+}
+
+const ACCOUNT_TYPES = ['passenger', 'driver'] as const;
+
+function parsePrivacySubjectAccountMatch(raw: unknown): Parsed<PrivacySubjectAccountMatch> {
+  const body = requireObject(raw, 'conta encontrada');
+  if (!body.ok) return body;
+  const v = body.value;
+  const id = text(v, 'id');
+  if (!id.ok) return fail(`conta encontrada: ${id.reason}`);
+  const accountType = oneOf(v, 'accountType', ACCOUNT_TYPES);
+  if (!accountType.ok) return fail(`conta encontrada: ${accountType.reason}`);
+  const email = text(v, 'email');
+  if (!email.ok) return fail(`conta encontrada: ${email.reason}`);
+  const fullName = text(v, 'fullName');
+  if (!fullName.ok) return fail(`conta encontrada: ${fullName.reason}`);
+  const status = text(v, 'status');
+  if (!status.ok) return fail(`conta encontrada: ${status.reason}`);
+  const createdAt = text(v, 'createdAt');
+  if (!createdAt.ok) return fail(`conta encontrada: ${createdAt.reason}`);
+  return ok({ id: id.value, accountType: accountType.value, email: email.value, fullName: fullName.value, status: status.value, createdAt: createdAt.value });
+}
+
+function parsePrivacySubjectDriverApplicationMatch(raw: unknown): Parsed<PrivacySubjectDriverApplicationMatch> {
+  const body = requireObject(raw, 'candidatura encontrada');
+  if (!body.ok) return body;
+  const v = body.value;
+  const id = text(v, 'id');
+  if (!id.ok) return fail(`candidatura encontrada: ${id.reason}`);
+  const email = text(v, 'email');
+  if (!email.ok) return fail(`candidatura encontrada: ${email.reason}`);
+  const name = text(v, 'name');
+  if (!name.ok) return fail(`candidatura encontrada: ${name.reason}`);
+  const status = text(v, 'status');
+  if (!status.ok) return fail(`candidatura encontrada: ${status.reason}`);
+  const createdAt = text(v, 'createdAt');
+  if (!createdAt.ok) return fail(`candidatura encontrada: ${createdAt.reason}`);
+  return ok({ id: id.value, email: email.value, name: name.value, status: status.value, createdAt: createdAt.value });
+}
+
+function parsePrivacySubjectWaitlistMatch(raw: unknown): Parsed<PrivacySubjectWaitlistMatch> {
+  const body = requireObject(raw, 'inscrição encontrada');
+  if (!body.ok) return body;
+  const v = body.value;
+  const id = text(v, 'id');
+  if (!id.ok) return fail(`inscrição encontrada: ${id.reason}`);
+  const email = text(v, 'email');
+  if (!email.ok) return fail(`inscrição encontrada: ${email.reason}`);
+  const createdAt = text(v, 'createdAt');
+  if (!createdAt.ok) return fail(`inscrição encontrada: ${createdAt.reason}`);
+  return ok({ id: id.value, email: email.value, createdAt: createdAt.value });
+}
+
+export function parsePrivacySubjectLookupResult(raw: unknown): Parsed<PrivacySubjectLookupResult> {
+  const body = requireObject(raw, 'busca de titular');
+  if (!body.ok) return body;
+  const accountsRaw = body.value['accounts'];
+  const applicationsRaw = body.value['driverApplications'];
+  const waitlistRaw = body.value['waitlistSignups'];
+  if (!Array.isArray(accountsRaw)) return fail(`busca de titular: campo "accounts": esperado lista, veio ${typeOf(accountsRaw)}`);
+  if (!Array.isArray(applicationsRaw)) return fail(`busca de titular: campo "driverApplications": esperado lista, veio ${typeOf(applicationsRaw)}`);
+  if (!Array.isArray(waitlistRaw)) return fail(`busca de titular: campo "waitlistSignups": esperado lista, veio ${typeOf(waitlistRaw)}`);
+  const accounts: PrivacySubjectAccountMatch[] = [];
+  for (const entry of accountsRaw) {
+    const parsed = parsePrivacySubjectAccountMatch(entry);
+    if (!parsed.ok) return fail(`busca de titular: ${parsed.reason}`);
+    accounts.push(parsed.value);
+  }
+  const driverApplications: PrivacySubjectDriverApplicationMatch[] = [];
+  for (const entry of applicationsRaw) {
+    const parsed = parsePrivacySubjectDriverApplicationMatch(entry);
+    if (!parsed.ok) return fail(`busca de titular: ${parsed.reason}`);
+    driverApplications.push(parsed.value);
+  }
+  const waitlistSignups: PrivacySubjectWaitlistMatch[] = [];
+  for (const entry of waitlistRaw) {
+    const parsed = parsePrivacySubjectWaitlistMatch(entry);
+    if (!parsed.ok) return fail(`busca de titular: ${parsed.reason}`);
+    waitlistSignups.push(parsed.value);
+  }
+  return ok({ accounts, driverApplications, waitlistSignups });
+}
+
+export function parsePrivacyIdentityEmailSent(raw: unknown): Parsed<{ readonly emailSent: boolean }> {
+  const body = requireObject(raw, 'envio do código');
+  if (!body.ok) return body;
+  const value = body.value['emailSent'];
+  if (typeof value !== 'boolean') return fail(`envio do código: campo "emailSent": esperado booleano, veio ${typeOf(value)}`);
+  return ok({ emailSent: value });
 }

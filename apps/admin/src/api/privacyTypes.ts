@@ -1,14 +1,13 @@
 import type { AdminRole } from './types';
 
 /**
- * Fila LGPD (fase L0, `docs/arquitetura-antifraude-e-fila-lgpd.md` §B) — ESPELHO manual do contrato
+ * Fila LGPD (fases L0+L1, `docs/arquitetura-antifraude-e-fila-lgpd.md` §B) — ESPELHO manual do contrato
  * `AdminPrivacyPort` (`@vuumbora/api-client/admin`), mesmo motivo de `fareTypes.ts` (o admin não importa
  * o pacote em runtime).
  *
- * Fase L0: `channel` SEMPRE `'email'` e `subjectKind` SEMPRE `'unidentified'` — vínculo com conta,
- * candidatura ou lista de espera é a fase L1 (ainda não existe). Verificação de identidade e execução
- * (exportar/corrigir/excluir) são as fases L1-L4. Nenhum campo deste espelho promete o que essas fases
- * ainda não têm.
+ * L1: buscar o titular por e-mail (conta, candidatura ou lista de espera), vincular ao pedido e verificar
+ * identidade — por código de e-mail (só sujeito `account`) ou manualmente (nota obrigatória, só `dono`).
+ * Execução (exportar/corrigir/excluir) continua L2-L4, fora deste espelho.
  */
 export const PRIVACY_QUEUE_ROLES: readonly AdminRole[] = ['dono', 'suporte'];
 
@@ -71,6 +70,27 @@ export const PRIVACY_REQUEST_STATUS_LABEL: Readonly<Record<PrivacyRequestStatus,
 /** Calculado a cada resposta, NUNCA gravado (§B3). `due_soon` é ≤ 3 dias. */
 export type PrivacyRequestDueStatus = 'on_time' | 'due_soon' | 'overdue';
 
+/** `identityMethod` só existe quando `verified`/`failed` (ausente = `null`). */
+export type PrivacyRequestIdentityStatus = 'pending' | 'verified' | 'failed' | 'not_required';
+export type PrivacyRequestIdentityMethod = 'app_session' | 'email_code' | 'manual';
+
+export const PRIVACY_IDENTITY_STATUS_LABEL: Readonly<Record<PrivacyRequestIdentityStatus, string>> = {
+  pending: 'Identidade não verificada',
+  verified: 'Identidade verificada',
+  failed: 'Verificação falhou',
+  not_required: 'Verificação não exigida',
+};
+
+export const PRIVACY_IDENTITY_METHOD_LABEL: Readonly<Record<PrivacyRequestIdentityMethod, string>> = {
+  app_session: 'Sessão do app',
+  email_code: 'Código por e-mail',
+  manual: 'Verificação manual',
+};
+
+/** Mesmo `subjectKind`, exceto `'unidentified'` — vincular é sempre a UM sujeito concreto (fase L1). */
+export const CONCRETE_SUBJECT_KINDS = ['account', 'driver_application', 'waitlist'] as const;
+export type ConcretePrivacySubjectKind = (typeof CONCRETE_SUBJECT_KINDS)[number];
+
 export interface PrivacyRequestQueueInput {
   readonly status?: PrivacyRequestStatus;
   readonly type?: PrivacyRequestType;
@@ -86,11 +106,15 @@ export interface PrivacyRequestQueueItem {
   readonly type: PrivacyRequestType;
   readonly channel: 'email' | 'self_service' | 'app' | 'other';
   readonly subjectKind: 'account' | 'driver_application' | 'waitlist' | 'unidentified';
+  readonly identityStatus: PrivacyRequestIdentityStatus;
+  readonly identityMethod: PrivacyRequestIdentityMethod | null;
   readonly status: PrivacyRequestStatus;
   readonly receivedAt: string;
   readonly dueAt: string;
   readonly deadlineDaysApplied: number;
   readonly dueStatus: PrivacyRequestDueStatus;
+  /** Concorrência otimista (fase L1): `linkSubject`/`confirmIdentity` exigem o valor ATUAL em `expectedVersion`. */
+  readonly version: number;
   readonly createdAt: string;
 }
 
@@ -125,3 +149,56 @@ export interface PrivacyRequestDetail extends PrivacyRequestQueueItem {
   readonly description: string | null;
   readonly events: readonly PrivacyRequestEvent[];
 }
+
+// ------------------------------------------------------------------ vínculo e identidade (fase L1)
+
+/** `POST /v1/admin/privacy/subject-lookup` — busca por e-mail em contas, candidaturas e inscrições. */
+export interface PrivacySubjectLookupInput {
+  readonly email: string;
+}
+
+export interface PrivacySubjectAccountMatch {
+  readonly id: string;
+  readonly accountType: 'passenger' | 'driver';
+  readonly email: string;
+  readonly fullName: string;
+  readonly status: string;
+  readonly createdAt: string;
+}
+
+export interface PrivacySubjectDriverApplicationMatch {
+  readonly id: string;
+  readonly email: string;
+  readonly name: string;
+  readonly status: string;
+  readonly createdAt: string;
+}
+
+export interface PrivacySubjectWaitlistMatch {
+  readonly id: string;
+  readonly email: string;
+  readonly createdAt: string;
+}
+
+/** Mais de um resultado é esperado (a mesma pessoa pode ter conta de passageiro E de motorista). */
+export interface PrivacySubjectLookupResult {
+  readonly accounts: readonly PrivacySubjectAccountMatch[];
+  readonly driverApplications: readonly PrivacySubjectDriverApplicationMatch[];
+  readonly waitlistSignups: readonly PrivacySubjectWaitlistMatch[];
+}
+
+/** `POST /v1/admin/privacy/requests/:id/subject` — vincula o pedido a UM sujeito concreto. */
+export interface LinkPrivacySubjectInput {
+  readonly subjectKind: ConcretePrivacySubjectKind;
+  readonly subjectId: string;
+  readonly expectedVersion: number;
+}
+
+/**
+ * `POST /v1/admin/privacy/requests/:id/identity/confirm` — `{ code, expectedVersion }` confere o código
+ * enviado por `sendIdentityCode` (só pedido vinculado a CONTA); `{ method: "manual", note, expectedVersion }`
+ * registra verificação fora do sistema (nota obrigatória, papel `dono` só).
+ */
+export type ConfirmPrivacyIdentityInput =
+  | { readonly code: string; readonly expectedVersion: number }
+  | { readonly method: 'manual'; readonly note: string; readonly expectedVersion: number };

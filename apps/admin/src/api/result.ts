@@ -50,6 +50,12 @@ export type ApiError =
   | { readonly kind: 'two_factor_not_enrolled' }
   /** 403 `own_registration` (bloqueio de passageiro, A-BLOQ): o admin é a mesma pessoa do cadastro-alvo. Ninguém decide sobre o próprio cadastro. */
   | { readonly kind: 'own_registration' }
+  /**
+   * 403 `driver_suspend_role_required` (resolver caso do antifraude como `suspended`, §A6): o gatilho
+   * `drivers_suspender_role` do banco só aceita `suspended_by` de `dono`/`revisor_documentos` —
+   * `operacao` tem acesso à ROTA, mas nunca consegue suspender motorista por aqui.
+   */
+  | { readonly kind: 'driver_suspend_role_required' }
   /** 403 `enrollment_token_invalid`: código de ativação ausente, errado, vencido, já usado ou de outro admin. */
   | { readonly kind: 'enrollment_token_invalid' }
   /** 503 `two_factor_unavailable`: servidor sem chave de cifra — falha fechada de propósito. */
@@ -67,6 +73,17 @@ export type ApiError =
   | { readonly kind: 'encryption_unavailable' }
   /** 422 `geo_cache_locked` (`POST /settings/geo`): a licença do Mapbox (§2.10.1) proíbe guardar resultado de rota — travado em 0, com ou sem step-up. */
   | { readonly kind: 'geo_cache_locked' }
+  /**
+   * 400 `invalid_code` (confirmar identidade da fila LGPD, §B5): código de 6 dígitos errado — `attemptsLeft`
+   * é quem decide se a tela deixa tentar de novo ou só pedir um código novo (0 = a próxima tentativa trava).
+   */
+  | { readonly kind: 'privacy_identity_invalid_code'; readonly attemptsLeft: number }
+  /** 400 `code_expired`: código vencido ou nunca existiu. Peça outro em "Enviar código". */
+  | { readonly kind: 'privacy_identity_code_expired' }
+  /** 429 `code_locked`: tentativas esgotadas — o servidor já marcou `identityStatus: 'failed'`. */
+  | { readonly kind: 'privacy_identity_code_locked' }
+  /** 404 `subject_not_found` (vincular sujeito, §B6): o id apontado não existe mais na lista escolhida — busque de novo. */
+  | { readonly kind: 'privacy_subject_not_found' }
   /**
    * 409 `geo_not_configured`/`document_storage_not_configured` (`POST .../test`): faltam credenciais salvas
    * para testar a conexão — `missing` nomeia o CAMPO ausente, nunca o valor.
@@ -145,6 +162,8 @@ export function errorMessage(error: ApiError): string {
       return 'Ative a verificação em duas etapas (em "Segurança") antes de publicar esta configuração.';
     case 'own_registration':
       return 'Ninguém decide sobre o próprio cadastro.';
+    case 'driver_suspend_role_required':
+      return 'Só o dono suspende motorista por esta tela — quem é da operação decide os demais casos, mas não este efeito.';
     case 'enrollment_token_invalid':
       return 'Código de ativação inválido ou vencido. Peça um novo ao responsável técnico.';
     case 'two_factor_unavailable':
@@ -169,6 +188,16 @@ export function errorMessage(error: ApiError): string {
       return 'O servidor não tem a chave de cifra configurada, então a senha não pode ser guardada no painel. Use a variável de ambiente SMTP_PASS.';
     case 'geo_cache_locked':
       return 'O cache de rota do Mapbox está travado em zero: os termos de uso proíbem guardar o resultado da rota. Não é possível ligar o cache.';
+    case 'privacy_identity_invalid_code':
+      return error.attemptsLeft > 0
+        ? `Código incorreto. Restam ${error.attemptsLeft} tentativa${error.attemptsLeft === 1 ? '' : 's'}.`
+        : 'Código incorreto. Sem mais tentativas — peça um novo código.';
+    case 'privacy_identity_code_expired':
+      return 'Código expirado ou inexistente. Peça um novo código.';
+    case 'privacy_identity_code_locked':
+      return 'Muitas tentativas com este código. Peça um novo código.';
+    case 'privacy_subject_not_found':
+      return 'Este sujeito não existe mais. Busque de novo e escolha outro.';
     case 'settings_not_configured':
       return error.scope === 'geo' ? 'Salve o token do Mapbox antes de testar a conexão.' : 'Salve servidor, região, bucket e credenciais antes de testar a conexão.';
     case 'settings_test_failed':

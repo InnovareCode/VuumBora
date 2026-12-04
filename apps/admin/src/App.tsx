@@ -69,6 +69,10 @@ const PlatformFeesPage = lazy(() => import('./pages/PlatformFeesPage').then((m) 
 const PrivacyRequestsQueuePage = lazy(() => import('./pages/PrivacyRequestsQueuePage').then((m) => ({ default: m.PrivacyRequestsQueuePage })));
 const PrivacyRequestDetailPage = lazy(() => import('./pages/PrivacyRequestDetailPage').then((m) => ({ default: m.PrivacyRequestDetailPage })));
 
+// Casos do antifraude (A2): dono/operação, não é a primeira tela de ninguém — lazy por rota.
+const RiskCasesQueuePage = lazy(() => import('./pages/RiskCasesQueuePage').then((m) => ({ default: m.RiskCasesQueuePage })));
+const RiskCaseDetailPage = lazy(() => import('./pages/RiskCaseDetailPage').then((m) => ({ default: m.RiskCaseDetailPage })));
+
 /**
  * Rota de layout: decide entre checando/deslogado/logado e, só quando
  * logado, monta `<AppShell/>` (que renderiza `<Outlet/>`). Por ser uma rota
@@ -214,6 +218,22 @@ export function App() {
           element={
             <Suspense fallback={<LoadingState label="Carregando…" />}>
               <PrivacyRequestDetailPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/risk-cases"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <RiskCasesQueuePage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/risk-cases/:id"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <RiskCaseDetailPage />
             </Suspense>
           }
         />

@@ -1,4 +1,4 @@
-import { Banknote, CreditCard, FileCheck2, FileLock2, Gauge, Mail, Percent, Plug, Radio, ShieldCheck, Siren, Tags, UserCheck, Users } from 'lucide-react';
+import { Banknote, CreditCard, FileCheck2, FileLock2, Gauge, Mail, Percent, Plug, Radio, ShieldAlert, ShieldCheck, Siren, Tags, UserCheck, Users } from 'lucide-react';
 import type { AdminRole } from '../api/types';
 import { DOCUMENT_REVIEW_ROLES } from '../api/documentReviewTypes';
 import { ADMIN_TRIP_ROLES } from '../api/adminTripTypes';
@@ -10,6 +10,7 @@ import { PAYMENT_READ_ROLES } from '../api/paymentTypes';
 import { FARE_ADMIN_ROLES } from '../api/fareTypes';
 import { PLATFORM_FEE_ROLES } from '../api/platformFeeTypes';
 import { PRIVACY_QUEUE_ROLES } from '../api/privacyTypes';
+import { RISK_CASE_ROLES } from '../api/riskTypes';
 import type { NavGroup, NavItem } from './types';
 import { filterNavForRole, flattenNav, matchNavItem } from './types';
 
@@ -174,6 +175,21 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         // `@vuumbora/api-client/admin`. O servidor devolve 403 para os demais; isto só evita oferecer uma
         // porta que o papel não abre. Fase L0: sem vínculo a conta, verificação ou execução ainda.
         roles: PRIVACY_QUEUE_ROLES,
+      },
+    ],
+  },
+  {
+    title: 'Segurança',
+    items: [
+      {
+        label: 'Casos',
+        href: '/risk-cases',
+        icon: ShieldAlert,
+        hint: 'Casos abertos pela varredura do antifraude: sinais, contenções e decisão',
+        // `RISK_CASE_ROLES` (dono e operação, `docs/arquitetura-antifraude-e-fila-lgpd.md` §A6), espelho de
+        // `@vuumbora/api-client/admin`. O servidor devolve 403 para os demais; isto só evita oferecer uma
+        // porta que o papel não abre. Fase A2: abrir caso à mão, assumir e regras com step-up (A3) ainda não têm porta.
+        roles: RISK_CASE_ROLES,
       },
     ],
   },

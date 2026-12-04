@@ -62,8 +62,9 @@ describe('rotas, métodos e cabeçalhos', () => {
   test('registrar: POST com CSRF, só os campos presentes no corpo', async () => {
     reply = ok({
       id: 'p1', protocol: 'LGPD-2026-000001', type: 'access', channel: 'email', subjectKind: 'unidentified',
+      identityStatus: 'pending', identityMethod: null,
       status: 'received', receivedAt: '2026-12-01T00:00:00.000Z', dueAt: '2026-12-16T00:00:00.000Z',
-      deadlineDaysApplied: 15, dueStatus: 'on_time', createdAt: '2026-12-04T12:00:00.000Z',
+      deadlineDaysApplied: 15, dueStatus: 'on_time', version: 1, createdAt: '2026-12-04T12:00:00.000Z',
     });
     const port = createHttpPrivacyAdapter(BASE);
     await port.create({ type: 'access', requesterEmail: 'titular@example.com', receivedAt: '2026-12-01' });
@@ -79,8 +80,9 @@ describe('rotas, métodos e cabeçalhos', () => {
   test('detalhe: GET por id codificado na rota', async () => {
     reply = ok({
       id: 'p/1', protocol: 'LGPD-2026-000002', type: 'deletion', channel: 'email', subjectKind: 'unidentified',
+      identityStatus: 'pending', identityMethod: null,
       status: 'received', receivedAt: '2026-12-01T00:00:00.000Z', dueAt: '2026-12-16T00:00:00.000Z',
-      deadlineDaysApplied: 15, dueStatus: 'on_time', createdAt: '2026-12-04T12:00:00.000Z',
+      deadlineDaysApplied: 15, dueStatus: 'on_time', version: 1, createdAt: '2026-12-04T12:00:00.000Z',
       requesterEmail: 'titular@example.com', description: null, events: [],
     });
     const port = createHttpPrivacyAdapter(BASE);
