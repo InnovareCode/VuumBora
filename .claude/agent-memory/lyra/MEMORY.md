@@ -145,3 +145,4 @@
 - [miniDom: botão submit NÃO dispara onSubmit do form](bug_minidom_submit_button_nao_dispara_form_onsubmit.md) — helper `submit(form)` novo em render.ts.
 - [StepUpDialog: `<div>` dentro do `<p>` do intro é HTML inválido](bug_alertdiv_dentro_de_p_do_stepupdialog_intro.md) — use `InlineRejectionNotice`.
 - [Admin — Integrações: Mapbox (G3) + armazenamento (G4)](project_admin_integracoes_mapbox_storage_g3_g4.md) — visão agregada, teste de conexão honesto, step-up assimétrico.
+- [Admin — Pagamentos (CFG-F3b, gateway)](project_admin_pagamentos_cfg_f3b.md) — leitura≠escrita por papel, ConnectionTestPanel virou genérico, runtime derivado de 2 forms exige refresh.

@@ -27,6 +27,12 @@ interface ErrorEnvelope {
       readonly command?: string;
       /** Teste de conexão de Mapa/Armazenamento (`POST .../geo/test`, `.../document-storage/test`): motivo seguro do servidor. */
       readonly reason?: string;
+      /** `409 provider_not_ready` (roteamento de pagamento): qual família/provedor e o que falta. */
+      readonly family?: string;
+      readonly provider?: string;
+      readonly missing?: readonly string[];
+      /** `422/502` do teste de conexão do gateway de pagamento: motivo seguro (`failure`), nunca o corpo do fornecedor. */
+      readonly failure?: string;
     };
   };
 }
@@ -75,6 +81,8 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   if (status === 403 && err?.code === 'enrollment_token_invalid') return { kind: 'enrollment_token_invalid' };
   if (status === 403 && err?.code === 'two_factor_required_for_role') return { kind: 'two_factor_required_for_role' };
   if (status === 403) return err?.code === 'csrf_token_invalid' ? { kind: 'csrf_invalid' } : { kind: 'forbidden' };
+  // Pagamento (F3): nenhum adaptador registrado no código ANTES do 404 genérico ("provedor ainda não configurado").
+  if (status === 404 && err?.code === 'provider_unknown') return { kind: 'payment_provider_unknown' };
   if (status === 404) return { kind: 'not_found' };
   // 423 `account_locked` (gestão de usuários, F07): mesma espera progressiva do par e-mail+IP do LOGIN, só que
   // aqui é a senha de reautenticação de uma mutação (criar/desativar/reativar/trocar papel). Status diferente
@@ -84,6 +92,11 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   // Teste de conexão de Mapa/Armazenamento sem credencial salva ainda — `missing` nomeia o CAMPO, nunca o valor.
   if (status === 409 && err?.code === 'geo_not_configured') return { kind: 'settings_not_configured', scope: 'geo', missing: err.missing ?? [] };
   if (status === 409 && err?.code === 'document_storage_not_configured') return { kind: 'settings_not_configured', scope: 'document_storage', missing: err.missing ?? [] };
+  // Pagamento (F3): credencial ausente para testar, e provedor escolhido no roteamento sem condição de cobrar — ANTES do 409 genérico.
+  if (status === 409 && err?.code === 'payment_gateway_not_configured') return { kind: 'payment_not_configured', missing: err.missing ?? [] };
+  if (status === 409 && err?.code === 'provider_not_ready') {
+    return { kind: 'payment_provider_not_ready', family: err.details?.family === 'card' ? 'card' : 'pix', provider: err.details?.provider ?? '', missing: err.details?.missing ?? [] };
+  }
   if (status === 409) return { kind: 'conflict', reason: err?.reason ?? err?.code ?? 'unknown' };
   if (status === 429 && err?.code === 'account_locked') {
     // Espera por par (1 s … 15 min), não bloqueio de conta. O corpo sempre traz `retryAfterSeconds`; sem ele, um piso curto
@@ -96,6 +109,9 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   }
   if (status === 429) return { kind: 'rate_limited', ...(err?.retryAfterSeconds != null ? { retryAfterSeconds: err.retryAfterSeconds } : {}) };
   if (status === 422 && err?.code === 'smtp_host_blocked') return { kind: 'smtp_host_blocked' };
+  // Pagamento (F3): instância não-produção pedindo PRODUCTION (FC6), e teste de conexão recusado pela CREDENCIAL.
+  if (status === 422 && err?.code === 'production_not_allowed_here') return { kind: 'payment_production_not_allowed' };
+  if (status === 422 && err?.code === 'payment_gateway_credential_invalid') return { kind: 'payment_test_failed', credential: true, reason: err.details?.failure ?? 'invalid_credential' };
   // Mapa (Mapbox, G3): cache travado em 0 pela licença — nunca aceito, com ou sem step-up (ver `result.ts`).
   if (status === 422 && err?.code === 'geo_cache_locked') return { kind: 'geo_cache_locked' };
   // Teste de conexão (F3): credencial recusada (422) ou falha de rede/serviço do fornecedor (502) — o `reason`
@@ -108,6 +124,7 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   if (status === 502 && err?.code === 'document_storage_connection_failed') {
     return { kind: 'settings_test_failed', scope: 'document_storage', credential: false, reason: err.details?.reason ?? 'connection_failed' };
   }
+  if (status === 502 && err?.code === 'payment_gateway_connection_failed') return { kind: 'payment_test_failed', credential: false, reason: err.details?.failure ?? 'unknown' };
   if (status === 502 && err?.code === 'smtp_delivery_failed') {
     const d = err.details;
     return {

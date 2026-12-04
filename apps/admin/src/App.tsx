@@ -58,6 +58,9 @@ const CategoriesPage = lazy(() => import('./pages/CategoriesPage').then((m) => (
 // Integrações (G3/G4): só dono, não é a primeira tela de ninguém — lazy por rota.
 const IntegrationsSettingsPage = lazy(() => import('./pages/IntegrationsSettingsPage').then((m) => ({ default: m.IntegrationsSettingsPage })));
 
+// Pagamento (F3): dono/financeiro leem, só dono escreve; não é a primeira tela de ninguém — lazy por rota.
+const PaymentSettingsPage = lazy(() => import('./pages/PaymentSettingsPage').then((m) => ({ default: m.PaymentSettingsPage })));
+
 /**
  * Rota de layout: decide entre checando/deslogado/logado e, só quando
  * logado, monta `<AppShell/>` (que renderiza `<Outlet/>`). Por ser uma rota
@@ -163,6 +166,14 @@ export function App() {
           element={
             <Suspense fallback={<LoadingState label="Carregando…" />}>
               <IntegrationsSettingsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/settings/payment"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <PaymentSettingsPage />
             </Suspense>
           }
         />

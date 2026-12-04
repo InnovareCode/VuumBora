@@ -1,4 +1,4 @@
-import { FileCheck2, Gauge, Mail, Plug, Radio, ShieldCheck, Siren, Tags, UserCheck, Users } from 'lucide-react';
+import { CreditCard, FileCheck2, Gauge, Mail, Plug, Radio, ShieldCheck, Siren, Tags, UserCheck, Users } from 'lucide-react';
 import type { AdminRole } from '../api/types';
 import { DOCUMENT_REVIEW_ROLES } from '../api/documentReviewTypes';
 import { ADMIN_TRIP_ROLES } from '../api/adminTripTypes';
@@ -6,6 +6,7 @@ import { SAFETY_ALERT_ROLES } from '../api/safetyAlertTypes';
 import { DISPATCH_SETTINGS_ROLES } from '../api/dispatchSettingsTypes';
 import { CATEGORY_READ_ROLES } from '../api/categoryTypes';
 import { INTEGRATIONS_ROLES } from '../api/integrationsTypes';
+import { PAYMENT_READ_ROLES } from '../api/paymentTypes';
 import type { NavGroup, NavItem } from './types';
 import { filterNavForRole, flattenNav, matchNavItem } from './types';
 
@@ -127,6 +128,16 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         // Espelha `requireOwner` (`requireAdminRole('dono')`) em apps/api/src/routes/admin-operations-settings-route.ts,
         // preHandler PRÓPRIO deste arquivo (mesmo valor de "E-mail" por coincidência, não por ser a mesma função).
         roles: INTEGRATIONS_ROLES,
+      },
+      {
+        label: 'Pagamentos',
+        href: '/settings/payment',
+        icon: CreditCard,
+        hint: 'Provedor de cobrança, credenciais e roteamento de Pix e cartão',
+        // Espelha `requireAdminRole('dono', 'financeiro')` em apps/api/src/routes/admin-payment-settings-route.ts
+        // (leitura — a ESCRITA ali é só `dono`, e o próprio formulário trata isso). O backend devolve 403 para
+        // os demais; isto só evita oferecer uma porta que o papel não abre.
+        roles: PAYMENT_READ_ROLES,
       },
     ],
   },

@@ -81,6 +81,16 @@ export type ApiError =
   | { readonly kind: 'smtp_delivery_failed'; readonly details: SmtpFailureDetails }
   /** 403 `two_factor_required_for_role`: dono/financeiro tentando desligar. */
   | { readonly kind: 'two_factor_required_for_role' }
+  /** 404 `provider_unknown` (pagamento, F3): nenhum adaptador registrado no código para este provedor. */
+  | { readonly kind: 'payment_provider_unknown' }
+  /** 422 `production_not_allowed_here`: esta instância não é de produção e não pode selecionar `PRODUCTION` (FC6). */
+  | { readonly kind: 'payment_production_not_allowed' }
+  /** 409 `payment_gateway_not_configured` (`POST .../test`): falta credencial salva para testar — `missing` nomeia o CAMPO, nunca o valor. */
+  | { readonly kind: 'payment_not_configured'; readonly missing: readonly string[] }
+  /** 422/502 do teste de conexão do gateway: credencial recusada (422) ou falha de rede/serviço (502). `reason` é o motivo seguro do servidor. */
+  | { readonly kind: 'payment_test_failed'; readonly credential: boolean; readonly reason: string }
+  /** 409 `provider_not_ready` (roteamento): o provedor escolhido para a família não está pronto para cobrar. */
+  | { readonly kind: 'payment_provider_not_ready'; readonly family: 'pix' | 'card'; readonly provider: string; readonly missing: readonly string[] }
   | { readonly kind: 'unavailable'; readonly retryable: true }
   /**
    * A API respondeu 200, mas num formato que este painel não conhece (campo obrigatório ausente, `status` de login que
@@ -135,6 +145,16 @@ export function errorMessage(error: ApiError): string {
       return 'Link de ativação inválido, vencido ou já usado. Confira o e-mail e o código, ou peça um novo convite a quem administra o painel.';
     case 'two_factor_required_for_role':
       return 'Seu papel exige a verificação em duas etapas; ela não pode ser desativada.';
+    case 'payment_provider_unknown':
+      return 'Não há adaptador no código para este provedor de pagamento.';
+    case 'payment_production_not_allowed':
+      return 'Esta instância não é de produção e não pode usar o ambiente PRODUCTION.';
+    case 'payment_not_configured':
+      return 'Salve a credencial deste provedor antes de testar a conexão.';
+    case 'payment_test_failed':
+      return error.credential ? 'A credencial salva foi recusada.' : 'Não foi possível conectar — tente de novo em alguns instantes.';
+    case 'payment_provider_not_ready':
+      return 'O provedor escolhido não está pronto para atender esta família de pagamento ainda.';
     case 'smtp_host_blocked':
       return 'Este servidor aponta para uma rede interna ou endereço reservado e não é permitido.';
     case 'encryption_unavailable':

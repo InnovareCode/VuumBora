@@ -12,6 +12,7 @@ import { createMockSafetyAlertAdapter } from './safetyAlertMock';
 import { createHttpDispatchSettingsAdapter, createMockDispatchSettingsAdapter, type DispatchSettingsPort } from './dispatchSettings';
 import { createHttpCategoryAdapter, createMockCategoryAdapter, type CategoryPort } from './category';
 import { createHttpIntegrationsAdapter, createMockIntegrationsAdapter, type IntegrationsPort } from './integrations';
+import { createHttpPaymentAdapter, createMockPaymentAdapter, type PaymentPort } from './payment';
 
 export type { AuthPort } from './auth';
 export type { TwoFactorPort } from './twoFactor';
@@ -24,12 +25,14 @@ export type { SafetyAlertPort } from './safetyAlert';
 export type { DispatchSettingsPort } from './dispatchSettings';
 export type { CategoryPort } from './category';
 export type { IntegrationsPort } from './integrations';
+export type { PaymentPort } from './payment';
 export * from './documentReviewTypes';
 export * from './adminTripTypes';
 export * from './safetyAlertTypes';
 export * from './dispatchSettingsTypes';
 export * from './categoryTypes';
 export * from './integrationsTypes';
+export * from './paymentTypes';
 export * from './types';
 export * from './result';
 export { onUnauthorized } from './client';
@@ -47,6 +50,7 @@ export interface Api {
   readonly dispatchSettings: DispatchSettingsPort;
   readonly category: CategoryPort;
   readonly integrations: IntegrationsPort;
+  readonly payment: PaymentPort;
 }
 
 /**
@@ -73,6 +77,7 @@ export function createApi(): Api {
       dispatchSettings: createMockDispatchSettingsAdapter({ role: readMockSessionRole }),
       category: createMockCategoryAdapter({ role: readMockSessionRole }),
       integrations: createMockIntegrationsAdapter({ role: readMockSessionRole }),
+      payment: createMockPaymentAdapter({ role: readMockSessionRole }),
     };
   }
 
@@ -93,5 +98,6 @@ export function createApi(): Api {
     dispatchSettings: createHttpDispatchSettingsAdapter(baseUrl),
     category: createHttpCategoryAdapter(baseUrl),
     integrations: createHttpIntegrationsAdapter(baseUrl),
+    payment: createHttpPaymentAdapter(baseUrl),
   };
 }

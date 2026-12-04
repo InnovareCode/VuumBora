@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { AlertCircle, CheckCircle2, Clock, PlugZap } from 'lucide-react';
-import type { ApiError, ConnectionTestResult, Result } from '../../api';
+import type { ApiError, Result } from '../../api';
 import { errorMessage } from '../../api';
 import { useCountdown } from '../../hooks/useCountdown';
 
@@ -9,12 +9,14 @@ export const SETTINGS_TEST_LIMIT_PER_HOUR = 10;
 type Outcome = { readonly kind: 'idle' } | { readonly kind: 'ok' } | { readonly kind: 'failed'; readonly error: ApiError };
 
 /**
- * Botão "Testar conexão" + resultado, para Mapa e Armazenamento (F3). O que o teste PROVA e o que NÃO
- * prova fica escrito de forma PERMANENTE (não só depois do clique): um "verde" aqui nunca pode sugerir
- * mais do que realmente foi checado — ver `testGeoConnection`/`testDocumentStorageConnection`
- * (`apps/api/src/services/admin-operations-settings-service.ts`).
+ * Botão "Testar conexão" + resultado, para Mapa, Armazenamento (F3) e Pagamento (F3b). O que o teste
+ * PROVA e o que NÃO prova fica escrito de forma PERMANENTE (não só depois do clique): um "verde" aqui
+ * nunca pode sugerir mais do que realmente foi checado — ver `testGeoConnection`/
+ * `testDocumentStorageConnection`/`testProviderConnection`. Genérico em `T`: o corpo de sucesso nunca é
+ * lido aqui (cada chamador tem seu próprio formato — `{reachable:true}`, `{environment,accountLabel}`…),
+ * só o `ok`/`error` importa para este componente.
  */
-export function ConnectionTestPanel({
+export function ConnectionTestPanel<T>({
   title,
   proves,
   doesNotProve,
@@ -32,7 +34,7 @@ export function ConnectionTestPanel({
   readonly dirty: boolean;
   readonly configured: boolean;
   readonly notConfiguredHint: string;
-  readonly run: () => Promise<Result<ConnectionTestResult>>;
+  readonly run: () => Promise<Result<T>>;
 }) {
   const [testing, setTesting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
