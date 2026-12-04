@@ -72,6 +72,8 @@ const PrivacyRequestDetailPage = lazy(() => import('./pages/PrivacyRequestDetail
 // Casos do antifraude (A2): dono/operação, não é a primeira tela de ninguém — lazy por rota.
 const RiskCasesQueuePage = lazy(() => import('./pages/RiskCasesQueuePage').then((m) => ({ default: m.RiskCasesQueuePage })));
 const RiskCaseDetailPage = lazy(() => import('./pages/RiskCaseDetailPage').then((m) => ({ default: m.RiskCaseDetailPage })));
+// Regras do antifraude (A3): só dono, não é a primeira tela de ninguém — lazy por rota.
+const RiskRulesPage = lazy(() => import('./pages/RiskRulesPage').then((m) => ({ default: m.RiskRulesPage })));
 
 /**
  * Rota de layout: decide entre checando/deslogado/logado e, só quando
@@ -234,6 +236,14 @@ export function App() {
           element={
             <Suspense fallback={<LoadingState label="Carregando…" />}>
               <RiskCaseDetailPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/risk-rules"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <RiskRulesPage />
             </Suspense>
           }
         />

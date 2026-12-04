@@ -1,13 +1,12 @@
-import type { AdminRole } from './types';
+import type { AdminRole, StepUp } from './types';
 
 /**
  * Casos do antifraude (fase A2, `docs/arquitetura-antifraude-e-fila-lgpd.md` §A2/§A6) — ESPELHO manual
  * do contrato `AdminRiskPort` (`@vuumbora/api-client/admin`), mesmo motivo de `fareTypes.ts`/`privacyTypes.ts`
  * (o admin não importa o pacote em runtime).
  *
- * Fase A2: listar a fila, ver o detalhe e resolver. Abrir caso à mão, assumir e regras com
- * limiar/step-up (A3) ainda não têm porta — nenhum campo deste espelho promete o que essas fases ainda
- * não têm.
+ * Fase A2: listar a fila, ver o detalhe e resolver. Regras com limiar/step-up (A3, abaixo) entraram
+ * depois, no mesmo espelho.
  */
 export const RISK_CASE_ROLES: readonly AdminRole[] = ['dono', 'operacao'];
 
@@ -174,4 +173,81 @@ export interface ResolveRiskCaseResult {
   readonly resolution: RiskCaseResolution;
   readonly resolvedAt: string;
   readonly version: number;
+}
+
+/**
+ * Regras do antifraude (fase A3, §A3/§A6) — catálogo FECHADO de 14 códigos, espelha
+ * `risk_rules_code_valid` (migração 0051). Só `dono` lê/edita (`RISK_RULE_ROLES`), diferente de
+ * `RISK_CASE_ROLES` acima.
+ */
+export const RISK_RULE_CODES = [
+  'ACC_MULTI_REGISTER_IP', 'ACC_SHARED_INSTALLATION', 'ACC_TOKEN_REUSE', 'ACC_LOGIN_FAILURE_SPREAD',
+  'PAX_CANCEL_AFTER_ACCEPT', 'PAX_QUOTE_FLOOD', 'PAX_RATING_ABUSE', 'DRV_CANCEL_AFTER_ACCEPT',
+  'DRV_PICKUP_CODE_EXHAUSTED', 'DRV_DISTANCE_MISMATCH', 'PAIR_REPEATED_SHORT_TRIPS', 'DRV_SAFETY_ALERTS',
+  'APP_SHARED_PHONE', 'VEH_PLATE_REUSED',
+] as const;
+export type RiskRuleCode = (typeof RISK_RULE_CODES)[number];
+
+/** Título curto + o que a regra observa — texto de `docs/arquitetura-antifraude-e-fila-lgpd.md` §A2
+ * (tabela de sinais), não inventado aqui. Nenhum limiar/janela/valor nesta descrição. */
+export const RISK_RULE_CODE_LABEL: Readonly<Record<RiskRuleCode, { readonly title: string; readonly detects: string }>> = {
+  ACC_MULTI_REGISTER_IP: { title: 'Várias contas no mesmo IP', detects: 'Várias contas criadas a partir do mesmo endereço IP numa janela de tempo.' },
+  ACC_SHARED_INSTALLATION: { title: 'Mesma instalação em várias contas', detects: 'O mesmo aparelho/instalação aparece em várias contas diferentes.' },
+  ACC_TOKEN_REUSE: { title: 'Reuso de sessão', detects: 'Reuso de refresh token detectado — protege a conta vítima, não pune.' },
+  ACC_LOGIN_FAILURE_SPREAD: { title: 'Ataque de login distribuído', detects: 'Falhas de login numa conta vindas de muitos endereços IP distintos.' },
+  PAX_CANCEL_AFTER_ACCEPT: { title: 'Passageiro cancela após aceite', detects: 'Passageiro cancela depois do motorista aceitar, muitas vezes na janela.' },
+  PAX_QUOTE_FLOOD: { title: 'Volume de cotações', detects: 'Volume anormal de cotações pedidas pela mesma conta.' },
+  PAX_RATING_ABUSE: { title: 'Abuso de avaliação', detects: 'Passageiro dá nota mínima a muitos motoristas distintos.' },
+  DRV_CANCEL_AFTER_ACCEPT: { title: 'Motorista cancela após aceite', detects: 'Motorista cancela depois de aceitar, muitas vezes na janela.' },
+  DRV_PICKUP_CODE_EXHAUSTED: { title: 'Código de embarque esgotado', detects: 'Motorista esgota as tentativas do código de embarque em corridas diferentes.' },
+  DRV_DISTANCE_MISMATCH: { title: 'Distância divergente', detects: 'Corrida concluída com distância muito acima da cotada, ou rastro implausível.' },
+  PAIR_REPEATED_SHORT_TRIPS: { title: 'Par repetindo corridas curtas', detects: 'O mesmo par passageiro-motorista com muitas corridas curtíssimas.' },
+  DRV_SAFETY_ALERTS: { title: 'Alertas de segurança repetidos', detects: 'Alertas de segurança contra o mesmo motorista vindos de passageiros distintos.' },
+  APP_SHARED_PHONE: { title: 'Telefone compartilhado', detects: 'Mesmo telefone em candidaturas ou contas de motorista diferentes.' },
+  VEH_PLATE_REUSED: { title: 'Placa reutilizada', detects: 'Placa já usada por outro motorista (histórico, não só o veículo ativo).' },
+};
+
+export const RISK_RULE_ROLES: readonly AdminRole[] = ['dono'];
+
+export function canManageRiskRules(role: AdminRole | null | undefined): boolean {
+  return role === 'dono';
+}
+
+/** `signal`: só registra. `case`: abre/alimenta caso. `hold`: idem + contenção automática (§A3). */
+export const RISK_RULE_ACTIONS = ['signal', 'case', 'hold'] as const;
+export type RiskRuleAction = (typeof RISK_RULE_ACTIONS)[number];
+
+export const RISK_RULE_ACTION_LABEL: Readonly<Record<RiskRuleAction, string>> = {
+  signal: 'Só registrar sinal',
+  case: 'Abrir/alimentar caso',
+  hold: 'Abrir caso e conter automaticamente',
+};
+
+/** Uma linha de `risk_rules` (fase A3). `threshold`/`windowHours`/`holdHours` nulos quando a regra nunca foi configurada — nenhum dos três nasce com valor (R2). */
+export interface RiskRule {
+  readonly code: RiskRuleCode;
+  readonly action: RiskRuleAction;
+  readonly enabled: boolean;
+  readonly threshold: number | null;
+  readonly windowHours: number | null;
+  readonly holdHours: number | null;
+  readonly configVersion: string;
+  readonly updatedBy: string | null;
+  readonly updatedAt: string;
+}
+
+/**
+ * `POST /v1/admin/risk/rules/:code`. `expectedConfigVersion` é SEMPRE obrigatório (diferente das outras
+ * configurações do painel) — ver `AdminRiskPort.updateRule` no pacote. `stepUp` só é exigido quando a
+ * mudança LIGA a contenção (`enabled=true AND action='hold'`, decidido pelo SERVIDOR, não aqui): a tela
+ * tenta sem `stepUp` primeiro e reage ao `409 step_up_required`, nunca prediz a exigência sozinha.
+ */
+export interface RiskRulePatchInput {
+  readonly action?: RiskRuleAction;
+  readonly enabled?: boolean;
+  readonly threshold?: number;
+  readonly windowHours?: number;
+  readonly holdHours?: number;
+  readonly expectedConfigVersion: string;
+  readonly stepUp?: StepUp;
 }

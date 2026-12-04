@@ -2,12 +2,18 @@
  * Casos do antifraude no painel (A2): o mock (`createMockRiskAdapter`) — papel (`dono`/`operacao`),
  * filtro por status/prioridade/sujeito, resolução (validação, conflito de versão, caso já resolvido,
  * resolução que não serve ao sujeito, suspensão que só `dono` consegue) e idempotência do `resolve`.
+ *
+ * Regras do antifraude no painel (A3, a partir de "papel: só dono (rules)" abaixo): catálogo semeado
+ * igual à migração 0051 (nenhuma regra nasce configurada), concorrência otimista, step-up CONDICIONAL
+ * (só quando a mudança liga `hold`) e os dois CHECKs do banco traduzidos em `conflict`.
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { createMockRiskAdapter } from '../src/api/risk';
 import type { AdminRole } from '../src/api/types';
-import type { ResolveRiskCaseInput } from '../src/api/riskTypes';
+import type { ResolveRiskCaseInput, RiskRule } from '../src/api/riskTypes';
+
+const STEP_UP = { password: 'senha-do-dono', code: '123456' };
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
 
@@ -163,5 +169,100 @@ describe('resolver (resolveCase)', () => {
 
     const reused = await port.resolveCase('risk-case-2', { ...DISMISS_INPUT, note: 'nota completamente diferente da primeira tentativa' }, 'idem-repeat');
     assert.deepEqual(reused, { ok: false, error: { kind: 'conflict', reason: 'idempotency_key_reused' } });
+  });
+});
+
+describe('papel: só dono (rules)', () => {
+  for (const role of ['operacao', 'suporte', 'financeiro', 'revisor_documentos', null] as const) {
+    test(`${role ?? 'sem sessão'}: 403 forbidden em rules/updateRule`, async () => {
+      const { port } = mock(role);
+      assert.deepEqual(await port.rules(), { ok: false, error: { kind: 'forbidden' } });
+      assert.deepEqual(await port.updateRule('VEH_PLATE_REUSED', { threshold: 5, expectedConfigVersion: '1' }), { ok: false, error: { kind: 'forbidden' } });
+    });
+  }
+});
+
+describe('rules: catálogo semeado como a migração 0051', () => {
+  test('14 códigos, nenhum configurado, nenhum ligado, nenhum em hold', async () => {
+    const { port } = mock('dono');
+    const rules = ok(await port.rules());
+    assert.equal(rules.length, 14);
+    for (const rule of rules) {
+      assert.equal(rule.enabled, false);
+      assert.equal(rule.threshold, null);
+      assert.equal(rule.windowHours, null);
+      assert.equal(rule.holdHours, null);
+      assert.notEqual(rule.action, 'hold');
+      assert.equal(rule.configVersion, '1');
+    }
+  });
+});
+
+describe('updateRule: validação, concorrência e os dois CHECKs do banco', () => {
+  test('código inexistente → 404 not_found', async () => {
+    const { port } = mock('dono');
+    assert.deepEqual(await port.updateRule('NAO_EXISTE' as RiskRule['code'], { threshold: 5, expectedConfigVersion: '1' }), { ok: false, error: { kind: 'not_found' } });
+  });
+
+  test('versão divergente → 409 config_conflict', async () => {
+    const { port } = mock('dono');
+    const result = await port.updateRule('VEH_PLATE_REUSED', { threshold: 5, expectedConfigVersion: '99' });
+    assert.deepEqual(result, { ok: false, error: { kind: 'conflict', reason: 'config_conflict' } });
+  });
+
+  test('ligar sem threshold/windowHours configurado → 409 enabled_requires_config (motivo, não erro genérico)', async () => {
+    const { port } = mock('dono');
+    const result = await port.updateRule('VEH_PLATE_REUSED', { enabled: true, expectedConfigVersion: '1' });
+    assert.deepEqual(result, { ok: false, error: { kind: 'conflict', reason: 'enabled_requires_config' } });
+  });
+
+  test('action=hold sem holdHours → 409 hold_requires_duration', async () => {
+    const { port } = mock('dono');
+    const result = await port.updateRule('VEH_PLATE_REUSED', { action: 'hold', threshold: 3, windowHours: 1, expectedConfigVersion: '1', stepUp: STEP_UP });
+    assert.deepEqual(result, { ok: false, error: { kind: 'conflict', reason: 'hold_requires_duration' } });
+  });
+
+  test('editar threshold/windowHours sem tocar enabled/action: sem step-up, mesmo se a regra já estiver ligada em hold', async () => {
+    const { port } = mock('dono');
+    const activated = ok(await port.updateRule('VEH_PLATE_REUSED', { action: 'hold', enabled: true, threshold: 3, windowHours: 1, holdHours: 2, expectedConfigVersion: '1', stepUp: STEP_UP }));
+    assert.equal(activated.action, 'hold');
+    assert.equal(activated.enabled, true);
+
+    const adjusted = ok(await port.updateRule('VEH_PLATE_REUSED', { threshold: 9, expectedConfigVersion: activated.configVersion }));
+    assert.equal(adjusted.threshold, 9);
+    assert.equal(adjusted.enabled, true);
+  });
+});
+
+describe('updateRule: step-up condicional (liga a contenção automática)', () => {
+  test('liga hold sem stepUp → 409 step_up_required (não 400, não erro cru)', async () => {
+    const { port } = mock('dono');
+    const result = await port.updateRule('VEH_PLATE_REUSED', { action: 'hold', enabled: true, threshold: 3, windowHours: 1, holdHours: 2, expectedConfigVersion: '1' });
+    assert.deepEqual(result, { ok: false, error: { kind: 'conflict', reason: 'step_up_required' } });
+  });
+
+  test('reenviar o MESMO corpo com stepUp completa a operação', async () => {
+    const { port } = mock('dono');
+    const refused = await port.updateRule('VEH_PLATE_REUSED', { action: 'hold', enabled: true, threshold: 3, windowHours: 1, holdHours: 2, expectedConfigVersion: '1' });
+    assert.equal(refused.ok, false);
+
+    const retried = ok(await port.updateRule('VEH_PLATE_REUSED', { action: 'hold', enabled: true, threshold: 3, windowHours: 1, holdHours: 2, expectedConfigVersion: '1', stepUp: STEP_UP }));
+    assert.equal(retried.action, 'hold');
+    assert.equal(retried.enabled, true);
+    assert.equal(retried.holdHours, 2);
+  });
+
+  test('senha em branco → password_invalid; código fora do formato → invalid_second_factor', async () => {
+    const { port } = mock('dono');
+    const base = { action: 'hold' as const, enabled: true, threshold: 3, windowHours: 1, holdHours: 2, expectedConfigVersion: '1' };
+    assert.deepEqual(await port.updateRule('VEH_PLATE_REUSED', { ...base, stepUp: { password: '', code: '123456' } }), { ok: false, error: { kind: 'password_invalid' } });
+    assert.deepEqual(await port.updateRule('VEH_PLATE_REUSED', { ...base, stepUp: { password: 'x', code: '12' } }), { ok: false, error: { kind: 'invalid_second_factor' } });
+  });
+
+  test('desligar uma regra já em hold NÃO pede step-up de novo (só liga pede)', async () => {
+    const { port } = mock('dono');
+    const activated = ok(await port.updateRule('VEH_PLATE_REUSED', { action: 'hold', enabled: true, threshold: 3, windowHours: 1, holdHours: 2, expectedConfigVersion: '1', stepUp: STEP_UP }));
+    const disabled = ok(await port.updateRule('VEH_PLATE_REUSED', { enabled: false, expectedConfigVersion: activated.configVersion }));
+    assert.equal(disabled.enabled, false);
   });
 });

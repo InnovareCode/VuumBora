@@ -1,4 +1,4 @@
-import { Banknote, CreditCard, FileCheck2, FileLock2, Gauge, Mail, Percent, Plug, Radio, ShieldAlert, ShieldCheck, Siren, Tags, UserCheck, Users } from 'lucide-react';
+import { Banknote, CreditCard, FileCheck2, FileLock2, Gauge, Mail, Percent, Plug, Radio, ShieldAlert, ShieldCheck, SlidersHorizontal, Siren, Tags, UserCheck, Users } from 'lucide-react';
 import type { AdminRole } from '../api/types';
 import { DOCUMENT_REVIEW_ROLES } from '../api/documentReviewTypes';
 import { ADMIN_TRIP_ROLES } from '../api/adminTripTypes';
@@ -10,7 +10,7 @@ import { PAYMENT_READ_ROLES } from '../api/paymentTypes';
 import { FARE_ADMIN_ROLES } from '../api/fareTypes';
 import { PLATFORM_FEE_ROLES } from '../api/platformFeeTypes';
 import { PRIVACY_QUEUE_ROLES } from '../api/privacyTypes';
-import { RISK_CASE_ROLES } from '../api/riskTypes';
+import { RISK_CASE_ROLES, RISK_RULE_ROLES } from '../api/riskTypes';
 import type { NavGroup, NavItem } from './types';
 import { filterNavForRole, flattenNav, matchNavItem } from './types';
 
@@ -190,6 +190,15 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         // `@vuumbora/api-client/admin`. O servidor devolve 403 para os demais; isto só evita oferecer uma
         // porta que o papel não abre. Fase A2: abrir caso à mão, assumir e regras com step-up (A3) ainda não têm porta.
         roles: RISK_CASE_ROLES,
+      },
+      {
+        label: 'Regras',
+        href: '/risk-rules',
+        icon: SlidersHorizontal,
+        hint: 'Limiar, janela e o que cada regra do antifraude faz quando dispara',
+        // `RISK_RULE_ROLES` (só dono, §A6 — diferente de "Casos" acima), espelho de `@vuumbora/api-client/admin`.
+        // O servidor devolve 403 para os demais; isto só evita oferecer uma porta que o papel não abre.
+        roles: RISK_RULE_ROLES,
       },
     ],
   },

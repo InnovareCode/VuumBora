@@ -4,6 +4,8 @@ import {
   RISK_CASE_STATUSES,
   RISK_HOLD_KINDS,
   RISK_HOLD_RELEASE_REASONS,
+  RISK_RULE_ACTIONS,
+  RISK_RULE_CODES,
   RISK_SUBJECT_KINDS,
   type RiskCaseDetail,
   type RiskCaseHold,
@@ -12,6 +14,7 @@ import {
   type RiskCaseSignal,
   type RiskCaseSubject,
   type ResolveRiskCaseResult,
+  type RiskRule,
 } from './riskTypes';
 
 /** Validação das respostas dos casos do antifraude — mesmo padrão autocontido e FALHA FECHADA de `privacyResponses.ts`. */
@@ -53,6 +56,17 @@ function nullableText(source: Obj, name: string): Parsed<string | null> {
 function nonNegativeInt(source: Obj, name: string): Parsed<number> {
   const value = source[name];
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? ok(value) : fail(`campo "${name}": esperado inteiro não-negativo, veio ${typeOf(value)}`);
+}
+
+function nullablePositiveInt(source: Obj, name: string): Parsed<number | null> {
+  const value = source[name];
+  if (value === null) return ok(null);
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? ok(value) : fail(`campo "${name}": esperado inteiro positivo ou null, veio ${typeOf(value)}`);
+}
+
+function boolField(source: Obj, name: string): Parsed<boolean> {
+  const value = source[name];
+  return typeof value === 'boolean' ? ok(value) : fail(`campo "${name}": esperado booleano, veio ${typeOf(value)}`);
 }
 
 function finiteNumber(source: Obj, name: string): Parsed<number> {
@@ -272,6 +286,52 @@ export function parseRiskCaseDetail(raw: unknown): Parsed<RiskCaseDetail> {
     holds.push(parsed.value);
   }
   return ok({ ...base.value, openedBy: openedBy.value, assignedTo: assignedTo.value, resolvedBy: resolvedBy.value, resolutionNote: resolutionNote.value, version: version.value, subject, signals, holds });
+}
+
+export function parseRiskRule(raw: unknown): Parsed<RiskRule> {
+  const body = requireObject(raw, 'regra do antifraude');
+  if (!body.ok) return body;
+  const v = body.value;
+  const code = oneOf(v, 'code', RISK_RULE_CODES);
+  if (!code.ok) return fail(`regra do antifraude: ${code.reason}`);
+  const action = oneOf(v, 'action', RISK_RULE_ACTIONS);
+  if (!action.ok) return fail(`regra do antifraude: ${action.reason}`);
+  const enabled = boolField(v, 'enabled');
+  if (!enabled.ok) return fail(`regra do antifraude: ${enabled.reason}`);
+  const threshold = nullablePositiveInt(v, 'threshold');
+  if (!threshold.ok) return fail(`regra do antifraude: ${threshold.reason}`);
+  const windowHours = nullablePositiveInt(v, 'windowHours');
+  if (!windowHours.ok) return fail(`regra do antifraude: ${windowHours.reason}`);
+  const holdHours = nullablePositiveInt(v, 'holdHours');
+  if (!holdHours.ok) return fail(`regra do antifraude: ${holdHours.reason}`);
+  const configVersion = text(v, 'configVersion');
+  if (!configVersion.ok) return fail(`regra do antifraude: ${configVersion.reason}`);
+  const updatedBy = nullableText(v, 'updatedBy');
+  if (!updatedBy.ok) return fail(`regra do antifraude: ${updatedBy.reason}`);
+  const updatedAt = text(v, 'updatedAt');
+  if (!updatedAt.ok) return fail(`regra do antifraude: ${updatedAt.reason}`);
+  return ok({
+    code: code.value,
+    action: action.value,
+    enabled: enabled.value,
+    threshold: threshold.value,
+    windowHours: windowHours.value,
+    holdHours: holdHours.value,
+    configVersion: configVersion.value,
+    updatedBy: updatedBy.value,
+    updatedAt: updatedAt.value,
+  });
+}
+
+export function parseRiskRuleList(raw: unknown): Parsed<readonly RiskRule[]> {
+  if (!Array.isArray(raw)) return fail(`catálogo de regras do antifraude: esperado lista, veio ${typeOf(raw)}`);
+  const rules: RiskRule[] = [];
+  for (const item of raw) {
+    const parsed = parseRiskRule(item);
+    if (!parsed.ok) return fail(`catálogo de regras do antifraude: ${parsed.reason}`);
+    rules.push(parsed.value);
+  }
+  return ok(rules);
 }
 
 export function parseResolveRiskCaseResult(raw: unknown): Parsed<ResolveRiskCaseResult> {

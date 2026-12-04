@@ -184,3 +184,77 @@ describe('resposta malformada → contract_mismatch, falha fechada', () => {
     assert.deepEqual(await createHttpRiskAdapter(BASE).cases(), { ok: true, data: { items: [], nextCursor: null }, origin: 'real' });
   });
 });
+
+const RULE = {
+  code: 'VEH_PLATE_REUSED', action: 'case', enabled: false, threshold: null, windowHours: null, holdHours: null,
+  configVersion: '1', updatedBy: null, updatedAt: '2026-12-04T12:00:00.000Z',
+};
+
+describe('rules/updateRule: rotas, corpo e erros', () => {
+  test('rules: GET sem query', async () => {
+    reply = ok([RULE]);
+    const result = await createHttpRiskAdapter(BASE).rules();
+    assert.equal(result.ok, true);
+    assert.equal(calls[0]?.method, 'GET');
+    assert.equal(calls[0]?.url, `${BASE}/v1/admin/risk/rules`);
+  });
+
+  test('updateRule: POST com CSRF, código na rota, corpo só com os campos presentes + expectedConfigVersion', async () => {
+    reply = ok({ ...RULE, threshold: 5, windowHours: 2, configVersion: '2' });
+    const port = createHttpRiskAdapter(BASE);
+    const result = await port.updateRule('VEH_PLATE_REUSED', { threshold: 5, windowHours: 2, expectedConfigVersion: '1' });
+    assert.equal(result.ok, true);
+    assert.equal(calls[0]?.method, 'POST');
+    assert.equal(calls[0]?.url, `${BASE}/v1/admin/risk/rules/VEH_PLATE_REUSED`);
+    assert.deepEqual(calls[0]?.body, { threshold: 5, windowHours: 2, expectedConfigVersion: '1' });
+    assert.equal(calls[0]?.headers['X-CSRF-Token'], 'csrf-de-teste');
+  });
+
+  test('updateRule: manda stepUp quando presente', async () => {
+    reply = ok({ ...RULE, action: 'hold', enabled: true, threshold: 3, windowHours: 1, holdHours: 2, configVersion: '2' });
+    const port = createHttpRiskAdapter(BASE);
+    await port.updateRule('VEH_PLATE_REUSED', {
+      action: 'hold', enabled: true, threshold: 3, windowHours: 1, holdHours: 2, expectedConfigVersion: '1', stepUp: { password: 'senha', code: '123456' },
+    });
+    assert.deepEqual(calls[0]?.body, {
+      action: 'hold', enabled: true, threshold: 3, windowHours: 1, holdHours: 2, expectedConfigVersion: '1', stepUp: { password: 'senha', code: '123456' },
+    });
+  });
+
+  test('updateRule: 409 step_up_required → conflict com reason (não erro cru)', async () => {
+    reply = err(409, 'step_up_required');
+    const result = await createHttpRiskAdapter(BASE).updateRule('VEH_PLATE_REUSED', { action: 'hold', enabled: true, expectedConfigVersion: '1' });
+    assert.deepEqual(result, { ok: false, error: { kind: 'conflict', reason: 'step_up_required' } });
+  });
+
+  test('updateRule: 409 config_conflict / enabled_requires_config / hold_requires_duration → conflict com reason', async () => {
+    const port = createHttpRiskAdapter(BASE);
+    reply = err(409, 'config_conflict');
+    assert.deepEqual(await port.updateRule('VEH_PLATE_REUSED', { threshold: 5, expectedConfigVersion: '1' }), { ok: false, error: { kind: 'conflict', reason: 'config_conflict' } });
+    reply = err(409, 'enabled_requires_config');
+    assert.deepEqual(await port.updateRule('VEH_PLATE_REUSED', { enabled: true, expectedConfigVersion: '1' }), { ok: false, error: { kind: 'conflict', reason: 'enabled_requires_config' } });
+    reply = err(409, 'hold_requires_duration');
+    assert.deepEqual(await port.updateRule('VEH_PLATE_REUSED', { action: 'hold', expectedConfigVersion: '1' }), { ok: false, error: { kind: 'conflict', reason: 'hold_requires_duration' } });
+  });
+
+  test('updateRule: 404 not_found; 400 validation_failed sem fields → unknown com a mensagem do servidor', async () => {
+    const port = createHttpRiskAdapter(BASE);
+    reply = err(404, 'not_found');
+    assert.deepEqual(await port.updateRule('VEH_PLATE_REUSED', { threshold: 5, expectedConfigVersion: '1' }), { ok: false, error: { kind: 'not_found' } });
+    reply = err(400, 'validation_failed', 'Dados inválidos. Confira os parâmetros e a versão esperada.');
+    assert.deepEqual(await port.updateRule('VEH_PLATE_REUSED', { expectedConfigVersion: '1' }), { ok: false, error: { kind: 'unknown', message: 'Dados inválidos. Confira os parâmetros e a versão esperada.' } });
+  });
+
+  test('updateRule: senha/código errados do step-up (403/401), nunca sessão expirada', async () => {
+    const port = createHttpRiskAdapter(BASE);
+    reply = err(403, 'password_invalid');
+    assert.deepEqual(await port.updateRule('VEH_PLATE_REUSED', { expectedConfigVersion: '1', stepUp: { password: 'errada', code: '123456' } }), { ok: false, error: { kind: 'password_invalid' } });
+    reply = err(401, 'invalid_second_factor');
+    assert.deepEqual(await port.updateRule('VEH_PLATE_REUSED', { expectedConfigVersion: '1', stepUp: { password: 'x', code: '000000' } }), { ok: false, error: { kind: 'invalid_second_factor' } });
+  });
+
+  test('rules: resposta que não é lista → contract_mismatch', async () => {
+    reply = ok({ items: [] });
+    assert.deepEqual(await createHttpRiskAdapter(BASE).rules(), { ok: false, error: { kind: 'contract_mismatch' } });
+  });
+});

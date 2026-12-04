@@ -6,6 +6,8 @@ import {
   RESOLUTION_NOTE_MIN_LENGTH,
   RISK_CASE_RESOLUTIONS,
   RISK_CASE_ROLES,
+  RISK_RULE_CODES,
+  RISK_RULE_ROLES,
   resolutionAppliesTo,
   type ResolveRiskCaseInput,
   type ResolveRiskCaseResult,
@@ -16,14 +18,23 @@ import {
   type RiskCaseQueueResult,
   type RiskCaseSignal,
   type RiskCaseSubject,
+  type RiskRule,
+  type RiskRuleAction,
+  type RiskRuleCode,
+  type RiskRulePatchInput,
 } from './riskTypes';
-import { parseRiskCaseDetail, parseRiskCaseQueueResponse, parseResolveRiskCaseResult, type Parsed } from './riskResponses';
+import { parseRiskCaseDetail, parseRiskCaseQueueResponse, parseResolveRiskCaseResult, parseRiskRule, parseRiskRuleList, type Parsed } from './riskResponses';
 
 /**
  * Casos do antifraude (fase A2, `docs/arquitetura-antifraude-e-fila-lgpd.md` §A2/§A6) — leitura e
  * decisão, papéis `dono` e `operacao`. Rota real: `GET /v1/admin/risk/cases`,
  * `GET /v1/admin/risk/cases/:id`, `POST /v1/admin/risk/cases/:id/resolve`. `resolve` é decisão de CASO
  * (não de configuração) — SEM step-up, mas COM `Idempotency-Key` obrigatório.
+ *
+ * `rules`/`updateRule` (fase A3, §A6) entraram no MESMO port: regra do antifraude, só `dono`
+ * (`RISK_RULE_ROLES`, diferente de `RISK_CASE_ROLES`). Rota real: `GET /v1/admin/risk/rules`,
+ * `POST /v1/admin/risk/rules/:code`. `stepUp` é CONDICIONAL — só quando a mudança liga uma regra
+ * `hold`; a tela tenta sem `stepUp` e reage ao `409 step_up_required` (nunca prediz).
  */
 export interface RiskPort {
   /** `400 invalid_query` · `400 invalid_cursor`. */
@@ -35,6 +46,13 @@ export interface RiskPort {
    * `409 case_already_resolved` · `409 case_conflict` · `409 resolution_not_applicable`.
    */
   resolveCase(caseId: string, input: ResolveRiskCaseInput, idempotencyKey: string): Promise<Result<ResolveRiskCaseResult>>;
+  /** `GET /v1/admin/risk/rules` — o catálogo FECHADO inteiro (14 linhas). Só `dono`. */
+  rules(): Promise<Result<readonly RiskRule[]>>;
+  /**
+   * `POST /v1/admin/risk/rules/:code`. `409 config_conflict` · `409 step_up_required` (peça o 2FA e
+   * reenvie o MESMO corpo com `stepUp`) · `409 enabled_requires_config` · `409 hold_requires_duration`.
+   */
+  updateRule(code: RiskRuleCode, patch: RiskRulePatchInput): Promise<Result<RiskRule>>;
 }
 
 const FIELD_BY_CODE: Readonly<Record<string, string>> = {
@@ -81,6 +99,26 @@ export function createHttpRiskAdapter(baseUrl: string): RiskPort {
         fieldByCode: FIELD_BY_CODE,
       });
       return finish(result, parseResolveRiskCaseResult);
+    },
+    async rules() {
+      const result = await request<unknown>({ path: '/v1/admin/risk/rules' });
+      return finish(result, parseRiskRuleList);
+    },
+    async updateRule(code, patch) {
+      const result = await request<unknown>({
+        path: `/v1/admin/risk/rules/${encodeURIComponent(code)}`,
+        method: 'POST',
+        body: {
+          ...(patch.action !== undefined ? { action: patch.action } : {}),
+          ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+          ...(patch.threshold !== undefined ? { threshold: patch.threshold } : {}),
+          ...(patch.windowHours !== undefined ? { windowHours: patch.windowHours } : {}),
+          ...(patch.holdHours !== undefined ? { holdHours: patch.holdHours } : {}),
+          expectedConfigVersion: patch.expectedConfigVersion,
+          ...(patch.stepUp !== undefined ? { stepUp: patch.stepUp } : {}),
+        },
+      });
+      return finish(result, parseRiskRule);
     },
   };
 }
@@ -274,6 +312,56 @@ function seedCases(nowMs: number): MockCase[] {
   ];
 }
 
+/** Ação de nascimento de cada código (migração 0051, `INSERT INTO risk_rules`) — nenhuma nasce `hold`,
+ * nenhuma nasce `enabled`, nenhuma nasce com `threshold`/`windowHours`/`holdHours` (R2: limiar de
+ * negócio nunca semeado). Mesma honestidade por modo do resto do painel: o mock começa exatamente como
+ * o banco de produção começa. */
+const SEED_RISK_RULE_ACTION: Readonly<Record<RiskRuleCode, RiskRuleAction>> = {
+  ACC_MULTI_REGISTER_IP: 'signal',
+  ACC_SHARED_INSTALLATION: 'case',
+  ACC_TOKEN_REUSE: 'case',
+  ACC_LOGIN_FAILURE_SPREAD: 'signal',
+  PAX_CANCEL_AFTER_ACCEPT: 'case',
+  PAX_QUOTE_FLOOD: 'signal',
+  PAX_RATING_ABUSE: 'signal',
+  DRV_CANCEL_AFTER_ACCEPT: 'case',
+  DRV_PICKUP_CODE_EXHAUSTED: 'case',
+  DRV_DISTANCE_MISMATCH: 'signal',
+  PAIR_REPEATED_SHORT_TRIPS: 'signal',
+  DRV_SAFETY_ALERTS: 'case',
+  APP_SHARED_PHONE: 'signal',
+  VEH_PLATE_REUSED: 'case',
+};
+
+function seedRiskRules(nowIso: string): RiskRule[] {
+  // Mesma ordem do servidor real (`SELECT ... ORDER BY code`, `risk-rule-admin-repository.ts`) — a
+  // lista acima segue a ordem do CHECK da migração, não a alfabética.
+  return [...RISK_RULE_CODES]
+    .sort((a, b) => a.localeCompare(b))
+    .map((code) => ({
+      code,
+      action: SEED_RISK_RULE_ACTION[code],
+      enabled: false,
+      threshold: null,
+      windowHours: null,
+      holdHours: null,
+      configVersion: '1',
+      updatedBy: null,
+      updatedAt: nowIso,
+    }));
+}
+
+/** Mesma lógica de `ruleHoldBecomesActive` (domínio da API, `apps/api/src/domain/risk-rule.ts`) — vigia a
+ * TRANSIÇÃO para `enabled=true AND action='hold'`, nunca o estado resultante isolado. Reimplementada aqui
+ * porque o mock não importa a API; é um espelho de regra pura, não de I/O. */
+function riskRuleHoldBecomesActive(current: Pick<RiskRule, 'action' | 'enabled'>, patch: Pick<RiskRulePatchInput, 'action' | 'enabled'>): boolean {
+  const wasActive = current.enabled && current.action === 'hold';
+  const nextAction = patch.action ?? current.action;
+  const nextEnabled = patch.enabled ?? current.enabled;
+  const willBeActive = nextEnabled && nextAction === 'hold';
+  return willBeActive && !wasActive;
+}
+
 function toQueueItem(c: MockCase): RiskCaseQueueItem {
   return {
     id: c.id,
@@ -295,14 +383,24 @@ function toQueueItem(c: MockCase): RiskCaseQueueItem {
  * fatia não constrói — por isso o mock semeia alguns casos de demonstração (mesmo padrão de
  * `safetyAlertMock.ts`), para a tela ter sinal, contenção e sujeito para mostrar.
  */
+const RULE_VALIDATION_FAILED: ApiError = { kind: 'unknown', message: 'Dados inválidos. Confira os parâmetros e a versão esperada.' };
+
 export function createMockRiskAdapter(options: MockRiskOptions): RiskPort {
   const now = options.now ?? (() => Date.now());
   const cases: MockCase[] = seedCases(now());
+  const rules: RiskRule[] = seedRiskRules(new Date(now()).toISOString());
   const idempotency = new Map<string, { readonly fingerprint: string; readonly result: Result<ResolveRiskCaseResult> }>();
 
   function denied(): boolean {
     const role = options.role();
     return !role || !RISK_CASE_ROLES.includes(role);
+  }
+
+  // Sem fallback de papel (ver feedback_denied_fallback_role_precisa_ser_sempre_negado): `RISK_RULE_ROLES`
+  // é só `dono`, e `!role` nega sessão ausente sem depender de escolher um valor "de mentirinha".
+  function deniedForRules(): boolean {
+    const role = options.role();
+    return !role || !RISK_RULE_ROLES.includes(role);
   }
 
   return {
@@ -380,6 +478,65 @@ export function createMockRiskAdapter(options: MockRiskOptions): RiskPort {
       const result: Result<ResolveRiskCaseResult> = { ok: true, data, origin: 'mock' };
       idempotency.set(idempotencyKey, { fingerprint, result });
       return result;
+    },
+
+    async rules() {
+      if (deniedForRules()) return { ok: false, error: FORBIDDEN };
+      return { ok: true, data: rules.map((rule) => ({ ...rule })), origin: 'mock' };
+    },
+
+    async updateRule(code, patch) {
+      if (deniedForRules()) return { ok: false, error: FORBIDDEN };
+      const rule = rules.find((r) => r.code === code);
+      if (!rule) return { ok: false, error: NOT_FOUND };
+
+      // Mesma FORMA do `parseRulePatchBody` da API (`apps/api/src/domain/risk-rule.ts`) — inteiro positivo,
+      // `holdHours` 1-168 (CHECK `risk_rules_hold_hours_range`, 0051). Nenhum valor RECOMENDADO aqui, só o
+      // formato aceito.
+      if (patch.threshold !== undefined && (!Number.isInteger(patch.threshold) || patch.threshold <= 0)) return { ok: false, error: RULE_VALIDATION_FAILED };
+      if (patch.windowHours !== undefined && (!Number.isInteger(patch.windowHours) || patch.windowHours <= 0)) return { ok: false, error: RULE_VALIDATION_FAILED };
+      if (patch.holdHours !== undefined && (!Number.isInteger(patch.holdHours) || patch.holdHours < 1 || patch.holdHours > 168)) return { ok: false, error: RULE_VALIDATION_FAILED };
+      if (!/^[0-9]{1,19}$/.test(patch.expectedConfigVersion)) return { ok: false, error: RULE_VALIDATION_FAILED };
+
+      if (patch.expectedConfigVersion !== rule.configVersion) return { ok: false, error: { kind: 'conflict', reason: 'config_conflict' } };
+
+      // Step-up CONDICIONAL (§A6): só quando a mudança LIGA uma regra `hold` — ANTES de qualquer CHECK de
+      // negócio, mesma ordem do serviço real (`risk-rule-service.ts`): 404 → step-up → CHECK do banco.
+      if (riskRuleHoldBecomesActive(rule, patch)) {
+        if (!patch.stepUp) return { ok: false, error: { kind: 'conflict', reason: 'step_up_required' } };
+        if (!patch.stepUp.password) return { ok: false, error: { kind: 'password_invalid' } };
+        if (!/^[0-9]{6}$/.test(patch.stepUp.code)) return { ok: false, error: { kind: 'invalid_second_factor' } };
+      }
+
+      const nextAction = patch.action ?? rule.action;
+      const nextEnabled = patch.enabled ?? rule.enabled;
+      const nextThreshold = patch.threshold ?? rule.threshold;
+      const nextWindowHours = patch.windowHours ?? rule.windowHours;
+      const nextHoldHours = patch.holdHours ?? rule.holdHours;
+
+      // Mesmos CHECKs do banco (`risk_rules_enabled_requires_config`/`risk_rules_hold_requires_duration`,
+      // 0051) — nunca um limiar recomendado, só a FORMA da trava.
+      if (nextEnabled && (nextThreshold === null || nextWindowHours === null)) {
+        return { ok: false, error: { kind: 'conflict', reason: 'enabled_requires_config' } };
+      }
+      if (nextAction === 'hold' && nextHoldHours === null) {
+        return { ok: false, error: { kind: 'conflict', reason: 'hold_requires_duration' } };
+      }
+
+      const index = rules.indexOf(rule);
+      const updated: RiskRule = {
+        ...rule,
+        action: nextAction,
+        enabled: nextEnabled,
+        threshold: nextThreshold,
+        windowHours: nextWindowHours,
+        holdHours: nextHoldHours,
+        configVersion: String(Number(rule.configVersion) + 1),
+        updatedBy: 'mock-dono',
+        updatedAt: new Date(now()).toISOString(),
+      };
+      rules[index] = updated;
+      return { ok: true, data: { ...updated }, origin: 'mock' };
     },
   };
 }
