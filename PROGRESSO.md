@@ -7,6 +7,31 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 04/12/2026 (noite): o banco do antifraude e da fila LGPD entrou
+
+**Onde esta o painel admin.** Depois que a decisao 7 virou tela, o resto do que falta no painel e o
+que o `docs/arquitetura-antifraude-e-fila-lgpd.md` desenhou: antifraude (A0-A5) e fila LGPD (L0-L7).
+
+**Entregue e no ar hoje:**
+
+- `cef9afa` — a dica do campo *Taxa de cancelamento* descrevia uma regra que a **decisao 15 ainda nao
+  decidiu**; quem lesse ia configurar acreditando nela. Agora diz o que o campo e, e o aviso ficou
+  permanente na tela. No mesmo commit, os **dois mocks de dinheiro** passaram a exigir step-up na
+  publicacao, como as rotas reais ja exigiam (api-client 582 -> 593 testes).
+- `2c278d8` — **A0 pronta**: `accounts_block_complete`, o CHECK que a 0048 deixou de fora porque um
+  bloqueio automatico futuro nao teria autor humano. Esse bloqueio nunca existiu (o desenho resolveu
+  por contencao temporaria), e com a decisao tomada o CHECK entrou. **L0 pela metade**: as quatro
+  tabelas `privacy_*` existem, com prazos semeados como parametro provisorio de 15 dias, maquina de
+  estados por gatilho, trilha append-only em duas camadas e GRANT por coluna. Suite inteira da API
+  **1055/1055** contra Postgres de verdade.
+
+**Em andamento:** Vega na parte de servidor da L0 (registrar pedido por e-mail, lista, detalhe, alerta
+diario de prazo). Depois: telas da fila (Lyra) e a migracao A1 das tabelas `risk_*` (Cronos).
+
+**O que NAO foi feito, para nao parecer pronto:** a conferencia do Orion sobre a A0; o CI dos dois
+pushes de hoje (cota do GitHub por IP esgotada); PG-50 e PG-51, que ficam na fila atras de quem esta
+no `apps/api` — dois agentes la derrubam o ambiente um do outro.
+
 ## Estado em 04/12/2026 (tarde): a decisao 7 chegou e virou tela no mesmo dia
 
 **O dono respondeu a decisao 7:** bandeirada R$ 5,00, R$ 2,00/km, R$ 0,40/min, minima R$ 8,00 —

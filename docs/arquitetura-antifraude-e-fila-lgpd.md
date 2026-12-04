@@ -447,13 +447,13 @@ depois da outra, nunca em paralelo** (a cópia da função é a base da prova de
 
 | Fase | O quê | Quem | Depende de | Espera advogado? | Tamanho |
 |---|---|---|---|---|---|
-| **A0** | PG-52: `accounts_block_complete` + ajudante de fixture nos 6 testes; o Órion confere | Cronos → Vega | — | Não | P |
+| **A0** ✅ | PG-52: `accounts_block_complete` + ajudante de fixture nos 6 testes; o Órion confere | Cronos → Vega | — | Não | P |
 | **A1** | Migração das quatro tabelas `risk_*` (regras semeadas **desligadas**); `risk-sweep-service` + tique no trabalhador + script; as regras de `case`/`signal` da §A2; AF1–AF4, AF8, AF9, AF11 | Cronos → Vega | A0 | Não | M |
 | **A2** | Rotas de casos e `resolve` integrado a `blockPassenger`/`suspend`; telas "Segurança › Casos" | Vega → Lyra | A1 | Não | M |
 | **A3** | Contenção em uso: verificação na cotação (serviço **e** gatilho) e no despacho; rotas de regras com step-up; tela de regras; AF5–AF7, AF10 | Cronos → Vega → Lyra | A2 | Ligar em produção: **sim** (texto + AD-06) | M |
 | **A4** | Calibração: 30 dias de sinais na operação real; o dono põe limiares e decide se liga alguma contenção | dono | A1 em produção | — | — |
 | **A5** | Sinais de pagamento e conluio com dinheiro | plano do M6 | A3 + M6 | — | M |
-| **L0** | Migração das quatro tabelas `privacy_*`; prazos semeados provisórios; máquina de estados com gatilho; registrar pedido de e-mail; lista e detalhe; alerta diário de prazo; LG7–LG9 | Cronos → Vega → Lyra | — | Não | M |
+| **L0** 🟡 | Migração das quatro tabelas `privacy_*`; prazos semeados provisórios; máquina de estados com gatilho; registrar pedido de e-mail; lista e detalhe; alerta diário de prazo; LG7–LG9 | Cronos → Vega → Lyra | — | Não | M |
 | **L1** | Busca de sujeito, vínculo, verificação por código (`purpose` novo) e manual | Vega → Lyra | L0 | Não | P |
 | **L2** | Pacote de dados + link de uso único + rota pública; LG4, LG5 | Vega → Lyra | L1 | Conteúdo final: confirmar | M |
 | **L3** | Correção de nome e telefone; LG6 | Vega → Lyra | L1 | Não | P |
@@ -461,6 +461,14 @@ depois da outra, nunca em paralelo** (a cópia da função é a base da prova de
 | **L5** | Expurgo parametrizado de pedidos, eventos, sinais e casos | Vega | L0, A1 | **Sim**, para ligar (JU-12/14/18/19/27) | P |
 | **L6** | Pedido pelo app (P14) e "meus pedidos" | Vega → Lyra | L0 + apps falando com a API | Não | M |
 | **L7** | Art. 20: pedido `automated_review` liga ao caso e sobe a prioridade | Vega → Lyra | A3, L0 | Texto: sim | P |
+
+> **Andamento em 04/12/2026.** ✅ **A0 pronta e no ar** (migração 0049; o CHECK confere o nome da
+> constraint no teste, não só o SQLSTATE; os seis testes passaram a usar `blockAccountForTest`, sem
+> afrouxar a regra). 🟡 **L0 pela metade**: a migração 0050 (as quatro tabelas, prazos provisórios,
+> máquina de estados por gatilho, trilha append-only em duas camadas, GRANT por coluna) está no ar em
+> `2c278d8`, com a suíte inteira da API em 1055/1055 contra Postgres de verdade. Falta a parte de
+> servidor (registrar pedido por e-mail, lista, detalhe, alerta diário) e as telas. A conferência do
+> Órion sobre a A0 ainda não foi feita.
 
 **Caminho mais curto para valor:** A0 (pequeno, sozinho, fecha um item do Órion) e L0 em paralelo; depois A1 e L1.
 Com A2 + L4 prontos o painel já tem fila de casos e atende exclusão de quem perdeu o acesso — sem esperar parecer.
