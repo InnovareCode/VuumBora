@@ -92,13 +92,25 @@ export type BlockOutcome =
 
 /** Já bloqueado: devolve o bloqueio ORIGINAL, sem gravar de novo (nem tentar cancelar corrida outra vez — já não há nenhuma não terminal). */
 export async function blockPassenger(pool: Pool, passengerId: string, reason: string, actor: ModerationActor, idempotencyKey: string, log: FastifyBaseLogger): Promise<BlockOutcome> {
-  return attempt<BlockOutcome>(pool, async (client) => {
+  return inTransaction(pool, (client) => blockPassengerWithClient(client, passengerId, reason, actor, idempotencyKey, log));
+}
+
+/**
+ * O MESMO bloqueio, mas no `client` de uma transação que o CHAMADOR já abriu — para `risk-case-service.ts`
+ * (A2, `docs/arquitetura-antifraude-e-fila-lgpd.md` §A6: "chama o mesmo blockPassenger da 0048 na MESMA
+ * transação") conseguir resolver o caso e bloquear a conta atomicamente. `blockPassenger` acima é só este
+ * corpo dentro da transação própria que a rota `/passengers/:id/block` já esperava. Nunca lança (early
+ * exit é sempre um `return`, nunca um `throw`): os dois pontos de saída cedo (não encontrado, próprio
+ * cadastro) acontecem ANTES de qualquer escrita, então terminar a transação do chamador neles é seguro.
+ */
+export async function blockPassengerWithClient(client: PoolClient, passengerId: string, reason: string, actor: ModerationActor, idempotencyKey: string, log: FastifyBaseLogger): Promise<BlockOutcome> {
+  {
     const account = await lockPassengerAccount(client, passengerId);
-    if (!account || account.status === 'deleted') throw new Abort<BlockOutcome>({ kind: 'not_found' });
+    if (!account || account.status === 'deleted') return { kind: 'not_found' };
     if (account.status === 'blocked') {
       return { kind: 'ok', block: { passengerId, status: 'blocked', blockedAt: iso(account.blockedAt!) } };
     }
-    if (await isSamePassengerEmail(client, actor.adminId, account.email)) throw new Abort<BlockOutcome>({ kind: 'own_registration' });
+    if (await isSamePassengerEmail(client, actor.adminId, account.email)) return { kind: 'own_registration' };
 
     const blockedAt = await blockPassengerAccount(client, passengerId, actor.adminId, reason);
     await revokeSessionsForBlock(client, passengerId);
@@ -135,7 +147,7 @@ export async function blockPassenger(pool: Pool, passengerId: string, reason: st
       before: { status: activeTrip.status }, after: { status: 'cancelled', passengerId, reason: AUTO_CANCEL_REASON }, ipAddress: actor.ipAddress,
     });
     return { kind: 'ok', block: { passengerId, status: 'blocked', blockedAt: iso(blockedAt), cancelledTripId: activeTrip.id } };
-  });
+  }
 }
 
 export type UnblockOutcome =

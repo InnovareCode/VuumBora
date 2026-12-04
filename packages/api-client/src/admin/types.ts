@@ -655,4 +655,161 @@ export const ADMIN_PRIVACY_ERRORS = {
   unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
 } as const satisfies ErrorCatalog;
 
+// ------------------------------------------------------------------ casos do antifraude (fase A2, `docs/arquitetura-antifraude-e-fila-lgpd.md` §A2/§A6)
+
+/** Quem vê e decide a fila de casos do antifraude (§A6). Abrir caso à mão, assumir e regras com step-up são A3. */
+export const RISK_CASE_ROLES: readonly AdminRole[] = ['dono', 'operacao'];
+
+export function canManageRiskCases(role: AdminRole | null | undefined): boolean {
+  return !!role && RISK_CASE_ROLES.includes(role);
+}
+
+export type RiskCaseStatus = 'open' | 'in_review' | 'resolved';
+export type RiskCasePriority = 'normal' | 'high';
+export type RiskSubjectKind = 'passenger' | 'driver';
+
+/** Espelha `risk_cases_resolution_valid` (0051). */
+export type RiskCaseResolution = 'dismissed' | 'warned' | 'blocked' | 'suspended' | 'hold_released';
+
+/** `GET /v1/admin/risk/cases?status&priority&subjectKind&cursor&limit`. */
+export interface RiskCaseQueueInput {
+  readonly status?: RiskCaseStatus;
+  readonly priority?: RiskCasePriority;
+  readonly subjectKind?: RiskSubjectKind;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+/** Sem e-mail nem nome na lista (mesmo padrão de `PrivacyRequestQueueItem`) — só o detalhe mostra. */
+export interface RiskCaseQueueItem {
+  readonly id: string;
+  readonly subjectAccountId: string;
+  readonly subjectKind: RiskSubjectKind;
+  readonly status: RiskCaseStatus;
+  readonly priority: RiskCasePriority;
+  readonly openedAt: string;
+  readonly lastSignalAt: string | null;
+  readonly signalCount: number;
+  readonly resolvedAt: string | null;
+  readonly resolution: RiskCaseResolution | null;
+}
+
+export interface RiskCaseSubject {
+  readonly id: string;
+  readonly publicId: string;
+  readonly accountType: RiskSubjectKind;
+  readonly status: string;
+  readonly email: string;
+  readonly fullName: string;
+  readonly phone: string | null;
+  readonly blockedAt: string | null;
+  readonly driverStatus: string | null;
+  readonly suspendedAt: string | null;
+}
+
+/** Uma observação de regra sobre o sujeito (§A4) — `evidence` só leva números e UUIDs, nunca texto livre. */
+export interface RiskCaseSignal {
+  readonly id: string;
+  readonly ruleCode: string;
+  readonly windowStart: string;
+  readonly windowEnd: string;
+  readonly observedValue: number;
+  readonly thresholdApplied: number;
+  readonly evidence: Readonly<Record<string, unknown>>;
+  readonly createdAt: string;
+}
+
+/** A contenção automática do caso (§A3/§A4) — criá-la/liberá-la isoladamente é A3; aqui só aparece no detalhe. */
+export interface RiskCaseHold {
+  readonly id: string;
+  readonly kind: 'no_new_trips' | 'no_new_offers';
+  readonly ruleCode: string;
+  readonly startsAt: string;
+  readonly expiresAt: string;
+  readonly releasedAt: string | null;
+  readonly releaseReason: 'expired' | 'cleared' | 'converted' | null;
+}
+
+/** `GET /v1/admin/risk/cases/:id` — sujeito resumido, sinais e contenções (§A6). */
+export interface RiskCaseDetail {
+  readonly id: string;
+  readonly subjectAccountId: string;
+  readonly subjectKind: RiskSubjectKind;
+  readonly status: RiskCaseStatus;
+  readonly priority: RiskCasePriority;
+  readonly openedAt: string;
+  readonly openedBy: string | null;
+  readonly assignedTo: string | null;
+  readonly lastSignalAt: string | null;
+  readonly signalCount: number;
+  readonly resolvedAt: string | null;
+  readonly resolvedBy: string | null;
+  readonly resolution: RiskCaseResolution | null;
+  readonly resolutionNote: string | null;
+  readonly version: number;
+  /** `null` quando a conta do sujeito já não existe mais (ex.: excluída pela LGPD depois do caso aberto). */
+  readonly subject: RiskCaseSubject | null;
+  readonly signals: readonly RiskCaseSignal[];
+  readonly holds: readonly RiskCaseHold[];
+}
+
+/**
+ * `POST /v1/admin/risk/cases/:id/resolve` — `blocked` só serve a sujeito `passenger`, `suspended` só a
+ * `driver` (`409 resolution_not_applicable` fora disso); `expectedVersion` é concorrência otimista
+ * (`409 case_conflict` se alguém resolveu/alterou o caso antes).
+ */
+export interface ResolveRiskCaseInput {
+  readonly resolution: RiskCaseResolution;
+  /** 10 a 500 caracteres — também é o motivo do bloqueio/suspensão quando a resolução aciona um dos dois. */
+  readonly note: string;
+  readonly expectedVersion: number;
+}
+
+export interface ResolveRiskCaseResult {
+  readonly id: string;
+  readonly status: 'resolved';
+  readonly resolution: RiskCaseResolution;
+  readonly resolvedAt: string;
+  readonly version: number;
+}
+
+/**
+ * Fase A2: listar a fila, o detalhe e resolver. `Idempotency-Key` É exigido em `resolve` (mutação de caso,
+ * padrão de `admin-passenger-route.ts`) — SEM step-up (decisão de caso, não de configuração, §A6). Abrir
+ * caso à mão, assumir e regras com limiar/step-up (A3) ainda não têm porta.
+ */
+export interface AdminRiskPort {
+  /** `400 invalid_query` · `400 invalid_cursor`. */
+  cases(input?: RiskCaseQueueInput): Promise<Result<CursorPage<RiskCaseQueueItem>>>;
+  /** `404 not_found`. Cada chamada é uma visualização auditada (`risk_case.viewed`). */
+  caseDetail(caseId: string): Promise<Result<RiskCaseDetail>>;
+  /**
+   * `403 own_registration` · `409 case_already_resolved` · `409 case_conflict` ·
+   * `409 resolution_not_applicable` · `403 driver_suspend_role_required` (o gatilho `drivers_suspender_role`
+   * do banco só aceita `suspended_by` de `dono`/`revisor_documentos` — `operacao` nunca consegue `suspended`,
+   * mesmo tendo acesso à rota).
+   */
+  resolveCase(caseId: string, input: ResolveRiskCaseInput, idempotencyKey: string): Promise<Result<ResolveRiskCaseResult>>;
+}
+
+/** Catálogo FECHADO dos `code` dos casos do antifraude (fase A2). */
+export const ADMIN_RISK_ERRORS = {
+  invalid_query: { status: 400, message: 'Parâmetros de filtro inválidos.' },
+  invalid_cursor: { status: 400, message: 'Cursor de paginação inválido.' },
+  validation_failed: { status: 400, message: 'Dados inválidos. Informe resolução, nota (10 a 500 caracteres) e a versão esperada.', field: 'note' },
+  idempotency_key_required: { status: 400, message: 'Informe o cabeçalho Idempotency-Key.' },
+  unauthorized: { status: 401, message: 'Sessão expirada.' },
+  forbidden: { status: 403, message: 'Seu papel não tem acesso a este recurso.' },
+  csrf_token_invalid: { status: 403, message: 'Token CSRF ausente ou inválido.' },
+  own_registration: { status: 403, message: 'Ninguém decide sobre o próprio cadastro.' },
+  driver_suspend_role_required: { status: 403, message: 'Só revisor_documentos ou dono podem suspender motorista.' },
+  not_found: { status: 404, message: 'Caso não encontrado.' },
+  case_already_resolved: { status: 409, message: 'Este caso já foi resolvido.' },
+  case_conflict: { status: 409, message: 'Outra pessoa já alterou este caso. Recarregue e tente novamente.' },
+  resolution_not_applicable: { status: 409, message: 'Esta resolução não se aplica ao tipo de sujeito deste caso.' },
+  unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
+} as const satisfies ErrorCatalog;
+
+export type AdminRiskErrorCode = keyof typeof ADMIN_RISK_ERRORS;
+
 export type AdminPrivacyErrorCode = keyof typeof ADMIN_PRIVACY_ERRORS;

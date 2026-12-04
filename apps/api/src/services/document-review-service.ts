@@ -311,20 +311,28 @@ export type SuspendOutcome =
 
 /** Já suspenso: devolve a suspensão ORIGINAL, sem gravar de novo. O motivo (texto livre) fica só na linha, não na trilha. */
 export async function suspend(pool: Pool, driverId: string, reason: string, actor: AdminActor, idempotencyKey: string): Promise<SuspendOutcome> {
-  return attempt<SuspendOutcome>(pool, async (client) => {
-    const driver = await repo.lockDriverState(client, driverId);
-    if (!driver || driver.status === 'deleted') throw new Abort<SuspendOutcome>({ kind: 'not_found' });
-    if (driver.status === 'suspended' && driver.suspendedAt) {
-      return { kind: 'ok', suspension: { driverId, status: 'suspended', suspendedAt: iso(driver.suspendedAt) } };
-    }
-    if (await repo.isSameEmail(client, actor.adminId, driver.email)) throw new Abort<SuspendOutcome>({ kind: 'own_registration' });
-    const suspendedAt = await repo.suspendDriver(client, driverId, actor.adminId, reason);
-    await insertAuditLog(client, {
-      adminId: actor.adminId, action: 'driver.suspended', targetType: 'driver', targetId: driverId,
-      before: { status: driver.status }, after: { status: 'suspended', reasonLength: reason.length, idempotencyKey }, ipAddress: actor.ipAddress,
-    });
-    return { kind: 'ok', suspension: { driverId, status: 'suspended', suspendedAt: iso(suspendedAt) } };
+  return inTransaction(pool, (client) => suspendWithClient(client, driverId, reason, actor, idempotencyKey));
+}
+
+/**
+ * A MESMA suspensão, mas no `client` de uma transação que o CHAMADOR já abriu — para `risk-case-service.ts`
+ * (A2, `docs/arquitetura-antifraude-e-fila-lgpd.md` §A6: "chama o suspend existente, com suspension_case_id")
+ * resolver o caso e suspender o motorista atomicamente. Nunca lança: os dois pontos de saída cedo (não
+ * encontrado, próprio cadastro) acontecem ANTES de qualquer escrita.
+ */
+export async function suspendWithClient(client: PoolClient, driverId: string, reason: string, actor: AdminActor, idempotencyKey: string): Promise<SuspendOutcome> {
+  const driver = await repo.lockDriverState(client, driverId);
+  if (!driver || driver.status === 'deleted') return { kind: 'not_found' };
+  if (driver.status === 'suspended' && driver.suspendedAt) {
+    return { kind: 'ok', suspension: { driverId, status: 'suspended', suspendedAt: iso(driver.suspendedAt) } };
+  }
+  if (await repo.isSameEmail(client, actor.adminId, driver.email)) return { kind: 'own_registration' };
+  const suspendedAt = await repo.suspendDriver(client, driverId, actor.adminId, reason);
+  await insertAuditLog(client, {
+    adminId: actor.adminId, action: 'driver.suspended', targetType: 'driver', targetId: driverId,
+    before: { status: driver.status }, after: { status: 'suspended', reasonLength: reason.length, idempotencyKey }, ipAddress: actor.ipAddress,
   });
+  return { kind: 'ok', suspension: { driverId, status: 'suspended', suspendedAt: iso(suspendedAt) } };
 }
 
 export type ReinstateOutcome =
