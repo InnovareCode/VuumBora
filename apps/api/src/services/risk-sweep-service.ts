@@ -6,9 +6,13 @@
  * fique habilitada sem os dois, e aqui a consulta nunca embute um limiar de negócio: todo `threshold`/
  * `window_hours` vem da linha, nunca de uma constante no código (R2 do documento — o repositório é público).
  *
- * NENHUMA CONTENÇÃO AUTOMÁTICA NESTA FATIA: mesmo que uma regra tenha `action = 'hold'` (não alcançável ainda
- * — a 0051 não semeia nenhuma assim, e a rota que ligaria é da A3), esta varredura trata `hold` exatamente
- * como `case` — abre/alimenta o caso humano e NUNCA grava `risk_holds`. Criar a contenção de verdade é A3.
+ * A3 (`docs/arquitetura-antifraude-e-fila-lgpd.md` §A3): quando `action = 'hold'`, além de abrir/alimentar o
+ * caso (como `case`), a varredura GRAVA `risk_holds` — só se o sujeito ainda não tiver uma contenção VIGENTE
+ * do mesmo `kind` (nunca acumula uma por tique do trabalhador). `kind` deriva de `subjectKind`
+ * ('passenger'→'no_new_trips', 'driver'→'no_new_offers'); `expires_at` é `now() + hold_hours` (sempre
+ * presente quando `action='hold'` — `risk_rules_hold_requires_duration`, 0051, garante isso no banco). Quem
+ * de fato FAZ a contenção valer (cotação recusar, despacho não oferecer) são os gatilhos/checagens da
+ * migração 0053 — esta varredura só cria a linha.
  *
  * Janela idempotente (AF1): `window_start`/`window_end` não são "agora menos N horas" (mudaria a cada
  * execução e duplicaria sinal a cada tique do trabalhador) — são uma JANELA FIXA ("tumbling window") de
@@ -27,15 +31,13 @@
  */
 import type { Pool, PoolClient } from 'pg';
 import { isUuid } from '../domain/driver-onboarding.js';
+// A3: o catálogo de códigos virou domínio (`domain/risk-rule.ts`), reaproveitado pela rota de regras —
+// reexportado aqui para não quebrar quem já importava daqui (nenhum consumidor hoje, conferido por grep).
+import { RISK_RULE_CODES, type RiskRuleCode } from '../domain/risk-rule.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 
-export const RISK_RULE_CODES = [
-  'ACC_MULTI_REGISTER_IP', 'ACC_SHARED_INSTALLATION', 'ACC_TOKEN_REUSE', 'ACC_LOGIN_FAILURE_SPREAD',
-  'PAX_CANCEL_AFTER_ACCEPT', 'PAX_QUOTE_FLOOD', 'PAX_RATING_ABUSE', 'DRV_CANCEL_AFTER_ACCEPT',
-  'DRV_PICKUP_CODE_EXHAUSTED', 'DRV_DISTANCE_MISMATCH', 'PAIR_REPEATED_SHORT_TRIPS', 'DRV_SAFETY_ALERTS',
-  'APP_SHARED_PHONE', 'VEH_PLATE_REUSED',
-] as const;
-export type RiskRuleCode = (typeof RISK_RULE_CODES)[number];
+export { RISK_RULE_CODES };
+export type { RiskRuleCode };
 
 export interface RiskSweepLog {
   info(obj: Record<string, unknown>): void;
@@ -58,8 +60,14 @@ export interface RiskSweepReport {
   readonly signalsCreated: number;
   readonly casesOpened: number;
   readonly casesUpdated: number;
+  readonly holdsCreated: number;
   readonly evidenceRejected: number;
   readonly ruleFailures: number;
+}
+
+/** A3 (§A4): kind da contenção a partir do tipo do sujeito — o único mapeamento que existe no documento. */
+function holdKindFor(subjectKind: 'passenger' | 'driver'): 'no_new_trips' | 'no_new_offers' {
+  return subjectKind === 'passenger' ? 'no_new_trips' : 'no_new_offers';
 }
 
 const LOCK_KEY = 'vuumbora:risk-sweep';
@@ -423,6 +431,8 @@ interface RuleRow {
   readonly action: 'signal' | 'case' | 'hold';
   readonly threshold: number;
   readonly window_hours: number;
+  /** Só NOT NULL quando `action='hold'` (`risk_rules_hold_requires_duration`, 0051) — NULL em signal/case. */
+  readonly hold_hours: number | null;
 }
 
 /** Janela fixa ("tumbling window") alinhada à época — AF1: rodar de novo na mesma janela cai no mesmo `window_start`. */
@@ -441,7 +451,7 @@ export async function runRiskSweep(deps: RiskSweepDeps, options: RiskSweepOption
   const now = options.now ?? new Date();
   const client = await deps.pool.connect();
   let locked = false;
-  const zero: RiskSweepReport = { ran: false, rulesEvaluated: 0, signalsCreated: 0, casesOpened: 0, casesUpdated: 0, evidenceRejected: 0, ruleFailures: 0 };
+  const zero: RiskSweepReport = { ran: false, rulesEvaluated: 0, signalsCreated: 0, casesOpened: 0, casesUpdated: 0, holdsCreated: 0, evidenceRejected: 0, ruleFailures: 0 };
   try {
     // Duas execuções ao mesmo tempo (tique do trabalhador + rodada manual) nunca varrem juntas (AF2).
     locked = (await client.query<{ ok: boolean }>(`SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS ok`, [LOCK_KEY])).rows[0]!.ok;
@@ -451,12 +461,13 @@ export async function runRiskSweep(deps: RiskSweepDeps, options: RiskSweepOption
     }
 
     const enabledRules = (
-      await client.query<RuleRow>(`SELECT code, action, threshold, window_hours FROM risk_rules WHERE enabled`)
+      await client.query<RuleRow>(`SELECT code, action, threshold, window_hours, hold_hours FROM risk_rules WHERE enabled`)
     ).rows;
 
     let signalsCreated = 0;
     let casesOpened = 0;
     let casesUpdated = 0;
+    let holdsCreated = 0;
     let evidenceRejected = 0;
     let ruleFailures = 0;
 
@@ -530,10 +541,37 @@ export async function runRiskSweep(deps: RiskSweepDeps, options: RiskSweepOption
         if (caseId) {
           await client.query(`UPDATE risk_signals SET case_id = $2 WHERE id = $1`, [signalId, caseId]);
         }
+
+        // A3: `action='hold'` também grava a contenção — só se o sujeito ainda não tiver uma VIGENTE do
+        // mesmo `kind` (nunca acumula uma por tique do trabalhador rodando com a regra ligada há dias).
+        if (caseId && rule.action === 'hold') {
+          const kind = holdKindFor(observation.subjectKind);
+          const active = await client.query<{ exists: boolean }>(
+            `SELECT EXISTS (
+               SELECT 1 FROM risk_holds
+                WHERE subject_account_id = $1 AND kind = $2 AND released_at IS NULL AND expires_at > $3
+             ) AS exists`,
+            [observation.subjectAccountId, kind, now],
+          );
+          if (!active.rows[0]!.exists) {
+            // hold_hours NUNCA nulo aqui: risk_rules_hold_requires_duration (0051) garante isso para toda
+            // linha com action='hold'.
+            // Cast explícito em TODAS as aparições de $5/$6 (lição registrada: Postgres herda, para a
+            // segunda aparição do MESMO parâmetro posicional, o tipo decidido pela primeira — sem o cast
+            // aqui, `$5 + (...)::interval` força `$5` a um tipo que a coluna `starts_at` (timestamptz)
+            // recusa, 42P08).
+            await client.query(
+              `INSERT INTO risk_holds (case_id, subject_account_id, kind, rule_code, starts_at, expires_at)
+               VALUES ($1, $2, $3, $4, $5::timestamptz, $5::timestamptz + ($6::int || ' hours')::interval)`,
+              [caseId, observation.subjectAccountId, kind, rule.code, now, rule.hold_hours],
+            );
+            holdsCreated += 1;
+          }
+        }
       }
     }
 
-    const report: RiskSweepReport = { ran: true, rulesEvaluated: enabledRules.length, signalsCreated, casesOpened, casesUpdated, evidenceRejected, ruleFailures };
+    const report: RiskSweepReport = { ran: true, rulesEvaluated: enabledRules.length, signalsCreated, casesOpened, casesUpdated, holdsCreated, evidenceRejected, ruleFailures };
     deps.log.info({ event: 'risk_sweep_done', ...report });
     return report;
   } finally {

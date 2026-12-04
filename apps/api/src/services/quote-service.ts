@@ -14,10 +14,16 @@
  * Cotação do passageiro (M4, fatia G4; N8 e N9 do `docs/plano-m3-m4.md`; D-06 do dono: preço fechado).
  *
  * `POST /v1/quotes`, na ordem do contrato K0 (`FareQuotePort.createQuotes`):
- *   400 (a rota) → 503 `fare_not_configured` (sem tarifa vigente, ou só a de TESTE com `ALLOW_TEST_FARES` desligada, N8)
+ *   400 (a rota) → 403 `account_under_review` (A3: contenção `no_new_trips` vigente, `risk_holds`) → 503
+ *   `fare_not_configured` (sem tarifa vigente, ou só a de TESTE com `ALLOW_TEST_FARES` desligada, N8)
  *   → 503 `geo_unavailable` (sem token do Mapbox) → 422 `outside_service_area` (origem ou destino, polígono da área ativa)
  *   → 503 `geo_unavailable` (teto diário da Directions, `lib/geo-budget.ts`) → 502 `route_unavailable` (Directions falhou ou
  *   não achou rota) → 422 `route_too_short` (< 300 m).
+ *
+ * `account_under_review` (A3, §A3.5) é checado aqui (camada de SERVIÇO) e TAMBÉM no gatilho
+ * `fare_quotes_guard()` (migração 0053, camada de BANCO) — defesa em profundidade: o gatilho recusaria
+ * mesmo que este serviço esquecesse de checar, mas checar aqui primeiro evita gastar a Directions (custo
+ * de API externa) com uma cotação que o banco ia recusar de qualquer forma.
  *
  * Preço: `computeFare` (G2) sobre a distância e a duração da Directions ARREDONDADAS À VISTA para metro e segundo inteiros —
  * os mesmos inteiros gravados em `fare_quotes`, com os quais a auditoria refaz a conta e chega no mesmo centavo. Dinâmica 1
@@ -43,6 +49,7 @@ import type { GeoConfig } from '../lib/geo-config.js';
 import { GeoProviderError, type GeoProvider } from '../lib/mapbox.js';
 import { signQuote } from '../lib/quote-signature.js';
 import { databaseNow, findQuote, insertQuotes, loadCurrentFare, type CurrentFare, type QuoteRow } from '../repositories/geo-repository.js';
+import { hasActiveHold } from '../repositories/risk-case-repository.js';
 import { GEO_CITY_CODE, type GeoService } from './geo-service.js';
 
 /** Limites do CHECK `fare_quotes_route_range` da 0026: rota maior é resposta estranha da Directions. */
@@ -85,7 +92,9 @@ export interface QuotedRoute {
 
 export type CreateQuotesOutcome =
   | { readonly kind: 'ok'; readonly route: QuotedRoute; readonly quotes: readonly IssuedQuote[] }
-  | { readonly kind: 'fare_not_configured' | 'geo_unavailable' | 'outside_service_area' | 'route_unavailable' | 'route_too_short' | 'unavailable' };
+  | { readonly kind: 'fare_not_configured' | 'geo_unavailable' | 'outside_service_area' | 'route_unavailable' | 'route_too_short' | 'unavailable' }
+  /** A3: contenção `no_new_trips` vigente (`risk_holds`) — texto nunca diz qual regra disparou (§A6). */
+  | { readonly kind: 'account_under_review' };
 
 export type GetQuoteOutcome = { readonly kind: 'ok'; readonly quote: IssuedQuote } | { readonly kind: 'not_found' | 'quote_expired' };
 
@@ -184,6 +193,8 @@ export function createQuoteService(deps: QuoteServiceDeps): QuoteService {
   }
 
   async function createQuotes(accountId: string, input: CreateQuotesInput): Promise<CreateQuotesOutcome> {
+    // A3: antes de qualquer trabalho (inclusive o caro, a Directions), a conta não pode estar contida.
+    if (await hasActiveHold(deps.pool, accountId, 'no_new_trips')) return { kind: 'account_under_review' };
     let fare = await loadCurrentFare(deps.pool, GEO_CITY_CODE);
     if (!quotable(fare)) return { kind: 'fare_not_configured' };
     const provider = deps.provider;

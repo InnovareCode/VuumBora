@@ -344,7 +344,7 @@ function settledOutcome(status: repo.StoredDocumentStatus): SubmitOutcome | null
 
 export type AvailabilityOutcome =
   | { readonly kind: 'ok'; readonly phase: 'online' | 'offline' }
-  | { readonly kind: 'driver_not_approved' | 'document_expired' };
+  | { readonly kind: 'driver_not_approved' | 'document_expired' | 'under_review' };
 
 /**
  * Só a REGRA no M3 (o estado online e o despacho são do M5). Desligar sempre funciona (R7). Ligar consulta

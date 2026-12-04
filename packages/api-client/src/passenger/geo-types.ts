@@ -143,7 +143,9 @@ export interface FareQuotePort {
 /**
  * Catálogo FECHADO dos `code` de geografia e cotação. Fora dele, o servidor também responde (G3/G4, ainda não entraram aqui
  * para não quebrar o `Record` exaustivo de `apps/passenger/src/geo/geoProblems.ts`; a tela trata pelo `kind`):
- * `403 not_passenger_account` (conta de motorista cotando) e `503 unavailable` (falha interna, como em toda rota).
+ * `403 not_passenger_account` (conta de motorista cotando), `403 account_under_review` (A3 do antifraude: contenção
+ * `no_new_trips` vigente — texto do servidor "Sua conta está em análise. Fale com contato@vuumbora.com.br", nunca diz
+ * qual regra disparou, §A6) e `503 unavailable` (falha interna, como em toda rota).
  * `geo_unavailable` vem 502 (o Mapbox falhou) ou 503 (servidor sem token): o `kind` é `unavailable` nos dois.
  */
 export const GEO_QUOTE_ERRORS = {

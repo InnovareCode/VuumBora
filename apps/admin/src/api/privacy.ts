@@ -6,6 +6,8 @@ import {
   PRIVACY_QUEUE_ROLES,
   PRIVACY_REQUEST_TYPES,
   type ConfirmPrivacyIdentityInput,
+  type CorrectPrivacySubjectInput,
+  type CorrectPrivacySubjectResult,
   type CreatePrivacyRequestInput,
   type LinkPrivacySubjectInput,
   type PrivacyRequestDetail,
@@ -24,6 +26,7 @@ import {
   type PrivacySubjectWaitlistMatch,
 } from './privacyTypes';
 import {
+  parseCorrectPrivacySubjectResult,
   parsePrivacyIdentityEmailSent,
   parsePrivacyRequestDetail,
   parsePrivacyRequestQueueItem,
@@ -58,6 +61,13 @@ export interface PrivacyPort {
    * `privacy_identity_code_locked` · `400 invalid_body`.
    */
   confirmIdentity(requestId: string, input: ConfirmPrivacyIdentityInput): Promise<Result<PrivacyRequestDetail>>;
+  /**
+   * `POST .../fulfil/correction` (fase L3, só `dono`, `canExecutePrivacyRequest`). `404 not_found` ·
+   * `409 request_closed`/`subject_not_linked`/`identity_not_verified`/`type_not_applicable` ·
+   * `403 forbidden`/`csrf_token_invalid` · `400 invalid_body`/`idempotency_key_required` ·
+   * `503 unavailable`.
+   */
+  correctSubject(requestId: string, input: CorrectPrivacySubjectInput, idempotencyKey: string): Promise<Result<CorrectPrivacySubjectResult>>;
 }
 
 const FIELD_BY_CODE: Readonly<Record<string, string>> = {
@@ -127,6 +137,16 @@ export function createHttpPrivacyAdapter(baseUrl: string): PrivacyPort {
       const result = await request<unknown>({ path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/identity/confirm`, method: 'POST', body, fieldByCode: FIELD_BY_CODE });
       return finish(result, parsePrivacyRequestDetail);
     },
+    async correctSubject(requestId, input, idempotencyKey) {
+      const result = await request<unknown>({
+        path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/fulfil/correction`,
+        method: 'POST',
+        body: { ...(input.fullName !== undefined ? { fullName: input.fullName } : {}), ...(input.phone !== undefined ? { phone: input.phone } : {}) },
+        idempotencyKey,
+        fieldByCode: FIELD_BY_CODE,
+      });
+      return finish(result, parseCorrectPrivacySubjectResult);
+    },
   };
 }
 
@@ -154,6 +174,8 @@ const IDENTITY_NOTE_MAX = 500;
 const EMAIL_CODE_MAX_ATTEMPTS = 5;
 /** TTL do código de verificação — mesma ordem de grandeza da config real (`AUTH_EMAIL_CODE_TTL_SECONDS`). */
 const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
+/** Mesma régua de `fullName` da conta (`accounts.full_name`, ver `driver-onboarding.ts`/`privacy-request-service.ts`). */
+const CORRECTION_FULL_NAME_MAX = 120;
 /** §B7: no máximo 3 códigos por PEDIDO por dia. */
 const IDENTITY_CODE_DAILY_LIMIT = 3;
 
@@ -436,6 +458,42 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
       };
       requests[index] = updated;
       return { ok: true, data: { ...updated, dueStatus: dueStatusOf(updated.dueAt, nowMs, updated.status) }, origin: 'mock' };
+    },
+
+    async correctSubject(requestId, input, idempotencyKey) {
+      // Só `dono` (LG-D2) — checado SEMPRE, independente de `denied()` (que decide acesso à FILA, não à
+      // execução): mesma regra do serviço real, onde o papel é checado na ROTA (`requireAdminRole('dono')`).
+      if (options.role() !== 'dono') return { ok: false, error: FORBIDDEN };
+      if (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length === 0) {
+        return { ok: false, error: { kind: 'unknown', message: 'Informe o cabeçalho Idempotency-Key.' } };
+      }
+      if (input.fullName === undefined && input.phone === undefined) return { ok: false, error: INVALID_BODY };
+      if (input.fullName !== undefined && (typeof input.fullName !== 'string' || input.fullName.trim().length < 1 || input.fullName.trim().length > CORRECTION_FULL_NAME_MAX)) {
+        return { ok: false, error: INVALID_BODY };
+      }
+
+      const index = requests.findIndex((candidate) => candidate.id === requestId);
+      if (index === -1) return { ok: false, error: NOT_FOUND };
+      const found = requests[index]!;
+      if (TERMINAL_STATUSES.includes(found.status)) return { ok: false, error: { kind: 'conflict', reason: 'request_closed' } };
+      if (found.subjectKind === 'unidentified') return { ok: false, error: { kind: 'conflict', reason: 'subject_not_linked' } };
+      if (found.identityStatus !== 'verified') return { ok: false, error: { kind: 'conflict', reason: 'identity_not_verified' } };
+      if (found.subjectKind !== 'account') return { ok: false, error: { kind: 'conflict', reason: 'type_not_applicable' } };
+
+      // Este mock não modela uma CONTA de verdade (só `PrivacyRequestDetail`) — sem valor atual para
+      // comparar, `fields` reflete os campos ENVIADOS, não os que de fato mudariam numa conta real (mesmo
+      // simplificação deliberada do mock do pacote, ver `project_l0_fila_lgpd_painel`/L3 no admin).
+      const fields: CorrectPrivacySubjectResult['fields'] = [
+        ...(input.fullName !== undefined ? (['fullName'] as const) : []),
+        ...(input.phone !== undefined ? (['phone'] as const) : []),
+      ];
+      if (fields.length === 0) return { ok: true, data: { fields: [] }, origin: 'mock' };
+      const nowMs = now();
+      requests[index] = {
+        ...found,
+        events: [...found.events, { kind: 'corrected', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
+      };
+      return { ok: true, data: { fields }, origin: 'mock' };
     },
   };
 }

@@ -9,8 +9,13 @@
  * Limites = os CHECKs da 0050: `requester_email` 3..254 com `@` (mesma forma do `emailSchema` usado em
  * `domain/auth.ts`/`waitlist-route.ts`, sem depender do zod aqui para não introduzir uma dependência nova
  * neste arquivo), `description` até 2000, `deadline_days_applied` 1..90.
+ *
+ * Fase L3 (`POST .../fulfil/correction`, §B2/§B7): `parseCorrectionBody` — `fullName` usa o MESMO limite de
+ * `accounts_full_name_len` (0010, 1..120); `phone` reaproveita `normalizeBrazilianPhone` (`domain/phone.ts`,
+ * mesma normalização do cadastro) — `null`/`""` limpa o telefone.
  */
 import { hasControlCharacter, isCalendarDate, isUuid } from './driver-onboarding.js';
+import { normalizeBrazilianPhone } from './phone.js';
 
 export const PRIVACY_REQUEST_TYPES = [
   'confirmation', 'access', 'portability', 'correction', 'deletion', 'sharing_info',
@@ -209,4 +214,59 @@ export function parseConfirmIdentityBody(body: unknown): ConfirmIdentityInput | 
   if (method !== undefined && method !== 'email_code') return null;
   if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return null;
   return { method: 'email_code', code, expectedVersion };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fase L3: corrigir nome/telefone do sujeito vinculado (§B2/§B7, LG6).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Mesmo CHECK `accounts_full_name_len` (0010). */
+export const CORRECTION_FULL_NAME_MAX = 120;
+
+/** Duplicado de propósito em cada domínio que precisa (mesma convenção de `domain/passenger-moderation.ts`,
+ * `domain/document-review.ts`, `domain/admin-fare.ts`): nunca um módulo compartilhado só para isto. */
+export const IDEMPOTENCY_KEY_MAX = 200;
+
+export function parseIdempotencyKey(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const key = value.trim();
+  return key.length >= 1 && key.length <= IDEMPOTENCY_KEY_MAX && !hasControlCharacter(key) ? key : null;
+}
+
+export interface CorrectionInput {
+  /** Ausente = não muda. */
+  readonly fullName?: string;
+  /** Ausente = não muda; `null` = limpa o telefone. */
+  readonly phone?: string | null;
+}
+
+/**
+ * `{ fullName?, phone? }` de `POST .../fulfil/correction`. Pelo menos um dos dois campos precisa estar
+ * presente. `phone: null` OU `phone: ""` limpa o telefone (mesma convenção de `normalizeOptionalPhone`,
+ * `domain/auth.ts`); qualquer outro valor de `phone` precisa normalizar como celular brasileiro. `null` =
+ * `400 invalid_body`.
+ */
+export function parseCorrectionBody(body: unknown): CorrectionInput | null {
+  if (!isRecord(body)) return null;
+  const { fullName, phone } = body;
+  if (fullName === undefined && phone === undefined) return null;
+
+  const result: { fullName?: string; phone?: string | null } = {};
+  if (fullName !== undefined) {
+    if (typeof fullName !== 'string') return null;
+    const trimmed = fullName.trim();
+    if (trimmed.length < 1 || trimmed.length > CORRECTION_FULL_NAME_MAX || hasControlCharacter(trimmed)) return null;
+    result.fullName = trimmed;
+  }
+  if (phone !== undefined) {
+    if (phone === null || phone === '') {
+      result.phone = null;
+    } else {
+      if (typeof phone !== 'string') return null;
+      const normalized = normalizeBrazilianPhone(phone);
+      if (!normalized) return null;
+      result.phone = normalized;
+    }
+  }
+  return result;
 }

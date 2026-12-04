@@ -387,6 +387,34 @@ export interface SubjectLookupResult {
  * mais de uma linha de conta é esperado, não um bug. `lower()` dos dois lados: nem `accounts.email`
  * (normalizado no CHECK) precisa, mas `driver_applications`/`waitlist_signups` não têm essa garantia.
  */
+// ---------------------------------------------------------------------------------------------------------------------
+// Fase L3: corrigir nome/telefone da CONTA vinculada (§B2/§B7, LG6). Mesmo padrão de
+// `passenger-moderation-repository.ts#lockPassengerAccount`: trava a linha ANTES de qualquer UPDATE de
+// ciclo de vida, na mesma transação que já travou o pedido (`lockRequestById`).
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface AccountContactForCorrection {
+  readonly id: string;
+  readonly fullName: string;
+  readonly phone: string | null;
+  readonly status: string;
+}
+
+export async function lockAccountContactById(client: PoolClient, id: string): Promise<AccountContactForCorrection | null> {
+  const result = await client.query<{ id: string; full_name: string; phone: string | null; status: string }>(
+    `SELECT id, full_name, phone, status FROM accounts WHERE id = $1 FOR UPDATE`,
+    [id],
+  );
+  const row = result.rows[0];
+  return row ? { id: row.id, fullName: row.full_name, phone: row.phone, status: row.status } : null;
+}
+
+/** Grava os valores FINAIS (já resolvidos pelo serviço — campo não informado mantém o atual). Chamar só
+ * quando ao menos um dos dois difere do que `lockAccountContactById` leu (o serviço decide; aqui é só SQL). */
+export async function updateAccountContact(client: PoolClient, id: string, input: { readonly fullName: string; readonly phone: string | null }): Promise<void> {
+  await client.query(`UPDATE accounts SET full_name = $2, phone = $3 WHERE id = $1`, [id, input.fullName, input.phone]);
+}
+
 export async function subjectLookupByEmail(db: Queryable, email: string): Promise<SubjectLookupResult> {
   const [accounts, driverApplications, waitlistSignups] = await Promise.all([
     db.query<{ id: string; account_type: string; email: string; full_name: string; status: string; created_at: Date }>(

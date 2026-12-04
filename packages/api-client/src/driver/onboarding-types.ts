@@ -154,7 +154,8 @@ export type DriverOnboardingErrorCode = keyof typeof DRIVER_ONBOARDING_ERRORS;
  * Catálogo FECHADO de `PUT /v1/driver/availability` (`DriverJourneyPort.setAvailability`). `consent_outdated` só ao
  * LIGAR (aceite pendente dos Termos; desligar nunca é bloqueado, R7). `driver_not_approved` cobre também conta sem
  * vínculo, suspensa, ou aprovada com pendência que não é documento vencido (ex.: trocou de carro e o CRLV novo não foi
- * aprovado).
+ * aprovado). `under_review` (A3) é a contenção automática do antifraude — também vale só ao LIGAR; se o motorista já
+ * estava online quando a contenção nasceu, o servidor o tira do ar por conta própria (nenhuma chamada do app causa isso).
  */
 export const DRIVER_AVAILABILITY_ERRORS = {
   invalid_body: { status: 400, message: 'Dados inválidos.' },
@@ -163,6 +164,8 @@ export const DRIVER_AVAILABILITY_ERRORS = {
   driver_not_approved: { status: 409, message: 'Seu cadastro ainda não está aprovado para ficar online.' },
   document_expired: { status: 409, message: 'Um documento obrigatório venceu. Envie a versão atualizada para ficar online.' },
   consent_outdated: { status: 409, message: 'Os Termos ou a Política mudaram. Leia a versão atual e aceite de novo.' },
+  /** Fase A3 do antifraude (`docs/arquitetura-antifraude-e-fila-lgpd.md` §A3): contenção `no_new_offers` vigente. */
+  under_review: { status: 409, message: 'Sua conta está em análise. Fale com contato@vuumbora.com.br' },
   /** M5 §9 (acréscimo C5): desligar com uma oferta de corrida pendente é recusado — responda a oferta primeiro. */
   offer_pending: { status: 409, message: 'Você tem uma oferta de corrida esperando resposta. Aceite ou recuse antes de ficar offline.' },
   rate_limited: { status: 429, message: 'Muitas tentativas. Aguarde um pouco.' },

@@ -142,6 +142,95 @@ describe('driver_online_state: online=TRUE sempre re-valida driver_availability_
   });
 });
 
+describe('A3 (antifraude, docs/arquitetura-antifraude-e-fila-lgpd.md §A3): contenção no_new_offers', () => {
+  /** Caso + contenção para o motorista — `ruleCode` precisa existir em `risk_rules` (catálogo fechado). */
+  async function openHold(driverId: string, opts: { startsAt?: string; expiresAt?: string; released?: boolean } = {}): Promise<{ caseId: string; holdId: string }> {
+    const caseId = (
+      await owner.query<{ id: string }>(
+        `INSERT INTO risk_cases (subject_account_id, subject_kind, last_signal_at, signal_count) VALUES ($1, 'driver', now(), 1) RETURNING id`,
+        [driverId],
+      )
+    ).rows[0]!.id;
+    const holdId = (
+      await owner.query<{ id: string }>(
+        `INSERT INTO risk_holds (case_id, subject_account_id, kind, rule_code, starts_at, expires_at, released_at, released_by, release_reason)
+         VALUES ($1, $2, 'no_new_offers', 'DRV_SAFETY_ALERTS', ${opts.startsAt ?? 'now()'}, ${opts.expiresAt ?? "now() + interval '24 hours'"},
+                 ${opts.released ? 'now()' : 'NULL'}, ${opts.released ? '$3' : 'NULL'}, ${opts.released ? "'cleared'" : 'NULL'})
+         RETURNING id`,
+        opts.released ? [caseId, driverId, reviewerId] : [caseId, driverId],
+      )
+    ).rows[0]!.id;
+    return { caseId, holdId };
+  }
+
+  test('driver_availability_blockers() acusa driver_under_review com contenção vigente; tentar ficar online é recusado nas duas camadas', async () => {
+    const { driverId } = await driverWithVehicle('a3-under-review', reviewerId);
+    await openHold(driverId);
+
+    const blockers = (await owner.query<{ blocker: string }>(`SELECT blocker FROM driver_availability_blockers($1)`, [driverId])).rows.map((r) => r.blocker);
+    assert.deepEqual(blockers, ['driver_under_review']);
+
+    // Camada de gatilho (driver_online_state_guard, 0028): recusa QUALQUER caminho até online=TRUE.
+    await rejectsWith(
+      owner.query(`INSERT INTO driver_online_state (driver_id, online) VALUES ($1, true)`, [driverId]),
+      '23514',
+      'driver_online_state_available',
+    );
+  });
+
+  test('contenção VENCIDA (expirou, ninguém liberou) não bloqueia — AF6: volta sem ação humana', async () => {
+    const { driverId } = await driverWithVehicle('a3-expired', reviewerId);
+    await openHold(driverId, { startsAt: "now() - interval '2 hours'", expiresAt: "now() - interval '1 hour'" });
+
+    assert.deepEqual((await owner.query<{ blocker: string }>(`SELECT blocker FROM driver_availability_blockers($1)`, [driverId])).rows, []);
+    await owner.query(`INSERT INTO driver_online_state (driver_id, online) VALUES ($1, true)`, [driverId]);
+    assert.equal((await owner.query<{ online: boolean }>(`SELECT online FROM driver_online_state WHERE driver_id = $1`, [driverId])).rows[0]!.online, true);
+  });
+
+  test('contenção LIBERADA (released_at/released_by) não bloqueia', async () => {
+    const { driverId } = await driverWithVehicle('a3-released', reviewerId);
+    await openHold(driverId, { released: true });
+
+    assert.deepEqual((await owner.query<{ blocker: string }>(`SELECT blocker FROM driver_availability_blockers($1)`, [driverId])).rows, []);
+    await owner.query(`INSERT INTO driver_online_state (driver_id, online) VALUES ($1, true)`, [driverId]);
+  });
+
+  test('risk_holds_force_driver_offline: motorista JÁ online some do ar no instante em que a contenção nasce (offline_reason=under_review)', async () => {
+    const { driverId } = await driverWithVehicle('a3-force-offline', reviewerId);
+    await owner.query(`INSERT INTO driver_online_state (driver_id, online) VALUES ($1, true)`, [driverId]);
+    await owner.query(`UPDATE driver_online_state SET consecutive_missed_offers = 1 WHERE driver_id = $1`, [driverId]);
+
+    await openHold(driverId);
+
+    const state = (await owner.query<{ online: boolean; offline_reason: string | null; consecutive_missed_offers: number }>(
+      `SELECT online, offline_reason, consecutive_missed_offers FROM driver_online_state WHERE driver_id = $1`,
+      [driverId],
+    )).rows[0];
+    assert.deepEqual(state, { online: false, offline_reason: 'under_review', consecutive_missed_offers: 0 });
+  });
+
+  test('risk_holds com kind=no_new_trips (passageiro) NÃO força nada em driver_online_state', async () => {
+    const { driverId } = await driverWithVehicle('a3-no-new-trips', reviewerId);
+    await owner.query(`INSERT INTO driver_online_state (driver_id, online) VALUES ($1, true)`, [driverId]);
+    const caseId = (
+      await owner.query<{ id: string }>(
+        `INSERT INTO risk_cases (subject_account_id, subject_kind, last_signal_at, signal_count) VALUES ($1, 'driver', now(), 1) RETURNING id`,
+        [driverId],
+      )
+    ).rows[0]!.id;
+    await owner.query(
+      `INSERT INTO risk_holds (case_id, subject_account_id, kind, rule_code, expires_at) VALUES ($1, $2, 'no_new_trips', 'DRV_SAFETY_ALERTS', now() + interval '24 hours')`,
+      [caseId, driverId],
+    );
+    assert.equal((await owner.query<{ online: boolean }>(`SELECT online FROM driver_online_state WHERE driver_id = $1`, [driverId])).rows[0]!.online, true);
+  });
+
+  test('offline_reason aceita under_review (CHECK alargado pela 0053)', async () => {
+    const { driverId } = await driverWithVehicle('a3-offline-reason', reviewerId);
+    await owner.query(`INSERT INTO driver_online_state (driver_id, online, offline_reason) VALUES ($1, false, 'under_review')`, [driverId]);
+  });
+});
+
 describe('drivers_offline_on_exit: suspender ou excluir o motorista força offline e apaga a posição (§10)', () => {
   test('suspensão: online vira FALSE, offline_reason = suspended, driver_presence some', async () => {
     const { driverId } = await driverWithVehicle('exit-suspend', reviewerId);

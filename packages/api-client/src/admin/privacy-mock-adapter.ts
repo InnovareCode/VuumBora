@@ -1,14 +1,20 @@
 /**
- * Adaptador `mock` da fila LGPD no painel (L0+L1, `docs/arquitetura-antifraude-e-fila-lgpd.md` §B). Mesmo
+ * Adaptador `mock` da fila LGPD no painel (L0+L1+L3, `docs/arquitetura-antifraude-e-fila-lgpd.md` §B). Mesmo
  * molde de `platform-fee-mock-adapter.ts`: papel fecha a porta ANTES de qualquer outra checagem (exceto a
- * recusa de `manual` por papel, que é SEMPRE checada mesmo sem `failNext`, igual ao servidor); sem
- * `Idempotency-Key` aqui (o documento só a torna obrigatória em `fulfil/*`, fora desta fatia).
+ * recusa de `manual`/`correctSubject` por papel, que são SEMPRE checadas mesmo sem `failNext`, igual ao
+ * servidor); `Idempotency-Key` só é exigido em `correctSubject` (o documento só a torna obrigatória em
+ * `fulfil/*`).
  *
  * L1: `subjectLookup` busca nas listas SEMEADAS (`options.subjects`); `linkSubject` e
  * `identity/{send-code,confirm}` modelam de verdade `version` (concorrência otimista) e as transições de
  * `identityStatus`. O conteúdo do código de e-mail NÃO é simulado (não há HMAC nem envio aqui) — qualquer
  * código de 6 dígitos confere como certo; para exercitar `invalid_code`/`code_locked`/`code_expired`, use
  * `control.failNext(...)`.
+ *
+ * L3: `correctSubject` não modela uma "conta" de verdade (este adaptador só conhece `PrivacyRequestDetail`,
+ * nunca `accounts`) — por isso não tenta simular o valor ANTIGO na nota do evento, só registra `corrected`
+ * com os campos pedidos. Quem precisa do texto com o valor antigo/novo (como o teste do servidor real)
+ * confere contra `apps/api`, não contra este mock.
  */
 import type { CursorPage, Result } from '../index';
 import { catalogError, NETWORK_FAILURE } from '../server-error';
@@ -21,6 +27,8 @@ import {
   type AdminPrivacyPort,
   type AdminRole,
   type ConfirmPrivacyIdentityInput,
+  type CorrectPrivacySubjectInput,
+  type CorrectPrivacySubjectResult,
   type CreatePrivacyRequestInput,
   type LinkPrivacySubjectInput,
   type PrivacyRequestDetail,
@@ -328,8 +336,37 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
     return succeed({ ...updated, dueStatus: dueStatusOf(updated.dueAt, nowMs, updated.status) });
   }
 
+  async function correctSubject(requestId: string, input: CorrectPrivacySubjectInput, idempotencyKey: string): Promise<Result<CorrectPrivacySubjectResult>> {
+    // Só `dono` (LG-D2) — checado SEMPRE, mesmo sem `failNext`, igual ao `manual` de `confirmIdentity`.
+    if (role !== 'dono') return fail('forbidden');
+    if (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length === 0) return fail('idempotency_key_required');
+    const blocked = guard();
+    if (blocked) return blocked;
+    if (input.fullName === undefined && input.phone === undefined) return fail('invalid_body');
+    if (input.fullName !== undefined && (typeof input.fullName !== 'string' || input.fullName.trim().length < 1 || input.fullName.trim().length > 120)) return fail('invalid_body');
+
+    const index = requests.findIndex((candidate) => candidate.id === requestId);
+    if (index === -1) return fail('not_found');
+    const found = requests[index]!;
+    if (TERMINAL_STATUSES.includes(found.status)) return fail('request_closed');
+    if (found.subjectKind === 'unidentified') return fail('subject_not_linked');
+    if (found.identityStatus !== 'verified') return fail('identity_not_verified');
+    if (found.subjectKind !== 'account') return fail('type_not_applicable');
+
+    const fields: CorrectPrivacySubjectResult['fields'] = [
+      ...(input.fullName !== undefined ? (['fullName'] as const) : []),
+      ...(input.phone !== undefined ? (['phone'] as const) : []),
+    ];
+    if (fields.length === 0) return succeed({ fields: [] });
+    requests[index] = {
+      ...found,
+      events: [...found.events, { kind: 'corrected', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(clock()).toISOString() }],
+    };
+    return succeed({ fields });
+  }
+
   return {
-    port: { queue, create, request, subjectLookup, linkSubject, sendIdentityCode, confirmIdentity },
+    port: { queue, create, request, subjectLookup, linkSubject, sendIdentityCode, confirmIdentity, correctSubject },
     control: {
       failNext(code) {
         forcedFailure = code;

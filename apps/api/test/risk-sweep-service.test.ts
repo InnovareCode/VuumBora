@@ -42,15 +42,34 @@ function recorder() {
   return { lines, log };
 }
 
-async function setRule(code: string, fields: { enabled: boolean; action?: string; threshold?: number; windowHours?: number }): Promise<void> {
+async function setRule(code: string, fields: { enabled: boolean; action?: string; threshold?: number; windowHours?: number; holdHours?: number }): Promise<void> {
   await owner.query(
-    `UPDATE risk_rules SET enabled = $2, action = COALESCE($3, action), threshold = $4, window_hours = $5 WHERE code = $1`,
-    [code, fields.enabled, fields.action ?? null, fields.threshold ?? null, fields.windowHours ?? null],
+    `UPDATE risk_rules SET enabled = $2, action = COALESCE($3, action), threshold = $4, window_hours = $5, hold_hours = $6 WHERE code = $1`,
+    [code, fields.enabled, fields.action ?? null, fields.threshold ?? null, fields.windowHours ?? null, fields.holdHours ?? null],
   );
 }
 
+async function holdsFor(subjectAccountId: string): Promise<{ kind: string; rule_code: string; expires_at: Date; released_at: Date | null }[]> {
+  const result = await owner.query<{ kind: string; rule_code: string; expires_at: Date; released_at: Date | null }>(
+    `SELECT kind, rule_code, expires_at, released_at FROM risk_holds WHERE subject_account_id = $1`,
+    [subjectAccountId],
+  );
+  return result.rows;
+}
+
+/**
+ * Devolve ao estado "desligada" da SEMENTE (0051) — `action` incluso, não só os três campos de
+ * configuração: um teste (A3) que deixa `action = 'hold'` faria este UPDATE violar
+ * `risk_rules_hold_requires_duration` (action='hold' exige hold_hours NOT NULL) ao zerar `hold_hours`. E
+ * devolver ao `action` original (não um valor fixo qualquer) importa: outro teste neste MESMO arquivo
+ * conta com a semente (`ACC_SHARED_INSTALLATION`/`DRV_SAFETY_ALERTS` = `case`) sem precisar declarar
+ * `action` no próprio `setRule` — achado ao reintroduzir esta função (histórico: ela ficou um tempo
+ * fixando `action = 'signal'` para toda regra, e quebrou silenciosamente os dois testes que dependiam do
+ * `case` da semente, porque o banco de teste é GLOBAL e persiste o estado errado entre execuções).
+ */
+const SEEDED_ACTION: Readonly<Record<string, string>> = { ACC_MULTI_REGISTER_IP: 'signal', ACC_SHARED_INSTALLATION: 'case', DRV_SAFETY_ALERTS: 'case' };
 async function resetRule(code: string): Promise<void> {
-  await owner.query(`UPDATE risk_rules SET enabled = false, threshold = NULL, window_hours = NULL, hold_hours = NULL WHERE code = $1`, [code]);
+  await owner.query(`UPDATE risk_rules SET enabled = false, action = $2, threshold = NULL, window_hours = NULL, hold_hours = NULL WHERE code = $1`, [code, SEEDED_ACTION[code] ?? 'signal']);
 }
 
 async function signalsFor(ruleCode: string, subjectAccountId: string, windowStart: Date): Promise<{ id: string; case_id: string | null; observed_value: number; evidence: unknown }[]> {
@@ -288,5 +307,72 @@ describe('DRV_SAFETY_ALERTS: é segurança, não fraude — abre caso de priorid
     const openCase = await openCaseFor(driverId);
     assert.ok(openCase);
     assert.equal(openCase!.priority, 'high', 'DRV_SAFETY_ALERTS sempre abre caso de prioridade alta (§A1)');
+  });
+});
+
+describe('A3 (§A3, "Criar a contenção de verdade"): action=hold grava risk_holds, sem acumular', () => {
+  test('passageiro ganha no_new_trips, motorista ganha no_new_offers; rodar de novo na MESMA janela não duplica a contenção', async () => {
+    await setRule('ACC_SHARED_INSTALLATION', { enabled: true, action: 'hold', threshold: 2, windowHours: 1, holdHours: 24 });
+    const installationId = `hold-${randomUUID()}`;
+    const passenger = await insertAccount(owner, 'passenger', 'hold-pax');
+    const driver = await insertAccount(owner, 'driver', 'hold-drv');
+    const windowOne = new Date('2026-12-04T05:00:00Z');
+    await owner.query(
+      `INSERT INTO devices (account_id, installation_id, platform, last_seen_at) VALUES ($1, $3, 'android', $4), ($2, $3, 'ios', $4)`,
+      [passenger, driver, installationId, windowOne],
+    );
+
+    const { log } = recorder();
+    const first = await runRiskSweep({ pool, log }, { now: windowOne });
+    assert.equal(first.holdsCreated, 2, 'uma contenção por sujeito nesta primeira rodada');
+
+    const paxHolds = await holdsFor(passenger);
+    assert.equal(paxHolds.length, 1);
+    assert.equal(paxHolds[0]!.kind, 'no_new_trips');
+    assert.equal(paxHolds[0]!.rule_code, 'ACC_SHARED_INSTALLATION');
+    assert.equal(paxHolds[0]!.released_at, null);
+    assert.ok(paxHolds[0]!.expires_at.getTime() > windowOne.getTime(), 'expira no futuro (now + hold_hours)');
+
+    const drvHolds = await holdsFor(driver);
+    assert.equal(drvHolds.length, 1);
+    assert.equal(drvHolds[0]!.kind, 'no_new_offers');
+    // Forçar offline quem já estava online (e driver_online_state_guard recusando ficar online de novo)
+    // é provado contra o gatilho real em driver-presence-db.test.ts — aqui só a CRIAÇÃO da contenção.
+
+    // Janela seguinte: o dispositivo continua compartilhado, o caso é ALIMENTADO de novo — mas a contenção
+    // já vigente não deve ganhar uma segunda linha.
+    const windowTwo = new Date('2026-12-04T07:00:00Z');
+    await owner.query(`UPDATE devices SET last_seen_at = $2 WHERE account_id = ANY($1::uuid[])`, [[passenger, driver], windowTwo]);
+    const second = await runRiskSweep({ pool, log }, { now: windowTwo });
+    assert.equal(second.holdsCreated, 0, 'contenção já vigente: a segunda rodada não acumula outra');
+    assert.equal((await holdsFor(passenger)).length, 1);
+    assert.equal((await holdsFor(driver)).length, 1);
+  });
+
+  test('contenção VENCIDA (não liberada) permite nova contenção na próxima rodada', async () => {
+    await setRule('ACC_SHARED_INSTALLATION', { enabled: true, action: 'hold', threshold: 2, windowHours: 1, holdHours: 1 });
+    const installationId = `hold-expired-${randomUUID()}`;
+    const passenger = await insertAccount(owner, 'passenger', 'hold-pax-exp');
+    const driver = await insertAccount(owner, 'driver', 'hold-drv-exp');
+    const windowOne = new Date('2026-12-04T09:00:00Z');
+    await owner.query(
+      `INSERT INTO devices (account_id, installation_id, platform, last_seen_at) VALUES ($1, $3, 'android', $4), ($2, $3, 'ios', $4)`,
+      [passenger, driver, installationId, windowOne],
+    );
+    const { log } = recorder();
+    await runRiskSweep({ pool, log }, { now: windowOne });
+    assert.equal((await holdsFor(passenger)).length, 1);
+    // `hold_hours=1` a partir de `windowOne` (09:00) expira em 10:00 — ANTES da rodada seguinte (11:00),
+    // sem precisar envelhecer nada à mão. "Vencida, ninguém liberou" é um estado válido por conta própria
+    // (§A3.4: expirar não exige ninguém) — é exatamente esta passagem do tempo que prova isso.
+
+    const windowTwo = new Date('2026-12-04T11:00:00Z');
+    await owner.query(`UPDATE devices SET last_seen_at = $2 WHERE account_id = ANY($1::uuid[])`, [[passenger, driver], windowTwo]);
+    const second = await runRiskSweep({ pool, log }, { now: windowTwo });
+    // As DUAS contenções da primeira rodada venceram às 10:00 (windowOne + hold_hours=1) — nenhuma delas
+    // impede uma contenção NOVA às 11:00 (AF6: vencida, ninguém liberou, mesmo assim volta sozinha).
+    assert.equal(second.holdsCreated, 2, 'nenhuma contenção vencida impede uma contenção NOVA');
+    assert.equal((await holdsFor(passenger)).length, 2);
+    assert.equal((await holdsFor(driver)).length, 2);
   });
 });

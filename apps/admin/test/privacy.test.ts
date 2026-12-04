@@ -109,6 +109,67 @@ describe('fila (queue)', () => {
   });
 });
 
+describe('corrigir nome/telefone (correctSubject, fase L3)', () => {
+  async function linkedVerifiedAccount(port: ReturnType<typeof mock>['port']) {
+    const created = ok(await port.create(INPUT));
+    const linked = ok(await port.linkSubject(created.id, { subjectKind: 'account', subjectId: 'privacy-mock-account-1', expectedVersion: created.version }));
+    return ok(await port.confirmIdentity(linked.id, { method: 'manual', note: 'conferido por teste', expectedVersion: linked.version }));
+  }
+
+  test('só dono executa — suporte e os demais papéis recebem forbidden mesmo com tudo pronto', async () => {
+    const { port, setRole } = mock('dono');
+    const detail = await linkedVerifiedAccount(port);
+    for (const role of ['suporte', 'operacao', null] as const) {
+      setRole(role);
+      assert.deepEqual(await port.correctSubject(detail.id, { fullName: 'Novo Nome' }, 'idem-1'), { ok: false, error: { kind: 'forbidden' } });
+    }
+  });
+
+  test('sem Idempotency-Key: erro, nunca passa batido', async () => {
+    const { port } = mock('dono');
+    const detail = await linkedVerifiedAccount(port);
+    assert.equal((await port.correctSubject(detail.id, { fullName: 'Novo Nome' }, '')).ok, false);
+  });
+
+  test('corpo sem fullName nem phone, ou nome vazio/maior que 120 caracteres: validação', async () => {
+    const { port } = mock('dono');
+    const detail = await linkedVerifiedAccount(port);
+    assert.equal((await port.correctSubject(detail.id, {}, 'idem-1')).ok, false);
+    assert.equal((await port.correctSubject(detail.id, { fullName: '   ' }, 'idem-1')).ok, false);
+    assert.equal((await port.correctSubject(detail.id, { fullName: 'x'.repeat(121) }, 'idem-1')).ok, false);
+  });
+
+  test('sem vínculo: conflict subject_not_linked', async () => {
+    const { port } = mock('dono');
+    const created = ok(await port.create(INPUT));
+    assert.deepEqual(await port.correctSubject(created.id, { fullName: 'Nome' }, 'idem-1'), { ok: false, error: { kind: 'conflict', reason: 'subject_not_linked' } });
+  });
+
+  test('identidade ainda não verificada: conflict identity_not_verified', async () => {
+    const { port } = mock('dono');
+    const created = ok(await port.create(INPUT));
+    const linked = ok(await port.linkSubject(created.id, { subjectKind: 'account', subjectId: 'privacy-mock-account-1', expectedVersion: created.version }));
+    assert.deepEqual(await port.correctSubject(linked.id, { fullName: 'Nome' }, 'idem-1'), { ok: false, error: { kind: 'conflict', reason: 'identity_not_verified' } });
+  });
+
+  test('sujeito candidatura/lista de espera (não account): conflict type_not_applicable', async () => {
+    const { port } = mock('dono');
+    const created = ok(await port.create(INPUT));
+    const linked = ok(await port.linkSubject(created.id, { subjectKind: 'driver_application', subjectId: 'privacy-mock-application-1', expectedVersion: created.version }));
+    const verified = ok(await port.confirmIdentity(linked.id, { method: 'manual', note: 'conferido', expectedVersion: linked.version }));
+    assert.deepEqual(await port.correctSubject(verified.id, { fullName: 'Nome' }, 'idem-1'), { ok: false, error: { kind: 'conflict', reason: 'type_not_applicable' } });
+  });
+
+  test('sucesso: fields reflete os campos enviados, telefone null limpa, e a trilha ganha o evento "corrected"', async () => {
+    const { port } = mock('dono');
+    const detail = await linkedVerifiedAccount(port);
+    const result = ok(await port.correctSubject(detail.id, { fullName: 'Novo Nome', phone: null }, 'idem-1'));
+    assert.deepEqual([...result.fields].sort(), ['fullName', 'phone']);
+    const after = ok(await port.request(detail.id));
+    assert.equal(after.events.at(-1)?.kind, 'corrected');
+  });
+});
+
 describe('detalhe (request)', () => {
   test('tem e-mail do titular e a trilha com o evento de criação; not_found para id desconhecido', async () => {
     const { port } = mock();

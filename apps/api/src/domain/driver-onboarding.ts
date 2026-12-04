@@ -271,13 +271,15 @@ export function parseAvailabilityBody(body: unknown): AvailabilityInput | null {
 
 /**
  * Os bloqueios de `driver_availability_blockers()` (0025) → o `code` do 409. Status do motorista (não aprovado,
- * suspenso, excluído, sem vínculo) vence; depois, documento obrigatório vencido dá `document_expired`; qualquer outra
- * pendência (etapa 2, veículo, documento faltando) é `driver_not_approved`. `null` = pode ficar online.
+ * suspenso, excluído, sem vínculo) vence; depois, documento obrigatório vencido dá `document_expired`; depois,
+ * contenção do antifraude vigente (`driver_under_review`, A3 — `risk_holds.kind='no_new_offers'`) dá `under_review`;
+ * qualquer outra pendência (etapa 2, veículo, documento faltando) é `driver_not_approved`. `null` = pode ficar online.
  */
-export function availabilityConflict(blockers: readonly string[]): 'driver_not_approved' | 'document_expired' | null {
+export function availabilityConflict(blockers: readonly string[]): 'driver_not_approved' | 'document_expired' | 'under_review' | null {
   if (blockers.length === 0) return null;
   const statusBlockers = new Set(['driver_not_approved', 'driver_suspended', 'driver_deleted', 'driver_not_found']);
   if (blockers.some((blocker) => statusBlockers.has(blocker))) return 'driver_not_approved';
   if (blockers.includes('document_expired')) return 'document_expired';
+  if (blockers.includes('driver_under_review')) return 'under_review';
   return 'driver_not_approved';
 }

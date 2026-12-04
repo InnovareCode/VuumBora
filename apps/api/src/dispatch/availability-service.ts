@@ -14,7 +14,8 @@ import { hasPendingOfferForDriver, upsertDriverOnlineState, upsertDriverPresence
 
 export type AvailabilityOutcome =
   | { readonly kind: 'ok'; readonly phase: 'online' | 'offline' }
-  | { readonly kind: 'driver_not_approved' | 'document_expired' }
+  /** `under_review` (A3): contenção `no_new_offers` vigente (`risk_holds`) — a varredura abre o caso, o dono decide. */
+  | { readonly kind: 'driver_not_approved' | 'document_expired' | 'under_review' }
   /** §9 (acréscimo C5): desligar com uma oferta de corrida pendente é recusado — responda a oferta primeiro. */
   | { readonly kind: 'offer_pending' };
 

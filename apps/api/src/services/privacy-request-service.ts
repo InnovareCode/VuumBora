@@ -4,8 +4,8 @@
  * `privacy-request-repository.ts` (SQL).
  *
  * Escopo: registrar pedido chegado por e-mail, listar a fila, o detalhe com a trilha (L0); buscar/vincular
- * sujeito e verificar identidade por código de e-mail OU manualmente (L1). Execução (exportar/corrigir/
- * excluir) é L2-L4.
+ * sujeito e verificar identidade por código de e-mail OU manualmente (L1); corrigir nome/telefone da CONTA
+ * vinculada (L3, `correctSubject`). Exportar/excluir ainda são L2/L4.
  *
  * Toda escrita grava DUAS trilhas na MESMA transação: `admin_audit_log` (CR-09, ações do painel) e
  * `privacy_request_events` (§B4, "trilha de prestação de contas do pedido" — nunca o mesmo papel do
@@ -15,7 +15,7 @@
  */
 import type { Pool, PoolClient } from 'pg';
 import {
-  dueStatusOf, isReceivedAtInRange, type ConfirmIdentityInput, type CreateRequestInput,
+  dueStatusOf, isReceivedAtInRange, type ConfirmIdentityInput, type CorrectionInput, type CreateRequestInput,
   type DueStatus, type LinkSubjectInput, type PrivacyRequestStatus, type QueueQuery, TERMINAL_STATUSES,
 } from '../domain/privacy-request.js';
 import { decodeCursor, encodeCursor } from '../domain/pagination.js';
@@ -415,5 +415,83 @@ export async function confirmIdentity(pool: Pool, requestId: string, input: Conf
       after: { method: 'email_code' }, ipAddress: actor.ipAddress,
     });
     return { kind: 'ok', request: toCreatedRequest(updated, new Date()) };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Corrigir nome/telefone (POST /privacy/requests/:id/fulfil/correction) — fase L3 (§B2/§B7, LG6)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type CorrectionField = 'fullName' | 'phone';
+
+export type CorrectSubjectOutcome =
+  | { readonly kind: 'ok'; readonly fields: readonly CorrectionField[] }
+  | { readonly kind: 'not_found' | 'request_closed' | 'subject_not_linked' | 'identity_not_verified' | 'type_not_applicable' };
+
+/**
+ * LG1: sem identidade VERIFICADA, nada executa — 409 `identity_not_verified` (esta é a primeira rota de
+ * execução da fila; L0/L1 nunca chegavam a checar isto). Escopo desta fatia (§B7, catálogo de erros:
+ * "`type_not_applicable` (ex.: correção de candidatura)"): só sujeito `account` tem `fullName`/`phone`
+ * corrigíveis pelo painel — `driver_application` (candidatura) e `waitlist` (inscrição) ficam de fora
+ * (a segunda nem tem essas colunas). Papel `dono` é checado na ROTA (`requireAdminRole('dono')`), não aqui
+ * — mesmo padrão de `manual` em `confirmIdentity`, mas desta vez a checagem é a ÚNICA porta de entrada, não
+ * um caminho dentro de vários.
+ *
+ * Sem `expectedVersion`: esta operação nunca muda `privacy_requests` (nem `version`) — ela só lê o pedido
+ * para confirmar identidade/vínculo e escreve na CONTA. Mesmo precedente de `sendIdentityCode` (também sem
+ * `expectedVersion`). A concorrência real é da CONTA, protegida pelo `FOR UPDATE` de `lockAccountContactById`
+ * na MESMA transação.
+ *
+ * Idempotência por ESTADO (mesma receita de `passenger-moderation-service.ts#blockPassenger`: "estado
+ * natural, sem comparação de corpo pela chave"): se os valores pedidos já são os valores atuais da conta
+ * (reenvio, ou corpo que não muda nada), nenhuma escrita nova acontece — nem evento, nem auditoria — e a
+ * resposta volta com `fields: []`. O `Idempotency-Key` (exigido na ROTA, §B7 "obrigatório em toda
+ * `fulfil/*`") garante a intenção do cliente; a garantia real contra duplicar o EFEITO é este estado.
+ */
+export async function correctSubject(pool: Pool, requestId: string, input: CorrectionInput, actor: AdminActor): Promise<CorrectSubjectOutcome> {
+  return attempt<CorrectSubjectOutcome>(pool, async (client) => {
+    const row = await repo.lockRequestById(client, requestId);
+    if (!row) throw new Abort<CorrectSubjectOutcome>({ kind: 'not_found' });
+    if (TERMINAL_STATUSES.includes(row.status)) throw new Abort<CorrectSubjectOutcome>({ kind: 'request_closed' });
+    if (row.subjectKind === 'unidentified') throw new Abort<CorrectSubjectOutcome>({ kind: 'subject_not_linked' });
+    if (row.identityStatus !== 'verified') throw new Abort<CorrectSubjectOutcome>({ kind: 'identity_not_verified' });
+    if (row.subjectKind !== 'account' || !row.subjectAccountId) throw new Abort<CorrectSubjectOutcome>({ kind: 'type_not_applicable' });
+
+    // FK `ON DELETE SET NULL` (0050) garante que, se a conta existisse e fosse apagada, `subjectAccountId`
+    // já teria voltado a NULL (pego pelo `if` acima) — accounts nunca sofre DELETE de verdade neste projeto
+    // (exclusão é anonimização, 0048), então este `!account` é defensivo, não um caminho esperado: um erro
+    // aqui sobe como 503 (`internalFailure` da rota), não um código de negócio inventado para algo impossível.
+    const account = await repo.lockAccountContactById(client, row.subjectAccountId);
+    if (!account) throw new Error(`privacy_requests: subject_account_id ${row.subjectAccountId} não existe em accounts`);
+
+    const nextFullName = input.fullName !== undefined ? input.fullName : account.fullName;
+    const nextPhone = input.phone !== undefined ? input.phone : account.phone;
+    const fields: CorrectionField[] = [];
+    if (nextFullName !== account.fullName) fields.push('fullName');
+    if (nextPhone !== account.phone) fields.push('phone');
+
+    if (fields.length === 0) return { kind: 'ok', fields: [] };
+
+    await repo.updateAccountContact(client, account.id, { fullName: nextFullName, phone: nextPhone });
+
+    // A trilha é LIDA POR GENTE (§B4): prosa em português, com o valor antigo E o novo — nunca no
+    // `admin_audit_log` (que não apaga nada, LG6); esta nota É escrubável (0050, L5).
+    const notes: string[] = [];
+    if (fields.includes('fullName')) notes.push(`Nome alterado de "${account.fullName}" para "${nextFullName}".`);
+    if (fields.includes('phone')) {
+      const from = account.phone ?? '(sem telefone)';
+      const to = nextPhone ?? '(sem telefone)';
+      notes.push(`Telefone alterado de "${from}" para "${to}".`);
+    }
+    await repo.insertEvent(client, {
+      requestId, kind: 'corrected', fromStatus: null, toStatus: null, adminId: actor.adminId, actor: 'admin',
+      note: notes.join(' '),
+    });
+    await insertAuditLog(client, {
+      adminId: actor.adminId, action: 'privacy_request.corrected', targetType: 'privacy_request', targetId: requestId,
+      // LG6: nunca o valor antigo nem o novo aqui — só os NOMES dos campos alterados.
+      after: { fields }, ipAddress: actor.ipAddress,
+    });
+    return { kind: 'ok', fields };
   });
 }

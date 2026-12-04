@@ -533,6 +533,27 @@ describe('cotação (N9, D-06)', () => {
     });
   });
 
+  test('A3 (§A3.5, AF5): conta com contenção no_new_trips VIGENTE não cota — gatilho fare_quotes_guard (camada de banco)', async () => {
+    const contained = await insertAccount(owner, 'passenger', 'cotacao-contida');
+    const caseId = (
+      await owner.query<{ id: string }>(
+        `INSERT INTO risk_cases (subject_account_id, subject_kind, last_signal_at, signal_count) VALUES ($1, 'passenger', now(), 1) RETURNING id`,
+        [contained],
+      )
+    ).rows[0]!.id;
+    await owner.query(
+      `INSERT INTO risk_holds (case_id, subject_account_id, kind, rule_code, expires_at) VALUES ($1, $2, 'no_new_trips', 'PAX_CANCEL_AFTER_ACCEPT', now() + interval '24 hours')`,
+      [caseId, contained],
+    );
+    await rejectsWith(insertQuote(pool, { accountId: contained, versionId: seedVersion }), '23514', 'fare_quotes_account_not_under_review');
+
+    // Vencida (ninguém liberou) volta a cotar sozinha — AF6, mesma regra de "vigente" do despacho.
+    // `expires_at > starts_at` continua satisfeito (CHECK); o relógio real passa entre esta UPDATE e a
+    // próxima query, deixando a contenção no passado sem precisar de um valor negativo arriscado.
+    await owner.query(`UPDATE risk_holds SET expires_at = starts_at + interval '1 millisecond' WHERE case_id = $1`, [caseId]);
+    await insertQuote(pool, { accountId: contained, versionId: seedVersion });
+  });
+
   test('purga: cotação com mais de 30 dias sai em lote, a recente fica; só a API e o dono executam', async () => {
     await inOwnerTx(async (c) => {
       const recent = (await insertQuote(c, { accountId: passenger, versionId: seedVersion })).rows[0]!.id;

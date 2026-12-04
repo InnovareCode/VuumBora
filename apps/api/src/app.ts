@@ -37,6 +37,7 @@ import { registerAdminUserActivationRoute, registerAdminUserRoutes } from './rou
 import { registerAdminPassengerRoutes } from './routes/admin-passenger-route.js';
 import { registerAdminPrivacyRoutes } from './routes/admin-privacy-route.js';
 import { registerAdminRiskRoutes } from './routes/admin-risk-route.js';
+import { registerAdminRiskRuleRoutes } from './routes/admin-risk-rule-route.js';
 import { registerDriverApplicationRoute } from './routes/driver-application-route.js';
 import { registerDriverRoutes } from './routes/driver-route.js';
 import { registerGeoRoutes, type GeoSetup } from './routes/geo-route.js';
@@ -444,6 +445,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerAdminPrivacyRoutes(instance, { mail });
     // Casos do antifraude (fase A2, docs/arquitetura-antifraude-e-fila-lgpd.md §A6): fila, detalhe e resolve. dono/operacao.
     registerAdminRiskRoutes(instance, { pool, log: instance.log });
+    // Regras do antifraude (fase A3, docs/arquitetura-antifraude-e-fila-lgpd.md §A3/§A6): catálogo e edição com step-up condicional. Só dono.
+    registerAdminRiskRuleRoutes(instance, { pool, log: instance.log });
   }, { prefix: '/v1/admin' });
 
   return app;

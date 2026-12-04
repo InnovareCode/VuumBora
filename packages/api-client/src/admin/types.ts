@@ -554,11 +554,16 @@ export type AdminTripErrorCode = keyof typeof ADMIN_TRIP_ERRORS;
 
 // ------------------------------------------------------------------ fila LGPD (fase L0, `docs/arquitetura-antifraude-e-fila-lgpd.md` §B)
 
-/** Quem registra, tria e lê a fila LGPD (LG-D1: é quem lê o `contato@` na prática). Exportar/corrigir/excluir (fases L2-L4) fica só com `dono` (LG-D2) — não entra aqui ainda. */
+/** Quem registra, tria e lê a fila LGPD (LG-D1: é quem lê o `contato@` na prática). Exportar/corrigir/excluir (fases L2-L4) fica só com `dono` (LG-D2). */
 export const PRIVACY_QUEUE_ROLES: readonly AdminRole[] = ['dono', 'suporte'];
 
 export function canManagePrivacyQueue(role: AdminRole | null | undefined): boolean {
   return !!role && PRIVACY_QUEUE_ROLES.includes(role);
+}
+
+/** `fulfil/*` (execução — exportar/corrigir/excluir) é SÓ `dono` (LG-D2), nunca `suporte`. */
+export function canExecutePrivacyRequest(role: AdminRole | null | undefined): boolean {
+  return role === 'dono';
 }
 
 export const PRIVACY_REQUEST_TYPES = [
@@ -689,10 +694,24 @@ export type ConfirmPrivacyIdentityInput =
   | { readonly code: string; readonly expectedVersion: number }
   | { readonly method: 'manual'; readonly note: string; readonly expectedVersion: number };
 
+/** `POST /v1/admin/privacy/requests/:id/fulfil/correction` — corrige a CONTA vinculada (fase L3, só `account`). */
+export interface CorrectPrivacySubjectInput {
+  /** Ausente = não muda. */
+  readonly fullName?: string;
+  /** Ausente = não muda; `null` limpa o telefone. */
+  readonly phone?: string | null;
+}
+
+export interface CorrectPrivacySubjectResult {
+  /** Campos que de fato mudaram — vazio quando o pedido já tinha os valores pedidos (reenvio idempotente). */
+  readonly fields: readonly ('fullName' | 'phone')[];
+}
+
 /**
- * Fases L0+L1: registrar, listar, ver detalhe, buscar/vincular sujeito e verificar identidade.
- * `Idempotency-Key` NÃO é exigido aqui — o documento só a torna obrigatória em `fulfil/*` (execução
- * irreversível, fases L2-L4), fora desta fatia.
+ * Fases L0+L1+L3: registrar, listar, ver detalhe, buscar/vincular sujeito, verificar identidade e corrigir
+ * nome/telefone. `Idempotency-Key` NÃO é exigido em L0/L1 — o documento só a torna obrigatória em
+ * `fulfil/*` (execução irreversível): `correctSubject` EXIGE o cabeçalho. Exportar/excluir (L2/L4) ainda
+ * não têm porta.
  */
 export interface AdminPrivacyPort {
   /** `400 invalid_body` · `400 invalid_cursor`. */
@@ -716,14 +735,22 @@ export interface AdminPrivacyPort {
    * `400 invalid_code` (`attemptsLeft`) · `429 code_locked` · `400 code_expired` · `400 invalid_body`.
    */
   confirmIdentity(requestId: string, input: ConfirmPrivacyIdentityInput): Promise<Result<PrivacyRequestDetail>>;
+  /**
+   * Fase L3. Só `dono` (`403 forbidden`, LG-D2). `404 not_found` · `409 request_closed` ·
+   * `409 subject_not_linked` (pedido `unidentified`) · `409 identity_not_verified` (LG1) ·
+   * `409 type_not_applicable` (sujeito `driver_application`/`waitlist` — só `account` corrige) ·
+   * `400 invalid_body` · `400 idempotency_key_required`.
+   */
+  correctSubject(requestId: string, input: CorrectPrivacySubjectInput, idempotencyKey: string): Promise<Result<CorrectPrivacySubjectResult>>;
 }
 
-/** Catálogo FECHADO dos `code` da fila LGPD (fases L0+L1). */
+/** Catálogo FECHADO dos `code` da fila LGPD (fases L0+L1+L3). */
 export const ADMIN_PRIVACY_ERRORS = {
   invalid_body: { status: 400, message: 'Dados inválidos.' },
   invalid_cursor: { status: 400, message: 'Cursor de paginação inválido.' },
   invalid_code: { status: 400, message: 'Código incorreto.' },
   code_expired: { status: 400, message: 'Código expirado ou inexistente. Peça um novo código.' },
+  idempotency_key_required: { status: 400, message: 'Informe o cabeçalho Idempotency-Key.' },
   unauthorized: { status: 401, message: 'Sessão expirada.' },
   forbidden: { status: 403, message: 'Seu papel não tem acesso a este recurso.' },
   csrf_token_invalid: { status: 403, message: 'Token CSRF ausente ou inválido.' },
@@ -738,6 +765,7 @@ export const ADMIN_PRIVACY_ERRORS = {
   request_conflict: { status: 409, message: 'Outra pessoa já alterou este pedido. Recarregue e tente novamente.' },
   subject_not_linked: { status: 409, message: 'Vincule o pedido a um sujeito antes de verificar a identidade.' },
   type_not_applicable: { status: 409, message: 'Este método de verificação não se aplica a este tipo de sujeito.' },
+  identity_not_verified: { status: 409, message: 'Verifique a identidade do titular antes de executar este pedido.' },
   code_locked: { status: 429, message: 'Muitas tentativas com este código. Peça um novo código.' },
   code_rate_limited: { status: 429, message: 'Limite de códigos deste pedido hoje foi atingido. Tente novamente mais tarde.' },
   unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
@@ -841,6 +869,45 @@ export interface RiskCaseDetail {
   readonly holds: readonly RiskCaseHold[];
 }
 
+/** Espelha `risk_rules_code_valid` (0051) — catálogo FECHADO de 14 regras, nunca cresce sem migração. */
+export const RISK_RULE_CODES = [
+  'ACC_MULTI_REGISTER_IP', 'ACC_SHARED_INSTALLATION', 'ACC_TOKEN_REUSE', 'ACC_LOGIN_FAILURE_SPREAD',
+  'PAX_CANCEL_AFTER_ACCEPT', 'PAX_QUOTE_FLOOD', 'PAX_RATING_ABUSE', 'DRV_CANCEL_AFTER_ACCEPT',
+  'DRV_PICKUP_CODE_EXHAUSTED', 'DRV_DISTANCE_MISMATCH', 'PAIR_REPEATED_SHORT_TRIPS', 'DRV_SAFETY_ALERTS',
+  'APP_SHARED_PHONE', 'VEH_PLATE_REUSED',
+] as const;
+export type RiskRuleCode = (typeof RISK_RULE_CODES)[number];
+
+/** `signal`: só registra. `case`: abre/alimenta caso. `hold`: idem + contenção automática (§A3). */
+export type RiskRuleAction = 'signal' | 'case' | 'hold';
+
+/** Uma linha de `risk_rules` (fase A3, §A6). `threshold`/`windowHours`/`holdHours` nulos quando a regra nunca foi configurada. */
+export interface RiskRule {
+  readonly code: RiskRuleCode;
+  readonly action: RiskRuleAction;
+  readonly enabled: boolean;
+  readonly threshold: number | null;
+  readonly windowHours: number | null;
+  readonly holdHours: number | null;
+  readonly configVersion: string;
+  readonly updatedBy: string | null;
+  readonly updatedAt: string;
+}
+
+/**
+ * `POST /v1/admin/risk/rules/:code`. `holdHours` só é obrigatório (banco, 1 a 168) quando `action` resulta
+ * em `'hold'`. `stepUp` só é exigido quando a mudança LIGA a contenção (ver `AdminRiskPort.updateRule`).
+ */
+export interface RiskRulePatchInput {
+  readonly action?: RiskRuleAction;
+  readonly enabled?: boolean;
+  readonly threshold?: number;
+  readonly windowHours?: number;
+  readonly holdHours?: number;
+  readonly expectedConfigVersion: string;
+  readonly stepUp?: StepUpInput;
+}
+
 /**
  * `POST /v1/admin/risk/cases/:id/resolve` — `blocked` só serve a sujeito `passenger`, `suspended` só a
  * `driver` (`409 resolution_not_applicable` fora disso); `expectedVersion` é concorrência otimista
@@ -864,7 +931,8 @@ export interface ResolveRiskCaseResult {
 /**
  * Fase A2: listar a fila, o detalhe e resolver. `Idempotency-Key` É exigido em `resolve` (mutação de caso,
  * padrão de `admin-passenger-route.ts`) — SEM step-up (decisão de caso, não de configuração, §A6). Abrir
- * caso à mão, assumir e regras com limiar/step-up (A3) ainda não têm porta.
+ * caso à mão e assumir (`assign`) continuam fora daqui; as rotas de REGRA (`rules`/`updateRule`, fase A3)
+ * entraram abaixo, no mesmo port — erros delas estão em `ADMIN_RISK_RULE_ERRORS`, não aqui.
  */
 export interface AdminRiskPort {
   /** `400 invalid_query` · `400 invalid_cursor`. */
@@ -878,6 +946,18 @@ export interface AdminRiskPort {
    * mesmo tendo acesso à rota).
    */
   resolveCase(caseId: string, input: ResolveRiskCaseInput, idempotencyKey: string): Promise<Result<ResolveRiskCaseResult>>;
+  /** `GET /v1/admin/risk/rules` (fase A3, §A6) — o catálogo FECHADO inteiro (14 linhas), por código. Só `dono`. */
+  rules(): Promise<Result<readonly RiskRule[]>>;
+  /**
+   * `POST /v1/admin/risk/rules/:code` (fase A3, §A6). Só `dono`. `expectedConfigVersion` é SEMPRE
+   * obrigatório (diferente das outras configurações do painel) — `409 config_conflict` se não bater.
+   * Step-up (`stepUp`) é CONDICIONAL: só exigido quando a mudança faz a regra passar a ter `enabled=true
+   * AND action='hold'` (liga a contenção automática); mandar sem `stepUp` nesse caso devolve
+   * `409 step_up_required` — peça o 2FA e reenvie o mesmo corpo com `stepUp` preenchido. Nos demais casos
+   * `stepUp`, se vier, é ignorado. `409 enabled_requires_config` (liga sem threshold/windowHours) ·
+   * `409 hold_requires_duration` (`action='hold'` sem `holdHours`). Erros em `ADMIN_RISK_RULE_ERRORS`.
+   */
+  updateRule(code: RiskRuleCode, patch: RiskRulePatchInput): Promise<Result<RiskRule>>;
 }
 
 /** Catálogo FECHADO dos `code` dos casos do antifraude (fase A2). */
@@ -899,5 +979,32 @@ export const ADMIN_RISK_ERRORS = {
 } as const satisfies ErrorCatalog;
 
 export type AdminRiskErrorCode = keyof typeof ADMIN_RISK_ERRORS;
+
+/**
+ * Catálogo FECHADO dos `code` das REGRAS do antifraude (fase A3). Separado de `ADMIN_RISK_ERRORS`:
+ * `validation_failed` tem mensagem própria, e os códigos de step-up são os mesmos de `FARE_ADMIN_ERRORS`
+ * (mesmo mecanismo — senha + TOTP), que a fila de casos (A2) nunca precisou porque `resolve` não tem step-up.
+ */
+export const ADMIN_RISK_RULE_ERRORS = {
+  validation_failed: { status: 400, message: 'Dados inválidos. Confira os parâmetros e a versão esperada.' },
+  unauthorized: { status: 401, message: 'Sessão expirada.' },
+  invalid_second_factor: { status: 401, message: 'Código inválido.' },
+  forbidden: { status: 403, message: 'Seu papel não tem acesso a este recurso.' },
+  csrf_token_invalid: { status: 403, message: 'Token CSRF ausente ou inválido.' },
+  password_invalid: { status: 403, message: 'Senha atual incorreta.' },
+  not_found: { status: 404, message: 'Regra não encontrada.' },
+  config_conflict: { status: 409, message: 'Outra sessão salvou esta regra antes. Releia e tente de novo.' },
+  step_up_required: { status: 409, message: 'Esta mudança liga uma contenção automática: confirme com sua senha e o código de duas etapas.' },
+  enabled_requires_config: { status: 409, message: 'Para ligar esta regra, informe limiar e janela antes.' },
+  hold_requires_duration: { status: 409, message: 'Para a ação "conter", informe por quantas horas a contenção dura.' },
+  rejected_other: { status: 409, message: 'Alteração recusada pelo banco.' },
+  two_factor_not_enrolled: { status: 409, message: 'Ative a verificação em duas etapas antes de alterar esta configuração.' },
+  account_locked: { status: 429, message: 'Muitas tentativas com senha incorreta. Aguarde antes de tentar de novo.' },
+  two_factor_locked: { status: 429, message: 'Muitas tentativas com código errado. Tente novamente mais tarde.' },
+  two_factor_unavailable: { status: 503, message: 'Verificação em duas etapas indisponível. Contate o responsável técnico.' },
+  unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
+} as const satisfies ErrorCatalog;
+
+export type AdminRiskRuleErrorCode = keyof typeof ADMIN_RISK_RULE_ERRORS;
 
 export type AdminPrivacyErrorCode = keyof typeof ADMIN_PRIVACY_ERRORS;

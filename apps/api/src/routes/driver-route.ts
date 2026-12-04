@@ -57,6 +57,8 @@ const ERRORS = {
   invalid_transition: [409, 'Este documento já foi analisado.'],
   driver_not_approved: [409, 'Seu cadastro ainda não está aprovado para ficar online.'],
   document_expired: [409, 'Um documento obrigatório venceu. Envie a versão atualizada para ficar online.'],
+  /** A3 (antifraude): contenção `no_new_offers` vigente (`risk_holds`) — texto nunca diz qual regra disparou (§A6). */
+  under_review: [409, 'Sua conta está em análise. Fale com contato@vuumbora.com.br'],
   /** M5 §9 (acréscimo C5): desligar com uma oferta de corrida pendente é recusado. */
   offer_pending: [409, 'Você tem uma oferta de corrida esperando resposta. Aceite ou recuse antes de ficar offline.'],
   file_too_large: [413, 'O arquivo passa de 10 MB.'],

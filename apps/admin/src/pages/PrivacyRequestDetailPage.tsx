@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Link2, ShieldCheck } from 'lucide-react';
+import { Link2, Pencil, ShieldCheck } from 'lucide-react';
 import { usePrivacyRequestDetail } from '../hooks/usePrivacyRequestDetail';
+import { useAuth } from '../context/AuthContext';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestState';
 import { PageHeader } from '../components/PageHeader';
 import { Page } from '../components/layout/Page';
@@ -9,14 +10,18 @@ import { PageSection } from '../components/layout/PageSection';
 import { DueBadge } from '../components/privacy/DueBadge';
 import { LinkSubjectDialog } from '../components/privacy/LinkSubjectDialog';
 import { VerifyIdentityDialog } from '../components/privacy/VerifyIdentityDialog';
+import { CorrectSubjectDialog } from '../components/privacy/CorrectSubjectDialog';
 import { CopyButton } from '../components/CopyButton';
 import {
   CONCRETE_SUBJECT_KINDS,
+  PRIVACY_CORRECTION_FIELD_LABEL,
   PRIVACY_IDENTITY_METHOD_LABEL,
   PRIVACY_IDENTITY_STATUS_LABEL,
   PRIVACY_REQUEST_STATUS_LABEL,
   PRIVACY_REQUEST_TYPE_LABEL,
+  canExecutePrivacyRequest,
   type ConcretePrivacySubjectKind,
+  type CorrectPrivacySubjectResult,
   type PrivacyRequestEvent,
 } from '../api';
 import { formatDateTime } from '../lib/format';
@@ -47,6 +52,7 @@ const EVENT_KIND_LABEL: Record<string, string> = {
   identity_code_sent: 'Código de verificação enviado por e-mail',
   identity_verified: 'Identidade verificada',
   identity_failed: 'Verificação de identidade falhou',
+  corrected: 'Dados do titular corrigidos',
 };
 
 function eventTitle(event: PrivacyRequestEvent): string {
@@ -71,13 +77,41 @@ function isConcreteSubject(subjectKind: string): boolean {
  * Detalhe de UM pedido da fila LGPD + a trilha completa (§B4). Cada visita a esta tela é uma
  * visualização auditada (`privacy_request.viewed`) — por isso ela nunca pré-carrega em segundo plano.
  * Fase L1: buscar/vincular o titular e verificar identidade (código por e-mail ou manual) já têm ação
- * aqui; exportar, corrigir e excluir dado continuam L2-L4, sem botão nesta tela.
+ * aqui. Fase L3: corrigir nome/telefone da CONTA vinculada — só `dono` executa (`canExecutePrivacyRequest`),
+ * mas o botão aparece (desabilitado, com o motivo certo) para `suporte` também, nunca escondido com uma
+ * dica que minta sobre quem pode (PG-53). Exportar e excluir dado continuam L2/L4, sem botão nesta tela.
  */
 export function PrivacyRequestDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
+  const { admin } = useAuth();
   const { data, loading, error, errorKind, reload, applyUpdate, revokeAccess } = usePrivacyRequestDetail(id);
   const [linkOpen, setLinkOpen] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
+  const [correctOpen, setCorrectOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  function afterCorrected(result: CorrectPrivacySubjectResult) {
+    setCorrectOpen(false);
+    if (result.fields.length === 0) {
+      setNotice('Nenhum dado mudou — os valores informados já eram esses.');
+    } else {
+      const label = result.fields.map((field) => PRIVACY_CORRECTION_FIELD_LABEL[field]).join(' e ');
+      setNotice(`${label.charAt(0).toUpperCase()}${label.slice(1)} corrigido${result.fields.length > 1 ? 's' : ''}.`);
+    }
+    void reload();
+  }
+
+  // Botão de correção aparece para QUEM vê o pedido (`data.subjectKind === 'account'`, acima), mas fica
+  // DESABILITADO com o motivo real — nunca escondido com uma dica que minta sobre quem pode (PG-53). A
+  // condição depende só da REGRA (identidade/papel), nunca do que o usuário "teria" escolhido.
+  const identityNotVerified = data ? data.identityStatus !== 'verified' : false;
+  const roleBlocked = !canExecutePrivacyRequest(admin?.role);
+  const correctionDisabled = identityNotVerified || roleBlocked;
+  const correctionHint = identityNotVerified
+    ? 'Verifique a identidade do titular antes de corrigir os dados.'
+    : roleBlocked
+      ? 'Só o dono corrige nome e telefone do titular — quem administra a fila vê esta ação, mas não a executa.'
+      : null;
 
   return (
     <Page
@@ -91,6 +125,12 @@ export function PrivacyRequestDetailPage() {
         />
       }
     >
+      {notice && (
+        <p role="status" className="rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-small text-text">
+          {notice}
+        </p>
+      )}
+
       {loading ? <LoadingState label="Carregando pedido…" /> : null}
       {!loading && error ? <ErrorState message={error} {...(errorKind !== 'forbidden' && errorKind !== 'not_found' ? { onRetry: () => void reload() } : {})} /> : null}
       {!loading && !error && !data ? <EmptyState title="Pedido não encontrado" /> : null}
@@ -141,6 +181,23 @@ export function PrivacyRequestDetailPage() {
                     )}
                   </dd>
                 </div>
+                {data.subjectKind === 'account' ? (
+                  <div>
+                    <dt className="text-caption font-semibold uppercase tracking-wide text-text-muted">Dados do titular</dt>
+                    <dd className="mt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setCorrectOpen(true)}
+                        disabled={correctionDisabled}
+                        className="flex min-h-9 items-center gap-1.5 rounded-pill bg-cta px-3.5 py-1.5 text-caption font-bold text-on-cta outline-none transition-colors hover:bg-cta-pressed focus-visible:ring-2 focus-visible:ring-info disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        Corrigir nome/telefone
+                      </button>
+                      {correctionHint && <p className="mt-1.5 text-caption text-text-muted">{correctionHint}</p>}
+                    </dd>
+                  </div>
+                ) : null}
                 {data.description ? (
                   <div>
                     <dt className="text-caption font-semibold uppercase tracking-wide text-text-muted">Anotação</dt>
@@ -224,6 +281,19 @@ export function PrivacyRequestDetailPage() {
           }}
           onConflict={() => void reload()}
           onClose={() => setVerifyOpen(false)}
+        />
+      ) : null}
+
+      {correctOpen && data && data.subjectKind === 'account' ? (
+        <CorrectSubjectDialog
+          requestId={data.id}
+          onCorrected={afterCorrected}
+          onForbidden={() => {
+            setCorrectOpen(false);
+            revokeAccess();
+          }}
+          onConflict={() => void reload()}
+          onClose={() => setCorrectOpen(false)}
         />
       ) : null}
     </Page>

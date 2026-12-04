@@ -21,3 +21,24 @@ export function privacyConflictMessage(error: ApiError): string | null {
       return null;
   }
 }
+
+/**
+ * Mesmo molde de `privacyConflictMessage`, mas para corrigir nome/telefone (fase L3, §B7) — o
+ * `type_not_applicable`/`subject_not_linked` têm causa real diferente aqui (correção exige CONTA e
+ * identidade verificada, não é sobre método de verificação), então o texto não pode ser o mesmo.
+ */
+export function privacyCorrectionConflictMessage(error: ApiError): string | null {
+  if (error.kind !== 'conflict') return null;
+  switch (error.reason) {
+    case 'request_closed':
+      return 'Este pedido já foi encerrado.';
+    case 'subject_not_linked':
+      return 'Vincule o pedido a um sujeito antes de corrigir os dados.';
+    case 'identity_not_verified':
+      return 'Verifique a identidade do titular antes de corrigir os dados.';
+    case 'type_not_applicable':
+      return 'Correção de dados só vale para sujeito com conta — não para candidatura de motorista nem lista de espera.';
+    default:
+      return null;
+  }
+}

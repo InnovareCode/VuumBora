@@ -10,17 +10,22 @@
  *   POST /privacy/requests/:id/identity/send-code                manda código ao e-mail da CONTA (L1)
  *   POST /privacy/requests/:id/identity/confirm  { code, expectedVersion } OU
  *        { method:"manual", note, expectedVersion }              confere identidade (L1)
+ *   POST /privacy/requests/:id/fulfil/correction  { fullName?, phone? }    corrige a CONTA vinculada (L3)
  *
  * Papéis: `dono` e `suporte` (§B7 — é quem lê o `contato@` na prática, LG-D1); `manual` só `dono`
  * (checado no SERVIÇO, não aqui — a rota recusa com o mesmo `forbidden` de `requireAdminRole`).
- * `Idempotency-Key` NÃO é exigido aqui: o documento só a torna obrigatória em `fulfil/*` (execução
- * irreversível), fora desta fatia. Execução (exportar/corrigir/excluir) é L2-L4.
+ * `fulfil/correction` é **só `dono`** (LG-D2) — checado NA ROTA (`requireAdminRole('dono')`), diferente do
+ * `manual` acima.
+ *
+ * `Idempotency-Key` NÃO é exigido em L0/L1: o documento só a torna obrigatória em `fulfil/*` (execução
+ * irreversível) — `fulfil/correction` EXIGE o cabeçalho (400 `idempotency_key_required` sem ele). Exportar/
+ * excluir (L2/L4) ainda não têm rota.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db.js';
 import {
-  parseConfirmIdentityBody, parseCreateRequestBody, parseLinkSubjectBody, parseQueueQuery, parseRequestId,
-  parseSubjectLookupBody,
+  parseConfirmIdentityBody, parseCorrectionBody, parseCreateRequestBody, parseIdempotencyKey,
+  parseLinkSubjectBody, parseQueueQuery, parseRequestId, parseSubjectLookupBody,
 } from '../domain/privacy-request.js';
 import { env } from '../env.js';
 import { requireAdminRole, requireCsrfToken } from '../hooks/require-admin.js';
@@ -41,6 +46,8 @@ const ERRORS = {
   request_conflict: [409, 'Outra pessoa já alterou este pedido. Recarregue e tente novamente.'],
   subject_not_linked: [409, 'Vincule o pedido a um sujeito antes de verificar a identidade.'],
   type_not_applicable: [409, 'Este método de verificação não se aplica a este tipo de sujeito.'],
+  identity_not_verified: [409, 'Verifique a identidade do titular antes de executar este pedido.'],
+  idempotency_key_required: [400, 'Informe o cabeçalho Idempotency-Key.'],
   invalid_code: [400, 'Código incorreto.'],
   code_locked: [429, 'Muitas tentativas com este código. Peça um novo código.'],
   code_expired: [400, 'Código expirado ou inexistente. Peça um novo código.'],
@@ -105,6 +112,8 @@ export function registerAdminPrivacyRoutes(app: FastifyInstance, options: AdminP
   const read = { ...adminRouteRateLimit(), preHandler: requirePrivacyAccess };
   const mutate = { ...adminRouteRateLimit(), preHandler: [requirePrivacyAccess, requireCsrfToken] };
   const lookup = { ...subjectLookupRateLimit(), preHandler: [requirePrivacyAccess, requireCsrfToken] };
+  // `fulfil/*` é só `dono` (LG-D2, §B7) — matriz PRÓPRIA, mais estrita que `requirePrivacyAccess`.
+  const execute = { ...adminRouteRateLimit(), preHandler: [requireAdminRole('dono'), requireCsrfToken] };
 
   // `AUTH_PEPPER`/`AUTH_EMAIL_CODE_*` (lib/auth-config.ts) — mesmo segredo e mesmos parâmetros da
   // identidade dos apps: `account_email_codes` é a MESMA tabela (migração 0052). Sem config válida,
@@ -205,6 +214,23 @@ export function registerAdminPrivacyRoutes(app: FastifyInstance, options: AdminP
       return ok(reply, outcome.request);
     } catch (err) {
       return internalFailure(request, reply, err, 'privacy_request_identity_confirm_failed_internal');
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/privacy/requests/:id/fulfil/correction', execute, async (request, reply) => {
+    const key = parseIdempotencyKey(request.headers['idempotency-key']);
+    if (!key) return refuse(request, reply, 'privacy_request_correction_refused', 'idempotency_key_required');
+    const body = parseCorrectionBody(request.body);
+    if (!body) return refuse(request, reply, 'privacy_request_correction_refused', 'invalid_body');
+    const id = parseRequestId(request.params.id);
+    if (!id) return refuse(request, reply, 'privacy_request_correction_refused', 'not_found');
+    try {
+      const outcome = await service.correctSubject(pool, id, body, actorOf(request));
+      if (outcome.kind !== 'ok') return refuse(request, reply, 'privacy_request_correction_refused', outcome.kind);
+      request.log.info({ event: 'privacy_request_corrected', requestId: id, fields: outcome.fields });
+      return ok(reply, { fields: outcome.fields });
+    } catch (err) {
+      return internalFailure(request, reply, err, 'privacy_request_correction_failed_internal');
     }
   });
 }

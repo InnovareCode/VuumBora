@@ -15,6 +15,15 @@ export function canManagePrivacyQueue(role: AdminRole | null | undefined): boole
   return !!role && PRIVACY_QUEUE_ROLES.includes(role);
 }
 
+/**
+ * Execução (fase L2-L4, aqui só `correctSubject`/L3) é SÓ `dono` (LG-D2) — `suporte` administra a fila
+ * mas nunca executa. Mesmo nome e regra de `canExecutePrivacyRequest` (`@vuumbora/api-client/admin`),
+ * espelhado aqui como o resto do contrato (o admin não importa o pacote em runtime).
+ */
+export function canExecutePrivacyRequest(role: AdminRole | null | undefined): boolean {
+  return role === 'dono';
+}
+
 export const PRIVACY_REQUEST_TYPES = [
   'confirmation',
   'access',
@@ -202,3 +211,27 @@ export interface LinkPrivacySubjectInput {
 export type ConfirmPrivacyIdentityInput =
   | { readonly code: string; readonly expectedVersion: number }
   | { readonly method: 'manual'; readonly note: string; readonly expectedVersion: number };
+
+// ------------------------------------------------------------------ correção de nome/telefone (fase L3)
+
+/**
+ * `POST /v1/admin/privacy/requests/:id/fulfil/correction` — corrige a CONTA vinculada (só sujeito
+ * `account`). Ausente = não muda; `phone: null` (ou `""`) limpa o telefone. Exige `Idempotency-Key`
+ * (execução irreversível) e papel `dono` (`canExecutePrivacyRequest`).
+ */
+export interface CorrectPrivacySubjectInput {
+  readonly fullName?: string;
+  readonly phone?: string | null;
+}
+
+export type PrivacyCorrectionField = 'fullName' | 'phone';
+
+export interface CorrectPrivacySubjectResult {
+  /** Campos que de fato mudaram — vazio quando o pedido já tinha os valores pedidos (reenvio idempotente). */
+  readonly fields: readonly PrivacyCorrectionField[];
+}
+
+export const PRIVACY_CORRECTION_FIELD_LABEL: Readonly<Record<PrivacyCorrectionField, string>> = {
+  fullName: 'nome',
+  phone: 'telefone',
+};

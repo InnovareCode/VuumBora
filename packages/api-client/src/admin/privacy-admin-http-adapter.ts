@@ -1,9 +1,9 @@
 /**
- * Adaptador `http` de `AdminPrivacyPort` (L0+L1): `GET/POST /v1/admin/privacy/requests`,
+ * Adaptador `http` de `AdminPrivacyPort` (L0+L1+L3): `GET/POST /v1/admin/privacy/requests`,
  * `GET /v1/admin/privacy/requests/:id`, `POST /v1/admin/privacy/subject-lookup`,
- * `POST /v1/admin/privacy/requests/:id/subject` e `.../identity/{send-code,confirm}`
- * (`apps/api/src/routes/admin-privacy-route.ts`). Mesmo transporte de `platform-fee-admin-http-adapter.ts`
- * (`./admin-http`).
+ * `POST /v1/admin/privacy/requests/:id/subject`, `.../identity/{send-code,confirm}` e
+ * `.../fulfil/correction` (`apps/api/src/routes/admin-privacy-route.ts`). Mesmo transporte de
+ * `platform-fee-admin-http-adapter.ts` (`./admin-http`).
  */
 import type { CursorPage } from '../index';
 import { fieldsOfCatalog } from '../server-error';
@@ -14,6 +14,8 @@ import {
   PRIVACY_REQUEST_TYPES,
   type AdminPrivacyPort,
   type ConfirmPrivacyIdentityInput,
+  type CorrectPrivacySubjectInput,
+  type CorrectPrivacySubjectResult,
   type CreatePrivacyRequestInput,
   type LinkPrivacySubjectInput,
   type PrivacyRequestDetail,
@@ -160,6 +162,15 @@ function parseEmailSent(value: unknown): { readonly emailSent: boolean } | null 
   return { emailSent: value['emailSent'] };
 }
 
+const CORRECTION_FIELDS: readonly string[] = ['fullName', 'phone'];
+
+function parseCorrectionResult(value: unknown): CorrectPrivacySubjectResult | null {
+  if (!isRecord(value) || !Array.isArray(value['fields'])) return null;
+  const fields = value['fields'];
+  if (fields.some((field) => !isOneOf(field, CORRECTION_FIELDS))) return null;
+  return { fields: fields as CorrectPrivacySubjectResult['fields'] };
+}
+
 export function createHttpAdminPrivacy(options: PrivacyAdminHttpOptions): AdminPrivacyPort {
   const request = createAdminHttpRequester(options, 'createHttpAdminPrivacy');
   return {
@@ -215,6 +226,16 @@ export function createHttpAdminPrivacy(options: PrivacyAdminHttpOptions): AdminP
         body,
         fields: FIELDS,
         parse: parseDetail,
+      });
+    },
+    async correctSubject(requestId: string, input: CorrectPrivacySubjectInput, idempotencyKey: string) {
+      return request({
+        method: 'POST',
+        path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/fulfil/correction`,
+        body: { ...(input.fullName !== undefined ? { fullName: input.fullName } : {}), ...(input.phone !== undefined ? { phone: input.phone } : {}) },
+        headers: { 'Idempotency-Key': idempotencyKey },
+        fields: FIELDS,
+        parse: parseCorrectionResult,
       });
     },
   };

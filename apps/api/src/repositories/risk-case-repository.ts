@@ -251,3 +251,18 @@ export async function findSubjectSummary(db: Queryable, accountId: string): Prom
     suspensionReason: row.suspension_reason,
   };
 }
+
+/**
+ * A3 (§A3.4/AF5): contenção VIGENTE de um `kind` para a conta — `released_at IS NULL` sozinho não basta
+ * (uma contenção pode ter só VENCIDO, sem que ninguém a tenha liberado; AF6). Usada pela camada de SERVIÇO
+ * (`quote-service.ts`, `no_new_trips`) — a camada de GATILHO equivalente é `fare_quotes_guard()`/
+ * `driver_availability_blockers()` (migração 0053), nunca a mesma consulta reaproveitada: o banco não pode
+ * confiar numa função de aplicação para a sua própria defesa em profundidade.
+ */
+export async function hasActiveHold(db: Queryable, subjectAccountId: string, kind: 'no_new_trips' | 'no_new_offers'): Promise<boolean> {
+  const result = await db.query(
+    `SELECT 1 FROM risk_holds WHERE subject_account_id = $1 AND kind = $2 AND released_at IS NULL AND expires_at > now() LIMIT 1`,
+    [subjectAccountId, kind],
+  );
+  return (result.rowCount ?? 0) > 0;
+}

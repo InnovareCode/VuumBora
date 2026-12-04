@@ -1,6 +1,8 @@
 import {
   PRIVACY_REQUEST_STATUSES,
   PRIVACY_REQUEST_TYPES,
+  type CorrectPrivacySubjectResult,
+  type PrivacyCorrectionField,
   type PrivacyRequestDetail,
   type PrivacyRequestEvent,
   type PrivacyRequestQueueItem,
@@ -271,4 +273,21 @@ export function parsePrivacyIdentityEmailSent(raw: unknown): Parsed<{ readonly e
   const value = body.value['emailSent'];
   if (typeof value !== 'boolean') return fail(`envio do código: campo "emailSent": esperado booleano, veio ${typeOf(value)}`);
   return ok({ emailSent: value });
+}
+
+const CORRECTION_FIELDS = ['fullName', 'phone'] as const satisfies readonly PrivacyCorrectionField[];
+
+export function parseCorrectPrivacySubjectResult(raw: unknown): Parsed<CorrectPrivacySubjectResult> {
+  const body = requireObject(raw, 'correção de dados do titular');
+  if (!body.ok) return body;
+  const fieldsRaw = body.value['fields'];
+  if (!Array.isArray(fieldsRaw)) return fail(`correção de dados do titular: campo "fields": esperado lista, veio ${typeOf(fieldsRaw)}`);
+  const fields: PrivacyCorrectionField[] = [];
+  for (const entry of fieldsRaw) {
+    if (!(CORRECTION_FIELDS as readonly string[]).includes(entry as string)) {
+      return fail(`correção de dados do titular: campo "fields": esperado fullName/phone, veio ${typeOf(entry)}`);
+    }
+    fields.push(entry as PrivacyCorrectionField);
+  }
+  return ok({ fields });
 }

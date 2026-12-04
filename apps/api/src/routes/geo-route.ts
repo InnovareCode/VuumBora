@@ -54,6 +54,8 @@ import { createQuoteService, type QuoteService } from '../services/quote-service
 const ERRORS = {
   invalid_body: [400, 'Dados inválidos.'],
   not_passenger_account: [403, 'Esta conta não é de passageiro.'],
+  /** A3 (antifraude): contenção `no_new_trips` vigente (`risk_holds`) — texto nunca diz qual regra disparou (§A6). */
+  account_under_review: [403, 'Sua conta está em análise. Fale com contato@vuumbora.com.br'],
   not_found: [404, 'Cotação não encontrada.'],
   quote_expired: [409, 'O preço venceu. Calcule de novo.'],
   outside_service_area: [422, 'Ainda não atendemos este trajeto.'],
