@@ -31,6 +31,8 @@ import { registerAdminDriverCategoryRoutes } from './routes/admin-driver-categor
 import { registerAdminDocumentReviewRoutes } from './routes/admin-document-review-route.js';
 import { registerAdminOperationsSettingsRoutes } from './routes/admin-operations-settings-route.js';
 import { registerAdminPaymentSettingsRoutes } from './routes/admin-payment-settings-route.js';
+import { registerAdminFareRoutes } from './routes/admin-fare-route.js';
+import { registerAdminPlatformFeeRoutes } from './routes/admin-platform-fee-route.js';
 import { registerAdminUserActivationRoute, registerAdminUserRoutes } from './routes/admin-user-route.js';
 import { registerAdminPassengerRoutes } from './routes/admin-passenger-route.js';
 import { registerDriverApplicationRoute } from './routes/driver-application-route.js';
@@ -427,6 +429,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerAdminOperationsSettingsRoutes(instance, { ...(options.geoTestFetch ? { geoTestFetch: options.geoTestFetch } : {}) });
     // Gateway de pagamento (CFG-F3): porta + registro + adaptador FAKE; adaptador real espera a escolha do gateway (DZ-01).
     registerAdminPaymentSettingsRoutes(instance);
+    // Tarifa versionada (F4, a rota do K0 que faltava — "G7" de docs/arquitetura-configuracao-painel.md): dono.
+    registerAdminFareRoutes(instance);
+    // Comissão e taxa de cancelamento versionadas (F4, G8 do mesmo documento): dono.
+    registerAdminPlatformFeeRoutes(instance);
   }, { prefix: '/v1/admin' });
 
   return app;

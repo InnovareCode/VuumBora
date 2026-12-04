@@ -226,6 +226,18 @@ export type DocumentReviewErrorCode = keyof typeof DOCUMENT_REVIEW_ERRORS;
 
 // ------------------------------------------------------------------ tarifa e área (G5, só `dono`)
 
+/**
+ * Reautenticação (senha atual + código TOTP) exigida para publicar preço ou comissão (F4,
+ * `docs/arquitetura-configuracao-painel.md` §3.1/3.2: "toda mutação sensível"). Acréscimo do F4 — o K0
+ * original não previa step-up; o campo entra no MESMO objeto da mutação (como em `ProviderPatchInput` do
+ * gateway de pagamento, `apps/admin/src/api/paymentTypes.ts`), nunca como argumento extra do método, para a
+ * assinatura de `FareAdminPort` continuar exatamente a do K0.
+ */
+export interface StepUpInput {
+  readonly password: string;
+  readonly code: string;
+}
+
 /** Tarifa de UMA categoria numa versão (centavos inteiros; os mesmos componentes de `FareRates`, `@vuumbora/domain`). */
 export interface CategoryFareRates {
   readonly categorySlug: string;
@@ -252,6 +264,12 @@ export interface FareTableDraft {
   readonly isTest: boolean;
   readonly note?: string;
   readonly categories: readonly CategoryFareRates[];
+  /**
+   * Acréscimo do F4: obrigatório para `createFareTable` (publicar preço sempre exige, §3.2) — ausente
+   * ou ignorado em `simulate()` (nunca grava nada, nunca checa isto). Opcional no TIPO para o mesmo
+   * `FareTableDraft` servir às duas chamadas sem um segundo tipo quase idêntico.
+   */
+  readonly stepUp?: StepUpInput;
 }
 
 /** Uma rota do simulador. */
@@ -289,18 +307,95 @@ export interface FareAdminPort {
   serviceAreas(): Promise<Result<readonly ServiceArea[]>>;
 }
 
-/** Catálogo FECHADO dos `code` de tarifa e área. */
+/**
+ * Catálogo FECHADO dos `code` de tarifa e área. Acréscimo do F4 (step-up, §3.1): `invalid_second_factor`,
+ * `password_invalid`, `account_locked`, `two_factor_not_enrolled`, `two_factor_locked` e
+ * `two_factor_unavailable` — os mesmos códigos do step-up do gateway de pagamento
+ * (`admin-step-up-http.ts`/`admin-auth-http.ts`), nenhum deles existia no K0 porque a tarifa não tinha
+ * mutação sensível ainda.
+ */
 export const FARE_ADMIN_ERRORS = {
   invalid_body: { status: 400, message: 'Dados inválidos.' },
   invalid_cursor: { status: 400, message: 'Cursor de paginação inválido.' },
   unauthorized: { status: 401, message: 'Sessão expirada.' },
+  invalid_second_factor: { status: 401, message: 'Código inválido.' },
   forbidden: { status: 403, message: 'Seu papel não tem acesso a este recurso.' },
   csrf_token_invalid: { status: 403, message: 'Token CSRF ausente ou inválido.' },
+  password_invalid: { status: 403, message: 'Senha atual incorreta.' },
   idempotency_key_reused: { status: 409, message: 'Esta chave já foi usada com outro conteúdo.' },
+  two_factor_not_enrolled: { status: 409, message: 'Ative a verificação em duas etapas antes de alterar esta configuração.' },
+  account_locked: { status: 429, message: 'Muitas tentativas com senha incorreta. Aguarde antes de tentar de novo.' },
+  two_factor_locked: { status: 429, message: 'Muitas tentativas com código errado. Tente novamente mais tarde.' },
+  two_factor_unavailable: { status: 503, message: 'Verificação em duas etapas indisponível. Contate o responsável técnico.' },
   unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
 } as const satisfies ErrorCatalog;
 
 export type FareAdminErrorCode = keyof typeof FARE_ADMIN_ERRORS;
+
+// ------------------------------------------------------------------ comissão e taxa de cancelamento (F4, só `dono`)
+//
+// Acréscimo do F4: a comissão/cancelamento NÃO existia no K0 (G8 de `docs/arquitetura-configuracao-painel.md`
+// §1.3/§2.5). Mesma FORMA da tarifa (migração 0044 "mesma forma de fare_rule_versions") — SEM `isTest`: toda
+// `platform_fee_versions` tem autor (`created_by NOT NULL`), não existe variante de teste sem autor como em
+// `fare_rule_versions`. `POST /settings/platform-fees` cria E publica numa chamada só, mesma semântica de
+// `createFareTable`.
+
+/** Comissão (pontos-base: 2000 = 20%) e taxa de cancelamento (centavos) de UMA categoria numa versão. */
+export interface PlatformFeeRates {
+  readonly categorySlug: string;
+  readonly commissionBp: number;
+  readonly cancellationFeeCents: number;
+}
+
+/** Uma versão de comissão/cancelamento (`platform_fee_versions`): nunca editada; publicar outra fecha a anterior. */
+export interface PlatformFeeVersion {
+  readonly feeVersionId: string;
+  /** ISO 8601. */
+  readonly validFrom: string;
+  /** Ausente = vigente. */
+  readonly validTo?: string;
+  readonly note?: string;
+  readonly rates: readonly PlatformFeeRates[];
+}
+
+/** `POST /v1/admin/settings/platform-fees`. Categoria repetida ou valor fora da faixa: `400 invalid_body`. */
+export interface PlatformFeeDraft {
+  readonly note?: string;
+  readonly rates: readonly PlatformFeeRates[];
+  /** Obrigatório: publicar comissão sempre exige step-up (§3.2, dinheiro). */
+  readonly stepUp?: StepUpInput;
+}
+
+export interface PlatformFeeAdminPort {
+  /** Mais recente primeiro. `400 invalid_cursor`. */
+  feeTables(input?: { readonly cursor?: string; readonly limit?: number }): Promise<Result<CursorPage<PlatformFeeVersion>>>;
+  /** Cria a versão nova e fecha a vigente. `400 invalid_body` · `409 idempotency_key_reused`. */
+  createFeeTable(draft: PlatformFeeDraft, idempotencyKey: string): Promise<Result<PlatformFeeVersion>>;
+}
+
+/** Mesmo papel da tarifa (`FARE_ADMIN_ROLES`): comissão também é dinheiro, só `dono`. */
+export function canManagePlatformFees(role: AdminRole | null | undefined): boolean {
+  return canManageFares(role);
+}
+
+/** Catálogo FECHADO dos `code` de comissão e taxa de cancelamento — mesmos códigos de `FARE_ADMIN_ERRORS`. */
+export const PLATFORM_FEE_ADMIN_ERRORS = {
+  invalid_body: { status: 400, message: 'Dados inválidos.' },
+  invalid_cursor: { status: 400, message: 'Cursor de paginação inválido.' },
+  unauthorized: { status: 401, message: 'Sessão expirada.' },
+  invalid_second_factor: { status: 401, message: 'Código inválido.' },
+  forbidden: { status: 403, message: 'Seu papel não tem acesso a este recurso.' },
+  csrf_token_invalid: { status: 403, message: 'Token CSRF ausente ou inválido.' },
+  password_invalid: { status: 403, message: 'Senha atual incorreta.' },
+  idempotency_key_reused: { status: 409, message: 'Esta chave já foi usada com outro conteúdo.' },
+  two_factor_not_enrolled: { status: 409, message: 'Ative a verificação em duas etapas antes de alterar esta configuração.' },
+  account_locked: { status: 429, message: 'Muitas tentativas com senha incorreta. Aguarde antes de tentar de novo.' },
+  two_factor_locked: { status: 429, message: 'Muitas tentativas com código errado. Tente novamente mais tarde.' },
+  two_factor_unavailable: { status: 503, message: 'Verificação em duas etapas indisponível. Contate o responsável técnico.' },
+  unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
+} as const satisfies ErrorCatalog;
+
+export type PlatformFeeAdminErrorCode = keyof typeof PLATFORM_FEE_ADMIN_ERRORS;
 
 // ------------------------------------------------------------------ corrida administrativa (M5 §9, fatia C0b)
 //

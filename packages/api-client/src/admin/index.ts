@@ -13,8 +13,10 @@ export {
   DOCUMENT_REVIEW_ROLES,
   FARE_ADMIN_ERRORS,
   FARE_ADMIN_ROLES,
+  PLATFORM_FEE_ADMIN_ERRORS,
   ADMIN_TRIP_ERRORS,
   canManageFares,
+  canManagePlatformFees,
   canOperateTrips,
   canReviewDocuments,
 } from './types';
@@ -55,9 +57,15 @@ export type {
   FareTableVersion,
   GeoJsonPolygon,
   GrantableDriverCategory,
+  PlatformFeeAdminErrorCode,
+  PlatformFeeAdminPort,
+  PlatformFeeDraft,
+  PlatformFeeRates,
+  PlatformFeeVersion,
   RejectDocumentInput,
   ServiceArea,
   SetDriverCategoryInput,
+  StepUpInput,
   SuspendDriverInput,
 } from './types';
 export type { DocumentRejection, DriverAddress, DriverCnh } from '../documents/types';
@@ -68,5 +76,13 @@ export { createMockDocumentReview } from './document-review-mock-adapter';
 export type { MockDocumentReview, MockDocumentReviewControl, MockDocumentReviewOptions } from './document-review-mock-adapter';
 export { createMockFareAdmin } from './fare-admin-mock-adapter';
 export type { MockFareAdmin, MockFareAdminControl, MockFareAdminOptions } from './fare-admin-mock-adapter';
+export { createHttpFareAdmin } from './fare-admin-http-adapter';
+export type { FareAdminHttpOptions } from './fare-admin-http-adapter';
+export { createMockPlatformFee } from './platform-fee-mock-adapter';
+export type { MockPlatformFee, MockPlatformFeeControl, MockPlatformFeeOptions } from './platform-fee-mock-adapter';
+export { createHttpPlatformFeeAdmin } from './platform-fee-admin-http-adapter';
+export type { PlatformFeeAdminHttpOptions } from './platform-fee-admin-http-adapter';
+export type { AdminCall, AdminHttpOptions } from './admin-http';
+export { createAdminHttpRequester } from './admin-http';
 export { createMockAdminTrip } from './trip-mock-adapter';
 export type { AdminTripSeed, MockAdminAuditEntry, MockAdminTrip, MockAdminTripControl, MockAdminTripOptions, SafetyAlertSeed } from './trip-mock-adapter';

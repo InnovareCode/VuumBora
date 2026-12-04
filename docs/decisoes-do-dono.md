@@ -1125,3 +1125,91 @@ fatia de pagamento (M6) e tira do caminho crítico os quatro pontos acima.
 | M5-8 | **O que a tela de escolha de categoria mostra sobre carros disponíveis** | **Mostrar a disponibilidade E uma faixa de tempo** ("chega em 4 a 7 min"), e **priorizar** a implementação na fila. Decidido em 01/12/2026, sobre a recomendação N23 da Nova. **Por que faixa e nunca minuto exato:** o cálculo mede o tempo de o motorista mais próximo chegar, mas o despacho é sequencial — ele não enxerga as recusas pelo caminho, que somam até 180 s antes de alguém aceitar. Minuto exato seria precisão falsa mesmo com o mapa pago. **Por que sem a Matrix do Mapbox:** o teto de chamadas por minuto é o MESMO que o despacho usa; uma cotação por segundo consumiria o teto inteiro e derrubaria o despacho, que é o caminho crítico, para a estimativa grosseira. A estimativa da faixa sai por linha reta, com cache por região. **Regra de arquitetura que fica (N23):** campo sem fonte vira "não medido" no tipo, nunca um valor neutro com cara de dado real — foi assim que um `5 min` fixo quase chegou à tela. Implementação na fatia C5b. Categorias com requisito especial têm tratamento próprio, registrado fora do repositório por ser assunto de privacidade. |
 | M5-9 | **Licença do Mapbox antes de produção** | **Pendente do dono — não bloqueia o desenvolvimento, bloqueia o dia de ir ao ar.** Lendo os *Product Terms* (20/10/2026, incorporados por referência ao ToS público), o Atlas achou dois pontos que precisam de decisão: (a) as condições do contrato quanto a **guardar no banco o resultado das APIs de rota** — hoje guardamos distância e duração da cotação e da corrida (nunca a geometria da rota, conferido); (b) se o **app do motorista** cai na categoria que exige **licença comercial separada** por ser aplicativo de uso dentro do veículo. Há três saídas para (a), e duas delas **não dependem da Mapbox** — a melhor provavelmente é medir a corrida pelo nosso próprio rastro de GPS, que já existe desde a fatia C6, em vez de copiar o número deles. Citações verbatim, o mapa de onde isso bate no código e as três saídas estão **fora do repositório** (`docs/privado/mapbox-licenca-e-armazenamento.md`), porque o repositório é público e isto é exposição contratual nossa. **Terceiro ponto, e este é nosso, não do dono:** a atribuição do Mapbox é obrigatória na tela mesmo sem exibir o mapa deles — vai ser implementada sem esperar decisão. **Decidido em 02/12/2026:** o dono autorizou preparar a saída de (a) que **não depende da Mapbox** — medir a corrida pelo **nosso próprio rastro de GPS** em vez de copiar o número deles. Em implementação (missão M5-9). O preço que o passageiro paga continua sendo o da cotação acordada: esta mudança não mexe em preço. O ponto (b), a licença comercial do app do motorista, **continua pendente do dono**. |
 | M5-10 | **A cotação e o contrato do Mapbox: qual saída** | **Pendente do dono — não bloqueia o desenvolvimento.** A M5-9 resolveu a corrida (a distância agora é medida pelo nosso rastro). Falta a **cotação**: ela guarda a distância e a duração vindas da rota deles, e — conferido no código em 02/12 — a cotação que virou corrida **nunca é purgada**, então fica guardada para sempre, não por 30 dias. Esses campos são **lidos** em quatro lugares: os dois históricos, a oferta ao motorista e uma defesa antifraude ainda não construída. A Nova desenhou **cinco saídas** com tabela comparativa, custo em fatias e o que sobra de exposição em cada uma; ficam **fora do repositório** (`docs/privado/saidas-cotacao-mapbox.md`), porque isto é exposição contratual nossa e o repositório é público. **O que depende de você, em ordem:** (1) abrir já a conversa comercial com eles, juntando este ponto com a licença do app do motorista (M5-9b) — se a licença for obrigatória de qualquer jeito, negociar sai mais barato do que parece; (2) o histórico pode mostrar a distância **percorrida**, dizendo "não medida" quando faltar rastro, em vez da cotada?; (3) aceita trocar a conta exata de auditoria de preço por uma conferência de consistência?; (4) **pergunta para o advogado:** guardar o **preço**, que é cálculo nosso com insumo deles, conta como guardar o resultado deles? Essa resposta define se a saída mais barata zera a exposição ou só reduz. **Nada disso trava o desenvolvimento** — trava o dia de ir ao ar. **Decidido em 02/12, parcial:** ao ligar o histórico ao dado real, perguntei se a tela podia exibir a distância que vem da cotação (o número do Mapbox) e o dono respondeu **"pode mostrar"**. Isso resolve só o "enquanto isso": a tela não esconde a distância. O item (2) acima — trocar a cotada pela **percorrida** — **continua aberto**, porque ele respondeu outra pergunta, mais estreita, e eu não vou tratar como se tivesse respondido essa. |
+
+---
+
+## Decisão 7 — tarifa: os números chegaram (04/12/2026)
+
+**O dono respondeu, textualmente:** bandeirada **R$ 5,00**, **R$ 2,00/km**, **R$ 0,40/min**,
+corrida mínima **R$ 8,00**. E acrescentou a exigência que vale mais que os números:
+
+> "porém quero ter essas configurações flexibilizadas no painel do admin, preciso que esse
+> sistema seja totalmente flexível e adaptável por isso que insisto tanto em fazer pelo painel
+> admin todas os ajustes e configurações"
+
+### Em centavos, que é como o banco e o domínio guardam
+
+| Componente | Valor | Centavos |
+|---|---|---|
+| Bandeirada (`baseCents`) | R$ 5,00 | `500` |
+| Por km (`perKmCents`) | R$ 2,00 | `200` |
+| Por minuto (`perMinuteCents`) | R$ 0,40 | `40` |
+| Corrida mínima (`minimumFareCents`) | R$ 8,00 | `800` |
+
+Conferência de ordem de grandeza, para o número não virar surpresa na primeira corrida: uma
+corrida de **5 km em 15 min** sai a R$ 5 + R$ 10 + R$ 6 = **R$ 21,00**. Uma de **2 km em 6 min**
+daria R$ 5 + R$ 4 + R$ 2,40 = R$ 11,40. O mínimo de R$ 8,00 só age em corrida muito curta
+(1 km em 2 min daria R$ 7,80 → vira R$ 8,00). O que sobra ao motorista depois da comissão está
+em `docs/privado/repasse-exemplos-decisao-7.md`, fora do repositório — ver a nota no fim desta
+seção.
+
+### O que estes números NÃO responderam (e por que não trava mais nada)
+
+1. ~~**Para qual categoria.**~~ ✅ **Respondido no mesmo dia:** perguntei se os mesmos valores
+   servem para as duas categorias ligadas (VuumBora e Conforto) e o dono respondeu **"os mesmos
+   valores servem para as duas"**. Então o rascunho da tela nasce com os quatro componentes iguais
+   nas duas, e as três categorias desligadas (Motorista mulher, Pet, Entrega) ficam sem valor,
+   porque categoria desligada não cota.
+   **Consequência que a equipe registrou ao receber a resposta, para ninguém se surpreender depois:**
+   com preço igual, não existe motivo para o passageiro escolher a VuumBora — ele pede Conforto
+   sempre, e o motorista de carro comum deixa de receber corrida. É mudança de **um número no
+   painel** no dia em que ele quiser separar as duas, sem deploy; fica como observação, não como
+   objeção.
+2. **Tarifa dinâmica** (multiplicador em hora de pico) — não foi mencionada e **não entra**. O
+   `docs/padrao-premium-telas.md` (D-18) já proíbe a palavra "dinâmica" na tela do motorista até
+   existir regra; continua proibida.
+3. **Os cortes da faixa de comissão** (DD-10 a DD-13) seguem abertos. A estrutura é versionada
+   (`platform_fee_versions`, migração 0044) e **editável no painel**: no dia em que ele decidir os
+   cortes, é digitar e publicar, sem migração nova e sem deploy. O percentual não aparece aqui:
+   ver `docs/privado/repasse-exemplos-decisao-7.md`.
+
+### A consequência de arquitetura, que é o pedido de verdade
+
+A exigência "totalmente flexível pelo painel" **já é o desenho do banco**, e isso aqui registra
+que ele está certo e que nada precisa ser refeito:
+
+- Tarifa é **versionada e imutável** (`fare_rule_versions`/`fare_rule_rates`, migração 0026,
+  decisão N8): a versão nasce rascunho, publicar preenche `valid_from` com o relógio do banco, e
+  depois disso nem o dono altera a linha — preço errado se corrige **publicando a seguinte**.
+- Isso é mais flexível do que editar um campo, não menos: muda a tarifa quantas vezes quiser, a
+  qualquer hora, pelo painel — e **cotação já emitida nunca muda de preço** (critério do M4), nem
+  corrida antiga perde a regra que valia nela. Campo editável no lugar disso significaria não
+  poder responder "quanto custava esta corrida no dia 12".
+- **Nenhum destes números entra no código.** Nem como semente, nem como padrão. O que a equipe
+  entrega é a **tela** onde ele digita e publica; a tarifa de teste que existe hoje (0026) não
+  cota em produção por desenho (`ALLOW_TEST_FARES` falsa) e sai de cena na primeira versão real.
+- **Quem publica é o dono, não a equipe.** Papel `dono` (`FARE_ADMIN_ROLES`), com **step-up**
+  (reautenticação), porque publicar preço é o gênero "passa a cobrar". A equipe não publica tarifa
+  real em produção: entrega a tela com os valores acima **pré-preenchidos no formulário** e ele
+  confere e publica.
+
+**O que isto destrava:** a Fase 2 do painel (tarifa e comissão) e o gate público do cadastro
+(CR-03). O que continua esperando o dono, da decisão 7, é só a Conforto e os cortes da faixa.
+
+### Nota de exposição: o percentual da comissão não entra neste arquivo
+
+Este repositório é **público** desde 27/11/2026. A decisão de 20/11 é que o percentual da taxa
+**não é publicado** até as regras saírem deliberadamente — só o comparativo ("taxa menor"). Por
+isso os exemplos de repasse da decisão 7 moram em `docs/privado/repasse-exemplos-decisao-7.md`,
+que o `.gitignore` não deixa subir.
+
+**Decidido pelo dono em 04/12/2026, perguntado diretamente: "está público, porém depois eu vou
+deixar privado".** Ou seja: o número já visível fica como está por enquanto, e fechar o
+repositório é passo dele, mais adiante. A convenção de não escrever percentual em doc versionado
+continua valendo, porque é barata e não depende de lembrar em que dia o repositório mudou.
+
+**O que isto NÃO conserta, e o dono precisa saber:** a seção "Taxa da plataforma" de 20/11 já está
+**commitada neste mesmo arquivo com o percentual escrito**, e já foi ao GitHub público. Tirar
+agora não apaga o histórico do git — quem clonar o repositório lê no `git log`. A correção de
+verdade é decisão dele: ou o número já está dado e não há mais o que proteger, ou o repositório
+precisa deixar de ser público. Levantado pelo Órion em 04/12/2026, na auditoria da F4.

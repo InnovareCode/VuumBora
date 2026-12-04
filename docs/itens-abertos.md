@@ -113,10 +113,10 @@ A estrutura existe. Falta uma rota, a precisão dos endereços e **os seus núme
 
 | ID | O quê | Depende de |
 |---|---|---|
-| M4-K0 | **`POST /fare-tables` não existe no servidor** (conferido por busca em 03/12) | — |
-| CR-03 / DZ-06 | 🧑 **Decisão 7**: bandeira, preço por km, por minuto, corrida mínima, tarifa dinâmica | simulador pronto |
+| M4-K0 | **`POST /fare-tables` não existe no servidor** (conferido por busca em 03/12) | 🟡 **EM CONSTRUÇÃO em 04/12** (missão F4): Vega implementa as 3 rotas de tarifa + as 2 de comissão contra o contrato K0 que já existia |
+| CR-03 / DZ-06 | 🧑 **Decisão 7** | ✅ **RESPONDIDA em 04/12**: bandeirada R$ 5,00, R$ 2,00/km, R$ 0,40/min, mínima R$ 8,00 (`decisoes-do-dono.md`, seção "Decisão 7"). **Tarifa dinâmica NÃO entra** (não foi mencionada). Fica aberto: o valor da **Conforto** (o dono digita no painel) |
 | DD-10 a DD-13 | 🧑 Os cortes da faixa 20–25%: dias, corridas, nota; frequência de recálculo; se pode piorar e com quanto aviso; faixa do motorista novo | CR-03 |
-| P34-02 | **ABERTO, confirmado:** existe só a porta e o mock (`fare-admin-mock-adapter.ts`). **Não há página de tarifa** em `apps/admin/src/pages/` e **não há rota** `fare-tables` em `apps/api/src` — confirma o M4-K0 | CR-03, CFG-F1 |
+| P34-02 | existia só a porta e o mock; nem página nem rota | 🟡 **EM CONSTRUÇÃO em 04/12**: Lyra faz `FareTablesPage` e `PlatformFeesPage`. **Nenhum número de tarifa entra no código** — a tela vem pré-preenchida como rascunho e quem publica é o dono, com step-up |
 | CR-06 | 86 de 100 endereços de Natal resolvem (abaixo dos 90%) — plano alternativo em `area-de-servico-natal.md` §5 | — |
 | PG-47 | PostGIS não está na imagem do banco; revisitar com medição (N7) | 🧑 imagem |
 | PM-07 | 🧑 **Restringir o token do Mapbox** por app e domínio — pendente desde 18/11 | — |
