@@ -46,6 +46,8 @@ export type ApiError =
   | { readonly kind: 'account_locked'; readonly retryAfterSeconds: number }
   /** 403 `password_invalid`: senha atual errada ao ligar/desligar/regenerar o 2FA. NÃO é sessão expirada. */
   | { readonly kind: 'password_invalid' }
+  /** 409 `two_factor_not_enrolled` (step-up de tarifa/comissão, F4): o dono ainda não ativou o 2FA — step-up exige TOTP e não há o que verificar. Saída: ativar em "Segurança" antes de publicar. */
+  | { readonly kind: 'two_factor_not_enrolled' }
   /** 403 `own_registration` (bloqueio de passageiro, A-BLOQ): o admin é a mesma pessoa do cadastro-alvo. Ninguém decide sobre o próprio cadastro. */
   | { readonly kind: 'own_registration' }
   /** 403 `enrollment_token_invalid`: código de ativação ausente, errado, vencido, já usado ou de outro admin. */
@@ -139,6 +141,8 @@ export function errorMessage(error: ApiError): string {
       return 'Aguarde antes de tentar de novo: é uma pausa curta de segurança depois de uma senha incorreta. A conta não está bloqueada.';
     case 'password_invalid':
       return 'Senha incorreta. Digite a senha atual da sua conta.';
+    case 'two_factor_not_enrolled':
+      return 'Ative a verificação em duas etapas (em "Segurança") antes de publicar esta configuração.';
     case 'own_registration':
       return 'Ninguém decide sobre o próprio cadastro.';
     case 'enrollment_token_invalid':

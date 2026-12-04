@@ -1,4 +1,4 @@
-import { CreditCard, FileCheck2, Gauge, Mail, Plug, Radio, ShieldCheck, Siren, Tags, UserCheck, Users } from 'lucide-react';
+import { Banknote, CreditCard, FileCheck2, Gauge, Mail, Percent, Plug, Radio, ShieldCheck, Siren, Tags, UserCheck, Users } from 'lucide-react';
 import type { AdminRole } from '../api/types';
 import { DOCUMENT_REVIEW_ROLES } from '../api/documentReviewTypes';
 import { ADMIN_TRIP_ROLES } from '../api/adminTripTypes';
@@ -7,6 +7,8 @@ import { DISPATCH_SETTINGS_ROLES } from '../api/dispatchSettingsTypes';
 import { CATEGORY_READ_ROLES } from '../api/categoryTypes';
 import { INTEGRATIONS_ROLES } from '../api/integrationsTypes';
 import { PAYMENT_READ_ROLES } from '../api/paymentTypes';
+import { FARE_ADMIN_ROLES } from '../api/fareTypes';
+import { PLATFORM_FEE_ROLES } from '../api/platformFeeTypes';
 import type { NavGroup, NavItem } from './types';
 import { filterNavForRole, flattenNav, matchNavItem } from './types';
 
@@ -138,6 +140,24 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         // (leitura — a ESCRITA ali é só `dono`, e o próprio formulário trata isso). O backend devolve 403 para
         // os demais; isto só evita oferecer uma porta que o papel não abre.
         roles: PAYMENT_READ_ROLES,
+      },
+      {
+        label: 'Tarifa',
+        href: '/settings/fares',
+        icon: Banknote,
+        hint: 'Histórico de versões, simulador e publicação da tarifa — decisão 7 do dono',
+        // Só `dono` (`FARE_ADMIN_ROLES`, `docs/decisoes-do-dono.md` — "Quem publica é o dono, não a
+        // equipe"). Nenhuma rota real existe ainda; isto só evita oferecer uma porta que o papel não abre.
+        roles: FARE_ADMIN_ROLES,
+      },
+      {
+        label: 'Comissão',
+        href: '/settings/platform-fees',
+        icon: Percent,
+        hint: 'Comissão e taxa de cancelamento, por categoria, com histórico — F4',
+        // Só `dono` (`PLATFORM_FEE_ROLES`), mesmo padrão de "Tarifa". A tela nasce vazia: a faixa
+        // 20-25% e a taxa de cancelamento ainda não foram decididas pelo dono.
+        roles: PLATFORM_FEE_ROLES,
       },
     ],
   },

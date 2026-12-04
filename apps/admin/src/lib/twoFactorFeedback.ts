@@ -63,6 +63,7 @@ export function twoFactorFeedback(error: ApiError, method: CodeMethod = 'totp'):
     case 'network':
     case 'unavailable':
     case 'two_factor_unavailable':
+    case 'two_factor_not_enrolled':
       return { kind: 'warning', message: errorMessage(error) };
     case 'contract_mismatch':
       // Painel e API em versões diferentes: nada que a pessoa digite resolve, então o aviso recebe o foco.

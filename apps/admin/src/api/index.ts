@@ -15,6 +15,8 @@ import { createHttpDispatchSettingsAdapter, createMockDispatchSettingsAdapter, t
 import { createHttpCategoryAdapter, createMockCategoryAdapter, type CategoryPort } from './category';
 import { createHttpIntegrationsAdapter, createMockIntegrationsAdapter, type IntegrationsPort } from './integrations';
 import { createHttpPaymentAdapter, createMockPaymentAdapter, type PaymentPort } from './payment';
+import { createHttpFareAdapter, createMockFareAdapter, type FarePort } from './fare';
+import { createHttpPlatformFeeAdapter, createMockPlatformFeeAdapter, type PlatformFeePort } from './platformFee';
 
 export type { AuthPort } from './auth';
 export type { TwoFactorPort } from './twoFactor';
@@ -29,6 +31,10 @@ export type { DispatchSettingsPort } from './dispatchSettings';
 export type { CategoryPort } from './category';
 export type { IntegrationsPort } from './integrations';
 export type { PaymentPort } from './payment';
+export type { FarePort } from './fare';
+export type { PlatformFeePort } from './platformFee';
+export * from './fareTypes';
+export * from './platformFeeTypes';
 export * from './documentReviewTypes';
 export * from './adminTripTypes';
 export * from './adminPassengerTypes';
@@ -56,6 +62,8 @@ export interface Api {
   readonly category: CategoryPort;
   readonly integrations: IntegrationsPort;
   readonly payment: PaymentPort;
+  readonly fare: FarePort;
+  readonly platformFee: PlatformFeePort;
 }
 
 /**
@@ -91,6 +99,8 @@ export function createApi(): Api {
       category: createMockCategoryAdapter({ role: readMockSessionRole }),
       integrations: createMockIntegrationsAdapter({ role: readMockSessionRole }),
       payment: createMockPaymentAdapter({ role: readMockSessionRole }),
+      fare: createMockFareAdapter({ role: readMockSessionRole }),
+      platformFee: createMockPlatformFeeAdapter({ role: readMockSessionRole }),
     };
   }
 
@@ -113,5 +123,7 @@ export function createApi(): Api {
     category: createHttpCategoryAdapter(baseUrl),
     integrations: createHttpIntegrationsAdapter(baseUrl),
     payment: createHttpPaymentAdapter(baseUrl),
+    fare: createHttpFareAdapter(baseUrl),
+    platformFee: createHttpPlatformFeeAdapter(baseUrl),
   };
 }

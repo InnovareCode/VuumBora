@@ -61,6 +61,10 @@ const IntegrationsSettingsPage = lazy(() => import('./pages/IntegrationsSettings
 // Pagamento (F3): dono/financeiro leem, só dono escreve; não é a primeira tela de ninguém — lazy por rota.
 const PaymentSettingsPage = lazy(() => import('./pages/PaymentSettingsPage').then((m) => ({ default: m.PaymentSettingsPage })));
 
+// Tarifa (G5): só dono, não é a primeira tela de ninguém — lazy por rota.
+const FareTablesPage = lazy(() => import('./pages/FareTablesPage').then((m) => ({ default: m.FareTablesPage })));
+const PlatformFeesPage = lazy(() => import('./pages/PlatformFeesPage').then((m) => ({ default: m.PlatformFeesPage })));
+
 /**
  * Rota de layout: decide entre checando/deslogado/logado e, só quando
  * logado, monta `<AppShell/>` (que renderiza `<Outlet/>`). Por ser uma rota
@@ -174,6 +178,22 @@ export function App() {
           element={
             <Suspense fallback={<LoadingState label="Carregando…" />}>
               <PaymentSettingsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/settings/fares"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <FareTablesPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/settings/platform-fees"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <PlatformFeesPage />
             </Suspense>
           }
         />

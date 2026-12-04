@@ -78,6 +78,8 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   if (status === 401) return { kind: 'unauthorized' };
   // 403 de reautenticação/ativação: senha ou código errados NÃO são "sem permissão" nem sessão caída.
   if (status === 403 && err?.code === 'password_invalid') return { kind: 'password_invalid' };
+  // Step-up de tarifa/comissão (F4): o dono ainda não ativou o 2FA — ANTES do 409 genérico.
+  if (status === 409 && err?.code === 'two_factor_not_enrolled') return { kind: 'two_factor_not_enrolled' };
   if (status === 403 && err?.code === 'enrollment_token_invalid') return { kind: 'enrollment_token_invalid' };
   if (status === 403 && err?.code === 'two_factor_required_for_role') return { kind: 'two_factor_required_for_role' };
   // Bloqueio de passageiro (A-BLOQ): o admin é a mesma pessoa do cadastro-alvo — não é "sem permissão de papel".
