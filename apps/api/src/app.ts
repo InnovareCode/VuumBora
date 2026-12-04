@@ -35,6 +35,7 @@ import { registerAdminFareRoutes } from './routes/admin-fare-route.js';
 import { registerAdminPlatformFeeRoutes } from './routes/admin-platform-fee-route.js';
 import { registerAdminUserActivationRoute, registerAdminUserRoutes } from './routes/admin-user-route.js';
 import { registerAdminPassengerRoutes } from './routes/admin-passenger-route.js';
+import { registerAdminPrivacyRoutes } from './routes/admin-privacy-route.js';
 import { registerDriverApplicationRoute } from './routes/driver-application-route.js';
 import { registerDriverRoutes } from './routes/driver-route.js';
 import { registerGeoRoutes, type GeoSetup } from './routes/geo-route.js';
@@ -433,6 +434,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerAdminFareRoutes(instance);
     // Comissão e taxa de cancelamento versionadas (F4, G8 do mesmo documento): dono.
     registerAdminPlatformFeeRoutes(instance);
+    // Fila LGPD (fase L0, docs/arquitetura-antifraude-e-fila-lgpd.md §B): registrar pedido, listar, detalhe. dono/suporte.
+    registerAdminPrivacyRoutes(instance);
   }, { prefix: '/v1/admin' });
 
   return app;

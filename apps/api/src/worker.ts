@@ -24,6 +24,9 @@ import { MatrixMinuteBudget } from './dispatch/matrix.js';
 import { createJobRegistry } from './jobs/registry.js';
 import { runWorker } from './jobs/runner.js';
 import { loadGeoConfig } from './lib/geo-config.js';
+import { twoFactorConfig } from './lib/two-factor-config.js';
+import { runPrivacyDeadlineAlertSweep } from './services/privacy-deadline-alert-service.js';
+import { createSmtpMailer } from './services/mailer.js';
 import { GEO_CITY_CODE } from './services/geo-service.js';
 
 /**
@@ -51,6 +54,21 @@ function dispatchJobDepsFromEnv(): DispatchJobDeps {
 
 const POLL_INTERVAL_MS = 5_000;
 const HEARTBEAT_MS = 60_000;
+/** Diário (L0, §B3): nenhum pedido LGPD tem prazo em horas, então uma volta por dia basta. */
+const PRIVACY_DEADLINE_ALERT_INTERVAL_MS = 24 * 60 * 60 * 1_000;
+
+const privacyAlertLog = {
+  info: (obj: Record<string, unknown>) => console.log(`[worker] ${JSON.stringify(obj)}`),
+  warn: (obj: Record<string, unknown>) => console.warn(`[worker] ${JSON.stringify(obj)}`),
+};
+
+/** Mesmo mailer do servidor HTTP (`app.ts#buildApp`): config efetiva (painel > ambiente) lida a cada envio. */
+function runPrivacyDeadlineAlertOnce(): void {
+  const mail = createSmtpMailer({ pool, encryptionKey: twoFactorConfig.encryptionKey });
+  runPrivacyDeadlineAlertSweep({ pool, mailer: mail, log: privacyAlertLog }).catch((err) => {
+    console.error(`[worker] alerta de prazo LGPD falhou: ${err instanceof Error ? err.message : String(err)}`);
+  });
+}
 
 async function main(): Promise<void> {
   const ok = await checkDatabaseConnection();
@@ -78,9 +96,14 @@ async function main(): Promise<void> {
     console.log(`[worker] heartbeat ${new Date().toISOString()}`);
   }, HEARTBEAT_MS);
 
+  // Roda uma vez no boot (não espera 24h pelo primeiro alerta) e depois a cada volta do dia.
+  runPrivacyDeadlineAlertOnce();
+  const privacyDeadlineAlert = setInterval(runPrivacyDeadlineAlertOnce, PRIVACY_DEADLINE_ALERT_INTERVAL_MS);
+
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`[worker] recebido ${signal}, encerrando...`);
     clearInterval(heartbeat);
+    clearInterval(privacyDeadlineAlert);
     await handle.stop();
     await closePool();
     process.exit(0);
