@@ -243,6 +243,12 @@ export type LinkSubjectOutcome =
  * bate) → 404 `subject_not_found` (o id apontado não existe na tabela do `subjectKind` escolhido) →
  * grava o vínculo. Nenhuma escrita acontece antes do último passo — todo exit antecipado pode usar
  * `Abort` sem risco de perder uma mutação já aplicada.
+ *
+ * Achado do Órion (auditoria A2/L1): trocar o SUJEITO vinculado reseta `identityStatus`/`identityMethod`
+ * para `pending`/`null` — um pedido `verified` para a conta A não pode continuar `verified` depois de
+ * apontar para a conta B, senão L2-L4 (exportar/excluir) herdam esse portão furado. O reset só é visível
+ * no evento/auditoria quando muda algo de fato (identidade já estava `verified`/`failed`): vincular um
+ * pedido recém-criado (`pending` por padrão) à sua PRIMEIRA conta não gera nota nem campo extra.
  */
 export async function linkSubject(pool: Pool, requestId: string, input: LinkSubjectInput, actor: AdminActor): Promise<LinkSubjectOutcome> {
   return attempt<LinkSubjectOutcome>(pool, async (client) => {
@@ -254,19 +260,28 @@ export async function linkSubject(pool: Pool, requestId: string, input: LinkSubj
     const exists = await repo.subjectExists(client, input.subjectKind, input.subjectId);
     if (!exists) throw new Abort<LinkSubjectOutcome>({ kind: 'subject_not_found' });
 
+    const subjectChanged = row.subjectKind !== input.subjectKind
+      || row.subjectAccountId !== (input.subjectKind === 'account' ? input.subjectId : null)
+      || row.subjectApplicationId !== (input.subjectKind === 'driver_application' ? input.subjectId : null)
+      || row.subjectWaitlistId !== (input.subjectKind === 'waitlist' ? input.subjectId : null);
+    const identityReset = subjectChanged && row.identityStatus !== 'pending';
+
     const linked = await repo.linkSubject(client, requestId, {
       subjectKind: input.subjectKind,
       subjectAccountId: input.subjectKind === 'account' ? input.subjectId : null,
       subjectApplicationId: input.subjectKind === 'driver_application' ? input.subjectId : null,
       subjectWaitlistId: input.subjectKind === 'waitlist' ? input.subjectId : null,
+      resetIdentity: subjectChanged,
     });
     await repo.insertEvent(client, {
-      requestId, kind: 'subject_linked', fromStatus: null, toStatus: null, adminId: actor.adminId, actor: 'admin', note: null,
+      requestId, kind: 'subject_linked', fromStatus: null, toStatus: null, adminId: actor.adminId, actor: 'admin',
+      note: identityReset ? 'Identidade resetada porque o sujeito vinculado mudou.' : null,
     });
     await insertAuditLog(client, {
       adminId: actor.adminId, action: 'privacy_request.subject_linked', targetType: 'privacy_request', targetId: requestId,
       // subjectId é uma REFERÊNCIA (UUID), não o dado pessoal em si — igual a qualquer outro link por id neste serviço.
-      before: { subjectKind: row.subjectKind }, after: { subjectKind: input.subjectKind, subjectId: input.subjectId },
+      before: { subjectKind: row.subjectKind },
+      after: { subjectKind: input.subjectKind, subjectId: input.subjectId, ...(identityReset ? { identityReset: true } : {}) },
       ipAddress: actor.ipAddress,
     });
     return { kind: 'ok', request: toCreatedRequest(linked, new Date()) };
@@ -344,8 +359,11 @@ export type ConfirmIdentityOutcome =
 /**
  * `manual` só para o papel `dono` (§B5) — checado ANTES de abrir transação (nada a desfazer). Dentro da
  * transação: 404 → `request_closed` → `request_conflict` → `subject_not_linked` (sem sujeito vinculado,
- * nenhum dos dois métodos faz sentido) → `type_not_applicable` (`email_code` exige `subjectKind='account'`;
- * candidatura/inscrição só verificam por `manual`).
+ * nenhum dos dois métodos faz sentido) → **`verified` não regride** (achado do Órion: sem este guarda,
+ * um pedido já verificado podia ser rebaixado a `failed` por quem só erra o código até travar — a partir
+ * daqui `confirmIdentity` é idempotente, devolve o estado atual sem tocar em código nem regravar evento)
+ * → `type_not_applicable` (`email_code` exige `subjectKind='account'`; candidatura/inscrição só verificam
+ * por `manual`).
  *
  * `config` é `null` quando `AUTH_PEPPER`/`AUTH_EMAIL_CODE_*` (lib/auth-config.ts) não estão configurados —
  * a ROTA já recusa com 503 antes de chamar esta função quando `input.method === 'email_code'` (não dá pra
@@ -366,6 +384,9 @@ export async function confirmIdentity(pool: Pool, requestId: string, input: Conf
     if (TERMINAL_STATUSES.includes(row.status)) throw new Abort<ConfirmIdentityOutcome>({ kind: 'request_closed' });
     if (row.version !== input.expectedVersion) throw new Abort<ConfirmIdentityOutcome>({ kind: 'request_conflict' });
     if (row.subjectKind === 'unidentified') throw new Abort<ConfirmIdentityOutcome>({ kind: 'subject_not_linked' });
+    // Nenhuma escrita ainda nesta chamada: Abort é seguro. `verified` é terminal para este fluxo — nem
+    // reenviar `manual` nem errar um `email_code` novo pode voltar atrás.
+    if (row.identityStatus === 'verified') throw new Abort<ConfirmIdentityOutcome>({ kind: 'ok', request: toCreatedRequest(row, new Date()) });
 
     if (input.method === 'manual') {
       const updated = await repo.setIdentityStatus(client, requestId, { identityStatus: 'verified', identityMethod: 'manual' });

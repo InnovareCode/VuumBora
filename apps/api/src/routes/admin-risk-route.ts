@@ -29,6 +29,7 @@ const ERRORS = {
   own_registration: [403, 'Ninguém decide sobre o próprio cadastro.'],
   driver_suspend_role_required: [403, 'Só revisor_documentos ou dono podem suspender motorista.'],
   case_already_resolved: [409, 'Este caso já foi resolvido.'],
+  idempotency_key_reused: [409, 'Esta chave já foi usada com outro conteúdo.'],
   case_conflict: [409, 'Outra pessoa já alterou este caso. Recarregue e tente novamente.'],
   resolution_not_applicable: [409, 'Esta resolução não se aplica ao tipo de sujeito deste caso.'],
   unavailable: [503, 'Serviço indisponível no momento.'],
@@ -106,7 +107,7 @@ export function registerAdminRiskRoutes(app: FastifyInstance, setup: AdminRiskRo
     const body = parseResolveBody(request.body);
     if (!body) return refuse(request, reply, 'risk_case_resolve_refused', 'validation_failed');
     try {
-      const outcome = await service.resolveCase(setup.pool, id, body, actorOf(request), setup.log);
+      const outcome = await service.resolveCase(setup.pool, id, body, actorOf(request), setup.log, key);
       if (outcome.kind !== 'ok') return refuse(request, reply, 'risk_case_resolve_refused', outcome.kind);
       request.log.info({ event: 'risk_case_resolved', caseId: id, resolution: outcome.case.resolution });
       return ok(reply, outcome.case);

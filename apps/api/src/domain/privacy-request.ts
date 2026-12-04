@@ -198,8 +198,9 @@ export type ConfirmIdentityInput =
 
 /**
  * `{ code, expectedVersion }` (confere o código enviado por `send-code`) OU
- * `{ method: "manual", note, expectedVersion }` (papel `dono`, checado na ROTA — este parser só confere a
- * FORMA do corpo). `null` = `400 invalid_body`.
+ * `{ method: "manual", note, expectedVersion }` (papel `dono`, checado no SERVIÇO —
+ * `privacy-request-service.ts#confirmIdentity` — este parser só confere a FORMA do corpo). `null` =
+ * `400 invalid_body`.
  */
 export function parseConfirmIdentityBody(body: unknown): ConfirmIdentityInput | null {
   if (!isRecord(body)) return null;

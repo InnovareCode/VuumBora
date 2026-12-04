@@ -256,6 +256,25 @@ describe('POST /risk/cases/:id/resolve', () => {
     assert.equal(await auditCount('risk_case.resolved', caseFixture.id), 1, 'resolver de novo NÃO duplica a trilha');
   });
 
+  test('achado do Órion: repetir com a MESMA Idempotency-Key devolve a MESMA resposta (replay); mesma chave com outro conteúdo dá idempotency_key_reused', async () => {
+    const passenger = await newPassenger();
+    const caseFixture = await openCase(passenger, 'passenger');
+    const idemKey = key();
+    const body = { resolution: 'dismissed', note: 'Falso positivo, teste de replay.', expectedVersion: 1 };
+
+    const first = await post(operacao, `/risk/cases/${caseFixture.id}/resolve`, body, idemKey);
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.equal(await auditCount('risk_case.resolved', caseFixture.id), 1);
+
+    const replay = await post(operacao, `/risk/cases/${caseFixture.id}/resolve`, body, idemKey);
+    assert.equal(replay.status, 200, JSON.stringify(replay.body));
+    assert.deepEqual(replay.body.data, first.body.data, 'a MESMA chave com o MESMO pedido devolve a MESMA resposta, não case_already_resolved');
+    assert.equal(await auditCount('risk_case.resolved', caseFixture.id), 1, 'replay não duplica a trilha');
+
+    const reused = await post(operacao, `/risk/cases/${caseFixture.id}/resolve`, { ...body, note: 'Conteúdo diferente desta vez.' }, idemKey);
+    assertRefused(reused, 'idempotency_key_reused');
+  });
+
   test('200 blocked: bloqueia a conta do passageiro, libera a contenção vigente e grava as DUAS trilhas', async () => {
     const passenger = await newPassenger();
     const caseFixture = await openCase(passenger, 'passenger', 'high');

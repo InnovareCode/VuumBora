@@ -973,6 +973,7 @@ export const ADMIN_RISK_ERRORS = {
   driver_suspend_role_required: { status: 403, message: 'Só revisor_documentos ou dono podem suspender motorista.' },
   not_found: { status: 404, message: 'Caso não encontrado.' },
   case_already_resolved: { status: 409, message: 'Este caso já foi resolvido.' },
+  idempotency_key_reused: { status: 409, message: 'Esta chave já foi usada com outro conteúdo.' },
   case_conflict: { status: 409, message: 'Outra pessoa já alterou este caso. Recarregue e tente novamente.' },
   resolution_not_applicable: { status: 409, message: 'Esta resolução não se aplica ao tipo de sujeito deste caso.' },
   unavailable: { status: 503, message: 'Serviço indisponível no momento.' },

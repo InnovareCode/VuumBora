@@ -120,6 +120,23 @@ export interface ResolveCaseInput {
   readonly resolutionNote: string;
 }
 
+/**
+ * A chave de idempotência gravada na ÚLTIMA vez que este caso foi resolvido (achado do Órion: a rota exige
+ * `Idempotency-Key`, mas até aqui nunca comparava — repetir o MESMO pedido devolvia `case_already_resolved`
+ * em vez da resposta original). Mesma receita de `document-review-repository.ts#lastDecisionAudit`.
+ */
+export async function lastResolveAudit(db: Queryable, caseId: string): Promise<{ readonly idempotencyKey: string | null } | null> {
+  const result = await db.query<{ key: string | null }>(
+    `SELECT after ->> 'idempotencyKey' AS key
+       FROM admin_audit_log
+      WHERE target_type = 'risk_case' AND target_id = $1 AND action = 'risk_case.resolved'
+      ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [caseId],
+  );
+  const row = result.rows[0];
+  return row ? { idempotencyKey: row.key } : null;
+}
+
 /** Só chamar depois de `lockCaseById` ter confirmado `status <> 'resolved'` e a versão esperada — a trava já garante atomicidade. */
 export async function resolveCase(client: PoolClient, id: string, input: ResolveCaseInput): Promise<RiskCaseRow> {
   const result = await client.query<RiskCaseRowRaw>(

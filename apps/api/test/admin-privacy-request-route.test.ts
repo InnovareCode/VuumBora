@@ -550,3 +550,93 @@ describe('POST /privacy/requests/:id/identity/confirm', () => {
     assert.equal(ok.body.data.version, linkedOther.body.data.version + 1);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Achado do Órion (auditoria A2/L1): identidade não sobrevive à troca de sujeito, e `verified` não regride.
+// ---------------------------------------------------------------------------------------------------------------------
+
+describe('identidade: conferir → revincular → o que acontece (achado do Órion)', () => {
+  test('conferir manual, revincular a OUTRA conta reseta identityStatus/identityMethod, e a nova conta verifica do zero', async () => {
+    const { id, version } = await createRequest();
+    const accountA = await createTestAccount();
+    const accountB = await createTestAccount();
+
+    const linkedA = await post(dono, `/privacy/requests/${id}/subject`, { subjectKind: 'account', subjectId: accountA.id, expectedVersion: version });
+    assert.equal(linkedA.status, 200, JSON.stringify(linkedA.body));
+
+    const verified = await post(dono, `/privacy/requests/${id}/identity/confirm`, { method: 'manual', note: 'Conferi o documento da conta A.', expectedVersion: linkedA.body.data.version });
+    assert.equal(verified.status, 200, JSON.stringify(verified.body));
+    assert.equal(verified.body.data.identityStatus, 'verified');
+    assert.equal(verified.body.data.identityMethod, 'manual');
+
+    // Revincula para a conta B (achado do Órion: sem o fix, isto continuaria `verified` sem B ter provado nada).
+    const relinked = await post(dono, `/privacy/requests/${id}/subject`, { subjectKind: 'account', subjectId: accountB.id, expectedVersion: verified.body.data.version });
+    assert.equal(relinked.status, 200, JSON.stringify(relinked.body));
+    assert.equal(relinked.body.data.subjectKind, 'account');
+    assert.equal(relinked.body.data.identityStatus, 'pending', 'trocar o sujeito reseta a identidade');
+    assert.equal(relinked.body.data.identityMethod, null);
+
+    const events = await eventsOf(id);
+    const relinkEvent = events.filter((e) => e.kind === 'subject_linked').at(-1);
+    assert.equal(relinkEvent?.note, 'Identidade resetada porque o sujeito vinculado mudou.');
+
+    const audit = await auditRow('privacy_request.subject_linked', id);
+    assert.equal(audit!.after['identityReset'], true);
+
+    // A conta B precisa verificar do zero — nada da verificação de A "sobra" para ela.
+    const verifiedB = await post(dono, `/privacy/requests/${id}/identity/confirm`, { method: 'manual', note: 'Conferi o documento da conta B.', expectedVersion: relinked.body.data.version });
+    assert.equal(verifiedB.status, 200, JSON.stringify(verifiedB.body));
+    assert.equal(verifiedB.body.data.identityStatus, 'verified');
+    assert.equal(verifiedB.body.data.identityMethod, 'manual');
+  });
+
+  test('revincular ao MESMO sujeito (sem troca de fato) não reseta nem deixa nota — só a troca de verdade reseta', async () => {
+    const { id, version } = await createRequest();
+    const account = await createTestAccount();
+    const linked = await post(dono, `/privacy/requests/${id}/subject`, { subjectKind: 'account', subjectId: account.id, expectedVersion: version });
+    const verified = await post(dono, `/privacy/requests/${id}/identity/confirm`, { method: 'manual', note: 'Documento confere.', expectedVersion: linked.body.data.version });
+    assert.equal(verified.body.data.identityStatus, 'verified');
+
+    const relinkedSame = await post(dono, `/privacy/requests/${id}/subject`, { subjectKind: 'account', subjectId: account.id, expectedVersion: verified.body.data.version });
+    assert.equal(relinkedSame.status, 200, JSON.stringify(relinkedSame.body));
+    assert.equal(relinkedSame.body.data.identityStatus, 'verified', 'revincular ao MESMO sujeito não reseta a identidade');
+    assert.equal(relinkedSame.body.data.identityMethod, 'manual');
+
+    const events = await eventsOf(id);
+    assert.equal(events.filter((e) => e.kind === 'subject_linked').at(-1)?.note, null);
+  });
+
+  test('`verified` não regride: errar o código de e-mail depois de já verificado não rebaixa a failed (idempotente)', async () => {
+    const { id, version } = await createRequest();
+    const email = `naoregride-${randomUUID().slice(0, 8)}@teste.vuumbora.dev`;
+    const account = await createTestAccount('passenger', email);
+    const linked = await post(dono, `/privacy/requests/${id}/subject`, { subjectKind: 'account', subjectId: account.id, expectedVersion: version });
+    await post(dono, `/privacy/requests/${id}/identity/send-code`);
+    const code = mailbox.lastCode(email);
+    const verified = await post(dono, `/privacy/requests/${id}/identity/confirm`, { code, expectedVersion: linked.body.data.version });
+    assert.equal(verified.status, 200, JSON.stringify(verified.body));
+    assert.equal(verified.body.data.identityStatus, 'verified');
+    const verifiedVersion = verified.body.data.version;
+
+    // Manda outro código (ainda dentro do teto de 3/dia) e erra de propósito, repetidas vezes — mais do que
+    // o teto de tentativas (5, migração 0014) que travaria um pedido ainda `pending`.
+    await ageEmailCodes(account.id);
+    await post(dono, `/privacy/requests/${id}/identity/send-code`);
+    const freshCode = mailbox.lastCode(email);
+    for (let i = 0; i < 6; i += 1) {
+      const res = await post(dono, `/privacy/requests/${id}/identity/confirm`, { code: freshCode === '000000' ? '111111' : '000000', expectedVersion: verifiedVersion });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.equal(res.body.data.identityStatus, 'verified', 'verified nunca regride, mesmo errando o código depois');
+      assert.equal(res.body.data.version, verifiedVersion, 'idempotente: nenhuma escrita nova depois de verified');
+    }
+    const events = await eventsOf(id);
+    assert.ok(!events.some((e) => e.kind === 'identity_failed'), 'nenhuma tentativa pós-verificação grava identity_failed');
+
+    // Reconfirmar por `manual` depois de já `verified` também é idempotente, não regrava evento novo.
+    const eventsBefore = (await eventsOf(id)).length;
+    const manualAgain = await post(dono, `/privacy/requests/${id}/identity/confirm`, { method: 'manual', note: 'Tentando reconfirmar.', expectedVersion: verifiedVersion });
+    assert.equal(manualAgain.status, 200, JSON.stringify(manualAgain.body));
+    assert.equal(manualAgain.body.data.identityStatus, 'verified');
+    assert.equal((await eventsOf(id)).length, eventsBefore, 'reconfirmar manual depois de verified não grava evento novo');
+  });
+});

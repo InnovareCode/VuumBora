@@ -209,21 +209,40 @@ export async function getCaseDetail(pool: Pool, id: string, actor: RiskActor): P
 
 export type ResolveOutcome =
   | { readonly kind: 'ok'; readonly case: { readonly id: string; readonly status: 'resolved'; readonly resolution: RiskCaseResolution; readonly resolvedAt: string; readonly version: number } }
-  | { readonly kind: 'not_found' | 'own_registration' | 'case_already_resolved' | 'case_conflict' | 'resolution_not_applicable' | 'driver_suspend_role_required' };
+  | { readonly kind: 'not_found' | 'own_registration' | 'case_already_resolved' | 'case_conflict' | 'resolution_not_applicable' | 'driver_suspend_role_required' | 'idempotency_key_reused' };
 
 /**
- * Ordem: 404 → já resolvido (409 `case_already_resolved`) → versão não bate (409 `case_conflict`) →
- * resolução incompatível com o tipo de sujeito (409 `resolution_not_applicable`) → papel do admin não
- * alcança `suspended` (403 `driver_suspend_role_required` — o gatilho `drivers_suspender_role` do banco
- * recusaria do mesmo jeito; checar aqui dá um erro limpo em vez de 503) → efeito (block/suspend, que
- * pode devolver 403 `own_registration`) → grava o caso resolvido → libera contenções vigentes
- * (§A6: "toda resolução libera as contenções vigentes do caso") → audita.
+ * Achado do Órion: a rota EXIGE `Idempotency-Key`, mas até aqui nunca comparava contra o pedido anterior
+ * — repetir a MESMA chave devolvia `case_already_resolved` em vez da resposta original (ao contrário do
+ * padrão real do projeto, `document-review-service.ts#approve/reject`). Mesma chave + mesmo pedido
+ * (resolução e nota idênticas) = replay, devolve a resposta de quando resolveu de fato; mesma chave com
+ * outro conteúdo = `idempotency_key_reused`; chave diferente = o conflito de sempre, `case_already_resolved`.
  */
-export async function resolveCase(pool: Pool, caseId: string, input: ResolveCaseInput, actor: RiskActor, log: FastifyBaseLogger): Promise<ResolveOutcome> {
+function replayOrConflict(row: repo.RiskCaseRow, last: { readonly idempotencyKey: string | null } | null, key: string, input: ResolveCaseInput): ResolveOutcome {
+  if (last && last.idempotencyKey === key) {
+    if (row.resolution !== input.resolution || row.resolutionNote !== input.note) return { kind: 'idempotency_key_reused' };
+    return { kind: 'ok', case: { id: row.id, status: 'resolved', resolution: row.resolution!, resolvedAt: row.resolvedAt!, version: row.version } };
+  }
+  return { kind: 'case_already_resolved' };
+}
+
+/**
+ * Ordem: 404 → já resolvido (replay pela `Idempotency-Key`, ou 409 `case_already_resolved`/
+ * `idempotency_key_reused`) → versão não bate (409 `case_conflict`) → resolução incompatível com o tipo
+ * de sujeito (409 `resolution_not_applicable`) → papel do admin não alcança `suspended` (403
+ * `driver_suspend_role_required` — o gatilho `drivers_suspender_role` do banco recusaria do mesmo jeito;
+ * checar aqui dá um erro limpo em vez de 503) → efeito (block/suspend, que pode devolver 403
+ * `own_registration`) → grava o caso resolvido → libera contenções vigentes (§A6: "toda resolução libera
+ * as contenções vigentes do caso") → audita.
+ */
+export async function resolveCase(pool: Pool, caseId: string, input: ResolveCaseInput, actor: RiskActor, log: FastifyBaseLogger, idempotencyKey: string): Promise<ResolveOutcome> {
   return attempt<ResolveOutcome>(pool, async (client) => {
     const row = await repo.lockCaseById(client, caseId);
     if (!row) throw new Abort<ResolveOutcome>({ kind: 'not_found' });
-    if (row.status === 'resolved') throw new Abort<ResolveOutcome>({ kind: 'case_already_resolved' });
+    if (row.status === 'resolved') {
+      const last = await repo.lastResolveAudit(client, caseId);
+      throw new Abort<ResolveOutcome>(replayOrConflict(row, last, idempotencyKey, input));
+    }
     if (row.version !== input.expectedVersion) throw new Abort<ResolveOutcome>({ kind: 'case_conflict' });
     if (!isResolutionApplicable(input.resolution, row.subjectKind)) throw new Abort<ResolveOutcome>({ kind: 'resolution_not_applicable' });
     if (!isRoleAllowedForResolution(input.resolution, actor.role)) throw new Abort<ResolveOutcome>({ kind: 'driver_suspend_role_required' });
@@ -246,7 +265,7 @@ export async function resolveCase(pool: Pool, caseId: string, input: ResolveCase
     await insertAuditLog(client, {
       adminId: actor.adminId, action: 'risk_case.resolved', targetType: 'risk_case', targetId: caseId,
       before: { status: row.status, version: row.version },
-      after: { status: 'resolved', resolution: input.resolution, version: resolved.version, releasedHolds },
+      after: { status: 'resolved', resolution: input.resolution, version: resolved.version, releasedHolds, idempotencyKey },
       ipAddress: actor.ipAddress,
     });
     return { kind: 'ok', case: { id: resolved.id, status: 'resolved', resolution: input.resolution, resolvedAt: resolved.resolvedAt!, version: resolved.version } };

@@ -285,16 +285,22 @@ export interface LinkSubjectInput {
   readonly subjectAccountId: string | null;
   readonly subjectApplicationId: string | null;
   readonly subjectWaitlistId: string | null;
+  /** Achado do Órion (auditoria A2/L1): trocar o sujeito vinculado precisa invalidar qualquer verificação
+   * anterior — um pedido `verified` para a conta A não pode continuar `verified` depois de apontar para a
+   * conta B. O serviço decide QUANDO (`subjectKind`/`subjectId` realmente mudou); aqui é só o SQL. */
+  readonly resetIdentity: boolean;
 }
 
 export async function linkSubject(client: PoolClient, id: string, input: LinkSubjectInput): Promise<RequestRow> {
   const result = await client.query<RequestRowRaw>(
     `UPDATE privacy_requests
         SET subject_kind = $2, subject_account_id = $3, subject_application_id = $4, subject_waitlist_id = $5,
+            identity_status = CASE WHEN $6 THEN 'pending' ELSE identity_status END,
+            identity_method = CASE WHEN $6 THEN NULL ELSE identity_method END,
             version = version + 1
       WHERE id = $1
   RETURNING ${REQUEST_COLUMNS}`,
-    [id, input.subjectKind, input.subjectAccountId, input.subjectApplicationId, input.subjectWaitlistId],
+    [id, input.subjectKind, input.subjectAccountId, input.subjectApplicationId, input.subjectWaitlistId, input.resetIdentity],
   );
   return mapRequestRow(result.rows[0]!);
 }
