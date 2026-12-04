@@ -86,6 +86,8 @@ export type ProviderForChargeFailureReason =
   | 'provider_unregistered'
   | 'row_missing'
   | 'sandbox_on_production_instance'
+  /** O espelho do de cima: linha em `PRODUCTION` rodando fora de produção (banco clonado, por exemplo). */
+  | 'production_on_test_instance'
   | 'credential_missing'
   | 'credential_unreadable'
   | 'encryption_unavailable';
@@ -127,9 +129,22 @@ export async function providerForCharge(
   }
   if (!row) return { kind: 'unavailable', reason: 'row_missing' };
 
-  // FC8: valor adulterado em `environment` nunca vira cobrança de verdade — cai em SANDBOX, que FC5 já recusa em produção.
+  // FC8: valor adulterado em `environment` nunca vira cobrança de verdade — cai em SANDBOX, que a guarda abaixo recusa em produção.
   const environment = normalizeEnvironment(row.environment);
-  if (isProductionInstance && environment !== 'PRODUCTION') return { kind: 'unavailable', reason: 'sandbox_on_production_instance' };
+  // A guarda é SIMÉTRICA, e isso é uma correção: até 04/12 ela cobria só o FC5 (SANDBOX numa instância de
+  // produção) e deixava passar o espelho — uma instância NÃO-produção com a linha em `PRODUCTION` decifrava a
+  // credencial REAL e devolvia `ok`, sem aviso nenhum. A rota impede ESTA instância de criar esse estado
+  // (`production_not_allowed_here`), mas não impede que ele chegue por outro caminho: clonar o banco de
+  // produção para homologação com a MESMA chave de cifra (o `.env` copiado junto) basta. Hoje o estrago seria
+  // pequeno, porque `PaymentProvider` só sabe testar conexão; quando a cobrança nascer, seria dinheiro de
+  // verdade saindo de um ambiente de teste. Achado do Órion na auditoria de 04/12, com o caminho escrito.
+  const expectedEnvironment: PaymentEnvironment = isProductionInstance ? 'PRODUCTION' : 'SANDBOX';
+  if (environment !== expectedEnvironment) {
+    return {
+      kind: 'unavailable',
+      reason: isProductionInstance ? 'sandbox_on_production_instance' : 'production_on_test_instance',
+    };
+  }
 
   const decrypted = decryptGatewayCredentials(row, environment, encryptionKey);
   if (decrypted.kind === 'missing') return { kind: 'unavailable', reason: 'credential_missing' };

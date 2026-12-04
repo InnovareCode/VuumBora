@@ -182,7 +182,9 @@ adaptador real (F5) espera.
 
 | ID | O quê | Espera P1? |
 |---|---|---|
-| CFG-F3 | Porta, vocabulário, registro, `gateway-config.ts`, **adaptador FAKE**, rotas e tela de Pagamentos | **Não** |
+| CFG-F3 | Porta, vocabulário, registro, `gateway-config.ts`, **adaptador FAKE**, rotas e tela de Pagamentos | 🟡 **servidor FEITO em 04/12** (`86cab39`), sem migração nova (as tabelas já existiam na 0041). Auditado pelo Órion: 0 crítico, 1 importante **já corrigido**. **Falta a tela** |
+| PG-50 | **NOVO (04/12), do Órion:** `saveProviderForAdmin` responde `provider_unknown` / `production_not_allowed_here` ANTES do step-up. Não grava nada sem step-up, mas uma sessão roubada (cookie+CSRF, sem senha nem TOTP) descobre se um provedor existe e se a instância é de produção sem gastar tentativa. Valor baixo hoje: só o FAKE existe | equipe |
+| PG-51 | **NOVO (04/12), do Órion:** `expectedConfigVersion` com 40 dígitos `9` passa o regex e o `BigInt()` mas estoura o `BIGINT` do Postgres — vira 500 em vez de 400 claro. Não burla concorrência. Vale para TODO `parseExpectedVersion` do painel, não só pagamentos | equipe |
 | CFG-F4 | Comissão e taxa de cancelamento versionadas + `POST /fare-tables` (M4-K0) | Não (estrutura) |
 | DZ-01 | 🧑🏢 **P1: qual gateway** — pedir proposta à Pagar.me (Flex) e comparar com Mercado Pago; Efí reserva | — |
 | DZ-05 | 🧑 Reconferir os preços antes de assinar (a tabela é de 22/11) | DZ-01 |

@@ -380,6 +380,35 @@ describe('POST /settings/payment/routing', () => {
     assert.equal(sandboxInProduction.kind, 'unavailable');
     assert.equal((sandboxInProduction as { reason: string }).reason, 'sandbox_on_production_instance', 'FC5');
 
+    // O ESPELHO do FC5, que faltava: linha em PRODUCTION rodando FORA de produção. A rota não deixa esta
+    // instância criar esse estado (`production_not_allowed_here`), então o único jeito honesto de reproduzir é
+    // escrever direto no banco — que é precisamente o caminho do achado do Órion: clonar o banco de produção
+    // para homologação com a mesma chave de cifra. Antes de 04/12 isto decifrava a credencial real e devolvia
+    // `ok`, sem aviso nenhum.
+    // O slot de PRODUÇÃO precisa estar CHEIO, senão o teste passa por engano: com ele vazio até o código
+    // antigo falhava fechado, mas por `credential_missing`, não pela guarda — e o buraco continuaria aberto
+    // para o caso que importa. Guardar credencial de produção é permitido fora de produção (só mudar o
+    // `environment` para PRODUCTION é que não é), e é isso que o banco clonado traz consigo.
+    const comProducao = await post(s, '/settings/payment/providers/FAKE', {
+      credentials: { production: { accessToken: 'token-producao-de-verdade', webhookSecret: 'webhook-producao' } },
+      stepUp: await stepUp(s),
+    });
+    assert.equal(comProducao.status, 200, JSON.stringify(comProducao.body));
+    assert.equal(comProducao.body.data.credentials.production.accessToken, 'set', 'a credencial de produção tem de estar gravada');
+
+    const adulterado = await pool.query(`UPDATE payment_gateway_configs SET environment = 'PRODUCTION' WHERE provider = 'FAKE'`);
+    assert.equal(adulterado.rowCount, 1, 'a adulteração precisa ter mudado a linha — senão o teste abaixo passa por engano');
+    const prodCopiedCredentials = await pool.query<{ environment: string }>(
+      `SELECT environment FROM payment_gateway_configs WHERE provider = 'FAKE'`,
+    );
+    assert.equal(prodCopiedCredentials.rows[0]?.environment, 'PRODUCTION', 'a linha precisa estar em PRODUCTION de verdade');
+
+    const productionOnTestInstance = await providerForCharge(pool, twoFactorConfig.encryptionKey, 'pix', false);
+    assert.equal(productionOnTestInstance.kind, 'unavailable', JSON.stringify(productionOnTestInstance));
+    assert.equal((productionOnTestInstance as { reason: string }).reason, 'production_on_test_instance', 'espelho do FC5');
+
+    await pool.query(`UPDATE payment_gateway_configs SET environment = 'SANDBOX' WHERE provider = 'FAKE'`);
+
     const noneFamily = await providerForCharge(pool, twoFactorConfig.encryptionKey, 'card', false);
     assert.equal(noneFamily.kind, 'unavailable');
     assert.equal((noneFamily as { reason: string }).reason, 'family_none', 'FC7');
