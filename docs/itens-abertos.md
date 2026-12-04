@@ -163,7 +163,9 @@ O código está na main e aprovado. O marco não fecha por **um fornecedor e tr�
 | CR-16 | Aprovar os 11 motivos de recusa propostos e a idade máxima do veículo (10 anos, provisório) | 🧑 |
 | CR-17 | Aprovar o teto de validade por documento (CNH 10 anos, CRLV 2 anos, antecedentes 1 ano) | 🧑 |
 | PG-32 / DN-05 | **ABERTO, confirmado:** rodada 3d registra "PARCIAL, sem mudança" — os números de 22/11 (17%, 55% e 83% de recusa com 30, 60 e 100 origens) continuam válidos, e a decisão continua com você (DN-05). Reavaliar **antes de abrir ao público** | 🧑 |
-| PG-11 | `DocumentReviewDriverPage` nunca exercitada com motorista e documentos reais | equipe |
+| ~~PG-11~~ | `DocumentReviewDriverPage` nunca exercitada com motorista e documentos reais | ✅ **FEITA em 04/12 (QA da Íris, APROVADO).** Fluxo real sem atalho de seed: candidatura → aprovação → cadastro → e-mail de verificação capturado de SMTP falso de verdade → onboarding → upload de PNG e PDF reais → revisão pela UI do painel em navegador real (imagem aberta na tela, CRLV aprovado, CNH recusada), capturado em 1440 e 390 |
+| PG-48 | **NOVO (04/12):** `DOCUMENT_STORAGE_DRIVER=local` guarda o arquivo só na MEMÓRIA do processo — reiniciar a API apaga os documentos já enviados. Serve para desenvolvimento, **nunca** para homologação com gente de fora enviando documento: quem for homologar precisa do armazenamento de verdade (CR-02) ou de um driver local que escreva em disco | equipe |
+| PG-49 | **NOVO (04/12):** o `422 invalid_expires_on` usa a MESMA mensagem para três causas (campo vazio, data já passada, data além do teto do tipo). A Íris entrou com data válida de 2029 e não entendeu a recusa pela mensagem. Fica em `domain/document-review.ts::expiresOnProblem` + `ApproveDocumentDialog.tsx` | equipe |
 | PG-35 | Contradição de copy na Home do motorista: "Cadastro em análise" × o compromisso público de 18/11 | equipe |
 | PG-F05c-6 | ⚖️ Advogado revisa e aprova os 3 textos; depois a equipe publica | 🧑⚖️ |
 | CR-03 | 🧑 **Decisão 7 publicada** — é o gate público do cadastro | 🧑 |

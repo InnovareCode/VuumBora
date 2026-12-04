@@ -30,6 +30,7 @@ import { registerAdminDriverApplicationRoutes } from './routes/admin-driver-appl
 import { registerAdminDriverCategoryRoutes } from './routes/admin-driver-category-route.js';
 import { registerAdminDocumentReviewRoutes } from './routes/admin-document-review-route.js';
 import { registerAdminOperationsSettingsRoutes } from './routes/admin-operations-settings-route.js';
+import { registerAdminPaymentSettingsRoutes } from './routes/admin-payment-settings-route.js';
 import { registerAdminUserActivationRoute, registerAdminUserRoutes } from './routes/admin-user-route.js';
 import { registerDriverApplicationRoute } from './routes/driver-application-route.js';
 import { registerDriverRoutes } from './routes/driver-route.js';
@@ -421,6 +422,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerAdminTripRoutes(instance, { pool, log: instance.log });
     // Configuração operacional do painel (F1/F2/F3): despacho, categorias, geografia/Mapbox, armazenamento.
     registerAdminOperationsSettingsRoutes(instance, { ...(options.geoTestFetch ? { geoTestFetch: options.geoTestFetch } : {}) });
+    // Gateway de pagamento (CFG-F3): porta + registro + adaptador FAKE; adaptador real espera a escolha do gateway (DZ-01).
+    registerAdminPaymentSettingsRoutes(instance);
   }, { prefix: '/v1/admin' });
 
   return app;

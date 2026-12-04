@@ -38,3 +38,6 @@ site-cine/revisao/
 
 # capturas de QA (nao versionar)
 .saida/
+
+# Rascunho de agente (capturas, scripts de reproducao): nunca versionado — o repo e PUBLICO.
+scratchpad/

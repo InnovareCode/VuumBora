@@ -89,3 +89,5 @@
 - [Sessão mock do admin via Playwright: addInitScript, não evaluate](feedback_mock_session_addinitscript_nao_evaluate.md) — o adaptador mock lê sessionStorage só uma vez, no módulo
 - [M5 C10/C11/C12: bugfix despacho + rotas de relação QA (03/12/2026)](project_m5_c10c11c12_despacho_bugfix_e_relacoes_qa.md) — APROVADO; 3 mutações próprias nas invariantes mais críticas
 - [Mutação: restaurar e confirmar diff idêntico](feedback_mutacao_restaurar_e_confirmar_diff_identico.md) — git diff --stat bate exatamente com o original antes de seguir, nunca só "parece certo"
+- [D7 fluxo REAL (não-mock) de documento do motorista (03-04/12/2026)](project_d7_fluxo_real_qa.md) — APROVADO; achado de mensagem no teto de validade; app motorista ainda sem UI ligada
+- [Harness do fluxo real D7: armadilhas e receitas](feedback_harness_d7_fluxo_real.md) — .env compartilhado mutado por outro agente (role vira NOLOGIN em voo), storage local só em memória, sr-only no accessible name
