@@ -14,5 +14,38 @@ lista é só o que falta e onde ir.
 | 5 | Configurar o SMTP do domínio e confirmar SPF/DKIM/DMARC | painel admin > Configurações > E-mail; conferir com `node tools/producao/verificar-dns-email.mjs vuumbora.com.br [seletor]` | ~20-30 min |
 | 6 | Revisar e aprovar os 3 textos jurídicos com o advogado (`docs/juridico/*`) — depois a equipe hospeda e publica | você + advogado | tempo do advogado + ~15 min seus |
 
+> ## ⚠️ Esta tabela estava DESATUALIZADA — conferido em 04/12/2026
+>
+> O diário de produção (`producao-passo-a-passo-dono.md`, linha 636) registra que em **27/11/2026**
+> já foram feitos: **papel restrito `vuumbora_api` ativo e conferido**, **`RUN_MIGRATIONS_ON_BOOT=false`**,
+> migrações aplicadas, credencial dona guardada, e **`AUTH_PEPPER` trocado**. Ou seja, o **item 2
+> inteiro** desta tabela e um terço do item 1 já estavam prontos havia uma semana, e a lista continuou
+> cobrando por eles. Quem for cobrar esta lista, confira o diário antes.
+>
+> **Correção técnica do que esta lista fazia supor:** trocar o `AUTH_PEPPER` **não invalida senha**
+> (o hash é bcrypt puro — conferido em `apps/api/src/services/identity-service.ts`). Ele invalida
+> código de e-mail **pendente** e a correlação de hashes de IP na trilha de acesso. Quem invalida o
+> 2FA e a senha do SMTP salva é a `ADMIN_TOTP_ENCRYPTION_KEY`.
+>
+> ## Estado real em 04/12/2026, e a decisão do dono
+>
+> | Segredo | Estado | |
+> |---|---|---|
+> | `AUTH_PEPPER` | ✅ trocado em 27/11 | nada a fazer |
+> | `AUTH_JWT_SECRET` | ⚠️ "provavelmente trocado", nunca conferido | trocar por via das dúvidas (custo: derruba sessões) |
+> | `ADMIN_TOTP_ENCRYPTION_KEY` | 🔴 **ainda é o antigo, que passou por uma conversa em 22/11** | trocar |
+>
+> **O dono adiou, pela SEGUNDA vez** (a primeira foi em 27/11), com as mesmas palavras: *"depois
+> troco, não precisamos nos preocupar com isso agora, pois ainda estamos em fase de
+> desenvolvimento"*. **Decisão dele, e defensável**: com banco de teste e sem usuário real, o que a
+> chave vazada abre é o 2FA de administradores de teste e uma senha de SMTP que ainda nem está
+> configurada.
+>
+> **O que NÃO fica registrado como resolvido, e por quê:** o item não está resolvido, está
+> **adiado**. A diferença importa no dia em que alguém ler esta lista procurando o que falta. A
+> condição que o próprio adiamento carrega: **trocar antes de o primeiro usuário real se cadastrar**
+> — porque a partir daí a chave antiga deixa de proteger dado de teste e passa a proteger gente.
+> Enquanto o cadastro responde 503 por desenho, não há pressa; no minuto em que ele abrir, há.
+
 **Total seu, sem contar o advogado: cerca de 1 hora.** Itens 1 a 5 não precisam do item 6 (podem sair
 já); o item 6 é o único que trava o cadastro dos apps.
