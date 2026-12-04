@@ -1,10 +1,11 @@
-import { FileCheck2, Gauge, Mail, Radio, ShieldCheck, Siren, Tags, UserCheck, Users } from 'lucide-react';
+import { FileCheck2, Gauge, Mail, Plug, Radio, ShieldCheck, Siren, Tags, UserCheck, Users } from 'lucide-react';
 import type { AdminRole } from '../api/types';
 import { DOCUMENT_REVIEW_ROLES } from '../api/documentReviewTypes';
 import { ADMIN_TRIP_ROLES } from '../api/adminTripTypes';
 import { SAFETY_ALERT_ROLES } from '../api/safetyAlertTypes';
 import { DISPATCH_SETTINGS_ROLES } from '../api/dispatchSettingsTypes';
 import { CATEGORY_READ_ROLES } from '../api/categoryTypes';
+import { INTEGRATIONS_ROLES } from '../api/integrationsTypes';
 import type { NavGroup, NavItem } from './types';
 import { filterNavForRole, flattenNav, matchNavItem } from './types';
 
@@ -117,6 +118,15 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         // Espelha `requireAdminRole('dono')` em apps/api/src/routes/admin-email-settings-route.ts. O backend
         // devolve 403 para os demais; isto só evita oferecer uma porta que o papel não abre.
         roles: ['dono'],
+      },
+      {
+        label: 'Integrações',
+        href: '/settings/integrations',
+        icon: Plug,
+        hint: 'Mapa (Mapbox) e armazenamento de documentos — credenciais de fornecedor',
+        // Espelha `requireOwner` (`requireAdminRole('dono')`) em apps/api/src/routes/admin-operations-settings-route.ts,
+        // preHandler PRÓPRIO deste arquivo (mesmo valor de "E-mail" por coincidência, não por ser a mesma função).
+        roles: INTEGRATIONS_ROLES,
       },
     ],
   },

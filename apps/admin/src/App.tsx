@@ -55,6 +55,9 @@ const SafetyAlertsPage = lazy(() => import('./pages/SafetyAlertsPage').then((m) 
 const DispatchSettingsPage = lazy(() => import('./pages/DispatchSettingsPage').then((m) => ({ default: m.DispatchSettingsPage })));
 const CategoriesPage = lazy(() => import('./pages/CategoriesPage').then((m) => ({ default: m.CategoriesPage })));
 
+// Integrações (G3/G4): só dono, não é a primeira tela de ninguém — lazy por rota.
+const IntegrationsSettingsPage = lazy(() => import('./pages/IntegrationsSettingsPage').then((m) => ({ default: m.IntegrationsSettingsPage })));
+
 /**
  * Rota de layout: decide entre checando/deslogado/logado e, só quando
  * logado, monta `<AppShell/>` (que renderiza `<Outlet/>`). Por ser uma rota
@@ -152,6 +155,14 @@ export function App() {
           element={
             <Suspense fallback={<LoadingState label="Carregando…" />}>
               <CategoriesPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/settings/integrations"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <IntegrationsSettingsPage />
             </Suspense>
           }
         />

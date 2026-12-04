@@ -11,6 +11,7 @@ import { createHttpSafetyAlertAdapter, type SafetyAlertPort } from './safetyAler
 import { createMockSafetyAlertAdapter } from './safetyAlertMock';
 import { createHttpDispatchSettingsAdapter, createMockDispatchSettingsAdapter, type DispatchSettingsPort } from './dispatchSettings';
 import { createHttpCategoryAdapter, createMockCategoryAdapter, type CategoryPort } from './category';
+import { createHttpIntegrationsAdapter, createMockIntegrationsAdapter, type IntegrationsPort } from './integrations';
 
 export type { AuthPort } from './auth';
 export type { TwoFactorPort } from './twoFactor';
@@ -22,11 +23,13 @@ export type { AdminTripPort } from './adminTrip';
 export type { SafetyAlertPort } from './safetyAlert';
 export type { DispatchSettingsPort } from './dispatchSettings';
 export type { CategoryPort } from './category';
+export type { IntegrationsPort } from './integrations';
 export * from './documentReviewTypes';
 export * from './adminTripTypes';
 export * from './safetyAlertTypes';
 export * from './dispatchSettingsTypes';
 export * from './categoryTypes';
+export * from './integrationsTypes';
 export * from './types';
 export * from './result';
 export { onUnauthorized } from './client';
@@ -43,6 +46,7 @@ export interface Api {
   readonly safetyAlert: SafetyAlertPort;
   readonly dispatchSettings: DispatchSettingsPort;
   readonly category: CategoryPort;
+  readonly integrations: IntegrationsPort;
 }
 
 /**
@@ -68,6 +72,7 @@ export function createApi(): Api {
       safetyAlert: createMockSafetyAlertAdapter({ role: readMockSessionRole }),
       dispatchSettings: createMockDispatchSettingsAdapter({ role: readMockSessionRole }),
       category: createMockCategoryAdapter({ role: readMockSessionRole }),
+      integrations: createMockIntegrationsAdapter({ role: readMockSessionRole }),
     };
   }
 
@@ -87,5 +92,6 @@ export function createApi(): Api {
     safetyAlert: createHttpSafetyAlertAdapter(baseUrl),
     dispatchSettings: createHttpDispatchSettingsAdapter(baseUrl),
     category: createHttpCategoryAdapter(baseUrl),
+    integrations: createHttpIntegrationsAdapter(baseUrl),
   };
 }

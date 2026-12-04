@@ -19,7 +19,15 @@ interface ErrorEnvelope {
     readonly reason?: string;
     readonly retryAfterSeconds?: number;
     readonly missing?: readonly string[];
-    readonly details?: { readonly kind?: string; readonly serverMessage?: string; readonly smtpCode?: string; readonly responseCode?: number; readonly command?: string };
+    readonly details?: {
+      readonly kind?: string;
+      readonly serverMessage?: string;
+      readonly smtpCode?: string;
+      readonly responseCode?: number;
+      readonly command?: string;
+      /** Teste de conexão de Mapa/Armazenamento (`POST .../geo/test`, `.../document-storage/test`): motivo seguro do servidor. */
+      readonly reason?: string;
+    };
   };
 }
 type Envelope<T> = SuccessEnvelope<T> | ErrorEnvelope;
@@ -73,6 +81,9 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   // (423, não 429) do `account_locked` do login/step-up de e-mail — mesmo `kind`, a tela trata igual.
   if (status === 423 && err?.code === 'account_locked') return { kind: 'account_locked', retryAfterSeconds: err.retryAfterSeconds ?? 5 };
   if (status === 409 && err?.code === 'email_not_configured') return { kind: 'email_not_configured', missing: err.missing ?? [] };
+  // Teste de conexão de Mapa/Armazenamento sem credencial salva ainda — `missing` nomeia o CAMPO, nunca o valor.
+  if (status === 409 && err?.code === 'geo_not_configured') return { kind: 'settings_not_configured', scope: 'geo', missing: err.missing ?? [] };
+  if (status === 409 && err?.code === 'document_storage_not_configured') return { kind: 'settings_not_configured', scope: 'document_storage', missing: err.missing ?? [] };
   if (status === 409) return { kind: 'conflict', reason: err?.reason ?? err?.code ?? 'unknown' };
   if (status === 429 && err?.code === 'account_locked') {
     // Espera por par (1 s … 15 min), não bloqueio de conta. O corpo sempre traz `retryAfterSeconds`; sem ele, um piso curto
@@ -85,6 +96,18 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   }
   if (status === 429) return { kind: 'rate_limited', ...(err?.retryAfterSeconds != null ? { retryAfterSeconds: err.retryAfterSeconds } : {}) };
   if (status === 422 && err?.code === 'smtp_host_blocked') return { kind: 'smtp_host_blocked' };
+  // Mapa (Mapbox, G3): cache travado em 0 pela licença — nunca aceito, com ou sem step-up (ver `result.ts`).
+  if (status === 422 && err?.code === 'geo_cache_locked') return { kind: 'geo_cache_locked' };
+  // Teste de conexão (F3): credencial recusada (422) ou falha de rede/serviço do fornecedor (502) — o `reason`
+  // seguro vem em `details.reason` (ver comentário acrescentado ao tipo `details` acima).
+  if (status === 422 && err?.code === 'geo_token_invalid') return { kind: 'settings_test_failed', scope: 'geo', credential: true, reason: err.details?.reason ?? 'invalid_token' };
+  if (status === 422 && err?.code === 'document_storage_access_denied') {
+    return { kind: 'settings_test_failed', scope: 'document_storage', credential: true, reason: err.details?.reason ?? 'access_denied' };
+  }
+  if (status === 502 && err?.code === 'geo_connection_failed') return { kind: 'settings_test_failed', scope: 'geo', credential: false, reason: err.details?.reason ?? 'connection_failed' };
+  if (status === 502 && err?.code === 'document_storage_connection_failed') {
+    return { kind: 'settings_test_failed', scope: 'document_storage', credential: false, reason: err.details?.reason ?? 'connection_failed' };
+  }
   if (status === 502 && err?.code === 'smtp_delivery_failed') {
     const d = err.details;
     return {

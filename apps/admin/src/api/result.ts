@@ -61,6 +61,20 @@ export type ApiError =
   | { readonly kind: 'smtp_host_blocked' }
   /** 503 `encryption_unavailable`: servidor sem chave de cifra, não dá para guardar a senha no painel. */
   | { readonly kind: 'encryption_unavailable' }
+  /** 422 `geo_cache_locked` (`POST /settings/geo`): a licença do Mapbox (§2.10.1) proíbe guardar resultado de rota — travado em 0, com ou sem step-up. */
+  | { readonly kind: 'geo_cache_locked' }
+  /**
+   * 409 `geo_not_configured`/`document_storage_not_configured` (`POST .../test`): faltam credenciais salvas
+   * para testar a conexão — `missing` nomeia o CAMPO ausente, nunca o valor.
+   */
+  | { readonly kind: 'settings_not_configured'; readonly scope: 'geo' | 'document_storage'; readonly missing: readonly string[] }
+  /**
+   * 422/502 do teste de conexão (`POST .../test`): credencial recusada (422) ou falha de rede/serviço (502).
+   * `reason` é o motivo seguro mandado pelo servidor (nunca URL assinada nem token) — ver
+   * `testGeoConnection`/`testDocumentStorageConnection` em `admin-operations-settings-service.ts` para o
+   * que o teste PROVA e o que NÃO prova.
+   */
+  | { readonly kind: 'settings_test_failed'; readonly scope: 'geo' | 'document_storage'; readonly credential: boolean; readonly reason: string }
   /** 409 `email_not_configured`: faltam campos para enviar (`host`, `port`, `from`, `password`). */
   | { readonly kind: 'email_not_configured'; readonly missing: readonly string[] }
   /** 502 `smtp_delivery_failed`: o servidor recusou ou não conectou; `serverMessage` é o texto EXATO dele. */
@@ -125,6 +139,12 @@ export function errorMessage(error: ApiError): string {
       return 'Este servidor aponta para uma rede interna ou endereço reservado e não é permitido.';
     case 'encryption_unavailable':
       return 'O servidor não tem a chave de cifra configurada, então a senha não pode ser guardada no painel. Use a variável de ambiente SMTP_PASS.';
+    case 'geo_cache_locked':
+      return 'O cache de rota do Mapbox está travado em zero: os termos de uso proíbem guardar o resultado da rota. Não é possível ligar o cache.';
+    case 'settings_not_configured':
+      return error.scope === 'geo' ? 'Salve o token do Mapbox antes de testar a conexão.' : 'Salve servidor, região, bucket e credenciais antes de testar a conexão.';
+    case 'settings_test_failed':
+      return error.credential ? 'A credencial salva foi recusada.' : 'Não foi possível conectar — tente de novo em alguns instantes.';
     case 'email_not_configured':
       return 'Configure servidor, porta e remetente antes de testar.';
     case 'smtp_delivery_failed':
