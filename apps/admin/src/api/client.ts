@@ -80,6 +80,8 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   if (status === 403 && err?.code === 'password_invalid') return { kind: 'password_invalid' };
   if (status === 403 && err?.code === 'enrollment_token_invalid') return { kind: 'enrollment_token_invalid' };
   if (status === 403 && err?.code === 'two_factor_required_for_role') return { kind: 'two_factor_required_for_role' };
+  // Bloqueio de passageiro (A-BLOQ): o admin é a mesma pessoa do cadastro-alvo — não é "sem permissão de papel".
+  if (status === 403 && err?.code === 'own_registration') return { kind: 'own_registration' };
   if (status === 403) return err?.code === 'csrf_token_invalid' ? { kind: 'csrf_invalid' } : { kind: 'forbidden' };
   // Pagamento (F3): nenhum adaptador registrado no código ANTES do 404 genérico ("provedor ainda não configurado").
   if (status === 404 && err?.code === 'provider_unknown') return { kind: 'payment_provider_unknown' };

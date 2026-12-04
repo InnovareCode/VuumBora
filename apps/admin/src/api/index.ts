@@ -6,7 +6,9 @@ import { createHttpAdminUserAdapter, createMockAdminUserAdapter, type AdminUserP
 import { createHttpDocumentReviewAdapter, type DocumentReviewPort } from './documentReview';
 import { createMockDocumentReviewAdapter } from './documentReviewMock';
 import { createHttpAdminTripAdapter, type AdminTripPort } from './adminTrip';
-import { createMockAdminTripAdapter } from './adminTripMock';
+import { createMockAdminTripHandle } from './adminTripMock';
+import { createHttpAdminPassengerAdapter, type AdminPassengerPort } from './adminPassenger';
+import { createMockAdminPassengerAdapter } from './adminPassengerMock';
 import { createHttpSafetyAlertAdapter, type SafetyAlertPort } from './safetyAlert';
 import { createMockSafetyAlertAdapter } from './safetyAlertMock';
 import { createHttpDispatchSettingsAdapter, createMockDispatchSettingsAdapter, type DispatchSettingsPort } from './dispatchSettings';
@@ -21,6 +23,7 @@ export type { DriverApplicationPort } from './driverApplications';
 export type { AdminUserPort } from './adminUsers';
 export type { DocumentReviewPort } from './documentReview';
 export type { AdminTripPort } from './adminTrip';
+export type { AdminPassengerPort } from './adminPassenger';
 export type { SafetyAlertPort } from './safetyAlert';
 export type { DispatchSettingsPort } from './dispatchSettings';
 export type { CategoryPort } from './category';
@@ -28,6 +31,7 @@ export type { IntegrationsPort } from './integrations';
 export type { PaymentPort } from './payment';
 export * from './documentReviewTypes';
 export * from './adminTripTypes';
+export * from './adminPassengerTypes';
 export * from './safetyAlertTypes';
 export * from './dispatchSettingsTypes';
 export * from './categoryTypes';
@@ -46,6 +50,7 @@ export interface Api {
   readonly adminUsers: AdminUserPort;
   readonly documentReview: DocumentReviewPort;
   readonly adminTrip: AdminTripPort;
+  readonly adminPassenger: AdminPassengerPort;
   readonly safetyAlert: SafetyAlertPort;
   readonly dispatchSettings: DispatchSettingsPort;
   readonly category: CategoryPort;
@@ -72,7 +77,15 @@ export function createApi(): Api {
       adminUsers: createMockAdminUserAdapter(),
       // O papel vem da sessão mock a cada chamada: o 403 por papel aparece igual ao do servidor.
       documentReview: createMockDocumentReviewAdapter({ role: readMockSessionRole }),
-      adminTrip: createMockAdminTripAdapter({ role: readMockSessionRole }),
+      ...(() => {
+        // `adminTrip` e `adminPassenger` compartilham a MESMA lista de corridas mockada: bloquear um
+        // passageiro cancela a corrida dele de verdade nesta tela, não só no servidor real.
+        const tripHandle = createMockAdminTripHandle({ role: readMockSessionRole });
+        return {
+          adminTrip: tripHandle.port,
+          adminPassenger: createMockAdminPassengerAdapter({ role: readMockSessionRole, cancelActiveTripForPassenger: tripHandle.cancelActiveTripForPassenger }),
+        };
+      })(),
       safetyAlert: createMockSafetyAlertAdapter({ role: readMockSessionRole }),
       dispatchSettings: createMockDispatchSettingsAdapter({ role: readMockSessionRole }),
       category: createMockCategoryAdapter({ role: readMockSessionRole }),
@@ -94,6 +107,7 @@ export function createApi(): Api {
     adminUsers: createHttpAdminUserAdapter(baseUrl),
     documentReview: createHttpDocumentReviewAdapter(baseUrl),
     adminTrip: createHttpAdminTripAdapter(baseUrl),
+    adminPassenger: createHttpAdminPassengerAdapter(baseUrl),
     safetyAlert: createHttpSafetyAlertAdapter(baseUrl),
     dispatchSettings: createHttpDispatchSettingsAdapter(baseUrl),
     category: createHttpCategoryAdapter(baseUrl),

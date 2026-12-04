@@ -94,6 +94,16 @@ export interface MockAdminTripOptions {
   readonly nextEventId?: () => string;
 }
 
+/** `port` + o gancho que o mock de bloqueio de passageiro (`adminPassengerMock.ts`) usa para cancelar a
+ * corrida não terminal do passageiro bloqueado — mesmo efeito do `blockPassenger` real (ver o cabeçalho de
+ * `services/passenger-moderation-service.ts`), sem o mock de passageiro precisar conhecer a lista de
+ * corridas por dentro. */
+export interface MockAdminTripHandle {
+  readonly port: AdminTripPort;
+  /** Corrida não terminal mais recente do passageiro, cancelada com o motivo FIXO do bloqueio. `null` = nenhuma. */
+  readonly cancelActiveTripForPassenger: (passengerId: string, reason: string) => string | null;
+}
+
 function toSummary(trip: MockTrip): AdminTripSummary {
   return { tripId: trip.tripId, status: trip.status, passengerId: trip.passengerId, driverId: trip.driverId, categoryId: trip.categoryId, requestedAt: trip.requestedAt };
 }
@@ -105,7 +115,8 @@ function toDetail(trip: MockTrip): AdminTripDetail {
 const FORBIDDEN: ApiError = { kind: 'forbidden' };
 const NOT_FOUND: ApiError = { kind: 'not_found' };
 
-export function createMockAdminTripAdapter(options: MockAdminTripOptions): AdminTripPort {
+/** Mesma lista por dentro, agora com o gancho `cancelActiveTripForPassenger` (ver `MockAdminTripHandle`). */
+export function createMockAdminTripHandle(options: MockAdminTripOptions): MockAdminTripHandle {
   const now = options.now ?? (() => Date.now());
   const trips = seedTrips(now());
   const replies = new Map<string, Result<unknown>>();
@@ -114,7 +125,7 @@ export function createMockAdminTripAdapter(options: MockAdminTripOptions): Admin
     return !ADMIN_TRIP_ROLES.includes((options.role() ?? 'suporte') as AdminRole);
   }
 
-  return {
+  const port: AdminTripPort = {
     async activeTrips() {
       if (denied()) return { ok: false, error: FORBIDDEN };
       const active = trips.filter((t) => t.status !== 'completed' && t.status !== 'cancelled' && t.status !== 'failed');
@@ -153,4 +164,20 @@ export function createMockAdminTripAdapter(options: MockAdminTripOptions): Admin
       return result;
     },
   };
+
+  function cancelActiveTripForPassenger(passengerId: string, reason: string): string | null {
+    const trip = trips.find((t) => t.passengerId === passengerId && CANCELLABLE_BY_ADMIN.includes(t.status));
+    if (!trip) return null;
+    const fromStatus = trip.status;
+    trip.status = 'cancelled';
+    trip.events.push({ fromStatus, toStatus: 'cancelled', actorType: 'admin', actorId: 'mock-admin', reason, createdAt: new Date(now()).toISOString() });
+    return trip.tripId;
+  }
+
+  return { port, cancelActiveTripForPassenger };
+}
+
+/** Só o `port`, para quem (testes antigos, outras portas) não precisa do gancho de bloqueio de passageiro. */
+export function createMockAdminTripAdapter(options: MockAdminTripOptions): AdminTripPort {
+  return createMockAdminTripHandle(options).port;
 }

@@ -46,6 +46,8 @@ export type ApiError =
   | { readonly kind: 'account_locked'; readonly retryAfterSeconds: number }
   /** 403 `password_invalid`: senha atual errada ao ligar/desligar/regenerar o 2FA. NÃO é sessão expirada. */
   | { readonly kind: 'password_invalid' }
+  /** 403 `own_registration` (bloqueio de passageiro, A-BLOQ): o admin é a mesma pessoa do cadastro-alvo. Ninguém decide sobre o próprio cadastro. */
+  | { readonly kind: 'own_registration' }
   /** 403 `enrollment_token_invalid`: código de ativação ausente, errado, vencido, já usado ou de outro admin. */
   | { readonly kind: 'enrollment_token_invalid' }
   /** 503 `two_factor_unavailable`: servidor sem chave de cifra — falha fechada de propósito. */
@@ -137,6 +139,8 @@ export function errorMessage(error: ApiError): string {
       return 'Aguarde antes de tentar de novo: é uma pausa curta de segurança depois de uma senha incorreta. A conta não está bloqueada.';
     case 'password_invalid':
       return 'Senha incorreta. Digite a senha atual da sua conta.';
+    case 'own_registration':
+      return 'Ninguém decide sobre o próprio cadastro.';
     case 'enrollment_token_invalid':
       return 'Código de ativação inválido ou vencido. Peça um novo ao responsável técnico.';
     case 'two_factor_unavailable':

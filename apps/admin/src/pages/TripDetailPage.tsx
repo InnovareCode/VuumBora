@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Ban, MapPin } from 'lucide-react';
+import { Ban, LockOpen, MapPin } from 'lucide-react';
 import { useAdminTripDetail } from '../hooks/useAdminTripDetail';
 import { useAuth } from '../context/AuthContext';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestState';
@@ -9,8 +9,10 @@ import { Page } from '../components/layout/Page';
 import { PageSection } from '../components/layout/PageSection';
 import { TripStatusPill, TRIP_STATUS_LABEL } from '../components/trips/TripStatusPill';
 import { CancelTripDialog } from '../components/trips/CancelTripDialog';
+import { BlockPassengerDialog } from '../components/passengers/BlockPassengerDialog';
+import { UnblockPassengerDialog } from '../components/passengers/UnblockPassengerDialog';
 import { CopyButton } from '../components/CopyButton';
-import { canOperateTrips, type AdminCancelTripResult, type AdminTripEvent, type TripStatus } from '../api';
+import { canOperateTrips, type AdminCancelTripResult, type AdminTripEvent, type PassengerBlock, type PassengerUnblock, type TripStatus } from '../api';
 import { formatDateTime, formatShortId } from '../lib/format';
 
 /** Mesma régua do domínio (N18): admin cancela de qualquer fase NÃO terminal, não só `in_progress`. */
@@ -33,13 +35,27 @@ export function TripDetailPage() {
   const { admin } = useAuth();
   const { data, loading, refreshing, error, errorKind, reload, revokeAccess } = useAdminTripDetail(id);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [passengerDialog, setPassengerDialog] = useState<'block' | 'unblock' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Mesma matriz de papel da rota de passageiro (dono/operacao) — ver o cabeçalho de
+  // `services/passenger-moderation-service.ts`: operar sobre CONTA e sobre CORRIDA é a mesma função no painel.
   const canCancel = canOperateTrips(admin?.role);
 
   function afterCancelled(result: AdminCancelTripResult) {
     setCancelOpen(false);
     setNotice(`Corrida cancelada (${TRIP_STATUS_LABEL[result.status]}).`);
     void reload();
+  }
+
+  function afterBlocked(block: PassengerBlock) {
+    setPassengerDialog(null);
+    setNotice(block.cancelledTripId ? 'Passageiro bloqueado — a corrida dele foi cancelada.' : 'Passageiro bloqueado.');
+    void reload();
+  }
+
+  function afterUnblocked(_unblock: PassengerUnblock) {
+    setPassengerDialog(null);
+    setNotice('Passageiro desbloqueado.');
   }
 
   return (
@@ -86,6 +102,29 @@ export function TripDetailPage() {
                   <dd className="mt-1">
                     <CopyButton value={data.passengerId} label="ID do passageiro" />
                   </dd>
+                  {/* Sem lista de passageiros no painel ainda — este é o único lugar de onde a equipe já
+                      sai com o ID em mãos para agir sobre a CONTA. Sem saber se ele já está bloqueado (a
+                      corrida não traz esse dado), as duas ações ficam sempre disponíveis; o servidor decide. */}
+                  {canCancel ? (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPassengerDialog('block')}
+                        className="flex min-h-11 items-center gap-2 rounded-pill border border-danger/40 px-4 text-caption font-bold text-danger outline-none transition-colors hover:bg-danger-fill hover:text-white focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-info"
+                      >
+                        <Ban className="h-4 w-4" aria-hidden="true" />
+                        Bloquear passageiro
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPassengerDialog('unblock')}
+                        className="flex min-h-11 items-center gap-2 rounded-pill border border-border px-4 text-caption font-bold text-text-secondary outline-none transition-colors hover:border-cta-pressed/40 hover:text-cta-pressed focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-info"
+                      >
+                        <LockOpen className="h-4 w-4" aria-hidden="true" />
+                        Desbloquear passageiro
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
                 <div>
                   <dt className="text-caption font-semibold uppercase tracking-wide text-text-muted">Motorista</dt>
@@ -142,6 +181,13 @@ export function TripDetailPage() {
 
       {cancelOpen && data ? (
         <CancelTripDialog tripId={data.tripId} onCancelled={afterCancelled} onForbidden={revokeAccess} onClose={() => setCancelOpen(false)} />
+      ) : null}
+
+      {passengerDialog === 'block' && data ? (
+        <BlockPassengerDialog passengerId={data.passengerId} onBlocked={afterBlocked} onForbidden={revokeAccess} onClose={() => setPassengerDialog(null)} />
+      ) : null}
+      {passengerDialog === 'unblock' && data ? (
+        <UnblockPassengerDialog passengerId={data.passengerId} onUnblocked={afterUnblocked} onForbidden={revokeAccess} onClose={() => setPassengerDialog(null)} />
       ) : null}
     </Page>
   );
