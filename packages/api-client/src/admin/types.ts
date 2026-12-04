@@ -567,13 +567,21 @@ export const PRIVACY_REQUEST_TYPES = [
 ] as const;
 export type PrivacyRequestType = (typeof PRIVACY_REQUEST_TYPES)[number];
 
-/** Espelha `privacy_requests_status_valid` (0050). Vínculo a sujeito, verificação e execução (fases L1-L4) ainda não têm rota — só a máquina de estados já existe no banco. */
+/** Espelha `privacy_requests_status_valid` (0050). Execução (fases L2-L4) ainda não tem rota — só a máquina de estados já existe no banco. */
 export type PrivacyRequestStatus =
   | 'received' | 'identity_pending' | 'in_progress' | 'waiting_requester'
   | 'fulfilled' | 'partially_fulfilled' | 'refused' | 'withdrawn';
 
 /** Calculado a cada resposta (NUNCA gravado) — `due_soon` é ≤ 3 dias (§B3). */
 export type PrivacyRequestDueStatus = 'on_time' | 'due_soon' | 'overdue';
+
+/** Espelha `privacy_requests_identity_status_valid` (0050). `identityMethod` só existe quando `verified`/`failed`. */
+export type PrivacyRequestIdentityStatus = 'pending' | 'verified' | 'failed' | 'not_required';
+export type PrivacyRequestIdentityMethod = 'app_session' | 'email_code' | 'manual';
+
+/** Mesmo `subjectKind`, exceto `'unidentified'` — vincular é sempre a UM sujeito concreto (fase L1). */
+export const CONCRETE_SUBJECT_KINDS = ['account', 'driver_application', 'waitlist'] as const;
+export type ConcretePrivacySubjectKind = (typeof CONCRETE_SUBJECT_KINDS)[number];
 
 /** `GET /v1/admin/privacy/requests?status&type&due&cursor&limit`. */
 export interface PrivacyRequestQueueInput {
@@ -591,11 +599,15 @@ export interface PrivacyRequestQueueItem {
   readonly type: PrivacyRequestType;
   readonly channel: 'email' | 'self_service' | 'app' | 'other';
   readonly subjectKind: 'account' | 'driver_application' | 'waitlist' | 'unidentified';
+  readonly identityStatus: PrivacyRequestIdentityStatus;
+  readonly identityMethod: PrivacyRequestIdentityMethod | null;
   readonly status: PrivacyRequestStatus;
   readonly receivedAt: string;
   readonly dueAt: string;
   readonly deadlineDaysApplied: number;
   readonly dueStatus: PrivacyRequestDueStatus;
+  /** Concorrência otimista (fase L1): `subject`/`identity/confirm` exigem o valor ATUAL em `expectedVersion`. */
+  readonly version: number;
   readonly createdAt: string;
 }
 
@@ -626,9 +638,61 @@ export interface PrivacyRequestDetail extends PrivacyRequestQueueItem {
   readonly events: readonly PrivacyRequestEvent[];
 }
 
+/** `POST /v1/admin/privacy/subject-lookup` — busca por e-mail em contas, candidaturas e inscrições (§B5/§B7). */
+export interface PrivacySubjectLookupInput {
+  readonly email: string;
+}
+
+export interface PrivacySubjectAccountMatch {
+  readonly id: string;
+  readonly accountType: 'passenger' | 'driver';
+  readonly email: string;
+  readonly fullName: string;
+  readonly status: string;
+  readonly createdAt: string;
+}
+
+export interface PrivacySubjectDriverApplicationMatch {
+  readonly id: string;
+  readonly email: string;
+  readonly name: string;
+  readonly status: string;
+  readonly createdAt: string;
+}
+
+export interface PrivacySubjectWaitlistMatch {
+  readonly id: string;
+  readonly email: string;
+  readonly createdAt: string;
+}
+
+/** Mais de uma conta é esperado (a mesma pessoa pode ter conta de passageiro E de motorista). */
+export interface PrivacySubjectLookupResult {
+  readonly accounts: readonly PrivacySubjectAccountMatch[];
+  readonly driverApplications: readonly PrivacySubjectDriverApplicationMatch[];
+  readonly waitlistSignups: readonly PrivacySubjectWaitlistMatch[];
+}
+
+/** `POST /v1/admin/privacy/requests/:id/subject` — vincula o pedido a UM sujeito concreto (fase L1). */
+export interface LinkPrivacySubjectInput {
+  readonly subjectKind: ConcretePrivacySubjectKind;
+  readonly subjectId: string;
+  readonly expectedVersion: number;
+}
+
 /**
- * Fase L0: registrar, listar e ver detalhe. `Idempotency-Key` NÃO é exigido aqui — o documento só a torna
- * obrigatória em `fulfil/*` (execução irreversível, fases L2-L4), fora desta fatia.
+ * `POST /v1/admin/privacy/requests/:id/identity/confirm` — `{ code, expectedVersion }` confere o código
+ * enviado por `sendIdentityCode` (só pedido vinculado a CONTA); `{ method: "manual", note, expectedVersion }`
+ * registra verificação fora do sistema (nota obrigatória, papel `dono` só).
+ */
+export type ConfirmPrivacyIdentityInput =
+  | { readonly code: string; readonly expectedVersion: number }
+  | { readonly method: 'manual'; readonly note: string; readonly expectedVersion: number };
+
+/**
+ * Fases L0+L1: registrar, listar, ver detalhe, buscar/vincular sujeito e verificar identidade.
+ * `Idempotency-Key` NÃO é exigido aqui — o documento só a torna obrigatória em `fulfil/*` (execução
+ * irreversível, fases L2-L4), fora desta fatia.
  */
 export interface AdminPrivacyPort {
   /** `400 invalid_body` · `400 invalid_cursor`. */
@@ -637,21 +701,45 @@ export interface AdminPrivacyPort {
   create(input: CreatePrivacyRequestInput): Promise<Result<PrivacyRequestQueueItem>>;
   /** `404 not_found`. Cada chamada é uma visualização auditada (`privacy_request.viewed`). */
   request(requestId: string): Promise<Result<PrivacyRequestDetail>>;
+  /** `400 invalid_body`. Nunca audita o e-mail buscado, só a contagem de cada tipo. Limite de taxa próprio. */
+  subjectLookup(input: PrivacySubjectLookupInput): Promise<Result<PrivacySubjectLookupResult>>;
+  /** `404 not_found` · `404 subject_not_found` · `409 request_closed` · `409 request_conflict` · `400 invalid_body`. */
+  linkSubject(requestId: string, input: LinkPrivacySubjectInput): Promise<Result<PrivacyRequestDetail>>;
+  /**
+   * `404 not_found` · `409 request_closed` · `409 subject_not_linked` (pedido não vinculado a CONTA) ·
+   * `429 code_rate_limited` (3 por pedido por dia) · `503 unavailable`.
+   */
+  sendIdentityCode(requestId: string): Promise<Result<{ readonly emailSent: boolean }>>;
+  /**
+   * `404 not_found` · `409 request_closed` · `409 request_conflict` · `409 subject_not_linked` ·
+   * `409 type_not_applicable` (`code` exige sujeito `account`) · `403 forbidden` (`manual` só `dono`) ·
+   * `400 invalid_code` (`attemptsLeft`) · `429 code_locked` · `400 code_expired` · `400 invalid_body`.
+   */
+  confirmIdentity(requestId: string, input: ConfirmPrivacyIdentityInput): Promise<Result<PrivacyRequestDetail>>;
 }
 
-/** Catálogo FECHADO dos `code` da fila LGPD (fase L0). */
+/** Catálogo FECHADO dos `code` da fila LGPD (fases L0+L1). */
 export const ADMIN_PRIVACY_ERRORS = {
   invalid_body: { status: 400, message: 'Dados inválidos.' },
   invalid_cursor: { status: 400, message: 'Cursor de paginação inválido.' },
+  invalid_code: { status: 400, message: 'Código incorreto.' },
+  code_expired: { status: 400, message: 'Código expirado ou inexistente. Peça um novo código.' },
   unauthorized: { status: 401, message: 'Sessão expirada.' },
   forbidden: { status: 403, message: 'Seu papel não tem acesso a este recurso.' },
   csrf_token_invalid: { status: 403, message: 'Token CSRF ausente ou inválido.' },
   not_found: { status: 404, message: 'Pedido não encontrado.' },
+  subject_not_found: { status: 404, message: 'Sujeito não encontrado.' },
   received_at_out_of_range: {
     status: 422,
     message: 'A data em que o e-mail chegou é inválida (não pode ser no futuro nem mais antiga que 30 dias).',
     field: 'receivedAt',
   },
+  request_closed: { status: 409, message: 'Este pedido já foi encerrado.' },
+  request_conflict: { status: 409, message: 'Outra pessoa já alterou este pedido. Recarregue e tente novamente.' },
+  subject_not_linked: { status: 409, message: 'Vincule o pedido a um sujeito antes de verificar a identidade.' },
+  type_not_applicable: { status: 409, message: 'Este método de verificação não se aplica a este tipo de sujeito.' },
+  code_locked: { status: 429, message: 'Muitas tentativas com este código. Peça um novo código.' },
+  code_rate_limited: { status: 429, message: 'Limite de códigos deste pedido hoje foi atingido. Tente novamente mais tarde.' },
   unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
 } as const satisfies ErrorCatalog;
 

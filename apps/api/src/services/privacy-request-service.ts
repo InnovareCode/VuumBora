@@ -1,10 +1,11 @@
 /**
- * Lógica de negócio da fila LGPD — fase L0 (`docs/arquitetura-antifraude-e-fila-lgpd.md` §B). Camadas:
+ * Lógica de negócio da fila LGPD — fases L0+L1 (`docs/arquitetura-antifraude-e-fila-lgpd.md` §B). Camadas:
  * rota (`admin-privacy-route.ts`, validação de forma) → este serviço (regra + transação) →
  * `privacy-request-repository.ts` (SQL).
  *
- * Escopo: registrar pedido chegado por e-mail, listar a fila e o detalhe com a trilha. Vínculo a
- * sujeito, verificação de identidade e execução (exportar/corrigir/excluir) são fases L1-L4.
+ * Escopo: registrar pedido chegado por e-mail, listar a fila, o detalhe com a trilha (L0); buscar/vincular
+ * sujeito e verificar identidade por código de e-mail OU manualmente (L1). Execução (exportar/corrigir/
+ * excluir) é L2-L4.
  *
  * Toda escrita grava DUAS trilhas na MESMA transação: `admin_audit_log` (CR-09, ações do painel) e
  * `privacy_request_events` (§B4, "trilha de prestação de contas do pedido" — nunca o mesmo papel do
@@ -13,15 +14,32 @@
  * com a nota interna de recusa).
  */
 import type { Pool, PoolClient } from 'pg';
-import { dueStatusOf, isReceivedAtInRange, type CreateRequestInput, type DueStatus, type PrivacyRequestStatus, type QueueQuery } from '../domain/privacy-request.js';
+import {
+  dueStatusOf, isReceivedAtInRange, type ConfirmIdentityInput, type CreateRequestInput,
+  type DueStatus, type LinkSubjectInput, type PrivacyRequestStatus, type QueueQuery, TERMINAL_STATUSES,
+} from '../domain/privacy-request.js';
 import { decodeCursor, encodeCursor } from '../domain/pagination.js';
 import { isUuid } from '../domain/driver-onboarding.js';
+import type { AdminRole } from '../domain/admin.js';
+import { generateEmailCode, hashEmailCode } from '../lib/email-code.js';
 import { insertAuditLog } from '../repositories/admin-audit-repository.js';
+import { consumeEmailCode, issueEmailCode } from '../repositories/email-code-repository.js';
 import * as repo from '../repositories/privacy-request-repository.js';
+import { deliverCode, type MailDeps } from './code-delivery.js';
 
 export interface AdminActor {
   readonly adminId: string;
+  readonly role: AdminRole;
   readonly ipAddress: string | null;
+}
+
+/** Config mínima que estas funções precisam de `AuthConfig` (lib/auth-config.ts) — importar o tipo inteiro
+ * acoplaria a identidade dos apps à fila LGPD por um detalhe de assinatura; só os campos usados. */
+export interface IdentityCodeConfig {
+  readonly pepper: string;
+  readonly emailCodeTtlSeconds: number;
+  readonly emailCodeMinIntervalSeconds: number;
+  readonly emailCodeMaxPerHour: number;
 }
 
 async function inTransaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -62,11 +80,15 @@ export interface CreatedRequest {
   readonly type: string;
   readonly channel: string;
   readonly subjectKind: string;
+  readonly identityStatus: string;
+  readonly identityMethod: string | null;
   readonly status: PrivacyRequestStatus;
   readonly receivedAt: string;
   readonly dueAt: string;
   readonly deadlineDaysApplied: number;
   readonly dueStatus: DueStatus;
+  /** Concorrência otimista (L1): toda chamada de `subject`/`identity/confirm` precisa do valor ATUAL. */
+  readonly version: number;
   readonly createdAt: string;
 }
 
@@ -75,8 +97,9 @@ export type CreateOutcome = { readonly kind: 'ok'; readonly request: CreatedRequ
 function toCreatedRequest(row: repo.RequestRow, now: Date): CreatedRequest {
   return {
     id: row.id, protocol: row.protocol, type: row.type, channel: row.channel, subjectKind: row.subjectKind,
+    identityStatus: row.identityStatus, identityMethod: row.identityMethod,
     status: row.status, receivedAt: row.receivedAt, dueAt: row.dueAt, deadlineDaysApplied: row.deadlineDaysApplied,
-    dueStatus: dueStatusOf(row.dueAt, now, row.status), createdAt: row.createdAt,
+    dueStatus: dueStatusOf(row.dueAt, now, row.status), version: row.version, createdAt: row.createdAt,
   };
 }
 
@@ -123,19 +146,7 @@ export async function createRequest(pool: Pool, input: CreateRequestInput, actor
 // Fila (GET /privacy/requests)
 // ---------------------------------------------------------------------------------------------------------------------
 
-export interface QueueItem {
-  readonly id: string;
-  readonly protocol: string;
-  readonly type: string;
-  readonly channel: string;
-  readonly subjectKind: string;
-  readonly status: PrivacyRequestStatus;
-  readonly receivedAt: string;
-  readonly dueAt: string;
-  readonly deadlineDaysApplied: number;
-  readonly dueStatus: DueStatus;
-  readonly createdAt: string;
-}
+export type QueueItem = CreatedRequest;
 
 export type QueueOutcome =
   | { readonly kind: 'ok'; readonly items: readonly QueueItem[]; readonly nextCursor?: string }
@@ -161,11 +172,7 @@ export async function listQueue(pool: Pool, query: QueueQuery, actor: AdminActor
   const now = new Date();
   return {
     kind: 'ok',
-    items: page.map((row) => ({
-      id: row.id, protocol: row.protocol, type: row.type, channel: row.channel, subjectKind: row.subjectKind,
-      status: row.status, receivedAt: row.receivedAt, dueAt: row.dueAt, deadlineDaysApplied: row.deadlineDaysApplied,
-      dueStatus: dueStatusOf(row.dueAt, now, row.status), createdAt: row.createdAt,
-    })),
+    items: page.map((row) => toCreatedRequest(row, now)),
     ...(nextCursor !== undefined ? { nextCursor } : {}),
   };
 }
@@ -206,4 +213,204 @@ export async function getDetail(pool: Pool, id: string, actor: AdminActor): Prom
       adminId: event.adminId, actor: event.actor, note: event.note, createdAt: event.createdAt,
     })),
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Buscar sujeito (POST /privacy/subject-lookup) — fase L1 (§B5/§B7)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Nunca audita o e-mail buscado (§B7: "privacy_subject.looked_up (sem o e-mail)") — só a CONTAGEM de cada tipo. */
+export async function lookupSubject(pool: Pool, email: string, actor: AdminActor): Promise<repo.SubjectLookupResult> {
+  const result = await repo.subjectLookupByEmail(pool, email);
+  await insertAuditLog(pool, {
+    adminId: actor.adminId, action: 'privacy_subject.looked_up', targetType: 'privacy_subject', targetId: null,
+    after: { accounts: result.accounts.length, driverApplications: result.driverApplications.length, waitlistSignups: result.waitlistSignups.length },
+    ipAddress: actor.ipAddress,
+  });
+  return result;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Vincular sujeito (POST /privacy/requests/:id/subject) — fase L1 (§B6/§B7)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type LinkSubjectOutcome =
+  | { readonly kind: 'ok'; readonly request: CreatedRequest }
+  | { readonly kind: 'not_found' | 'subject_not_found' | 'request_closed' | 'request_conflict' };
+
+/**
+ * Ordem: 404 (pedido) → 409 `request_closed` (ciclo já terminou) → 409 `request_conflict` (versão não
+ * bate) → 404 `subject_not_found` (o id apontado não existe na tabela do `subjectKind` escolhido) →
+ * grava o vínculo. Nenhuma escrita acontece antes do último passo — todo exit antecipado pode usar
+ * `Abort` sem risco de perder uma mutação já aplicada.
+ */
+export async function linkSubject(pool: Pool, requestId: string, input: LinkSubjectInput, actor: AdminActor): Promise<LinkSubjectOutcome> {
+  return attempt<LinkSubjectOutcome>(pool, async (client) => {
+    const row = await repo.lockRequestById(client, requestId);
+    if (!row) throw new Abort<LinkSubjectOutcome>({ kind: 'not_found' });
+    if (TERMINAL_STATUSES.includes(row.status)) throw new Abort<LinkSubjectOutcome>({ kind: 'request_closed' });
+    if (row.version !== input.expectedVersion) throw new Abort<LinkSubjectOutcome>({ kind: 'request_conflict' });
+
+    const exists = await repo.subjectExists(client, input.subjectKind, input.subjectId);
+    if (!exists) throw new Abort<LinkSubjectOutcome>({ kind: 'subject_not_found' });
+
+    const linked = await repo.linkSubject(client, requestId, {
+      subjectKind: input.subjectKind,
+      subjectAccountId: input.subjectKind === 'account' ? input.subjectId : null,
+      subjectApplicationId: input.subjectKind === 'driver_application' ? input.subjectId : null,
+      subjectWaitlistId: input.subjectKind === 'waitlist' ? input.subjectId : null,
+    });
+    await repo.insertEvent(client, {
+      requestId, kind: 'subject_linked', fromStatus: null, toStatus: null, adminId: actor.adminId, actor: 'admin', note: null,
+    });
+    await insertAuditLog(client, {
+      adminId: actor.adminId, action: 'privacy_request.subject_linked', targetType: 'privacy_request', targetId: requestId,
+      // subjectId é uma REFERÊNCIA (UUID), não o dado pessoal em si — igual a qualquer outro link por id neste serviço.
+      before: { subjectKind: row.subjectKind }, after: { subjectKind: input.subjectKind, subjectId: input.subjectId },
+      ipAddress: actor.ipAddress,
+    });
+    return { kind: 'ok', request: toCreatedRequest(linked, new Date()) };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Verificação de identidade — enviar código (POST /privacy/requests/:id/identity/send-code) — fase L1 (§B5)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** §B7: no máximo 3 códigos por PEDIDO por dia — contado em `privacy_request_events`, não no teto (por
+ * CONTA) de `account_email_codes`: uma conta pode ter mais de um pedido LGPD ao mesmo tempo. */
+const IDENTITY_CODE_DAILY_LIMIT = 3;
+
+export type SendCodeOutcome =
+  | { readonly kind: 'ok'; readonly emailSent: boolean }
+  | { readonly kind: 'not_found' | 'request_closed' | 'subject_not_linked' | 'code_rate_limited' | 'unavailable' };
+
+type SendCodePrepared = { readonly kind: 'ready'; readonly email: string; readonly fullName: string; readonly code: string } | SendCodeOutcome;
+
+/**
+ * `email_code` só existe quando o pedido está vinculado a uma CONTA (§B5: candidatura/inscrição não têm
+ * `account_id` — a verificação delas é `manual`). Nenhuma escrita antes de `issueEmailCode`: todo exit
+ * antecipado (inclusive o teto de 3/dia) é seguro com `Abort`. O e-mail só é ENVIADO depois do `COMMIT`
+ * (nunca reter a transação durante I/O de rede) — mesmo padrão do cadastro em `identity-service.ts`.
+ */
+export async function sendIdentityCode(pool: Pool, requestId: string, actor: AdminActor, config: IdentityCodeConfig, deps: MailDeps): Promise<SendCodeOutcome> {
+  const prepared = await attempt<SendCodePrepared>(pool, async (client) => {
+    const row = await repo.lockRequestById(client, requestId);
+    if (!row) throw new Abort<SendCodePrepared>({ kind: 'not_found' });
+    if (TERMINAL_STATUSES.includes(row.status)) throw new Abort<SendCodePrepared>({ kind: 'request_closed' });
+    if (row.subjectKind !== 'account' || !row.subjectAccountId) throw new Abort<SendCodePrepared>({ kind: 'subject_not_linked' });
+
+    const sentToday = await repo.countRequestEventsSince(client, requestId, 'identity_code_sent', new Date(Date.now() - 24 * 60 * 60 * 1000));
+    if (sentToday >= IDENTITY_CODE_DAILY_LIMIT) throw new Abort<SendCodePrepared>({ kind: 'code_rate_limited' });
+
+    const account = await repo.findAccountContactById(client, row.subjectAccountId);
+    if (!account || account.status !== 'active') throw new Abort<SendCodePrepared>({ kind: 'subject_not_linked' });
+
+    const code = generateEmailCode();
+    const issued = await issueEmailCode(client, {
+      accountId: account.id, purpose: 'privacy_request', codeHash: hashEmailCode(config.pepper, 'privacy_request', account.id, code),
+      ttlSeconds: config.emailCodeTtlSeconds, minIntervalSeconds: config.emailCodeMinIntervalSeconds, maxPerHour: config.emailCodeMaxPerHour,
+    });
+    if (issued.outcome === 'too_soon' || issued.outcome === 'rate_limited') throw new Abort<SendCodePrepared>({ kind: 'code_rate_limited' });
+    // 'unknown'/'account_inactive': corrida rarissima entre o lock do pedido (acima) e o lock da conta
+    // (dentro de issueEmailCode) — a conta vinculada sumiu/foi bloqueada nesse intervalo.
+    if (issued.outcome !== 'issued') throw new Abort<SendCodePrepared>({ kind: 'unavailable' });
+
+    await repo.insertEvent(client, {
+      requestId, kind: 'identity_code_sent', fromStatus: null, toStatus: null, adminId: actor.adminId, actor: 'admin', note: null,
+    });
+    await insertAuditLog(client, {
+      adminId: actor.adminId, action: 'privacy_request.identity_code_sent', targetType: 'privacy_request', targetId: requestId,
+      after: { method: 'email_code' }, ipAddress: actor.ipAddress,
+    });
+    return { kind: 'ready', email: account.email, fullName: account.fullName, code };
+  });
+
+  if (prepared.kind !== 'ready') return prepared;
+  const emailSent = await deliverCode(deps, { purpose: 'privacy_request', to: prepared.email, fullName: prepared.fullName, code: prepared.code, ttlSeconds: config.emailCodeTtlSeconds });
+  return { kind: 'ok', emailSent };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Verificação de identidade — confirmar (POST /privacy/requests/:id/identity/confirm) — fase L1 (§B5)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type ConfirmIdentityOutcome =
+  | { readonly kind: 'ok'; readonly request: CreatedRequest }
+  | { readonly kind: 'invalid_code'; readonly attemptsLeft: number }
+  | { readonly kind: 'code_locked' | 'code_expired' }
+  | { readonly kind: 'not_found' | 'request_closed' | 'request_conflict' | 'subject_not_linked' | 'type_not_applicable' | 'forbidden' | 'unavailable' };
+
+/**
+ * `manual` só para o papel `dono` (§B5) — checado ANTES de abrir transação (nada a desfazer). Dentro da
+ * transação: 404 → `request_closed` → `request_conflict` → `subject_not_linked` (sem sujeito vinculado,
+ * nenhum dos dois métodos faz sentido) → `type_not_applicable` (`email_code` exige `subjectKind='account'`;
+ * candidatura/inscrição só verificam por `manual`).
+ *
+ * `config` é `null` quando `AUTH_PEPPER`/`AUTH_EMAIL_CODE_*` (lib/auth-config.ts) não estão configurados —
+ * a ROTA já recusa com 503 antes de chamar esta função quando `input.method === 'email_code'` (não dá pra
+ * mandar/conferir código sem pepper); o `if (!config)` abaixo é a segunda linha de defesa, nunca a
+ * primeira, e nunca é alcançado pelo caminho `manual` (que não usa `config`).
+ *
+ * A partir de `consumeEmailCode`: CUIDADO — a função do banco já ESCREVE (fecha o código, soma tentativa)
+ * em TODO outcome exceto `'no_code'`. Por isso, dali em diante, toda saída usa `return` direto (nunca
+ * `Abort`, que FAZ ROLLBACK e desfaria essa escrita — ver `feedback_compor_mesma_transacao_refatora_para_withclient`
+ * na memória, mesmo risco, desta vez dentro do próprio arquivo).
+ */
+export async function confirmIdentity(pool: Pool, requestId: string, input: ConfirmIdentityInput, actor: AdminActor, config: IdentityCodeConfig | null): Promise<ConfirmIdentityOutcome> {
+  if (input.method === 'manual' && actor.role !== 'dono') return { kind: 'forbidden' };
+
+  return attempt<ConfirmIdentityOutcome>(pool, async (client) => {
+    const row = await repo.lockRequestById(client, requestId);
+    if (!row) throw new Abort<ConfirmIdentityOutcome>({ kind: 'not_found' });
+    if (TERMINAL_STATUSES.includes(row.status)) throw new Abort<ConfirmIdentityOutcome>({ kind: 'request_closed' });
+    if (row.version !== input.expectedVersion) throw new Abort<ConfirmIdentityOutcome>({ kind: 'request_conflict' });
+    if (row.subjectKind === 'unidentified') throw new Abort<ConfirmIdentityOutcome>({ kind: 'subject_not_linked' });
+
+    if (input.method === 'manual') {
+      const updated = await repo.setIdentityStatus(client, requestId, { identityStatus: 'verified', identityMethod: 'manual' });
+      await repo.insertEvent(client, {
+        requestId, kind: 'identity_verified', fromStatus: null, toStatus: null, adminId: actor.adminId, actor: 'admin', note: input.note,
+      });
+      await insertAuditLog(client, {
+        adminId: actor.adminId, action: 'privacy_request.identity_verified', targetType: 'privacy_request', targetId: requestId,
+        // Nunca a NOTA no admin_audit_log (pode citar documento/fato de terceiro) — só o método.
+        after: { method: 'manual' }, ipAddress: actor.ipAddress,
+      });
+      return { kind: 'ok', request: toCreatedRequest(updated, new Date()) };
+    }
+
+    if (row.subjectKind !== 'account' || !row.subjectAccountId) throw new Abort<ConfirmIdentityOutcome>({ kind: 'type_not_applicable' });
+    if (!config) throw new Abort<ConfirmIdentityOutcome>({ kind: 'unavailable' });
+
+    const codeHash = hashEmailCode(config.pepper, 'privacy_request', row.subjectAccountId, input.code);
+    const consumed = await consumeEmailCode(client, row.subjectAccountId, 'privacy_request', codeHash);
+
+    if (consumed.outcome === 'no_code') throw new Abort<ConfirmIdentityOutcome>({ kind: 'code_expired' }); // nada escrito: Abort é seguro
+    if (consumed.outcome === 'invalid') return { kind: 'invalid_code', attemptsLeft: consumed.attemptsLeft }; // precisa COMMITAR a tentativa (+1)
+    if (consumed.outcome === 'expired') return { kind: 'code_expired' }; // precisa COMMITAR o fechamento do código
+
+    if (consumed.outcome === 'locked') {
+      await repo.setIdentityStatus(client, requestId, { identityStatus: 'failed', identityMethod: 'email_code' });
+      await repo.insertEvent(client, {
+        requestId, kind: 'identity_failed', fromStatus: null, toStatus: null, adminId: actor.adminId, actor: 'admin', note: 'locked',
+      });
+      await insertAuditLog(client, {
+        adminId: actor.adminId, action: 'privacy_request.identity_failed', targetType: 'privacy_request', targetId: requestId,
+        after: { method: 'email_code', reason: 'locked' }, ipAddress: actor.ipAddress,
+      });
+      return { kind: 'code_locked' };
+    }
+
+    // consumed.outcome === 'ok'
+    const updated = await repo.setIdentityStatus(client, requestId, { identityStatus: 'verified', identityMethod: 'email_code' });
+    await repo.insertEvent(client, {
+      requestId, kind: 'identity_verified', fromStatus: null, toStatus: null, adminId: actor.adminId, actor: 'admin', note: null,
+    });
+    await insertAuditLog(client, {
+      adminId: actor.adminId, action: 'privacy_request.identity_verified', targetType: 'privacy_request', targetId: requestId,
+      after: { method: 'email_code' }, ipAddress: actor.ipAddress,
+    });
+    return { kind: 'ok', request: toCreatedRequest(updated, new Date()) };
+  });
 }

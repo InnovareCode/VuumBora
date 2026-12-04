@@ -313,6 +313,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     app.log.warn({ event: 'r0_ws_echo_route_enabled' });
   }
 
+  // Sem adaptador injetado (produção): SMTP configurado no painel/ambiente, lido a cada envio. UMA instância
+  // só, reaproveitada pelo aviso de SOS (D-15), pela identidade dos apps e pelo código de verificação da
+  // fila LGPD (L1) — nunca duas conexões/configurações lidas em paralelo pelo mesmo processo. Hoisted para
+  // FORA dos dois blocos de rota (`publicRoutes`/`adminRoutes`, abaixo): o painel admin precisa da MESMA
+  // instância que a identidade pública usa, não de uma segunda.
+  const mail: MailPort = options.mail ?? createSmtpMailer({ pool, encryptionKey: twoFactorConfig.encryptionKey, log: app.log });
+
   // Dois registros SEPARADOS de `@fastify/cors`, em dois contextos
   // ENCAPSULADOS (cada `app.register(async (instance) => {...})` cria um
   // filho isolado no Fastify) — achado do Órion (auditoria "Rodada 3",
@@ -354,10 +361,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     // Documentos legais (M-3): uma leitura da configuração serve ao catálogo público e ao aceite da identidade.
     const legal = loadLegalConfig();
     registerLegalRoutes(instance, legal);
-    // Sem adaptador injetado (produção): SMTP configurado no painel/ambiente, lido a cada envio. UMA instância
-    // só, reaproveitada pelo aviso de SOS (D-15) abaixo — nunca duas conexões/configurações lidas em paralelo
-    // pelo mesmo processo.
-    const mail: MailPort = options.mail ?? createSmtpMailer({ pool, encryptionKey: twoFactorConfig.encryptionKey, log: instance.log });
     registerAuthRoutes(instance, { legal, mail });
     // Cadastro do motorista (M3, fatia D4): Bearer de conta `driver`, mesma família pública (sem cookie, sem credentials no CORS).
     registerDriverRoutes(instance, { legal, documents: getDocuments });
@@ -435,8 +438,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerAdminFareRoutes(instance);
     // Comissão e taxa de cancelamento versionadas (F4, G8 do mesmo documento): dono.
     registerAdminPlatformFeeRoutes(instance);
-    // Fila LGPD (fase L0, docs/arquitetura-antifraude-e-fila-lgpd.md §B): registrar pedido, listar, detalhe. dono/suporte.
-    registerAdminPrivacyRoutes(instance);
+    // Fila LGPD (fases L0+L1, docs/arquitetura-antifraude-e-fila-lgpd.md §B): registrar, listar, detalhe,
+    // buscar/vincular sujeito e verificar identidade (código de e-mail reaproveita a MESMA instância de
+    // `mail` da identidade pública, acima). dono/suporte; `manual` só dono.
+    registerAdminPrivacyRoutes(instance, { mail });
     // Casos do antifraude (fase A2, docs/arquitetura-antifraude-e-fila-lgpd.md §A6): fila, detalhe e resolve. dono/operacao.
     registerAdminRiskRoutes(instance, { pool, log: instance.log });
   }, { prefix: '/v1/admin' });

@@ -2,7 +2,9 @@
 import { randomInt } from 'node:crypto';
 import { hmacHex } from './token-crypto.js';
 
-export type EmailCodePurpose = 'verify_email' | 'password_reset';
+/** `'privacy_request'`: fase L1 da fila LGPD (migração 0052) — verificação de identidade do titular de um
+ * pedido já vinculado a uma CONTA. Mesma tabela, mesmo HMAC; o pepper e o formato não mudam por motivo. */
+export type EmailCodePurpose = 'verify_email' | 'password_reset' | 'privacy_request';
 
 /** Uniforme em 000000–999999 (CSPRNG, sem viés de módulo). */
 export function generateEmailCode(): string {

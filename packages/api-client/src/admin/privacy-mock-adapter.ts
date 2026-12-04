@@ -1,11 +1,14 @@
 /**
- * Adaptador `mock` da fila LGPD no painel (L0, `docs/arquitetura-antifraude-e-fila-lgpd.md` §B). Mesmo
- * molde de `platform-fee-mock-adapter.ts`: papel fecha a porta ANTES de qualquer outra checagem; sem
+ * Adaptador `mock` da fila LGPD no painel (L0+L1, `docs/arquitetura-antifraude-e-fila-lgpd.md` §B). Mesmo
+ * molde de `platform-fee-mock-adapter.ts`: papel fecha a porta ANTES de qualquer outra checagem (exceto a
+ * recusa de `manual` por papel, que é SEMPRE checada mesmo sem `failNext`, igual ao servidor); sem
  * `Idempotency-Key` aqui (o documento só a torna obrigatória em `fulfil/*`, fora desta fatia).
  *
- * Fase L0: `channel` nasce sempre `'email'` e `subjectKind` sempre `'unidentified'` — vínculo a conta,
- * candidatura ou lista de espera é a fase L1. Nenhum campo deste mock finge o que a fase L1 ainda não
- * tem.
+ * L1: `subjectLookup` busca nas listas SEMEADAS (`options.subjects`); `linkSubject` e
+ * `identity/{send-code,confirm}` modelam de verdade `version` (concorrência otimista) e as transições de
+ * `identityStatus`. O conteúdo do código de e-mail NÃO é simulado (não há HMAC nem envio aqui) — qualquer
+ * código de 6 dígitos confere como certo; para exercitar `invalid_code`/`code_locked`/`code_expired`, use
+ * `control.failNext(...)`.
  */
 import type { CursorPage, Result } from '../index';
 import { catalogError, NETWORK_FAILURE } from '../server-error';
@@ -17,14 +20,29 @@ import {
   type AdminPrivacyErrorCode,
   type AdminPrivacyPort,
   type AdminRole,
+  type ConfirmPrivacyIdentityInput,
   type CreatePrivacyRequestInput,
+  type LinkPrivacySubjectInput,
   type PrivacyRequestDetail,
   type PrivacyRequestDueStatus,
   type PrivacyRequestEvent,
+  type PrivacyRequestIdentityMethod,
+  type PrivacyRequestIdentityStatus,
   type PrivacyRequestQueueInput,
   type PrivacyRequestQueueItem,
   type PrivacyRequestStatus,
+  type PrivacySubjectAccountMatch,
+  type PrivacySubjectDriverApplicationMatch,
+  type PrivacySubjectLookupInput,
+  type PrivacySubjectLookupResult,
+  type PrivacySubjectWaitlistMatch,
 } from './types';
+
+export interface MockAdminPrivacySubjects {
+  readonly accounts?: readonly PrivacySubjectAccountMatch[];
+  readonly driverApplications?: readonly PrivacySubjectDriverApplicationMatch[];
+  readonly waitlistSignups?: readonly PrivacySubjectWaitlistMatch[];
+}
 
 export interface MockAdminPrivacyOptions {
   /** Papel deste admin. Obrigatório: não há papel padrão. */
@@ -33,6 +51,8 @@ export interface MockAdminPrivacyOptions {
   readonly nextId?: () => string;
   /** Pedidos semeados, mais antigo primeiro. Padrão: fila vazia. */
   readonly requests?: readonly PrivacyRequestDetail[];
+  /** Universo que `subjectLookup` busca por e-mail (L1). Padrão: nenhum sujeito. */
+  readonly subjects?: MockAdminPrivacySubjects;
 }
 
 export interface MockAdminPrivacyControl {
@@ -105,6 +125,10 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
   let role = options.role;
   let forcedFailure: AdminPrivacyErrorCode | 'network' | undefined;
   const requests: PrivacyRequestDetail[] = [...(options.requests ?? [])];
+  const subjects: MockAdminPrivacySubjects = options.subjects ?? {};
+  /** `request_id -> quantos códigos enviados nas últimas 24h` (§B7: 3 por pedido por dia). */
+  const codesSentAt = new Map<string, number[]>();
+  const IDENTITY_CODE_DAILY_LIMIT = 3;
 
   const fail = (code: AdminPrivacyErrorCode) => failWith(catalogError(ADMIN_PRIVACY_ERRORS, code));
 
@@ -155,11 +179,14 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
       type: request.type,
       channel: request.channel,
       subjectKind: request.subjectKind,
+      identityStatus: request.identityStatus,
+      identityMethod: request.identityMethod,
       status: request.status,
       receivedAt: request.receivedAt,
       dueAt: request.dueAt,
       deadlineDaysApplied: request.deadlineDaysApplied,
       dueStatus: dueStatusOf(request.dueAt, nowMs, request.status),
+      version: request.version,
       createdAt: request.createdAt,
     }));
     return succeed({ items, ...(start + limit < filtered.length && last ? { nextCursor: last.id } : {}) });
@@ -183,11 +210,14 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
       type: input.type,
       channel: 'email',
       subjectKind: 'unidentified',
+      identityStatus: 'pending',
+      identityMethod: null,
       status: 'received',
       receivedAt: receivedAtIso,
       dueAt,
       deadlineDaysApplied: DEADLINE_DAYS_APPLIED,
       dueStatus: dueStatusOf(dueAt, nowMs, 'received'),
+      version: 1,
       createdAt: now,
       requesterEmail: (input.requesterEmail as string).trim().toLowerCase(),
       description: input.description !== undefined && input.description.trim().length > 0 ? input.description.trim() : null,
@@ -207,8 +237,99 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
     return succeed({ ...found, dueStatus: dueStatusOf(found.dueAt, nowMs, found.status) });
   }
 
+  async function subjectLookup(input: PrivacySubjectLookupInput): Promise<Result<PrivacySubjectLookupResult>> {
+    const blocked = guard();
+    if (blocked) return blocked;
+    if (typeof input?.email !== 'string' || input.email.trim().length === 0) return fail('invalid_body');
+    const email = input.email.trim().toLowerCase();
+    return succeed({
+      accounts: (subjects.accounts ?? []).filter((a) => a.email.toLowerCase() === email),
+      driverApplications: (subjects.driverApplications ?? []).filter((a) => a.email.toLowerCase() === email),
+      waitlistSignups: (subjects.waitlistSignups ?? []).filter((a) => a.email.toLowerCase() === email),
+    });
+  }
+
+  function subjectExists(kind: LinkPrivacySubjectInput['subjectKind'], id: string): boolean {
+    if (kind === 'account') return (subjects.accounts ?? []).some((a) => a.id === id);
+    if (kind === 'driver_application') return (subjects.driverApplications ?? []).some((a) => a.id === id);
+    return (subjects.waitlistSignups ?? []).some((a) => a.id === id);
+  }
+
+  async function linkSubject(requestId: string, input: LinkPrivacySubjectInput): Promise<Result<PrivacyRequestDetail>> {
+    const blocked = guard();
+    if (blocked) return blocked;
+    const index = requests.findIndex((candidate) => candidate.id === requestId);
+    if (index === -1) return fail('not_found');
+    const found = requests[index]!;
+    if (TERMINAL_STATUSES.includes(found.status)) return fail('request_closed');
+    if (found.version !== input.expectedVersion) return fail('request_conflict');
+    if (!subjectExists(input.subjectKind, input.subjectId)) return fail('subject_not_found');
+    const updated: PrivacyRequestDetail = {
+      ...found,
+      subjectKind: input.subjectKind,
+      version: found.version + 1,
+      events: [...found.events, { kind: 'subject_linked', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(clock()).toISOString() }],
+    };
+    requests[index] = updated;
+    const nowMs = clock();
+    return succeed({ ...updated, dueStatus: dueStatusOf(updated.dueAt, nowMs, updated.status) });
+  }
+
+  async function sendIdentityCode(requestId: string): Promise<Result<{ readonly emailSent: boolean }>> {
+    const blocked = guard();
+    if (blocked) return blocked;
+    const index = requests.findIndex((candidate) => candidate.id === requestId);
+    if (index === -1) return fail('not_found');
+    const found = requests[index]!;
+    if (TERMINAL_STATUSES.includes(found.status)) return fail('request_closed');
+    if (found.subjectKind !== 'account') return fail('subject_not_linked');
+    const nowMs = clock();
+    const sentWithin24h = (codesSentAt.get(requestId) ?? []).filter((at) => at > nowMs - DAY_MS);
+    if (sentWithin24h.length >= IDENTITY_CODE_DAILY_LIMIT) return fail('code_rate_limited');
+    codesSentAt.set(requestId, [...sentWithin24h, nowMs]);
+    requests[index] = {
+      ...found,
+      events: [...found.events, { kind: 'identity_code_sent', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
+    };
+    return succeed({ emailSent: true });
+  }
+
+  async function confirmIdentity(requestId: string, input: ConfirmPrivacyIdentityInput): Promise<Result<PrivacyRequestDetail>> {
+    // `manual` só `dono` — checado SEMPRE, mesmo sem `failNext` (mesma regra do serviço real).
+    if ('method' in input && input.method === 'manual' && role !== 'dono') return fail('forbidden');
+    const blocked = guard();
+    if (blocked) return blocked;
+    const index = requests.findIndex((candidate) => candidate.id === requestId);
+    if (index === -1) return fail('not_found');
+    const found = requests[index]!;
+    if (TERMINAL_STATUSES.includes(found.status)) return fail('request_closed');
+    if (found.version !== input.expectedVersion) return fail('request_conflict');
+    if (found.subjectKind === 'unidentified') return fail('subject_not_linked');
+
+    let method: PrivacyRequestIdentityMethod;
+    let note: string | null = null;
+    if ('method' in input) {
+      method = 'manual';
+      note = input.note;
+    } else {
+      if (found.subjectKind !== 'account') return fail('type_not_applicable');
+      if (typeof input.code !== 'string' || !/^\d{6}$/.test(input.code)) return fail('invalid_body');
+      method = 'email_code';
+    }
+    const updated: PrivacyRequestDetail = {
+      ...found,
+      identityStatus: 'verified' as PrivacyRequestIdentityStatus,
+      identityMethod: method,
+      version: found.version + 1,
+      events: [...found.events, { kind: 'identity_verified', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note, createdAt: new Date(clock()).toISOString() }],
+    };
+    requests[index] = updated;
+    const nowMs = clock();
+    return succeed({ ...updated, dueStatus: dueStatusOf(updated.dueAt, nowMs, updated.status) });
+  }
+
   return {
-    port: { queue, create, request },
+    port: { queue, create, request, subjectLookup, linkSubject, sendIdentityCode, confirmIdentity },
     control: {
       failNext(code) {
         forcedFailure = code;

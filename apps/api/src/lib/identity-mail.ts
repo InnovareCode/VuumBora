@@ -30,6 +30,16 @@ export function buildCodeMail(input: { purpose: EmailCodePurpose; to: string; fu
       text: `${greeting}\n\nSeu código para confirmar o e-mail é: ${input.code}\n\nEle vale por ${minutes} minutos e só pode ser usado uma vez. Se não foi você que criou a conta, ignore esta mensagem.\n\nEquipe VuumBora`,
     };
   }
+  if (input.purpose === 'privacy_request') {
+    // Fase L1 da fila LGPD: quem recebe já abriu um pedido pelo canal de e-mail (§B1) — o texto não repete
+    // o tipo do pedido (confirmation/access/deletion/...) nem o protocolo, só o código, pelo mesmo cuidado
+    // do alerta diário de prazo (L0): o corpo do e-mail nunca é o lugar de revelar mais do que o necessário.
+    return {
+      to: input.to,
+      subject: 'Código de verificação do seu pedido no VuumBora',
+      text: `${greeting}\n\nAlguém está atendendo a um pedido sobre os seus dados feito ao VuumBora, e pediu este código para confirmar que é você: ${input.code}\n\nEle vale por ${minutes} minutos e só pode ser usado uma vez. Se você não entrou em contato pedindo isso, não compartilhe o código e avise o suporte do VuumBora.\n\nEquipe VuumBora`,
+    };
+  }
   return {
     to: input.to,
     subject: 'Redefinição de senha do VuumBora',

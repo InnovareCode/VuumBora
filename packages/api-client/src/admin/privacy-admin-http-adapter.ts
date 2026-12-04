@@ -1,21 +1,33 @@
 /**
- * Adaptador `http` de `AdminPrivacyPort` (L0): `GET/POST /v1/admin/privacy/requests` e
- * `GET /v1/admin/privacy/requests/:id` (`apps/api/src/routes/admin-privacy-route.ts`). Mesmo transporte de
- * `platform-fee-admin-http-adapter.ts` (`./admin-http`).
+ * Adaptador `http` de `AdminPrivacyPort` (L0+L1): `GET/POST /v1/admin/privacy/requests`,
+ * `GET /v1/admin/privacy/requests/:id`, `POST /v1/admin/privacy/subject-lookup`,
+ * `POST /v1/admin/privacy/requests/:id/subject` e `.../identity/{send-code,confirm}`
+ * (`apps/api/src/routes/admin-privacy-route.ts`). Mesmo transporte de `platform-fee-admin-http-adapter.ts`
+ * (`./admin-http`).
  */
 import type { CursorPage } from '../index';
 import { fieldsOfCatalog } from '../server-error';
 import { createAdminHttpRequester, type AdminHttpOptions } from './admin-http';
 import {
   ADMIN_PRIVACY_ERRORS,
+  CONCRETE_SUBJECT_KINDS,
   PRIVACY_REQUEST_TYPES,
   type AdminPrivacyPort,
+  type ConfirmPrivacyIdentityInput,
   type CreatePrivacyRequestInput,
+  type LinkPrivacySubjectInput,
   type PrivacyRequestDetail,
   type PrivacyRequestEvent,
+  type PrivacyRequestIdentityMethod,
+  type PrivacyRequestIdentityStatus,
   type PrivacyRequestQueueItem,
   type PrivacyRequestStatus,
   type PrivacyRequestType,
+  type PrivacySubjectAccountMatch,
+  type PrivacySubjectDriverApplicationMatch,
+  type PrivacySubjectLookupInput,
+  type PrivacySubjectLookupResult,
+  type PrivacySubjectWaitlistMatch,
 } from './types';
 
 export type PrivacyAdminHttpOptions = AdminHttpOptions;
@@ -25,6 +37,8 @@ const STATUSES: readonly string[] = ['received', 'identity_pending', 'in_progres
 const CHANNELS: readonly string[] = ['email', 'self_service', 'app', 'other'];
 const SUBJECT_KINDS: readonly string[] = ['account', 'driver_application', 'waitlist', 'unidentified'];
 const DUE_STATUSES: readonly string[] = ['on_time', 'due_soon', 'overdue'];
+const IDENTITY_STATUSES: readonly string[] = ['pending', 'verified', 'failed', 'not_required'];
+const IDENTITY_METHODS: readonly string[] = ['app_session', 'email_code', 'manual'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -41,22 +55,27 @@ function isOneOf(value: unknown, allowed: readonly string[]): boolean {
 
 function parseQueueItem(value: unknown): PrivacyRequestQueueItem | null {
   if (!isRecord(value)) return null;
-  const { id, protocol, type, channel, subjectKind, status, receivedAt, dueAt, deadlineDaysApplied, dueStatus, createdAt } = value;
+  const { id, protocol, type, channel, subjectKind, identityStatus, identityMethod, status, receivedAt, dueAt, deadlineDaysApplied, dueStatus, version, createdAt } = value;
   if (!isText(id) || !isText(protocol)) return null;
   if (!isOneOf(type, PRIVACY_REQUEST_TYPES)) return null;
   if (!isOneOf(channel, CHANNELS) || !isOneOf(subjectKind, SUBJECT_KINDS) || !isOneOf(status, STATUSES) || !isOneOf(dueStatus, DUE_STATUSES)) return null;
-  if (!isText(receivedAt) || !isText(dueAt) || !isFiniteNumber(deadlineDaysApplied) || !isText(createdAt)) return null;
+  if (!isOneOf(identityStatus, IDENTITY_STATUSES)) return null;
+  if (identityMethod !== null && !isOneOf(identityMethod, IDENTITY_METHODS)) return null;
+  if (!isText(receivedAt) || !isText(dueAt) || !isFiniteNumber(deadlineDaysApplied) || !isFiniteNumber(version) || !isText(createdAt)) return null;
   return {
     id,
     protocol,
     type: type as PrivacyRequestType,
     channel: channel as PrivacyRequestQueueItem['channel'],
     subjectKind: subjectKind as PrivacyRequestQueueItem['subjectKind'],
+    identityStatus: identityStatus as PrivacyRequestIdentityStatus,
+    identityMethod: identityMethod as PrivacyRequestIdentityMethod | null,
     status: status as PrivacyRequestStatus,
     receivedAt,
     dueAt,
     deadlineDaysApplied,
     dueStatus: dueStatus as PrivacyRequestQueueItem['dueStatus'],
+    version,
     createdAt,
   };
 }
@@ -100,6 +119,47 @@ function parsePage(value: unknown): CursorPage<PrivacyRequestQueueItem> | null {
   return { items: items as PrivacyRequestQueueItem[], ...(isText(nextCursor) ? { nextCursor } : {}) };
 }
 
+function parseAccountMatch(value: unknown): PrivacySubjectAccountMatch | null {
+  if (!isRecord(value)) return null;
+  const { id, accountType, email, fullName, status, createdAt } = value;
+  if (!isText(id) || (accountType !== 'passenger' && accountType !== 'driver') || !isText(email) || !isText(fullName) || !isText(status) || !isText(createdAt)) return null;
+  return { id, accountType, email, fullName, status, createdAt };
+}
+
+function parseDriverApplicationMatch(value: unknown): PrivacySubjectDriverApplicationMatch | null {
+  if (!isRecord(value)) return null;
+  const { id, email, name, status, createdAt } = value;
+  if (!isText(id) || !isText(email) || !isText(name) || !isText(status) || !isText(createdAt)) return null;
+  return { id, email, name, status, createdAt };
+}
+
+function parseWaitlistMatch(value: unknown): PrivacySubjectWaitlistMatch | null {
+  if (!isRecord(value)) return null;
+  const { id, email, createdAt } = value;
+  if (!isText(id) || !isText(email) || !isText(createdAt)) return null;
+  return { id, email, createdAt };
+}
+
+function parseSubjectLookupResult(value: unknown): PrivacySubjectLookupResult | null {
+  if (!isRecord(value)) return null;
+  const { accounts, driverApplications, waitlistSignups } = value;
+  if (!Array.isArray(accounts) || !Array.isArray(driverApplications) || !Array.isArray(waitlistSignups)) return null;
+  const parsedAccounts = accounts.map(parseAccountMatch);
+  const parsedApplications = driverApplications.map(parseDriverApplicationMatch);
+  const parsedWaitlist = waitlistSignups.map(parseWaitlistMatch);
+  if (parsedAccounts.some((a) => a === null) || parsedApplications.some((a) => a === null) || parsedWaitlist.some((a) => a === null)) return null;
+  return {
+    accounts: parsedAccounts as PrivacySubjectAccountMatch[],
+    driverApplications: parsedApplications as PrivacySubjectDriverApplicationMatch[],
+    waitlistSignups: parsedWaitlist as PrivacySubjectWaitlistMatch[],
+  };
+}
+
+function parseEmailSent(value: unknown): { readonly emailSent: boolean } | null {
+  if (!isRecord(value) || typeof value['emailSent'] !== 'boolean') return null;
+  return { emailSent: value['emailSent'] };
+}
+
 export function createHttpAdminPrivacy(options: PrivacyAdminHttpOptions): AdminPrivacyPort {
   const request = createAdminHttpRequester(options, 'createHttpAdminPrivacy');
   return {
@@ -124,6 +184,38 @@ export function createHttpAdminPrivacy(options: PrivacyAdminHttpOptions): AdminP
     },
     async request(requestId: string) {
       return request({ method: 'GET', path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}`, fields: FIELDS, parse: parseDetail });
+    },
+    async subjectLookup(input: PrivacySubjectLookupInput) {
+      return request({ method: 'POST', path: '/v1/admin/privacy/subject-lookup', body: { email: input.email }, fields: FIELDS, parse: parseSubjectLookupResult });
+    },
+    async linkSubject(requestId: string, input: LinkPrivacySubjectInput) {
+      if (!(CONCRETE_SUBJECT_KINDS as readonly string[]).includes(input.subjectKind)) throw new TypeError('createHttpAdminPrivacy.linkSubject: subjectKind inválido');
+      return request({
+        method: 'POST',
+        path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/subject`,
+        body: { subjectKind: input.subjectKind, subjectId: input.subjectId, expectedVersion: input.expectedVersion },
+        fields: FIELDS,
+        parse: parseDetail,
+      });
+    },
+    async sendIdentityCode(requestId: string) {
+      return request({
+        method: 'POST',
+        path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/identity/send-code`,
+        body: {},
+        fields: FIELDS,
+        parse: parseEmailSent,
+      });
+    },
+    async confirmIdentity(requestId: string, input: ConfirmPrivacyIdentityInput) {
+      const body = 'method' in input ? { method: input.method, note: input.note, expectedVersion: input.expectedVersion } : { code: input.code, expectedVersion: input.expectedVersion };
+      return request({
+        method: 'POST',
+        path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/identity/confirm`,
+        body,
+        fields: FIELDS,
+        parse: parseDetail,
+      });
     },
   };
 }

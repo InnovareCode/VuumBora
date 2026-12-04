@@ -1,20 +1,33 @@
 /**
- * Rotas do PAINEL para a fila LGPD — fase L0 (`docs/arquitetura-antifraude-e-fila-lgpd.md` §B7; contrato
- * `AdminPrivacyPort` em `packages/api-client/src/admin/types.ts`). Caminhos RELATIVOS a `/v1/admin`.
+ * Rotas do PAINEL para a fila LGPD — fases L0+L1 (`docs/arquitetura-antifraude-e-fila-lgpd.md` §B7;
+ * contrato `AdminPrivacyPort` em `packages/api-client/src/admin/types.ts`). Caminhos RELATIVOS a `/v1/admin`.
  *
- *   GET  /privacy/requests?status&type&due&cursor&limit   fila (auditada: `privacy_request.listed`)
- *   POST /privacy/requests  { type, requesterEmail, description?, receivedAt }   registra pedido de e-mail
- *   GET  /privacy/requests/:id                             detalhe com a trilha (auditada: `.viewed`)
+ *   GET  /privacy/requests?status&type&due&cursor&limit        fila (auditada: `privacy_request.listed`)
+ *   POST /privacy/requests  { type, requesterEmail, description?, receivedAt }  registra pedido de e-mail
+ *   GET  /privacy/requests/:id                                  detalhe com a trilha (auditada: `.viewed`)
+ *   POST /privacy/subject-lookup  { email }                     busca conta/candidatura/inscrição (L1)
+ *   POST /privacy/requests/:id/subject  { subjectKind, subjectId, expectedVersion }         vincula (L1)
+ *   POST /privacy/requests/:id/identity/send-code                manda código ao e-mail da CONTA (L1)
+ *   POST /privacy/requests/:id/identity/confirm  { code, expectedVersion } OU
+ *        { method:"manual", note, expectedVersion }              confere identidade (L1)
  *
- * Papéis: `dono` e `suporte` (§B7 — é quem lê o `contato@` na prática, LG-D1). `Idempotency-Key` NÃO é
- * exigido aqui: o documento só a torna obrigatória em `fulfil/*` (execução irreversível), fora desta
- * fatia. Vínculo a sujeito, verificação de identidade e execução são L1-L4.
+ * Papéis: `dono` e `suporte` (§B7 — é quem lê o `contato@` na prática, LG-D1); `manual` só `dono`
+ * (checado no SERVIÇO, não aqui — a rota recusa com o mesmo `forbidden` de `requireAdminRole`).
+ * `Idempotency-Key` NÃO é exigido aqui: o documento só a torna obrigatória em `fulfil/*` (execução
+ * irreversível), fora desta fatia. Execução (exportar/corrigir/excluir) é L2-L4.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db.js';
-import { parseCreateRequestBody, parseQueueQuery, parseRequestId } from '../domain/privacy-request.js';
+import {
+  parseConfirmIdentityBody, parseCreateRequestBody, parseLinkSubjectBody, parseQueueQuery, parseRequestId,
+  parseSubjectLookupBody,
+} from '../domain/privacy-request.js';
+import { env } from '../env.js';
 import { requireAdminRole, requireCsrfToken } from '../hooks/require-admin.js';
 import { adminRouteRateLimit } from '../lib/admin-rate-limit.js';
+import { loadAuthConfig } from '../lib/auth-config.js';
+import { routeRateLimitKey } from '../lib/ip-bucket.js';
+import type { MailPort } from '../lib/mail-port.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import * as service from '../services/privacy-request-service.js';
 
@@ -22,7 +35,17 @@ const ERRORS = {
   invalid_body: [400, 'Dados inválidos.'],
   invalid_cursor: [400, 'Cursor de paginação inválido.'],
   not_found: [404, 'Pedido não encontrado.'],
+  subject_not_found: [404, 'Sujeito não encontrado.'],
   received_at_out_of_range: [422, 'A data em que o e-mail chegou é inválida (não pode ser no futuro nem mais antiga que 30 dias).'],
+  request_closed: [409, 'Este pedido já foi encerrado.'],
+  request_conflict: [409, 'Outra pessoa já alterou este pedido. Recarregue e tente novamente.'],
+  subject_not_linked: [409, 'Vincule o pedido a um sujeito antes de verificar a identidade.'],
+  type_not_applicable: [409, 'Este método de verificação não se aplica a este tipo de sujeito.'],
+  invalid_code: [400, 'Código incorreto.'],
+  code_locked: [429, 'Muitas tentativas com este código. Peça um novo código.'],
+  code_expired: [400, 'Código expirado ou inexistente. Peça um novo código.'],
+  code_rate_limited: [429, 'Limite de códigos deste pedido hoje foi atingido. Tente novamente mais tarde.'],
+  forbidden: [403, 'Seu papel não tem acesso a este recurso.'],
   unavailable: [503, 'Serviço indisponível no momento.'],
 } as const satisfies Record<string, readonly [number, string]>;
 
@@ -37,12 +60,12 @@ const FIELD_BY_CODE: Partial<Record<AdminPrivacyRouteErrorCode, string>> = {
   received_at_out_of_range: 'receivedAt',
 };
 
-function refuse(request: FastifyRequest, reply: FastifyReply, event: string, code: AdminPrivacyRouteErrorCode) {
+function refuse(request: FastifyRequest, reply: FastifyReply, event: string, code: AdminPrivacyRouteErrorCode, extra?: Record<string, unknown>) {
   const [status, message] = ERRORS[code];
   request.log.info({ event, reason: code });
   reply.code(status);
   const field = FIELD_BY_CODE[code];
-  return { ok: false as const, error: { code, message, ...(field ? { fields: { [field]: message } } : {}) } };
+  return { ok: false as const, error: { code, message, ...(field ? { fields: { [field]: message } } : {}), ...extra } };
 }
 
 function ok<T>(reply: FastifyReply, data: T) {
@@ -56,12 +79,38 @@ function internalFailure(request: FastifyRequest, reply: FastifyReply, err: unkn
   return { ok: false as const, error: { code: 'unavailable', message: ERRORS.unavailable[1] } };
 }
 
-const actorOf = (request: FastifyRequest): service.AdminActor => ({ adminId: request.admin!.id, ipAddress: request.ip });
+const actorOf = (request: FastifyRequest): service.AdminActor => ({ adminId: request.admin!.id, role: request.admin!.role, ipAddress: request.ip });
 
-export function registerAdminPrivacyRoutes(app: FastifyInstance): void {
+/** `POST /privacy/subject-lookup`: §B7 pede "limite de taxa próprio" (é busca de pessoa por e-mail), mais
+ * estrito que o teto genérico por rota — bucket NOVO (`routeRateLimitKey`), nunca somado a outra rota. */
+function subjectLookupRateLimit() {
+  return {
+    config: {
+      rateLimit: {
+        max: env.ADMIN_PRIVACY_SUBJECT_LOOKUP_RATE_LIMIT_MAX,
+        timeWindow: env.ADMIN_PRIVACY_SUBJECT_LOOKUP_RATE_LIMIT_WINDOW_MINUTES * 60 * 1000,
+        keyGenerator: routeRateLimitKey,
+      },
+    },
+  };
+}
+
+export interface AdminPrivacyRoutesOptions {
+  /** Envio do código de verificação (`identity/send-code`). A MESMA instância das outras rotas (app.ts). */
+  readonly mail: MailPort;
+}
+
+export function registerAdminPrivacyRoutes(app: FastifyInstance, options: AdminPrivacyRoutesOptions): void {
   const requirePrivacyAccess = requireAdminRole('dono', 'suporte');
   const read = { ...adminRouteRateLimit(), preHandler: requirePrivacyAccess };
   const mutate = { ...adminRouteRateLimit(), preHandler: [requirePrivacyAccess, requireCsrfToken] };
+  const lookup = { ...subjectLookupRateLimit(), preHandler: [requirePrivacyAccess, requireCsrfToken] };
+
+  // `AUTH_PEPPER`/`AUTH_EMAIL_CODE_*` (lib/auth-config.ts) — mesmo segredo e mesmos parâmetros da
+  // identidade dos apps: `account_email_codes` é a MESMA tabela (migração 0052). Sem config válida,
+  // `send-code`/`confirm` (caminho `email_code`) falham fechado (503) — o resto da fila LGPD segue de pé.
+  const authConfig = loadAuthConfig();
+  if (!authConfig) app.log.error({ event: 'privacy_identity_code_unavailable', reason: 'auth_config_missing_or_invalid' });
 
   app.get('/privacy/requests', read, async (request, reply) => {
     const query = parseQueueQuery(request.query);
@@ -99,6 +148,63 @@ export function registerAdminPrivacyRoutes(app: FastifyInstance): void {
       return ok(reply, detail);
     } catch (err) {
       return internalFailure(request, reply, err, 'privacy_request_detail_failed_internal');
+    }
+  });
+
+  app.post('/privacy/subject-lookup', lookup, async (request, reply) => {
+    const body = parseSubjectLookupBody(request.body);
+    if (!body) return refuse(request, reply, 'privacy_subject_lookup_refused', 'invalid_body');
+    try {
+      const result = await service.lookupSubject(pool, body.email, actorOf(request));
+      return ok(reply, result);
+    } catch (err) {
+      return internalFailure(request, reply, err, 'privacy_subject_lookup_failed_internal');
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/privacy/requests/:id/subject', mutate, async (request, reply) => {
+    const id = parseRequestId(request.params.id);
+    if (!id) return refuse(request, reply, 'privacy_request_subject_refused', 'not_found');
+    const body = parseLinkSubjectBody(request.body);
+    if (!body) return refuse(request, reply, 'privacy_request_subject_refused', 'invalid_body');
+    try {
+      const outcome = await service.linkSubject(pool, id, body, actorOf(request));
+      if (outcome.kind !== 'ok') return refuse(request, reply, 'privacy_request_subject_refused', outcome.kind);
+      return ok(reply, outcome.request);
+    } catch (err) {
+      return internalFailure(request, reply, err, 'privacy_request_subject_failed_internal');
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/privacy/requests/:id/identity/send-code', mutate, async (request, reply) => {
+    const id = parseRequestId(request.params.id);
+    if (!id) return refuse(request, reply, 'privacy_request_identity_send_code_refused', 'not_found');
+    if (!authConfig) return refuse(request, reply, 'privacy_request_identity_send_code_refused', 'unavailable');
+    try {
+      const outcome = await service.sendIdentityCode(pool, id, actorOf(request), authConfig, {
+        mail: options.mail,
+        onMailFailure: (kind, err) => request.log.error({ event: 'privacy_identity_mail_send_failed', purpose: kind, ...describeErrorForLog(err) }),
+      });
+      if (outcome.kind !== 'ok') return refuse(request, reply, 'privacy_request_identity_send_code_refused', outcome.kind);
+      return ok(reply, { emailSent: outcome.emailSent });
+    } catch (err) {
+      return internalFailure(request, reply, err, 'privacy_request_identity_send_code_failed_internal');
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/privacy/requests/:id/identity/confirm', mutate, async (request, reply) => {
+    const id = parseRequestId(request.params.id);
+    if (!id) return refuse(request, reply, 'privacy_request_identity_confirm_refused', 'not_found');
+    const body = parseConfirmIdentityBody(request.body);
+    if (!body) return refuse(request, reply, 'privacy_request_identity_confirm_refused', 'invalid_body');
+    if (body.method === 'email_code' && !authConfig) return refuse(request, reply, 'privacy_request_identity_confirm_refused', 'unavailable');
+    try {
+      const outcome = await service.confirmIdentity(pool, id, body, actorOf(request), authConfig);
+      if (outcome.kind === 'invalid_code') return refuse(request, reply, 'privacy_request_identity_confirm_refused', 'invalid_code', { attemptsLeft: outcome.attemptsLeft });
+      if (outcome.kind !== 'ok') return refuse(request, reply, 'privacy_request_identity_confirm_refused', outcome.kind);
+      return ok(reply, outcome.request);
+    } catch (err) {
+      return internalFailure(request, reply, err, 'privacy_request_identity_confirm_failed_internal');
     }
   });
 }

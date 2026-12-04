@@ -83,10 +83,14 @@ export function apiErrorFromServerReply(reply: ServerErrorReply, fieldByCode: Fi
     typeof rawMessage === 'string' && rawMessage.length > 0 ? rawMessage.slice(0, MAX_MESSAGE_LENGTH) : `status HTTP ${reply.status}`;
   const retryAfterSeconds =
     nonNegativeInteger(envelope?.['retryAfterSeconds']) ?? (reply.status === 429 ? parseRetryAfterHeader(reply.retryAfterHeader) : undefined);
+  // Mesmo campo que `identity/errors.ts` já extrai para `/v1/auth/*` (`invalid_code`): aditivo aqui também
+  // (fila LGPD, fase L1) — só preenche quando o servidor manda, nunca muda o comportamento de quem não manda.
+  const attemptsLeft = nonNegativeInteger(envelope?.['attemptsLeft']);
 
   const extras: { -readonly [K in keyof ApiErrorExtras]: ApiErrorExtras[K] } = {};
   if (code !== undefined) extras.code = code;
   if (retryAfterSeconds !== undefined) extras.retryAfterSeconds = retryAfterSeconds;
+  if (attemptsLeft !== undefined) extras.attemptsLeft = attemptsLeft;
   return { ...kindForStatus(reply.status, code, message, fieldByCode, envelope?.['fields']), ...extras };
 }
 

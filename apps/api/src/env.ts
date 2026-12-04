@@ -163,6 +163,14 @@ const schema = z.object({
   ADMIN_LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
   ADMIN_LOGIN_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(15),
 
+  /**
+   * Fila LGPD (fase L1, §B7): `POST /privacy/subject-lookup` busca pessoa por e-mail (conta, candidatura,
+   * inscrição) — "limite de taxa próprio" do documento, mais estrito que o teto genérico por rota
+   * (`lib/admin-rate-limit.ts`), porque é a rota que mais se presta a varrer e-mails um a um.
+   */
+  ADMIN_PRIVACY_SUBJECT_LOOKUP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  ADMIN_PRIVACY_SUBJECT_LOOKUP_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(1),
+
   /** Expiração deslizante da sessão de admin (cookie httpOnly) — renovada a cada requisição autenticada. */
   ADMIN_SESSION_TTL_HOURS: z.coerce.number().int().positive().default(12),
 

@@ -28,6 +28,18 @@ export type PrivacyRequestStatus = (typeof PRIVACY_REQUEST_STATUSES)[number];
 /** Nenhum pedido nestes estados conta para prazo nem aparece na fila de trabalho por padrão (§B3). */
 export const TERMINAL_STATUSES: readonly PrivacyRequestStatus[] = ['fulfilled', 'partially_fulfilled', 'refused', 'withdrawn'];
 
+/** Espelha o CHECK `privacy_requests_subject_kind_valid` (0050), exceto `'unidentified'`: vincular é
+ * sempre a UM sujeito concreto — não existe "desvincular" nesta fase. */
+export const SUBJECT_KINDS = ['account', 'driver_application', 'waitlist'] as const;
+export type ConcreteSubjectKind = (typeof SUBJECT_KINDS)[number];
+
+/** Teto do tipo `INTEGER` do Postgres (`privacy_requests.version`) — PG-51: "só dígitos"/"é inteiro" não
+ * garante caber no tipo; sem este teto um `expectedVersion` gigantesco vira erro 500 do driver, não 400. */
+export const MAX_POSTGRES_INT4 = 2147483647;
+
+/** Mesma cota de `privacy_request_events_note_len` (0050): a nota da verificação manual é a MESMA coluna. */
+export const IDENTITY_NOTE_MAX = 500;
+
 export const DUE_FILTERS = ['overdue', 'soon'] as const;
 export type DueFilter = (typeof DUE_FILTERS)[number];
 
@@ -47,8 +59,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Mesma forma do CHECK `privacy_requests_requester_email_shape`, mais ausência de espaço (o CHECK não pega isso). */
-function isRequesterEmail(value: unknown): value is string {
+/** Mesma forma do CHECK `privacy_requests_requester_email_shape`, mais ausência de espaço (o CHECK não pega isso).
+ * Exportada: `parseSubjectLookupBody` (L1) reusa — é a mesma forma de e-mail, outro significado (quem busca, não
+ * quem pediu). */
+export function isRequesterEmail(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   const email = value.trim();
   if (email.length < REQUESTER_EMAIL_MIN || email.length > REQUESTER_EMAIL_MAX) return false;
@@ -139,4 +153,60 @@ export function parseQueueQuery(query: unknown): QueueQuery | null {
 
 export function parseRequestId(value: unknown): string | null {
   return isUuid(value) ? value.toLowerCase() : null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fase L1: buscar/vincular sujeito e verificar identidade (§B5/§B7).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** `{ email }` de `POST /privacy/subject-lookup`. `null` = `400 invalid_body`. */
+export function parseSubjectLookupBody(body: unknown): { readonly email: string } | null {
+  if (!isRecord(body)) return null;
+  const { email } = body;
+  if (!isRequesterEmail(email)) return null;
+  return { email: (email as string).trim().toLowerCase() };
+}
+
+function isExpectedVersion(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_POSTGRES_INT4;
+}
+
+export interface LinkSubjectInput {
+  readonly subjectKind: ConcreteSubjectKind;
+  readonly subjectId: string;
+  readonly expectedVersion: number;
+}
+
+/** `{ subjectKind, subjectId, expectedVersion }` de `POST /privacy/requests/:id/subject`. `null` = `400 invalid_body`. */
+export function parseLinkSubjectBody(body: unknown): LinkSubjectInput | null {
+  if (!isRecord(body)) return null;
+  const { subjectKind, subjectId, expectedVersion } = body;
+  if (typeof subjectKind !== 'string' || !(SUBJECT_KINDS as readonly string[]).includes(subjectKind)) return null;
+  if (!isUuid(subjectId)) return null;
+  if (!isExpectedVersion(expectedVersion)) return null;
+  return { subjectKind: subjectKind as ConcreteSubjectKind, subjectId: subjectId.toLowerCase(), expectedVersion };
+}
+
+export type ConfirmIdentityInput =
+  | { readonly method: 'email_code'; readonly code: string; readonly expectedVersion: number }
+  | { readonly method: 'manual'; readonly note: string; readonly expectedVersion: number };
+
+/**
+ * `{ code, expectedVersion }` (confere o código enviado por `send-code`) OU
+ * `{ method: "manual", note, expectedVersion }` (papel `dono`, checado na ROTA — este parser só confere a
+ * FORMA do corpo). `null` = `400 invalid_body`.
+ */
+export function parseConfirmIdentityBody(body: unknown): ConfirmIdentityInput | null {
+  if (!isRecord(body)) return null;
+  const { method, code, note, expectedVersion } = body;
+  if (!isExpectedVersion(expectedVersion)) return null;
+  if (method === 'manual') {
+    if (typeof note !== 'string') return null;
+    const trimmed = note.trim();
+    if (trimmed.length < 1 || trimmed.length > IDENTITY_NOTE_MAX || hasControlCharacter(trimmed)) return null;
+    return { method: 'manual', note: trimmed, expectedVersion };
+  }
+  if (method !== undefined && method !== 'email_code') return null;
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return null;
+  return { method: 'email_code', code, expectedVersion };
 }
