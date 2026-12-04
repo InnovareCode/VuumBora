@@ -3,6 +3,11 @@
  * `fare-admin-mock-adapter.ts`: só o papel `dono` passa; versão nunca é editada (`createFeeTable` cria
  * outra e fecha a vigente); idempotência por `idempotencyKey` (mesmo corpo = mesma versão, corpo diferente
  * = `409 idempotency_key_reused`).
+ *
+ * `createFeeTable` EXIGE `stepUp` (o campo já é documentado como obrigatório em `PlatformFeeDraft`,
+ * `./types.ts`) — publicar comissão é dinheiro, mesma régua da tarifa. Um mock que aceitasse publicação
+ * sem step-up mascararia, num teste futuro, um formulário que esqueceu de coletar a reautenticação
+ * (achado do Órion, 04/12).
  */
 import type { CursorPage, Result } from '../index';
 import { catalogError, NETWORK_FAILURE } from '../server-error';
@@ -107,6 +112,7 @@ export function createMockPlatformFee(options: MockPlatformFeeOptions): MockPlat
     const blocked = guard();
     if (blocked) return blocked;
     if (typeof idempotencyKey !== 'string' || idempotencyKey.length === 0 || idempotencyKey.length > 200) return fail('invalid_body');
+    if (!draft.stepUp?.password || !draft.stepUp?.code) return fail('invalid_body');
     if (!isValidDraft(draft)) return fail('invalid_body');
     const print = fingerprint(draft);
     const cached = createCache.get(idempotencyKey);

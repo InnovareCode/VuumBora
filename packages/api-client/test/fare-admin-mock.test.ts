@@ -13,6 +13,7 @@ const DRAFT: FareTableDraft = {
   isTest: true,
   note: 'proposta',
   categories: [{ categorySlug: 'vuumbora', baseCents: 450, perKmCents: 160, perMinuteCents: 30, minimumFareCents: 900 }],
+  stepUp: { password: 'Senha-De-Teste-1', code: '123456' },
 };
 
 function expectError(result: { ok: boolean; error?: { kind: string; code?: string } }, kind: string, code: string): void {
@@ -70,6 +71,21 @@ describe('versões', () => {
       { ...DRAFT, categories: [] },
     ];
     for (const draft of bad) expectError(await port.createFareTable(draft, `k-${JSON.stringify(draft)}`), 'validation', 'invalid_body');
+  });
+
+  test('400 invalid_body: publicar sem step-up (senha ou codigo faltando)', async () => {
+    const { port } = createMockFareAdmin({ role: 'dono' });
+    const semStepUp = { ...DRAFT } as FareTableDraft;
+    delete (semStepUp as { stepUp?: unknown }).stepUp;
+    const bad: FareTableDraft[] = [
+      semStepUp,
+      { ...DRAFT, stepUp: { password: '', code: '123456' } },
+      { ...DRAFT, stepUp: { password: 'Senha-De-Teste-1', code: '' } },
+    ];
+    for (const [i, draft] of bad.entries()) expectError(await port.createFareTable(draft, `sem-stepup-${i}`), 'validation', 'invalid_body');
+    // E a versao vigente continua intocada: nada foi publicado.
+    const listed = await port.fareTables();
+    assert.equal(listed.ok && listed.data.items.length, 1);
   });
 
   test('cursor e 400 invalid_cursor', async () => {

@@ -35,7 +35,7 @@ export function FeeRatesCard({
         <CurrencyCentsField
           id={`${idPrefix}-cancellation`}
           label="Taxa de cancelamento"
-          hint="Cobrada do passageiro quando ele cancela fora da janela de tolerância."
+          hint="Valor em reais, por categoria. Quando e de quem cobrar ainda depende da decisão 15 (ver aviso acima)."
           valueCents={rates.cancellationFeeCents}
           onChange={(cancellationFeeCents) => onChange({ ...rates, cancellationFeeCents })}
           disabled={disabled}

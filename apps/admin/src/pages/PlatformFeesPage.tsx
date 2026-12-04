@@ -65,6 +65,12 @@ export function PlatformFeesPage() {
       {isOwner ? (
         <PageSection title="Nova versão">
           <div className="space-y-5 rounded-xxl border border-border bg-surface p-5 sm:p-6">
+            <AuthAlert kind="warning">
+              A regra de cancelamento (quando cobrar, quem paga e quanto vai ao motorista) ainda{' '}
+              <strong className="font-bold">não foi definida</strong> pelo dono — é a decisão 15. O valor abaixo fica pronto
+              para quando ela chegar; publicar agora não aciona nenhuma cobrança por conta própria.
+            </AuthAlert>
+
             <div className="grid gap-4 sm:grid-cols-2">
               {rates.map((r) => (
                 <FeeRatesCard

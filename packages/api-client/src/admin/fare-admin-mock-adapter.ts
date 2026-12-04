@@ -133,6 +133,10 @@ export function createMockFareAdmin(options: MockFareAdminOptions): MockFareAdmi
     const blocked = guard();
     if (blocked) return blocked;
     if (typeof idempotencyKey !== 'string' || idempotencyKey.length === 0 || idempotencyKey.length > 200) return fail('invalid_body');
+    // Publicar tarifa EXIGE step-up (`stepUp` e obrigatorio em `FareTableDraft`, ./types.ts), igual a
+    // rota real (`admin-fare-route.ts`) e ao espelho da comissao. Mock que aceitasse publicacao sem
+    // reautenticacao mascararia um formulario que esqueceu de coletar senha + codigo.
+    if (!draft.stepUp?.password || !draft.stepUp?.code) return fail('invalid_body');
     if (!isValidDraft(draft)) return fail('invalid_body');
     const print = fingerprint(draft);
     const cached = createCache.get(idempotencyKey);

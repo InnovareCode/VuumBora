@@ -17,9 +17,10 @@ import {
 import { parseFareSimulationResponse, parseFareTableListResponse, parseFareTableVersion, type Parsed } from './fareResponses';
 
 /**
- * Tarifa (G5) — leitura e publicação, só `dono`. Nenhuma rota real existe ainda em `apps/api` (ver o
- * cabeçalho de `fareTypes.ts`); o adaptador `http` usa os caminhos do `docs/plano-m3-m4.md` §K0, mas
- * roda só quando `VITE_API_MODE=http` apontar para uma API que já os implemente.
+ * Tarifa (G5) — leitura e publicação, só `dono`. Rota real no ar desde `7301c9f` (04/12), registrada em
+ * `apps/api/src/app.ts`: `GET/POST /v1/admin/fare-tables` e `POST /v1/admin/fare-tables/simulate`, nos
+ * caminhos já documentados em `docs/plano-m3-m4.md` §K0. O adaptador `http` usa esses mesmos caminhos;
+ * basta `VITE_API_MODE=http` apontar para essa API.
  */
 export interface FarePort {
   /** Mais recente primeiro. `400 invalid_cursor`. */

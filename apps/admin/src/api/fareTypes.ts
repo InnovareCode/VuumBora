@@ -7,9 +7,9 @@ import type { AdminRole, StepUp } from './types';
  * (Docker + `Result` diferente). A ÚNICA diferença de propósito: o K0 nasceu ANTES da decisão 7, que
  * exige step-up para publicar — aqui `stepUp` entra em `PublishFareTableInput`, que o pacote não tem.
  *
- * Ainda SEM rota real em `apps/api` (Vega não chegou nela) — `createHttpFareAdapter` usa os caminhos já
- * documentados em `docs/plano-m3-m4.md` §K0 (`GET/POST /v1/admin/fare-tables`, `.../simulate`), mas
- * nenhum servidor responde por eles hoje; o painel roda em modo mock até a rota existir.
+ * Rota real no ar desde `7301c9f` (04/12), registrada em `apps/api/src/app.ts` — `createHttpFareAdapter`
+ * usa os caminhos já documentados em `docs/plano-m3-m4.md` §K0 (`GET/POST /v1/admin/fare-tables`,
+ * `.../simulate`), e um servidor já responde por eles em `VITE_API_MODE=http`.
  *
  * Versão é imutável: nunca se edita uma versão publicada — publicar de novo fecha a vigente (N8). Por
  * isso não há "salvar rascunho": o formulário vive só no estado da tela até o clique em publicar.

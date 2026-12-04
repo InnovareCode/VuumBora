@@ -147,7 +147,7 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         icon: Banknote,
         hint: 'Histórico de versões, simulador e publicação da tarifa — decisão 7 do dono',
         // Só `dono` (`FARE_ADMIN_ROLES`, `docs/decisoes-do-dono.md` — "Quem publica é o dono, não a
-        // equipe"). Nenhuma rota real existe ainda; isto só evita oferecer uma porta que o papel não abre.
+        // equipe"). Rota real no ar desde 04/12 (`7301c9f`); isto só evita oferecer uma porta que o papel não abre.
         roles: FARE_ADMIN_ROLES,
       },
       {
