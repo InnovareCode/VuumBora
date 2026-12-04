@@ -58,7 +58,8 @@ Por quê:
 > **"As páginas precisam usar 100% do espaço horizontal."** `form`, `detail` e `list` **não têm mais
 > teto**: ocupam toda a largura que a casca dá, com o mesmo gutter de sempre. Só `focus` continua
 > estreita e centralizada (448), porque são as telas de uma decisão só — login, ativar conta, sem
-> acesso, não encontrada, sessão indisponível — que não têm vizinho com quem alinhar.
+> acesso, não encontrada, sessão indisponível — que não têm vizinho com quem alinhar. **Confirmado
+> pelo dono em 04/12/2026**, perguntado diretamente: "mantenha estreito".
 >
 > A regra está num lugar só: `MAX_WIDTH` em `apps/admin/src/components/layout/Page.tsx`. O tipo
 > continua sendo declarado por cada tela (`width="list"` etc.) porque ainda diz o que a tela é, e

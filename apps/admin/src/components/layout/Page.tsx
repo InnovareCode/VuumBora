@@ -29,8 +29,8 @@ interface PageProps {
  *
  * `focus` continua estreita e centralizada de propósito: são as telas de UMA decisão (entrar, ativar
  * conta, sem acesso, não encontrada, sessão indisponível), que não têm vizinho com quem alinhar e
- * onde esticar o cartão de login por 2.560 px seria pior, não melhor. Se o dono quiser essas também
- * na largura inteira, é trocar esta linha — está isolada aqui por isso.
+ * onde esticar o cartão de login por 2.560 px seria pior, não melhor. **O dono confirmou isso em
+ * 04/12/2026**, perguntado diretamente: as telas de conteúdo na largura inteira, o login estreito.
  */
 const MAX_WIDTH: Record<PageWidth, string | null> = {
   focus: 'max-w-focus',
