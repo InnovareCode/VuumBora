@@ -113,10 +113,11 @@ A estrutura existe. Falta uma rota, a precisão dos endereços e **os seus núme
 
 | ID | O quê | Depende de |
 |---|---|---|
-| M4-K0 | **`POST /fare-tables` não existe no servidor** (conferido por busca em 03/12) | 🟡 **EM CONSTRUÇÃO em 04/12** (missão F4): Vega implementa as 3 rotas de tarifa + as 2 de comissão contra o contrato K0 que já existia |
+| ~~M4-K0~~ | `POST /fare-tables` | ✅ **FEITO em 04/12** (`7301c9f`): as 5 rotas no ar (3 de tarifa + 2 de comissão), papel `dono`, step-up ao publicar, auditoria. 1048/1048 testes, portão de rota ok |
 | CR-03 / DZ-06 | 🧑 **Decisão 7** | ✅ **RESPONDIDA em 04/12**: bandeirada R$ 5,00, R$ 2,00/km, R$ 0,40/min, mínima R$ 8,00 (`decisoes-do-dono.md`, seção "Decisão 7"). **Tarifa dinâmica NÃO entra** (não foi mencionada). Fica aberto: o valor da **Conforto** (o dono digita no painel) |
-| DD-10 a DD-13 | 🧑 Os cortes da faixa 20–25%: dias, corridas, nota; frequência de recálculo; se pode piorar e com quanto aviso; faixa do motorista novo | CR-03 |
-| P34-02 | existia só a porta e o mock; nem página nem rota | 🟡 **EM CONSTRUÇÃO em 04/12**: Lyra faz `FareTablesPage` e `PlatformFeesPage`. **Nenhum número de tarifa entra no código** — a tela vem pré-preenchida como rascunho e quem publica é o dono, com step-up |
+| DD-10 a DD-13 | 🧑 Os cortes da faixa de comissão: dias, corridas, nota; frequência de recálculo; se pode piorar e com quanto aviso; faixa do motorista novo. **A tela já existe e está vazia esperando** (04/12) | CR-03 |
+| PG-53 | **NOVO (04/12):** o rótulo da taxa de cancelamento na tela diz "cobrada do passageiro quando ele cancela fora da janela de tolerância" — mas a **decisão 15** (janela sem custo, quem paga, quanto vai ao motorista) **ainda não foi tomada**. O texto descreve uma regra que não existe; revisar quando a decisão 15 chegar | DD-08 |
+| ~~P34-02~~ | não havia página de tarifa no painel | ✅ **FEITO em 04/12** (`2cd35ca`): `FareTablesPage` (com simulador) e `PlatformFeesPage` (vazia). Medidas no navegador pelo Atlas: padding 40px, largura inteira, empilha em 390px. Suíte do painel 278 → 313 |
 | CR-06 | 86 de 100 endereços de Natal resolvem (abaixo dos 90%) — plano alternativo em `area-de-servico-natal.md` §5 | — |
 | PG-47 | PostGIS não está na imagem do banco; revisitar com medição (N7) | 🧑 imagem |
 | PM-07 | 🧑 **Restringir o token do Mapbox** por app e domínio — pendente desde 18/11 | — |

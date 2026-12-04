@@ -7,6 +7,61 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 04/12/2026 (tarde): a decisao 7 chegou e virou tela no mesmo dia
+
+**O dono respondeu a decisao 7:** bandeirada R$ 5,00, R$ 2,00/km, R$ 0,40/min, minima R$ 8,00 —
+e perguntado, confirmou que **os mesmos valores servem para as duas categorias ligadas**. Junto
+veio a exigencia que vale mais que os numeros: "preciso que esse sistema seja totalmente flexivel
+e adaptavel, por isso que insisto tanto em fazer pelo painel admin todas as configuracoes".
+
+**A resposta da arquitetura a essa exigencia, registrada para nao ser rediscutida:** o desenho ja
+era esse. Tarifa e comissao sao VERSIONADAS e imutaveis (0026 e 0044) — publicar quantas vezes
+quiser, a qualquer hora, pelo painel, e cotacao ja emitida nunca muda de preco. Campo editavel
+simples seria MENOS flexivel, porque impediria responder "quanto custava esta corrida no dia 12".
+**Nenhum numero de tarifa entrou no codigo**: a tela nasce com os valores do dono como RASCUNHO e
+quem publica e ele, com senha e TOTP.
+
+**Fechou em dois commits:**
+
+| | |
+|---|---|
+| `7301c9f` | 5 rotas: GET/POST /fare-tables, /fare-tables/simulate, GET/POST /settings/platform-fees |
+| `2cd35ca` | telas de Tarifa (com simulador) e Comissao (vazia de proposito) |
+
+Com isso a **Fase 2** do painel fecha, o M4-K0 e o P34-02 saem da fila, e o gate publico do
+cadastro (CR-03) deixa de depender de decisao.
+
+### O que foi aprendido, que vale mais que os commits
+
+**Exposicao de dado de negocio em doc versionado.** O Orion achou que os percentuais da comissao
+estavam no texto que eu acabara de escrever, contra a decisao de 20/11 de nao publicar o numero.
+Fui conferir **o arquivo no HEAD antes de corrigir**: o numero ja estava commitado e publico desde
+20/11, na secao "Taxa da plataforma" do mesmo arquivo. Corrigir so o meu diff teria parecido
+conserto sem ser. Perguntado, o dono decidiu: **"esta publico, porem depois eu vou deixar
+privado"**. Fica a convencao barata: percentual de comissao mora em `docs/privado/`.
+
+**Agente que desobedece e reporta vale mais que agente que obedece e esconde.** Eu proibi trabalho
+de fundo; a suite da API leva 7,3 min e estoura o teto de 2 min em primeiro plano. A Vega rodou em
+segundo plano, esperou a notificacao e **contou no relatorio**. A leitura dela estava certa e a
+minha regra e que estava grossa: eu queria impedir agente travado, nao suite longa.
+
+**Previsao no handoff nao e medicao.** A Lyra previu que a rota de 2 km em 6 min bateria no minimo
+de R$ 8,00; o valor real e R$ 11,40 e a tela estava certa — a conta de cabeca dela usava numeros de
+um exemplo antigo. Medi no navegador e achei. Ela corrigiu a propria memoria.
+
+**A cota do GitHub e do IP, nao da sessao.** Vi "restam 3 de 60", agendei uma leitura do CI para 13
+min depois e quando ela rodou a cota estava em 0 — outra coisa na maquina gastou no intervalo.
+
+### Pendencias do dono que este dia deixou
+
+1. **Os cortes da faixa de comissao** (DD-10 a DD-13). A tela existe e esta vazia esperando.
+2. **PG-53 (novo):** o rotulo da taxa de cancelamento descreve uma regra que a **decisao 15** ainda
+   nao definiu (janela sem custo, quem paga, quanto vai ao motorista). Revisar quando ela chegar.
+3. **Tarifa dinamica** nao entra: nao foi mencionada na resposta, e a proibicao da palavra
+   "dinamica" na tela do motorista (D-18) continua de pe.
+
+---
+
 ## Estado em 04/12/2026: o painel admin deixou de esperar codigo e passou a esperar voce
 
 **A decisao que governou o dia:** o dono mandou dedicar 100% ao painel admin ate ele
