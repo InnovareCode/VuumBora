@@ -448,7 +448,7 @@ depois da outra, nunca em paralelo** (a cópia da função é a base da prova de
 | Fase | O quê | Quem | Depende de | Espera advogado? | Tamanho |
 |---|---|---|---|---|---|
 | **A0** ✅ | PG-52: `accounts_block_complete` + ajudante de fixture nos 6 testes; o Órion confere | Cronos → Vega | — | Não | P |
-| **A1** 🟡 | Migração das quatro tabelas `risk_*` (regras semeadas **desligadas**); `risk-sweep-service` + tique no trabalhador + script; as regras de `case`/`signal` da §A2; AF1–AF4, AF8, AF9, AF11 | Cronos → Vega | A0 | Não | M |
+| **A1** ✅ | Migração das quatro tabelas `risk_*` (regras semeadas **desligadas**); `risk-sweep-service` + tique no trabalhador + script; as regras de `case`/`signal` da §A2; AF1–AF4, AF8, AF9, AF11 | Cronos → Vega | A0 | Não | M |
 | **A2** | Rotas de casos e `resolve` integrado a `blockPassenger`/`suspend`; telas "Segurança › Casos" | Vega → Lyra | A1 | Não | M |
 | **A3** | Contenção em uso: verificação na cotação (serviço **e** gatilho) e no despacho; rotas de regras com step-up; tela de regras; AF5–AF7, AF10 | Cronos → Vega → Lyra | A2 | Ligar em produção: **sim** (texto + AD-06) | M |
 | **A4** | Calibração: 30 dias de sinais na operação real; o dono põe limiares e decide se liga alguma contenção | dono | A1 em produção | — | — |
@@ -462,7 +462,13 @@ depois da outra, nunca em paralelo** (a cópia da função é a base da prova de
 | **L6** | Pedido pelo app (P14) e "meus pedidos" | Vega → Lyra | L0 + apps falando com a API | Não | M |
 | **L7** | Art. 20: pedido `automated_review` liga ao caso e sobe a prioridade | Vega → Lyra | A3, L0 | Texto: sim | P |
 
-> **Andamento em 04/12/2026 (noite): A0 e L0 fechadas, A1 com o banco pronto.** ✅ **L0 inteira no ar**
+> **Andamento em 04/12/2026 (noite, 2): A0, L0 e A1 fechadas.** A varredura de risco roda, observa e
+> abre caso humano, sem poder conter ninguém (contenção é A3). Suíte da API 1090/1090. **Cinco** das 14
+> regras têm teste de integração; as outras nove foram escritas e revisadas contra o schema e **não
+> estão provadas** — a Íris amplia a matriz. Próximo: A2 (rotas de casos e telas de Segurança) e L1
+> (vincular o pedido a uma conta e verificar identidade).
+>
+> **Andamento anterior, da mesma noite: A0 e L0 fechadas, A1 com o banco pronto.** ✅ **L0 inteira no ar**
 > — migração, três rotas do painel (fila, registro de pedido vindo por e-mail, detalhe com trilha),
 > alerta diário de prazo e as telas, com o prazo em primeiro lugar. ✅ **A0**. 🟡 **A1**: as quatro
 > tabelas `risk_*` existem, com as 14 regras semeadas DESLIGADAS e sem limiar; falta o
