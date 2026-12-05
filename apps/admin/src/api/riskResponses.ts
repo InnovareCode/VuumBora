@@ -15,6 +15,9 @@ import {
   type RiskCaseSubject,
   type ResolveRiskCaseResult,
   type RiskRule,
+  type OpenRiskCaseResult,
+  type AssignRiskCaseResult,
+  type ReleaseRiskHoldResult,
 } from './riskTypes';
 
 /** Validação das respostas dos casos do antifraude — mesmo padrão autocontido e FALHA FECHADA de `privacyResponses.ts`. */
@@ -332,6 +335,71 @@ export function parseRiskRuleList(raw: unknown): Parsed<readonly RiskRule[]> {
     rules.push(parsed.value);
   }
   return ok(rules);
+}
+
+/** `POST /v1/admin/risk/cases` — forma reduzida do caso recém-aberto. */
+export function parseOpenRiskCaseResult(raw: unknown): Parsed<OpenRiskCaseResult> {
+  const body = requireObject(raw, 'caso aberto');
+  if (!body.ok) return body;
+  const v = body.value;
+  const id = text(v, 'id');
+  if (!id.ok) return fail(`caso aberto: ${id.reason}`);
+  const subjectAccountId = text(v, 'subjectAccountId');
+  if (!subjectAccountId.ok) return fail(`caso aberto: ${subjectAccountId.reason}`);
+  const subjectKind = oneOf(v, 'subjectKind', RISK_SUBJECT_KINDS);
+  if (!subjectKind.ok) return fail(`caso aberto: ${subjectKind.reason}`);
+  const status = oneOf(v, 'status', RISK_CASE_STATUSES);
+  if (!status.ok) return fail(`caso aberto: ${status.reason}`);
+  const priority = oneOf(v, 'priority', RISK_CASE_PRIORITIES);
+  if (!priority.ok) return fail(`caso aberto: ${priority.reason}`);
+  const openedAt = text(v, 'openedAt');
+  if (!openedAt.ok) return fail(`caso aberto: ${openedAt.reason}`);
+  const openedBy = nullableText(v, 'openedBy');
+  if (!openedBy.ok) return fail(`caso aberto: ${openedBy.reason}`);
+  const version = nonNegativeInt(v, 'version');
+  if (!version.ok) return fail(`caso aberto: ${version.reason}`);
+  return ok({
+    id: id.value,
+    subjectAccountId: subjectAccountId.value,
+    subjectKind: subjectKind.value,
+    status: status.value,
+    priority: priority.value,
+    openedAt: openedAt.value,
+    openedBy: openedBy.value,
+    version: version.value,
+  });
+}
+
+/** `POST /v1/admin/risk/cases/:id/assign`. */
+export function parseAssignRiskCaseResult(raw: unknown): Parsed<AssignRiskCaseResult> {
+  const body = requireObject(raw, 'caso assumido');
+  if (!body.ok) return body;
+  const v = body.value;
+  const id = text(v, 'id');
+  if (!id.ok) return fail(`caso assumido: ${id.reason}`);
+  const assignedTo = text(v, 'assignedTo');
+  if (!assignedTo.ok) return fail(`caso assumido: ${assignedTo.reason}`);
+  const version = nonNegativeInt(v, 'version');
+  if (!version.ok) return fail(`caso assumido: ${version.reason}`);
+  return ok({ id: id.value, assignedTo: assignedTo.value, version: version.value });
+}
+
+/** `POST /v1/admin/risk/holds/:id/release`. */
+export function parseReleaseRiskHoldResult(raw: unknown): Parsed<ReleaseRiskHoldResult> {
+  const body = requireObject(raw, 'contenção liberada');
+  if (!body.ok) return body;
+  const v = body.value;
+  const id = text(v, 'id');
+  if (!id.ok) return fail(`contenção liberada: ${id.reason}`);
+  const caseId = text(v, 'caseId');
+  if (!caseId.ok) return fail(`contenção liberada: ${caseId.reason}`);
+  const releasedAt = text(v, 'releasedAt');
+  if (!releasedAt.ok) return fail(`contenção liberada: ${releasedAt.reason}`);
+  const releasedBy = text(v, 'releasedBy');
+  if (!releasedBy.ok) return fail(`contenção liberada: ${releasedBy.reason}`);
+  const releaseReason = v['releaseReason'];
+  if (releaseReason !== 'cleared') return fail(`contenção liberada: campo "releaseReason": esperado "cleared", veio ${typeOf(releaseReason)}`);
+  return ok({ id: id.value, caseId: caseId.value, releasedAt: releasedAt.value, releasedBy: releasedBy.value, releaseReason: 'cleared' });
 }
 
 export function parseResolveRiskCaseResult(raw: unknown): Parsed<ResolveRiskCaseResult> {

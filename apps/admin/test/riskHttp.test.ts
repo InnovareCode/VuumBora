@@ -83,6 +83,42 @@ describe('rotas, métodos e cabeçalhos', () => {
     assert.equal(calls[0]?.headers['X-CSRF-Token'], 'csrf-de-teste');
     assert.equal(calls[0]?.headers['Idempotency-Key'], 'idem-1');
   });
+
+  test('abrir caso: POST com CSRF e Idempotency-Key, corpo com subjectAccountId/note', async () => {
+    reply = ok({ id: 'risk-case-9', subjectAccountId: 'acc-9', subjectKind: 'passenger', status: 'open', priority: 'normal', openedAt: '2026-12-04T12:00:00.000Z', openedBy: 'admin-1', version: 1 });
+    const port = createHttpRiskAdapter(BASE);
+    const result = await port.openCase({ subjectAccountId: 'acc-9', note: 'nota com dez ou mais caracteres' }, 'idem-1');
+    assert.equal(result.ok, true);
+    assert.equal(calls[0]?.method, 'POST');
+    assert.equal(calls[0]?.url, `${BASE}/v1/admin/risk/cases`);
+    assert.deepEqual(calls[0]?.body, { subjectAccountId: 'acc-9', note: 'nota com dez ou mais caracteres' });
+    assert.equal(calls[0]?.headers['X-CSRF-Token'], 'csrf-de-teste');
+    assert.equal(calls[0]?.headers['Idempotency-Key'], 'idem-1');
+  });
+
+  test('assumir: POST sem corpo (objeto vazio), com CSRF e Idempotency-Key, id na rota', async () => {
+    reply = ok({ id: 'risk-case-1', assignedTo: 'admin-1', version: 2 });
+    const port = createHttpRiskAdapter(BASE);
+    const result = await port.assignCase('risk/1', 'idem-1');
+    assert.equal(result.ok, true);
+    assert.equal(calls[0]?.method, 'POST');
+    assert.equal(calls[0]?.url, `${BASE}/v1/admin/risk/cases/risk%2F1/assign`);
+    assert.deepEqual(calls[0]?.body, {});
+    assert.equal(calls[0]?.headers['X-CSRF-Token'], 'csrf-de-teste');
+    assert.equal(calls[0]?.headers['Idempotency-Key'], 'idem-1');
+  });
+
+  test('liberar contenção: POST com CSRF e Idempotency-Key, corpo com note, id na rota', async () => {
+    reply = ok({ id: 'risk-hold-1', caseId: 'risk-case-1', releasedAt: '2026-12-04T12:00:00.000Z', releasedBy: 'admin-1', releaseReason: 'cleared' });
+    const port = createHttpRiskAdapter(BASE);
+    const result = await port.releaseHold('risk-hold-1', { note: 'nota com dez ou mais caracteres' }, 'idem-1');
+    assert.equal(result.ok, true);
+    assert.equal(calls[0]?.method, 'POST');
+    assert.equal(calls[0]?.url, `${BASE}/v1/admin/risk/holds/risk-hold-1/release`);
+    assert.deepEqual(calls[0]?.body, { note: 'nota com dez ou mais caracteres' });
+    assert.equal(calls[0]?.headers['X-CSRF-Token'], 'csrf-de-teste');
+    assert.equal(calls[0]?.headers['Idempotency-Key'], 'idem-1');
+  });
 });
 
 describe('erros do servidor ({ code, message }, sem fields)', () => {
@@ -137,6 +173,42 @@ describe('erros do servidor ({ code, message }, sem fields)', () => {
     assert.deepEqual(result, { ok: false, error: { kind: 'own_registration' } });
   });
 
+  test('abrir caso: 400 validation_failed → campo note; 404 not_found; 409 case_already_open/idempotency_key_reused', async () => {
+    const port = createHttpRiskAdapter(BASE);
+    const input = { subjectAccountId: 'acc-9', note: 'nota com dez ou mais caracteres' };
+    reply = err(400, 'validation_failed');
+    assert.deepEqual(await port.openCase(input, 'idem-1'), { ok: false, error: { kind: 'validation', fields: { note: 'msg do servidor' } } });
+    reply = err(404, 'not_found');
+    assert.deepEqual(await port.openCase(input, 'idem-2'), { ok: false, error: { kind: 'not_found' } });
+    reply = err(409, 'case_already_open');
+    assert.deepEqual(await port.openCase(input, 'idem-3'), { ok: false, error: { kind: 'conflict', reason: 'case_already_open' } });
+    reply = err(409, 'idempotency_key_reused');
+    assert.deepEqual(await port.openCase(input, 'idem-4'), { ok: false, error: { kind: 'conflict', reason: 'idempotency_key_reused' } });
+  });
+
+  test('assumir: 404 not_found; 409 case_already_resolved/idempotency_key_reused', async () => {
+    const port = createHttpRiskAdapter(BASE);
+    reply = err(404, 'not_found');
+    assert.deepEqual(await port.assignCase('risk-case-1', 'idem-1'), { ok: false, error: { kind: 'not_found' } });
+    reply = err(409, 'case_already_resolved');
+    assert.deepEqual(await port.assignCase('risk-case-1', 'idem-2'), { ok: false, error: { kind: 'conflict', reason: 'case_already_resolved' } });
+    reply = err(409, 'idempotency_key_reused');
+    assert.deepEqual(await port.assignCase('risk-case-1', 'idem-3'), { ok: false, error: { kind: 'conflict', reason: 'idempotency_key_reused' } });
+  });
+
+  test('liberar contenção: 400 validation_failed → campo note; 404 not_found; 409 hold_already_released/idempotency_key_reused', async () => {
+    const port = createHttpRiskAdapter(BASE);
+    const input = { note: 'nota com dez ou mais caracteres' };
+    reply = err(400, 'validation_failed');
+    assert.deepEqual(await port.releaseHold('risk-hold-1', input, 'idem-1'), { ok: false, error: { kind: 'validation', fields: { note: 'msg do servidor' } } });
+    reply = err(404, 'not_found');
+    assert.deepEqual(await port.releaseHold('risk-hold-1', input, 'idem-2'), { ok: false, error: { kind: 'not_found' } });
+    reply = err(409, 'hold_already_released');
+    assert.deepEqual(await port.releaseHold('risk-hold-1', input, 'idem-3'), { ok: false, error: { kind: 'conflict', reason: 'hold_already_released' } });
+    reply = err(409, 'idempotency_key_reused');
+    assert.deepEqual(await port.releaseHold('risk-hold-1', input, 'idem-4'), { ok: false, error: { kind: 'conflict', reason: 'idempotency_key_reused' } });
+  });
+
   test('rede caída → network', async () => {
     globalThis.fetch = (async () => {
       throw new TypeError('failed to fetch');
@@ -182,6 +254,24 @@ describe('resposta malformada → contract_mismatch, falha fechada', () => {
   test('fila aceita nextCursor null como "não há mais"', async () => {
     reply = ok({ items: [], nextCursor: null });
     assert.deepEqual(await createHttpRiskAdapter(BASE).cases(), { ok: true, data: { items: [], nextCursor: null }, origin: 'real' });
+  });
+
+  test('abrir caso: sem "version" → contract_mismatch', async () => {
+    reply = ok({ id: 'risk-case-9', subjectAccountId: 'acc-9', subjectKind: 'passenger', status: 'open', priority: 'normal', openedAt: '2026-12-04T12:00:00.000Z', openedBy: null });
+    const result = await createHttpRiskAdapter(BASE).openCase({ subjectAccountId: 'acc-9', note: 'nota com dez ou mais caracteres' }, 'idem-1');
+    assert.deepEqual(result, { ok: false, error: { kind: 'contract_mismatch' } });
+  });
+
+  test('assumir: assignedTo ausente → contract_mismatch', async () => {
+    reply = ok({ id: 'risk-case-1', version: 2 });
+    const result = await createHttpRiskAdapter(BASE).assignCase('risk-case-1', 'idem-1');
+    assert.deepEqual(result, { ok: false, error: { kind: 'contract_mismatch' } });
+  });
+
+  test('liberar contenção: releaseReason diferente de "cleared" → contract_mismatch', async () => {
+    reply = ok({ id: 'risk-hold-1', caseId: 'risk-case-1', releasedAt: '2026-12-04T12:00:00.000Z', releasedBy: 'admin-1', releaseReason: 'expired' });
+    const result = await createHttpRiskAdapter(BASE).releaseHold('risk-hold-1', { note: 'nota com dez ou mais caracteres' }, 'idem-1');
+    assert.deepEqual(result, { ok: false, error: { kind: 'contract_mismatch' } });
   });
 });
 

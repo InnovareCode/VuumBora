@@ -7,6 +7,38 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 05/12/2026: o antifraude passou a conter, e a fila LGPD atende de verdade
+
+**Entregue e empurrado nos últimos dois dias (painel admin, as fases do
+`docs/arquitetura-antifraude-e-fila-lgpd.md`):**
+
+- `92903e8` — **A2** (rotas e telas de "Segurança › Casos") e **L1** (busca de sujeito, vínculo e
+  verificação de identidade por código, com as telas). No caminho, um defeito de trilha: a trilha que
+  **gente lê** estava recebendo o código da causa (`locked`) em vez de prosa. O token legível por
+  máquina já vive no `admin_audit_log`, que é onde serve.
+- `0980e94` — **A3** (contenção em uso: a cotação e o despacho passam a respeitar contenção, no
+  serviço **e** no gatilho) e **L3** (correção de nome e telefone do titular). Aqui apareceu o defeito
+  do dia: `LIMIT` num braço de `UNION ALL` prende na união inteira, e a função de impedimentos do
+  motorista passou a devolver **um** impedimento só. Os 15 testes novos da fatia e 156 de regressão
+  ficaram verdes — todos tinham um impedimento único. Quem pegou foi um teste antigo de outra área.
+- `b55d6b6` — os três achados do Órion: a identidade conferida deixa de sobreviver à troca de titular,
+  a chave de idempotência volta a valer, e a regressão de `verified` é recusada.
+- `84671c0` — a tela de **regras do antifraude**: o dono liga, desliga e calibra pelo painel. Nenhum
+  limiar de negócio mora no repositório.
+- `2385707` — **L2** (pacote de dados do titular por link de uso único, com rota pública e registro de
+  acesso) e **A6** (abrir caso à mão, dizer quem responde, liberar contenção).
+
+Suíte inteira conferida a cada push, sempre contra Postgres de verdade: **api 1206/1206, pacote
+617/617, painel 452/452**, typecheck limpo nos três.
+
+**Em andamento:** **L4** — exclusão pelo painel, com a trava de corrida dentro da `delete_account()`
+(Cronos), e as telas que faltaram da exportação e das ações do caso de risco (Lyra).
+
+**O que NÃO foi feito, para não parecer pronto:** o CI de `b55d6b6`, `84671c0` e `2385707` (cota do
+GitHub por IP esgotada em todas as tentativas); as fases **L5** (expurgo), **L6** (apps falando com a
+API), **L7** (art. 20) e **A4/A5**; e as decisões do dono que a lista de itens abertos cobra —
+inclusive **PG-55, PG-56 e PG-57**, abertos por estas fases.
+
 ## Estado em 04/12/2026 (noite): o banco do antifraude e da fila LGPD entrou
 
 **Onde esta o painel admin.** Depois que a decisao 7 virou tela, o resto do que falta no painel e o

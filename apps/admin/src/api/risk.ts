@@ -9,6 +9,11 @@ import {
   RISK_RULE_CODES,
   RISK_RULE_ROLES,
   resolutionAppliesTo,
+  type AssignRiskCaseResult,
+  type OpenRiskCaseInput,
+  type OpenRiskCaseResult,
+  type ReleaseRiskHoldInput,
+  type ReleaseRiskHoldResult,
   type ResolveRiskCaseInput,
   type ResolveRiskCaseResult,
   type RiskCaseDetail,
@@ -23,7 +28,17 @@ import {
   type RiskRuleCode,
   type RiskRulePatchInput,
 } from './riskTypes';
-import { parseRiskCaseDetail, parseRiskCaseQueueResponse, parseResolveRiskCaseResult, parseRiskRule, parseRiskRuleList, type Parsed } from './riskResponses';
+import {
+  parseAssignRiskCaseResult,
+  parseOpenRiskCaseResult,
+  parseReleaseRiskHoldResult,
+  parseRiskCaseDetail,
+  parseRiskCaseQueueResponse,
+  parseResolveRiskCaseResult,
+  parseRiskRule,
+  parseRiskRuleList,
+  type Parsed,
+} from './riskResponses';
 
 /**
  * Casos do antifraude (fase A2, `docs/arquitetura-antifraude-e-fila-lgpd.md` §A2/§A6) — leitura e
@@ -42,10 +57,30 @@ export interface RiskPort {
   /** `404 not_found`. Cada chamada é uma visualização auditada (`risk_case.viewed`). */
   caseDetail(caseId: string): Promise<Result<RiskCaseDetail>>;
   /**
+   * `POST /v1/admin/risk/cases` — abre caso à mão (denúncia, não varredura). `400 validation_failed` ·
+   * `404 not_found` (sujeito não existe) · `409 case_already_open` (já existe caso não resolvido deste
+   * sujeito — o SERVIDOR manda o `caseId` existente, mas o mapeamento genérico de 409 do cliente HTTP
+   * deste painel não carrega campos extras do corpo do erro, só `reason`; a tela não pode contar com ele)
+   * · `409 idempotency_key_reused`.
+   */
+  openCase(input: OpenRiskCaseInput, idempotencyKey: string): Promise<Result<OpenRiskCaseResult>>;
+  /**
+   * `POST /v1/admin/risk/cases/:id/assign` — reivindica o caso para o admin da sessão (sem corpo);
+   * sobrescreve qualquer responsável anterior e move `open` → `in_review`. `404 not_found` ·
+   * `409 case_already_resolved` · `409 idempotency_key_reused`.
+   */
+  assignCase(caseId: string, idempotencyKey: string): Promise<Result<AssignRiskCaseResult>>;
+  /**
    * `400 validation_failed` · `403 own_registration` · `403 driver_suspend_role_required` ·
    * `409 case_already_resolved` · `409 case_conflict` · `409 resolution_not_applicable`.
    */
   resolveCase(caseId: string, input: ResolveRiskCaseInput, idempotencyKey: string): Promise<Result<ResolveRiskCaseResult>>;
+  /**
+   * `POST /v1/admin/risk/holds/:id/release` — solta a contenção antes do prazo. NÃO devolve o motorista
+   * ao ar sozinho (só a PRÓXIMA tentativa dele de ficar online passa a valer). `400 validation_failed` ·
+   * `404 not_found` · `409 hold_already_released` · `409 idempotency_key_reused`.
+   */
+  releaseHold(holdId: string, input: ReleaseRiskHoldInput, idempotencyKey: string): Promise<Result<ReleaseRiskHoldResult>>;
   /** `GET /v1/admin/risk/rules` — o catálogo FECHADO inteiro (14 linhas). Só `dono`. */
   rules(): Promise<Result<readonly RiskRule[]>>;
   /**
@@ -89,6 +124,36 @@ export function createHttpRiskAdapter(baseUrl: string): RiskPort {
     async caseDetail(caseId) {
       const result = await request<unknown>({ path: `/v1/admin/risk/cases/${encodeURIComponent(caseId)}`, fieldByCode: FIELD_BY_CODE });
       return finish(result, parseRiskCaseDetail);
+    },
+    async openCase(input, idempotencyKey) {
+      const result = await request<unknown>({
+        path: '/v1/admin/risk/cases',
+        method: 'POST',
+        body: { subjectAccountId: input.subjectAccountId, note: input.note },
+        idempotencyKey,
+        fieldByCode: FIELD_BY_CODE,
+      });
+      return finish(result, parseOpenRiskCaseResult);
+    },
+    async assignCase(caseId, idempotencyKey) {
+      const result = await request<unknown>({
+        path: `/v1/admin/risk/cases/${encodeURIComponent(caseId)}/assign`,
+        method: 'POST',
+        body: {},
+        idempotencyKey,
+        fieldByCode: FIELD_BY_CODE,
+      });
+      return finish(result, parseAssignRiskCaseResult);
+    },
+    async releaseHold(holdId, input, idempotencyKey) {
+      const result = await request<unknown>({
+        path: `/v1/admin/risk/holds/${encodeURIComponent(holdId)}/release`,
+        method: 'POST',
+        body: { note: input.note },
+        idempotencyKey,
+        fieldByCode: FIELD_BY_CODE,
+      });
+      return finish(result, parseReleaseRiskHoldResult);
     },
     async resolveCase(caseId, input, idempotencyKey) {
       const result = await request<unknown>({
@@ -138,9 +203,56 @@ const CASE_ALREADY_RESOLVED: ApiError = { kind: 'conflict', reason: 'case_alread
 const CASE_CONFLICT: ApiError = { kind: 'conflict', reason: 'case_conflict' };
 const RESOLUTION_NOT_APPLICABLE: ApiError = { kind: 'conflict', reason: 'resolution_not_applicable' };
 const DRIVER_SUSPEND_ROLE_REQUIRED: ApiError = { kind: 'driver_suspend_role_required' };
+const OPEN_CASE_VALIDATION_FAILED: ApiError = {
+  kind: 'validation',
+  fields: { note: `Informe a conta do sujeito e uma nota (${RESOLUTION_NOTE_MIN_LENGTH} a ${RESOLUTION_NOTE_MAX_LENGTH} caracteres).` },
+};
+const RELEASE_HOLD_VALIDATION_FAILED: ApiError = {
+  kind: 'validation',
+  fields: { note: `Informe uma nota (${RESOLUTION_NOTE_MIN_LENGTH} a ${RESOLUTION_NOTE_MAX_LENGTH} caracteres).` },
+};
+const HOLD_ALREADY_RELEASED: ApiError = { kind: 'conflict', reason: 'hold_already_released' };
+const IDEMPOTENCY_KEY_REUSED: ApiError = { kind: 'conflict', reason: 'idempotency_key_reused' };
+/** Forma solta — o mock não precisa ser tão estrito quanto `isUuid` do servidor, só reconhecer o formato. */
+const UUID_LIKE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Admin fixo do mock (mesmo molde de `resolvedBy: 'mock-admin-1'` em `resolveCase`). */
+const MOCK_ADMIN_ID = 'mock-admin-1';
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 const HOUR = 60 * 60 * 1000;
+
+/**
+ * Sujeitos que o mock conhece mas que AINDA não têm caso nenhum — existem só para `openCase` ter uma
+ * denúncia nova de verdade para abrir (os três sujeitos de `seedCases` já têm caso, ver `knownSubject`
+ * abaixo). Qualquer outro `subjectAccountId` é `404 not_found`, igual à conta inexistente no servidor
+ * real (`findSubjectKind`).
+ */
+const MOCK_FRESH_SUBJECTS: Readonly<Record<string, RiskCaseSubject>> = {
+  'e5e5e5e5-0000-4000-8000-000000000005': {
+    id: 'e5e5e5e5-0000-4000-8000-000000000005',
+    publicId: 'PAX-00450',
+    accountType: 'passenger',
+    status: 'active',
+    email: 'denunciado.demo@example.com',
+    fullName: 'Passageiro Sem Caso Ainda',
+    phone: null,
+    blockedAt: null,
+    driverStatus: null,
+    suspendedAt: null,
+  },
+  'f6f6f6f6-0000-4000-8000-000000000006': {
+    id: 'f6f6f6f6-0000-4000-8000-000000000006',
+    publicId: 'DRV-00220',
+    accountType: 'driver',
+    status: 'active',
+    email: 'denunciado2.demo@example.com',
+    fullName: 'Motorista Sem Caso Ainda',
+    phone: null,
+    blockedAt: null,
+    driverStatus: 'active',
+    suspendedAt: null,
+  },
+};
 
 /** Mutável de propósito (o `resolve` do mock muda status/resolução/sujeito/contenções no lugar). */
 type MockCase = { -readonly [K in keyof Omit<RiskCaseDetail, 'subject' | 'signals' | 'holds'>]: RiskCaseDetail[K] } & {
@@ -390,6 +502,25 @@ export function createMockRiskAdapter(options: MockRiskOptions): RiskPort {
   const cases: MockCase[] = seedCases(now());
   const rules: RiskRule[] = seedRiskRules(new Date(now()).toISOString());
   const idempotency = new Map<string, { readonly fingerprint: string; readonly result: Result<ResolveRiskCaseResult> }>();
+  /** `idempotencyKey -> { fingerprint (subjectAccountId+note), result }` — mesmo molde de `idempotency`
+   * acima, mas por CHAVE (o recurso não existe antes da chamada, não há caso para travar). */
+  const openCaseIdempotency = new Map<string, { readonly fingerprint: string; readonly result: Result<OpenRiskCaseResult> }>();
+  /** `caseId -> última idempotencyKey usada para assumir` — o mock só simula UM admin por vez, então
+   * "mesma chave, admin diferente" (`idempotency_key_reused` do servidor) nunca ocorre aqui. */
+  const assignAudit = new Map<string, string>();
+  /** `holdId -> { idempotencyKey, note }` — última vez que ESTA contenção foi liberada por esta rota. */
+  const holdReleaseAudit = new Map<string, { readonly idempotencyKey: string; readonly note: string }>();
+  let manualCaseCounter = 0;
+
+  /** Sujeito que `openCase` reconhece: os três de `seedCases` (pelo snapshot do caso mais recente, mesmo
+   * resolvido) + os dois fixos de `MOCK_FRESH_SUBJECTS` (sem caso nenhum ainda). Qualquer outro id = `null`
+   * (conta inexistente, `404 not_found` — mesma régua de `findSubjectKind` no servidor real). */
+  function knownSubject(subjectAccountId: string): RiskCaseSubject | null {
+    const fresh = MOCK_FRESH_SUBJECTS[subjectAccountId];
+    if (fresh) return fresh;
+    const existing = [...cases].reverse().find((c) => c.subjectAccountId === subjectAccountId);
+    return existing ? existing.subject : null;
+  }
 
   function denied(): boolean {
     const role = options.role();
@@ -431,6 +562,112 @@ export function createMockRiskAdapter(options: MockRiskOptions): RiskPort {
       const found = cases.find((c) => c.id === caseId);
       if (!found) return { ok: false, error: NOT_FOUND };
       return { ok: true, data: { ...found, signals: [...found.signals], holds: [...found.holds] }, origin: 'mock' };
+    },
+
+    async openCase(input, idempotencyKey) {
+      if (denied()) return { ok: false, error: FORBIDDEN };
+      const subjectAccountId = typeof input.subjectAccountId === 'string' ? input.subjectAccountId.trim().toLowerCase() : '';
+      const note = typeof input.note === 'string' ? input.note.trim() : '';
+      if (!UUID_LIKE_RE.test(subjectAccountId) || note.length < RESOLUTION_NOTE_MIN_LENGTH || note.length > RESOLUTION_NOTE_MAX_LENGTH) {
+        return { ok: false, error: OPEN_CASE_VALIDATION_FAILED };
+      }
+
+      const fingerprint = JSON.stringify({ subjectAccountId, note });
+      const cached = openCaseIdempotency.get(idempotencyKey);
+      if (cached) return cached.fingerprint === fingerprint ? cached.result : { ok: false, error: IDEMPOTENCY_KEY_REUSED };
+
+      const subject = knownSubject(subjectAccountId);
+      if (!subject) {
+        const result: Result<OpenRiskCaseResult> = { ok: false, error: NOT_FOUND };
+        openCaseIdempotency.set(idempotencyKey, { fingerprint, result });
+        return result;
+      }
+
+      // O servidor manda o `caseId` existente junto do 409 (para linkar direto) — o mapeamento genérico
+      // de 409 do cliente HTTP deste painel (`client.ts#mapStatusToError`) não carrega campos extras do
+      // corpo do erro, só `reason`; o mock segue a MESMA limitação para as duas origens nunca divergirem.
+      const existingOpen = cases.find((c) => c.subjectAccountId === subjectAccountId && c.status !== 'resolved');
+      if (existingOpen) {
+        const result: Result<OpenRiskCaseResult> = { ok: false, error: { kind: 'conflict', reason: 'case_already_open' } };
+        openCaseIdempotency.set(idempotencyKey, { fingerprint, result });
+        return result;
+      }
+
+      const openedAt = new Date(now()).toISOString();
+      const created: MockCase = {
+        id: `risk-case-manual-${++manualCaseCounter}`,
+        subjectAccountId,
+        subjectKind: subject.accountType,
+        status: 'open',
+        priority: 'normal',
+        openedAt,
+        openedBy: MOCK_ADMIN_ID,
+        assignedTo: null,
+        lastSignalAt: null,
+        signalCount: 0,
+        resolvedAt: null,
+        resolvedBy: null,
+        resolution: null,
+        resolutionNote: null,
+        version: 1,
+        subject,
+        signals: [],
+        holds: [],
+      };
+      cases.push(created);
+      const result: Result<OpenRiskCaseResult> = {
+        ok: true,
+        data: { id: created.id, subjectAccountId, subjectKind: created.subjectKind, status: 'open', priority: 'normal', openedAt, openedBy: MOCK_ADMIN_ID, version: 1 },
+        origin: 'mock',
+      };
+      openCaseIdempotency.set(idempotencyKey, { fingerprint, result });
+      return result;
+    },
+
+    async assignCase(caseId, idempotencyKey) {
+      if (denied()) return { ok: false, error: FORBIDDEN };
+      const found = cases.find((c) => c.id === caseId);
+      if (!found) return { ok: false, error: NOT_FOUND };
+      if (found.status === 'resolved') return { ok: false, error: CASE_ALREADY_RESOLVED };
+
+      // Replay: a MESMA chave usada de novo para o MESMO caso devolve o estado atual sem reassumir outra
+      // vez (mesmo admin sempre, neste mock — ver o comentário de `assignAudit` acima).
+      if (assignAudit.get(caseId) === idempotencyKey) {
+        return { ok: true, data: { id: found.id, assignedTo: found.assignedTo ?? MOCK_ADMIN_ID, version: found.version }, origin: 'mock' };
+      }
+
+      found.assignedTo = MOCK_ADMIN_ID;
+      found.status = 'in_review';
+      found.version += 1;
+      assignAudit.set(caseId, idempotencyKey);
+      return { ok: true, data: { id: found.id, assignedTo: found.assignedTo, version: found.version }, origin: 'mock' };
+    },
+
+    async releaseHold(holdId, input, idempotencyKey) {
+      if (denied()) return { ok: false, error: FORBIDDEN };
+      const note = typeof input.note === 'string' ? input.note.trim() : '';
+      if (note.length < RESOLUTION_NOTE_MIN_LENGTH || note.length > RESOLUTION_NOTE_MAX_LENGTH) return { ok: false, error: RELEASE_HOLD_VALIDATION_FAILED };
+
+      const owner = cases.find((c) => c.holds.some((h) => h.id === holdId));
+      const hold = owner?.holds.find((h) => h.id === holdId);
+      if (!owner || !hold) return { ok: false, error: NOT_FOUND };
+
+      if (hold.releasedAt !== null) {
+        const last = holdReleaseAudit.get(holdId);
+        if (last && last.idempotencyKey === idempotencyKey) {
+          if (last.note !== note) return { ok: false, error: IDEMPOTENCY_KEY_REUSED };
+          // `RiskCaseHold` (o que o detalhe mostra) não guarda QUEM liberou — só o resultado desta rota
+          // traz `releasedBy`, e o mock não registra por hold; `MOCK_ADMIN_ID` é o único admin simulado.
+          return { ok: true, data: { id: hold.id, caseId: owner.id, releasedAt: hold.releasedAt, releasedBy: MOCK_ADMIN_ID, releaseReason: 'cleared' }, origin: 'mock' };
+        }
+        return { ok: false, error: HOLD_ALREADY_RELEASED };
+      }
+
+      const releasedAt = new Date(now()).toISOString();
+      const index = owner.holds.indexOf(hold);
+      owner.holds[index] = { ...hold, releasedAt, releaseReason: 'cleared' };
+      holdReleaseAudit.set(holdId, { idempotencyKey, note });
+      return { ok: true, data: { id: hold.id, caseId: owner.id, releasedAt, releasedBy: MOCK_ADMIN_ID, releaseReason: 'cleared' }, origin: 'mock' };
     },
 
     async resolveCase(caseId, input, idempotencyKey) {

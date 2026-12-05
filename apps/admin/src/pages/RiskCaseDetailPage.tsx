@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Gavel } from 'lucide-react';
+import { Gavel, ShieldOff, UserCheck } from 'lucide-react';
 import { useRiskCaseDetail } from '../hooks/useRiskCaseDetail';
+import { useApi } from '../context/ApiContext';
+import { useAuth } from '../context/AuthContext';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestState';
 import { PageHeader } from '../components/PageHeader';
 import { Page } from '../components/layout/Page';
@@ -9,12 +11,16 @@ import { PageSection } from '../components/layout/PageSection';
 import { RiskPriorityBadge } from '../components/risk/RiskPriorityBadge';
 import { RiskStatusBadge } from '../components/risk/RiskStatusBadge';
 import { ResolveRiskCaseDialog } from '../components/risk/ResolveRiskCaseDialog';
+import { ReleaseRiskHoldDialog } from '../components/risk/ReleaseRiskHoldDialog';
 import { CopyButton } from '../components/CopyButton';
+import { createIdempotencyKey } from '../lib/idempotency';
+import { riskActionConflictMessage } from '../lib/riskFeedback';
 import {
   RISK_CASE_RESOLUTION_LABEL,
   RISK_HOLD_KIND_LABEL,
   RISK_HOLD_RELEASE_REASON_LABEL,
   RISK_SUBJECT_KIND_LABEL,
+  errorMessage,
   type RiskCaseHold,
   type RiskCaseSignal,
 } from '../api';
@@ -32,8 +38,38 @@ const SUBJECT_STATUS_LABEL: Record<string, string> = {
  */
 export function RiskCaseDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
+  const api = useApi();
+  const { admin } = useAuth();
   const { data, loading, error, errorKind, reload, revokeAccess } = useRiskCaseDetail(id);
   const [resolveOpen, setResolveOpen] = useState(false);
+  const [releaseHold, setReleaseHold] = useState<{ readonly id: string; readonly kind: RiskCaseHold['kind'] } | null>(null);
+  const [assigning, setAssigning] = useState(false);
+  const [assignError, setAssignError] = useState<string | null>(null);
+
+  const assignedToMe = !!data && !!admin && data.assignedTo === admin.id;
+
+  async function handleAssign() {
+    if (!data || assigning) return;
+    setAssigning(true);
+    setAssignError(null);
+    const result = await api.risk.assignCase(data.id, createIdempotencyKey());
+    setAssigning(false);
+    if (result.ok) {
+      void reload();
+      return;
+    }
+    if (result.error.kind === 'forbidden') {
+      revokeAccess();
+      return;
+    }
+    const conflictMessage = riskActionConflictMessage(result.error);
+    if (conflictMessage) {
+      setAssignError(conflictMessage);
+      void reload();
+      return;
+    }
+    setAssignError(errorMessage(result.error));
+  }
 
   return (
     <Page
@@ -50,22 +86,45 @@ export function RiskCaseDetailPage() {
               </span>
             )
           }
-          description={data ? `Conta ${formatShortId(data.subjectAccountId)} · ${data.signalCount} ${data.signalCount === 1 ? 'sinal' : 'sinais'}` : undefined}
+          description={
+            data
+              ? `Conta ${formatShortId(data.subjectAccountId)} · ${data.signalCount} ${data.signalCount === 1 ? 'sinal' : 'sinais'} · ${
+                  data.assignedTo ? `Assumido por ${assignedToMe ? 'você' : formatShortId(data.assignedTo)}` : 'Sem responsável ainda'
+                }`
+              : undefined
+          }
           actions={
             data && data.status !== 'resolved' ? (
-              <button
-                type="button"
-                onClick={() => setResolveOpen(true)}
-                className="flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-pill bg-cta px-5 py-2.5 text-small font-bold text-on-cta outline-none transition-colors hover:bg-cta-pressed focus-visible:ring-2 focus-visible:ring-info"
-              >
-                <Gavel className="h-4 w-4" aria-hidden="true" />
-                Resolver caso
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleAssign()}
+                  disabled={assigning}
+                  className="flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-pill border border-border-control px-5 py-2.5 text-small font-bold text-text outline-none transition-colors hover:bg-elevated focus-visible:ring-2 focus-visible:ring-info disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {assigning ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-text/30 border-t-text" aria-hidden="true" /> : <UserCheck className="h-4 w-4" aria-hidden="true" />}
+                  {assigning ? 'Assumindo…' : assignedToMe ? 'Reassumir para mim' : 'Assumir caso'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setResolveOpen(true)}
+                  className="flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-pill bg-cta px-5 py-2.5 text-small font-bold text-on-cta outline-none transition-colors hover:bg-cta-pressed focus-visible:ring-2 focus-visible:ring-info"
+                >
+                  <Gavel className="h-4 w-4" aria-hidden="true" />
+                  Resolver caso
+                </button>
+              </>
             ) : undefined
           }
         />
       }
     >
+      {assignError && (
+        <p role="alert" className="mb-(--admin-gap-section) rounded-xl border border-danger/30 bg-danger-fill px-4 py-3 text-small text-text">
+          {assignError}
+        </p>
+      )}
+
       {loading ? <LoadingState label="Carregando caso…" /> : null}
       {!loading && error ? <ErrorState message={error} {...(errorKind !== 'forbidden' && errorKind !== 'not_found' ? { onRetry: () => void reload() } : {})} /> : null}
       {!loading && !error && !data ? <EmptyState title="Caso não encontrado" /> : null}
@@ -160,7 +219,7 @@ export function RiskCaseDetailPage() {
             ) : (
               <ol className="flex flex-col gap-4">
                 {data.holds.map((hold) => (
-                  <HoldItem key={hold.id} hold={hold} />
+                  <HoldItem key={hold.id} hold={hold} onRelease={() => setReleaseHold({ id: hold.id, kind: hold.kind })} />
                 ))}
               </ol>
             )}
@@ -183,6 +242,23 @@ export function RiskCaseDetailPage() {
           }}
           onConflict={() => void reload()}
           onClose={() => setResolveOpen(false)}
+        />
+      ) : null}
+
+      {releaseHold ? (
+        <ReleaseRiskHoldDialog
+          holdId={releaseHold.id}
+          holdKind={releaseHold.kind}
+          onReleased={() => {
+            setReleaseHold(null);
+            void reload();
+          }}
+          onForbidden={() => {
+            setReleaseHold(null);
+            revokeAccess();
+          }}
+          onConflict={() => void reload()}
+          onClose={() => setReleaseHold(null)}
         />
       ) : null}
     </Page>
@@ -221,7 +297,7 @@ function SignalItem({ signal }: { readonly signal: RiskCaseSignal }) {
   );
 }
 
-function HoldItem({ hold }: { readonly hold: RiskCaseHold }) {
+function HoldItem({ hold, onRelease }: { readonly hold: RiskCaseHold; readonly onRelease: () => void }) {
   const active = hold.releasedAt === null;
   return (
     <li className="flex flex-col gap-2 border-l-2 border-border pl-4">
@@ -238,7 +314,16 @@ function HoldItem({ hold }: { readonly hold: RiskCaseHold }) {
           Liberada em {formatDateTime(hold.releasedAt)}
           {hold.releaseReason ? ` — ${RISK_HOLD_RELEASE_REASON_LABEL[hold.releaseReason]}` : ''}
         </p>
-      ) : null}
+      ) : (
+        <button
+          type="button"
+          onClick={onRelease}
+          className="flex min-h-9 w-fit items-center gap-1.5 rounded-pill border border-border-control px-3.5 py-1.5 text-caption font-bold text-text outline-none transition-colors hover:bg-elevated focus-visible:ring-2 focus-visible:ring-info"
+        >
+          <ShieldOff className="h-3.5 w-3.5" aria-hidden="true" />
+          Liberar contenção
+        </button>
+      )}
     </li>
   );
 }

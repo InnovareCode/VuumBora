@@ -176,6 +176,50 @@ export interface ResolveRiskCaseResult {
 }
 
 /**
+ * `POST /v1/admin/risk/cases` (fase A3, §A6) — abre caso quando a suspeita vem de DENÚNCIA, não da
+ * varredura automática. `opened_by` é SEMPRE o admin da sessão (nunca um campo do corpo).
+ */
+export interface OpenRiskCaseInput {
+  readonly subjectAccountId: string;
+  /** 10 a 500 caracteres — o CONTEXTO da denúncia, nunca a conduta decidida (isso só nasce no `resolve`). */
+  readonly note: string;
+}
+
+/** Forma reduzida do caso (sem sujeito/sinais/contenções) — devolvida por `openCase` e `assignCase`. */
+export interface OpenRiskCaseResult {
+  readonly id: string;
+  readonly subjectAccountId: string;
+  readonly subjectKind: RiskSubjectKind;
+  readonly status: RiskCaseStatus;
+  readonly priority: RiskCasePriority;
+  readonly openedAt: string;
+  readonly openedBy: string | null;
+  readonly version: number;
+}
+
+/** `POST /v1/admin/risk/cases/:id/assign` (fase A3, §A6) — reivindica o caso para o admin da sessão. */
+export interface AssignRiskCaseResult {
+  readonly id: string;
+  readonly assignedTo: string;
+  readonly version: number;
+}
+
+/** `POST /v1/admin/risk/holds/:id/release` (fase A3, §A6) — solta a contenção antes do prazo. */
+export interface ReleaseRiskHoldInput {
+  /** 10 a 500 caracteres. */
+  readonly note: string;
+}
+
+/** `releaseReason` é SEMPRE `'cleared'` aqui — `'expired'`/`'converted'` nunca nascem desta rota. */
+export interface ReleaseRiskHoldResult {
+  readonly id: string;
+  readonly caseId: string;
+  readonly releasedAt: string;
+  readonly releasedBy: string;
+  readonly releaseReason: 'cleared';
+}
+
+/**
  * Regras do antifraude (fase A3, §A3/§A6) — catálogo FECHADO de 14 códigos, espelha
  * `risk_rules_code_valid` (migração 0051). Só `dono` lê/edita (`RISK_RULE_ROLES`), diferente de
  * `RISK_CASE_ROLES` acima.

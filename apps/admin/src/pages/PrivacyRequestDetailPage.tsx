@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Link2, Pencil, ShieldCheck } from 'lucide-react';
+import { Link2, Pencil, Send, ShieldCheck } from 'lucide-react';
 import { usePrivacyRequestDetail } from '../hooks/usePrivacyRequestDetail';
 import { useAuth } from '../context/AuthContext';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestState';
@@ -11,6 +11,7 @@ import { DueBadge } from '../components/privacy/DueBadge';
 import { LinkSubjectDialog } from '../components/privacy/LinkSubjectDialog';
 import { VerifyIdentityDialog } from '../components/privacy/VerifyIdentityDialog';
 import { CorrectSubjectDialog } from '../components/privacy/CorrectSubjectDialog';
+import { SendExportDialog } from '../components/privacy/SendExportDialog';
 import { CopyButton } from '../components/CopyButton';
 import {
   CONCRETE_SUBJECT_KINDS,
@@ -22,6 +23,7 @@ import {
   canExecutePrivacyRequest,
   type ConcretePrivacySubjectKind,
   type CorrectPrivacySubjectResult,
+  type FulfilPrivacyExportResult,
   type PrivacyRequestEvent,
 } from '../api';
 import { formatDateTime } from '../lib/format';
@@ -88,7 +90,18 @@ export function PrivacyRequestDetailPage() {
   const [linkOpen, setLinkOpen] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [correctOpen, setCorrectOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  function afterExportSent(result: FulfilPrivacyExportResult) {
+    setExportOpen(false);
+    setNotice(
+      result.emailSent
+        ? `E-mail enviado com o pacote de dados. O link vale até ${formatDateTime(result.expiresAt)}.`
+        : `O link foi criado, mas o e-mail não saiu — avise o titular por outro canal. Vale até ${formatDateTime(result.expiresAt)}.`,
+    );
+    void reload();
+  }
 
   function afterCorrected(result: CorrectPrivacySubjectResult) {
     setCorrectOpen(false);
@@ -112,6 +125,19 @@ export function PrivacyRequestDetailPage() {
     : roleBlocked
       ? 'Só o dono corrige nome e telefone do titular — quem administra a fila vê esta ação, mas não a executa.'
       : null;
+
+  // Enviar pacote de dados (fase L2) só vale para pedido de ACESSO, só `dono`, com titular vinculado e
+  // identidade verificada — mesma régua PG-53 da correção acima: o botão aparece DESABILITADO com o
+  // motivo real, nunca escondido.
+  const subjectNotLinked = data ? data.subjectKind === 'unidentified' : false;
+  const exportDisabled = subjectNotLinked || identityNotVerified || roleBlocked;
+  const exportHint = subjectNotLinked
+    ? 'Vincule o pedido a um titular antes de enviar o pacote de dados.'
+    : identityNotVerified
+      ? 'Verifique a identidade do titular antes de enviar o pacote de dados.'
+      : roleBlocked
+        ? 'Só o dono envia o pacote de dados — quem administra a fila vê esta ação, mas não a executa.'
+        : null;
 
   return (
     <Page
@@ -195,6 +221,23 @@ export function PrivacyRequestDetailPage() {
                         Corrigir nome/telefone
                       </button>
                       {correctionHint && <p className="mt-1.5 text-caption text-text-muted">{correctionHint}</p>}
+                    </dd>
+                  </div>
+                ) : null}
+                {data.type === 'access' ? (
+                  <div>
+                    <dt className="text-caption font-semibold uppercase tracking-wide text-text-muted">Pacote de dados</dt>
+                    <dd className="mt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setExportOpen(true)}
+                        disabled={exportDisabled}
+                        className="flex min-h-9 items-center gap-1.5 rounded-pill bg-cta px-3.5 py-1.5 text-caption font-bold text-on-cta outline-none transition-colors hover:bg-cta-pressed focus-visible:ring-2 focus-visible:ring-info disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                        Enviar pacote de dados
+                      </button>
+                      {exportHint && <p className="mt-1.5 text-caption text-text-muted">{exportHint}</p>}
                     </dd>
                   </div>
                 ) : null}
@@ -294,6 +337,19 @@ export function PrivacyRequestDetailPage() {
           }}
           onConflict={() => void reload()}
           onClose={() => setCorrectOpen(false)}
+        />
+      ) : null}
+
+      {exportOpen && data ? (
+        <SendExportDialog
+          requestId={data.id}
+          onSent={afterExportSent}
+          onForbidden={() => {
+            setExportOpen(false);
+            revokeAccess();
+          }}
+          onConflict={() => void reload()}
+          onClose={() => setExportOpen(false)}
         />
       ) : null}
     </Page>

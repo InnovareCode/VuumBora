@@ -1,12 +1,13 @@
 import { memo, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldAlert } from 'lucide-react';
+import { Plus, ShieldAlert } from 'lucide-react';
 import { useRiskCaseQueue } from '../hooks/useRiskCaseQueue';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestState';
 import { PageHeader } from '../components/PageHeader';
 import { Page } from '../components/layout/Page';
 import { RiskPriorityBadge } from '../components/risk/RiskPriorityBadge';
 import { RiskStatusBadge } from '../components/risk/RiskStatusBadge';
+import { OpenRiskCaseDialog } from '../components/risk/OpenRiskCaseDialog';
 import {
   RISK_CASE_PRIORITIES,
   RISK_CASE_PRIORITY_LABEL,
@@ -31,6 +32,8 @@ export function RiskCasesQueuePage() {
   const [status, setStatus] = useState<RiskCaseStatus | 'all'>('all');
   const [priority, setPriority] = useState<RiskCasePriority | 'all'>('all');
   const [subjectKind, setSubjectKind] = useState<RiskSubjectKind | 'all'>('all');
+  const [openCaseDialog, setOpenCaseDialog] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const idPrefix = useId();
 
   const filter = useMemo(
@@ -52,6 +55,16 @@ export function RiskCasesQueuePage() {
           icon={ShieldAlert}
           title="Segurança — Casos"
           description="Casos abertos pela varredura do antifraude: sinais, contenções e a decisão de cada um."
+          actions={
+            <button
+              type="button"
+              onClick={() => setOpenCaseDialog(true)}
+              className="flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-pill bg-cta px-5 py-2.5 text-small font-bold text-on-cta outline-none transition-colors hover:bg-cta-pressed focus-visible:ring-2 focus-visible:ring-info"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Abrir caso à mão
+            </button>
+          }
         />
       }
       toolbar={
@@ -115,6 +128,12 @@ export function RiskCasesQueuePage() {
         </div>
       }
     >
+      {notice && (
+        <p role="status" className="mb-(--admin-gap-section) rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-small text-text">
+          {notice}
+        </p>
+      )}
+
       {loading ? <LoadingState label="Carregando casos…" /> : null}
       {!loading && error ? <ErrorState message={error} {...(errorKind !== 'forbidden' ? { onRetry: () => void reload() } : {})} /> : null}
       {empty ? <EmptyState title="Nenhum caso nesta combinação de filtros" hint="Troque o filtro para ver outros casos." /> : null}
@@ -164,6 +183,17 @@ export function RiskCasesQueuePage() {
             </div>
           ) : null}
         </>
+      ) : null}
+
+      {openCaseDialog ? (
+        <OpenRiskCaseDialog
+          onOpened={(opened) => {
+            setOpenCaseDialog(false);
+            setNotice(`Caso aberto para ${RISK_SUBJECT_KIND_LABEL[opened.subjectKind]} ${formatShortId(opened.subjectAccountId)}.`);
+            void reload();
+          }}
+          onClose={() => setOpenCaseDialog(false)}
+        />
       ) : null}
     </Page>
   );

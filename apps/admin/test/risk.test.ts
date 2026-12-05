@@ -6,6 +6,11 @@
  * Regras do antifraude no painel (A3, a partir de "papel: só dono (rules)" abaixo): catálogo semeado
  * igual à migração 0051 (nenhuma regra nasce configurada), concorrência otimista, step-up CONDICIONAL
  * (só quando a mudança liga `hold`) e os dois CHECKs do banco traduzidos em `conflict`.
+ *
+ * Abrir caso à mão, assumir e liberar contenção isolada (A3, §A6, a partir de "abrir caso à mão
+ * (openCase)" abaixo): os três sujeitos conhecidos de `seedCases` (`b1b1b1b1…`/`d3d3d3d3…`/`b4b4b4b4…`)
+ * e os dois sujeitos FRESCOS sem caso nenhum (`e5e5e5e5…` passageiro, `f6f6f6f6…` motorista) — ver
+ * `MOCK_FRESH_SUBJECTS` em `src/api/risk.ts`.
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
@@ -37,6 +42,12 @@ describe('papel: dono e operação', () => {
       assert.deepEqual(await port.cases(), { ok: false, error: { kind: 'forbidden' } });
       assert.deepEqual(await port.caseDetail('risk-case-1'), { ok: false, error: { kind: 'forbidden' } });
       assert.deepEqual(await port.resolveCase('risk-case-1', DISMISS_INPUT, 'idem-1'), { ok: false, error: { kind: 'forbidden' } });
+      assert.deepEqual(await port.openCase({ subjectAccountId: 'e5e5e5e5-0000-4000-8000-000000000005', note: 'nota válida com dez ou mais caracteres' }, 'idem-1'), {
+        ok: false,
+        error: { kind: 'forbidden' },
+      });
+      assert.deepEqual(await port.assignCase('risk-case-1', 'idem-1'), { ok: false, error: { kind: 'forbidden' } });
+      assert.deepEqual(await port.releaseHold('risk-hold-1', { note: 'nota válida com dez ou mais caracteres' }, 'idem-1'), { ok: false, error: { kind: 'forbidden' } });
     });
   }
 
@@ -169,6 +180,176 @@ describe('resolver (resolveCase)', () => {
 
     const reused = await port.resolveCase('risk-case-2', { ...DISMISS_INPUT, note: 'nota completamente diferente da primeira tentativa' }, 'idem-repeat');
     assert.deepEqual(reused, { ok: false, error: { kind: 'conflict', reason: 'idempotency_key_reused' } });
+  });
+});
+
+describe('abrir caso à mão (openCase)', () => {
+  const NOTE = 'passageiro relatou cobrança fora do app, por mensagem direta.';
+
+  test('subjectAccountId fora de formato ou nota curta/longa → validation_failed', async () => {
+    const { port } = mock();
+    const badId = await port.openCase({ subjectAccountId: 'não-é-uuid', note: NOTE }, 'idem-1');
+    assert.equal(badId.ok, false);
+    assert.ok(!badId.ok && badId.error.kind === 'validation' && 'note' in badId.error.fields);
+
+    const shortNote = await port.openCase({ subjectAccountId: 'e5e5e5e5-0000-4000-8000-000000000005', note: 'curta' }, 'idem-2');
+    assert.equal(shortNote.ok, false);
+
+    const longNote = await port.openCase({ subjectAccountId: 'e5e5e5e5-0000-4000-8000-000000000005', note: 'x'.repeat(501) }, 'idem-3');
+    assert.equal(longNote.ok, false);
+  });
+
+  test('id desconhecido → 404 not_found', async () => {
+    const { port } = mock();
+    const result = await port.openCase({ subjectAccountId: '99999999-9999-4999-8999-999999999999', note: NOTE }, 'idem-1');
+    assert.deepEqual(result, { ok: false, error: { kind: 'not_found' } });
+  });
+
+  test('sujeito já com caso NÃO resolvido → 409 case_already_open (sem caseId — ver risk.ts)', async () => {
+    const { port } = mock();
+    // b1b1b1b1… é o sujeito de risk-case-1, que está "open".
+    const result = await port.openCase({ subjectAccountId: 'B1B1B1B1-0000-4000-8000-000000000001', note: NOTE }, 'idem-1');
+    assert.deepEqual(result, { ok: false, error: { kind: 'conflict', reason: 'case_already_open' } });
+  });
+
+  test('sujeito com caso já RESOLVIDO permite abrir outro caso', async () => {
+    const { port } = mock();
+    // b4b4b4b4… é o sujeito de risk-case-3, que está "resolved" — a trava é só "status <> resolved".
+    const opened = ok(await port.openCase({ subjectAccountId: 'b4b4b4b4-0000-4000-8000-000000000004', note: NOTE }, 'idem-1'));
+    assert.equal(opened.subjectAccountId, 'b4b4b4b4-0000-4000-8000-000000000004');
+    assert.equal(opened.status, 'open');
+    assert.notEqual(opened.id, 'risk-case-3');
+  });
+
+  test('abre caso novo para sujeito fresco: status open, prioridade normal, version 1, openedBy preenchido', async () => {
+    const { port } = mock();
+    const opened = ok(await port.openCase({ subjectAccountId: 'e5e5e5e5-0000-4000-8000-000000000005', note: NOTE }, 'idem-1'));
+    assert.equal(opened.subjectKind, 'passenger');
+    assert.equal(opened.status, 'open');
+    assert.equal(opened.priority, 'normal');
+    assert.equal(opened.version, 1);
+    assert.ok(opened.openedBy);
+
+    const detail = ok(await port.caseDetail(opened.id));
+    assert.equal(detail.subject?.fullName, 'Passageiro Sem Caso Ainda');
+    assert.equal(detail.signals.length, 0);
+    assert.equal(detail.holds.length, 0);
+  });
+
+  test('idempotência: mesma chave e mesmo corpo repete o caso (não duplica); corpo diferente conflita', async () => {
+    const { port } = mock();
+    const first = ok(await port.openCase({ subjectAccountId: 'f6f6f6f6-0000-4000-8000-000000000006', note: NOTE }, 'idem-repeat'));
+    const second = ok(await port.openCase({ subjectAccountId: 'f6f6f6f6-0000-4000-8000-000000000006', note: NOTE }, 'idem-repeat'));
+    assert.deepEqual(first, second);
+
+    const reused = await port.openCase({ subjectAccountId: 'f6f6f6f6-0000-4000-8000-000000000006', note: 'nota completamente diferente da primeira' }, 'idem-repeat');
+    assert.deepEqual(reused, { ok: false, error: { kind: 'conflict', reason: 'idempotency_key_reused' } });
+  });
+});
+
+describe('assumir (assignCase)', () => {
+  test('id desconhecido → 404 not_found', async () => {
+    const { port } = mock();
+    assert.deepEqual(await port.assignCase('inventado', 'idem-1'), { ok: false, error: { kind: 'not_found' } });
+  });
+
+  test('caso já resolvido → 409 case_already_resolved', async () => {
+    const { port } = mock();
+    assert.deepEqual(await port.assignCase('risk-case-3', 'idem-1'), { ok: false, error: { kind: 'conflict', reason: 'case_already_resolved' } });
+  });
+
+  test('assume caso aberto: muda para in_review, preenche assignedTo, incrementa version', async () => {
+    const { port } = mock();
+    const before = ok(await port.caseDetail('risk-case-1'));
+    assert.equal(before.assignedTo, null);
+
+    const assigned = ok(await port.assignCase('risk-case-1', 'idem-1'));
+    assert.equal(assigned.version, before.version + 1);
+    assert.ok(assigned.assignedTo);
+
+    const after = ok(await port.caseDetail('risk-case-1'));
+    assert.equal(after.status, 'in_review');
+    assert.equal(after.assignedTo, assigned.assignedTo);
+  });
+
+  test('reassumir com chave NOVA sobrescreve e incrementa a version de novo (claim, não exclusividade)', async () => {
+    const { port } = mock();
+    const first = ok(await port.assignCase('risk-case-1', 'idem-1'));
+    const second = ok(await port.assignCase('risk-case-1', 'idem-2'));
+    assert.equal(second.version, first.version + 1);
+  });
+
+  test('idempotência: mesma chave repete o MESMO estado, sem incrementar version de novo', async () => {
+    const { port } = mock();
+    const first = ok(await port.assignCase('risk-case-1', 'idem-repeat'));
+    const second = ok(await port.assignCase('risk-case-1', 'idem-repeat'));
+    assert.deepEqual(first, second);
+  });
+
+  test('403 forbidden fora de dono/operacao', async () => {
+    const { port } = mock('suporte');
+    assert.deepEqual(await port.assignCase('risk-case-1', 'idem-1'), { ok: false, error: { kind: 'forbidden' } });
+  });
+});
+
+describe('liberar contenção isolada (releaseHold)', () => {
+  const NOTE = 'cliente confirmou por telefone que o atraso foi culpa de um bug do app.';
+
+  test('nota curta/longa → validation_failed', async () => {
+    const { port } = mock();
+    assert.equal((await port.releaseHold('risk-hold-1', { note: 'curta' }, 'idem-1')).ok, false);
+    assert.equal((await port.releaseHold('risk-hold-1', { note: 'x'.repeat(501) }, 'idem-2')).ok, false);
+  });
+
+  test('hold id desconhecido → 404 not_found', async () => {
+    const { port } = mock();
+    assert.deepEqual(await port.releaseHold('inventado', { note: NOTE }, 'idem-1'), { ok: false, error: { kind: 'not_found' } });
+  });
+
+  test('libera contenção vigente: releasedAt preenchido, releaseReason cleared', async () => {
+    const { port } = mock();
+    const before = ok(await port.caseDetail('risk-case-1'));
+    const vigente = before.holds.find((hold) => hold.releasedAt === null);
+    assert.ok(vigente);
+
+    const released = ok(await port.releaseHold(vigente.id, { note: NOTE }, 'idem-1'));
+    assert.equal(released.id, vigente.id);
+    assert.equal(released.caseId, 'risk-case-1');
+    assert.equal(released.releaseReason, 'cleared');
+    assert.ok(released.releasedAt);
+
+    const after = ok(await port.caseDetail('risk-case-1'));
+    const updated = after.holds.find((hold) => hold.id === vigente.id);
+    assert.equal(updated?.releasedAt, released.releasedAt);
+    assert.equal(updated?.releaseReason, 'cleared');
+  });
+
+  test('contenção já liberada (fora desta rota) → 409 hold_already_released', async () => {
+    const { port } = mock();
+    // risk-hold-2 (do risk-case-3, resolvido) já nasce liberada na semente, nunca por esta rota.
+    const result = await port.releaseHold('risk-hold-2', { note: NOTE }, 'idem-1');
+    assert.deepEqual(result, { ok: false, error: { kind: 'conflict', reason: 'hold_already_released' } });
+  });
+
+  test('idempotência: mesma chave e mesma nota repete; mesma chave com nota diferente conflita; chave nova depois de liberada → hold_already_released', async () => {
+    const { port } = mock();
+    const before = ok(await port.caseDetail('risk-case-1'));
+    const vigente = before.holds.find((hold) => hold.releasedAt === null)!;
+
+    const first = ok(await port.releaseHold(vigente.id, { note: NOTE }, 'idem-repeat'));
+    const second = ok(await port.releaseHold(vigente.id, { note: NOTE }, 'idem-repeat'));
+    assert.deepEqual(first, second);
+
+    const reused = await port.releaseHold(vigente.id, { note: 'nota completamente diferente da primeira' }, 'idem-repeat');
+    assert.deepEqual(reused, { ok: false, error: { kind: 'conflict', reason: 'idempotency_key_reused' } });
+
+    const staleKey = await port.releaseHold(vigente.id, { note: NOTE }, 'idem-outra-chave');
+    assert.deepEqual(staleKey, { ok: false, error: { kind: 'conflict', reason: 'hold_already_released' } });
+  });
+
+  test('403 forbidden fora de dono/operacao', async () => {
+    const { port } = mock('financeiro');
+    assert.deepEqual(await port.releaseHold('risk-hold-1', { note: NOTE }, 'idem-1'), { ok: false, error: { kind: 'forbidden' } });
   });
 });
 
