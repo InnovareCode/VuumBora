@@ -440,6 +440,33 @@ export async function confirmIdentity(pool: Pool, requestId: string, input: Conf
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Registro automático da exclusão pelo APP (LG10, §B1/§B8) — chamado por `identity-service.ts#deleteAccount`,
+// NA MESMA transação de `delete_account()` (mesmo padrão "*WithClient" de `blockPassengerWithClient`/
+// `suspendWithClient`, compor sem abrir uma segunda transação — `feedback_compor_mesma_transacao_refatora_para_withclient`).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Nunca lança `Abort` (não há "recusa" aqui: quem chama já confirmou que `delete_account()` devolveu `'ok'`)
+ * — qualquer erro sobe de verdade e ROLLBACK desfaz TUDO, inclusive a anonimização já feita nesta mesma
+ * transação (prova LG10: "falha forçada depois do INSERT desfaz tudo"). `requesterEmail` é o e-mail REAL,
+ * capturado pelo chamador ANTES de `delete_account()` rodar (depois dela a coluna já virou o anonimizado).
+ */
+export async function recordSelfServiceDeletionWithClient(client: PoolClient, accountId: string, requesterEmail: string): Promise<void> {
+  const deadline = await repo.findDeadline(client, 'deletion');
+  if (!deadline) throw new Error(`privacy_request_deadlines sem linha para o tipo "deletion"`);
+  const now = (await client.query<{ now: Date }>(`SELECT now() AS now`)).rows[0]!.now;
+  const year = now.getUTCFullYear();
+  const protocol = await repo.nextProtocol(client, year);
+  const row = await repo.insertSelfServiceDeletionRequest(client, {
+    protocol, subjectAccountId: accountId, requesterEmail, deadlineDaysApplied: deadline.days,
+  });
+  await repo.insertEvent(client, {
+    requestId: row.id, kind: 'deletion_executed', fromStatus: null, toStatus: null, adminId: null, actor: 'system',
+    note: 'Conta excluída pelo titular, diretamente no aplicativo.',
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Corrigir nome/telefone (POST /privacy/requests/:id/fulfil/correction) — fase L3 (§B2/§B7, LG6)
 // ---------------------------------------------------------------------------------------------------------------------
 

@@ -63,7 +63,10 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   // 0043 (configuração editável, F2): singleton semeado VAZIO pela migração; o boot semeia por UPDATE (nunca INSERT).
   document_storage_settings: ['UPDATE'],
   document_types: [],
-  driver_applications: ['INSERT', 'UPDATE'],
+  // 0056 (L4 da fila LGPD): DELETE concedido SÓ para `POST /v1/admin/privacy/requests/:id/fulfil/deletion`
+  // (dono + step-up + Idempotency-Key + auditoria) — a candidatura vinculada a um motorista continua
+  // protegida pela FK (`drivers.application_id`), checada no serviço antes de tentar apagar.
+  driver_applications: ['INSERT', 'UPDATE', 'DELETE'],
   // 0028 (C2): candidatura/opt-in por categoria modifier — nasce e muda de estado, nunca é apagada.
   driver_category_eligibility: ['INSERT', 'UPDATE'],
   // 0024 (D1): motorista, veículo e documento — a API cria e muda estado, nunca apaga (descarte é do operador).
@@ -156,7 +159,8 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   // 0027 (C1): a corrida — a API nunca apaga (trilha fiscal/auditoria; terminal é status, não DELETE).
   trips: ['INSERT', 'UPDATE'],
   vehicles: ['INSERT', 'UPDATE'],
-  waitlist_signups: ['INSERT'],
+  // 0056 (L4 da fila LGPD): mesma razão de driver_applications acima — DELETE só pelo fulfil/deletion do painel.
+  waitlist_signups: ['INSERT', 'DELETE'],
 };
 
 let h: Harness;
@@ -625,8 +629,8 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await denied(`UPDATE login_attempts SET succeeded = true`);
     await denied(`DELETE FROM login_attempts`);
     await denied(`UPDATE waitlist_signups SET email = 'x@x.com'`);
-    await denied(`DELETE FROM waitlist_signups`);
-    await denied(`DELETE FROM driver_applications`);
+    // DELETE em waitlist_signups/driver_applications passou a ser permitido (0056, L4 da fila LGPD) — ver a
+    // prova positiva abaixo ("fila LGPD (fulfil/deletion)... funciona COM o papel restrito").
     await denied(`DELETE FROM email_settings`);
     await denied(`UPDATE admin_audit_log SET action = 'x'`);
     await denied(`DELETE FROM admin_audit_log`);
@@ -871,6 +875,40 @@ describe('o que a API precisa continua funcionando COM o papel restrito', () => 
     const row = await owner.query<{ id: string }>('SELECT id FROM driver_applications WHERE email = $1', [candidateEmail]);
     const approved = await send(h.t.app, 'POST', `/driver-applications/${row.rows[0]!.id}/approve`, { ...session, headers: { 'idempotency-key': randomUUID() } });
     assert.equal(approved.status, 200, JSON.stringify(approved.body));
+
+    // 0056 (L4 da fila LGPD): fulfil/deletion precisa de DELETE em driver_applications/waitlist_signups,
+    // que a 0017 havia reservado só ao operador — prova positiva de que o papel restrito agora alcança,
+    // SÓ por esta rota (dono + step-up + Idempotency-Key), sem abrir DELETE geral (ver "o que a API não
+    // escreve" acima: TRUNCATE/DELETE direto por SQL continua recusado em qualquer OUTRA tabela).
+    const today = new Date().toISOString().slice(0, 10);
+    const otherCandidateEmail = `cand2-${randomUUID().slice(0, 8)}@teste.vuumbora.dev`;
+    const otherApplication = await h.t.app.inject({
+      method: 'POST',
+      url: '/v1/driver-applications',
+      payload: { name: 'Candidato Dois', phone: '84988880000', email: otherCandidateEmail, city: 'Natal', state: 'RN' },
+    });
+    assert.equal(otherApplication.statusCode, 200, otherApplication.body);
+    const otherApplicationId = (await owner.query<{ id: string }>('SELECT id FROM driver_applications WHERE email = $1', [otherCandidateEmail])).rows[0]!.id;
+
+    const deletionRequest = await send(h.t.app, 'POST', '/privacy/requests', {
+      ...session, body: { type: 'deletion', requesterEmail: otherCandidateEmail, receivedAt: today },
+    });
+    assert.equal(deletionRequest.status, 200, JSON.stringify(deletionRequest.body));
+    const linked = await send(h.t.app, 'POST', `/privacy/requests/${deletionRequest.body.data.id}/subject`, {
+      ...session, body: { subjectKind: 'driver_application', subjectId: otherApplicationId, expectedVersion: deletionRequest.body.data.version },
+    });
+    assert.equal(linked.status, 200, JSON.stringify(linked.body));
+    const verifiedIdentity = await send(h.t.app, 'POST', `/privacy/requests/${deletionRequest.body.data.id}/identity/confirm`, {
+      ...session, body: { method: 'manual', note: 'Documento conferido no teste.', expectedVersion: linked.body.data.version },
+    });
+    assert.equal(verifiedIdentity.status, 200, JSON.stringify(verifiedIdentity.body));
+    await owner.query('UPDATE admin_totp SET last_used_step = NULL WHERE admin_id = $1', [adminId]);
+    const fulfilled = await send(h.t.app, 'POST', `/privacy/requests/${deletionRequest.body.data.id}/fulfil/deletion`, {
+      ...session, headers: { 'idempotency-key': randomUUID() }, body: { stepUp: { password: PASSWORD, code: hotp(TOTP_SECRET, totpStep(Date.now())) } },
+    });
+    assert.equal(fulfilled.status, 200, JSON.stringify(fulfilled.body));
+    assert.equal(fulfilled.body.data.outcome, 'application_deleted');
+    assert.equal((await owner.query('SELECT 1 FROM driver_applications WHERE id = $1', [otherApplicationId])).rowCount, 0, 'a candidatura foi apagada de verdade (DELETE, não anonimização)');
 
     const out = await send(h.t.app, 'POST', '/auth/logout', { cookie: session.cookie, csrf: session.csrf });
     assert.equal(out.status, 200, JSON.stringify(out.body));

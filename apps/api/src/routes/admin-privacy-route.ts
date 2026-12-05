@@ -12,17 +12,18 @@
  *        { method:"manual", note, expectedVersion }              confere identidade (L1)
  *   POST /privacy/requests/:id/fulfil/correction  { fullName?, phone? }    corrige a CONTA vinculada (L3)
  *   POST /privacy/requests/:id/fulfil/export  { stepUp }             gera e manda o link de uso único (L2)
+ *   POST /privacy/requests/:id/fulfil/deletion  { stepUp }            elimina o sujeito vinculado (L4)
  *
  * Papéis: `dono` e `suporte` (§B7 — é quem lê o `contato@` na prática, LG-D1); `manual` só `dono`
  * (checado no SERVIÇO, não aqui — a rota recusa com o mesmo `forbidden` de `requireAdminRole`).
- * `fulfil/correction`/`fulfil/export` são **só `dono`** (LG-D2) — checados NA ROTA
- * (`requireAdminRole('dono')`), diferente do `manual` acima. `fulfil/export` também exige STEP-UP
- * (senha + TOTP, §B7: "sessão roubada = exfiltrar dado pessoal de qualquer pessoa") — `fulfil/correction`
- * não.
+ * `fulfil/correction`/`fulfil/export`/`fulfil/deletion` são **só `dono`** (LG-D2) — checados NA ROTA
+ * (`requireAdminRole('dono')`), diferente do `manual` acima. `fulfil/export` e `fulfil/deletion` também
+ * exigem STEP-UP (senha + TOTP, §B7: "sessão roubada = exfiltrar dado pessoal de qualquer pessoa"/
+ * "irreversível") — `fulfil/correction` não.
  *
  * `Idempotency-Key` NÃO é exigido em L0/L1: o documento só a torna obrigatória em `fulfil/*` (execução
- * irreversível) — `fulfil/correction`/`fulfil/export` EXIGEM o cabeçalho (400 `idempotency_key_required`
- * sem ele). Exclusão (L4) ainda não tem rota.
+ * irreversível) — `fulfil/correction`/`fulfil/export`/`fulfil/deletion` EXIGEM o cabeçalho (400
+ * `idempotency_key_required` sem ele).
  *
  * A leitura PÚBLICA do link (`GET /v1/privacy/exports/:token`) mora em `privacy-export-route.ts` — fora
  * do prefixo `/v1/admin` deste arquivo, sem sessão nem CSRF (§B5: o titular não precisa do painel).
@@ -43,6 +44,7 @@ import type { MailPort } from '../lib/mail-port.js';
 import { loadPrivacyExportConfig } from '../lib/privacy-export-config.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import { twoFactorConfig } from '../lib/two-factor-config.js';
+import * as deletionService from '../services/privacy-deletion-service.js';
 import * as exportService from '../services/privacy-export-service.js';
 import * as service from '../services/privacy-request-service.js';
 import { sendStepUpFailure } from './admin-step-up-http.js';
@@ -58,6 +60,10 @@ const ERRORS = {
   subject_not_linked: [409, 'Vincule o pedido a um sujeito antes de verificar a identidade.'],
   type_not_applicable: [409, 'Este método de verificação não se aplica a este tipo de sujeito.'],
   identity_not_verified: [409, 'Verifique a identidade do titular antes de executar este pedido.'],
+  // L4 (fulfil/deletion): corrida não terminal (LG2, migração 0055) e candidatura já vinculada a um motorista.
+  active_trip: [409, 'O titular tem uma corrida em andamento. A exclusão só pode ser executada depois que ela terminar.'],
+  driver_already_linked: [409, 'Esta candidatura já está vinculada a uma conta de motorista. Exclua a CONTA, não a candidatura.'],
+  idempotency_key_reused: [409, 'Esta chave já foi usada com outro conteúdo.'],
   idempotency_key_required: [400, 'Informe o cabeçalho Idempotency-Key.'],
   invalid_code: [400, 'Código incorreto.'],
   code_locked: [429, 'Muitas tentativas com este código. Peça um novo código.'],
@@ -271,6 +277,29 @@ export function registerAdminPrivacyRoutes(app: FastifyInstance, options: AdminP
       return ok(reply, { emailSent: outcome.emailSent, expiresAt: outcome.expiresAt });
     } catch (err) {
       return internalFailure(request, reply, err, 'privacy_request_export_failed_internal');
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/privacy/requests/:id/fulfil/deletion', execute, async (request, reply) => {
+    const key = parseIdempotencyKey(request.headers['idempotency-key']);
+    if (!key) return refuse(request, reply, 'privacy_request_deletion_refused', 'idempotency_key_required');
+    const parsed = stepUpSchema.safeParse((request.body as Record<string, unknown> | null)?.['stepUp']);
+    if (!parsed.success) return refuse(request, reply, 'privacy_request_deletion_refused', 'invalid_body');
+    const id = parseRequestId(request.params.id);
+    if (!id) return refuse(request, reply, 'privacy_request_deletion_refused', 'not_found');
+    // Mesma config da identidade dos apps (lib/auth-config.ts): deleteAccountRow precisa do hash
+    // descartável no mesmo custo de bcrypt do login/cadastro — sem config válida, falha fechado.
+    if (!authConfig) return refuse(request, reply, 'privacy_request_deletion_refused', 'unavailable');
+    try {
+      const outcome = await deletionService.fulfilDeletion(
+        pool, id, { stepUp: parsed.data }, actorOf(request), request.admin!, key, stepUpContextOf(request), authConfig.bcryptCost,
+      );
+      if (outcome.kind === 'step_up_failed') return sendStepUpFailure(request, reply, outcome.failure);
+      if (outcome.kind !== 'ok') return refuse(request, reply, 'privacy_request_deletion_refused', outcome.kind);
+      request.log.info({ event: 'privacy_request_deletion_executed', requestId: id, outcome: outcome.outcome });
+      return ok(reply, { outcome: outcome.outcome });
+    } catch (err) {
+      return internalFailure(request, reply, err, 'privacy_request_deletion_failed_internal');
     }
   });
 }

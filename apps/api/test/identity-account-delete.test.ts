@@ -201,3 +201,102 @@ describe('delete_account(): idempotência e concorrência no banco', () => {
     assert.deepEqual([...results].sort(), ['already_deleted', 'ok']);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// L4 da fila LGPD pela ROTA de verdade (`docs/arquitetura-antifraude-e-fila-lgpd.md` §B1/§B8, LG2/LG10).
+// `current_fare_rule_version('natal')` cria sozinha uma versão de TESTE se nenhuma existir ainda (mesmo
+// recurso que `test/delete-account-active-trip.test.ts#insertFareQuote` já usa) — não precisa publicar
+// tarifa antes.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const ORIGIN = { lat: -5.811, lng: -35.2065 };
+const DESTINATION = { lat: -5.8429, lng: -35.2113 };
+
+async function insertFareQuoteFor(accountId: string): Promise<string> {
+  const versionId = (await pool.query<{ id: string }>(`SELECT current_fare_rule_version('natal') AS id`)).rows[0]!.id;
+  const res = await pool.query<{ id: string }>(
+    `INSERT INTO fare_quotes (account_id, fare_version_id, category_slug, origin_lat, origin_lng, origin_label,
+                               destination_lat, destination_lng, destination_label, distance_m, duration_s,
+                               price_cents, signature, expires_at)
+     VALUES ($1, $2, 'vuumbora', $3, $4, 'Midway Mall', $5, $6, 'Natal Shopping', 4200, 600, 1500, $7,
+             clock_timestamp() + interval '300 seconds')
+     RETURNING id`,
+    [accountId, versionId, ORIGIN.lat, ORIGIN.lng, DESTINATION.lat, DESTINATION.lng, 'a'.repeat(64)],
+  );
+  return res.rows[0]!.id;
+}
+
+/** Corrida nova, em 'requested' — não terminal, basta para LG2 (a trava não olha a fase, só o conjunto terminal). */
+async function insertActiveTrip(passengerId: string): Promise<void> {
+  const fareQuoteId = await insertFareQuoteFor(passengerId);
+  await pool.query(
+    `INSERT INTO trips (passenger_id, category_slug, fare_quote_id, origin_label, origin_address, origin_lat, origin_lng,
+                         destination_label, destination_address, destination_lat, destination_lng)
+     VALUES ($1, 'vuumbora', $2, 'Midway Mall', 'Av. Bernardo Vieira, 3775, Tirol, Natal - RN', $3, $4,
+             'Natal Shopping', 'Av. Sen. Salgado Filho, 2234, Candelária, Natal - RN', $5, $6)`,
+    [passengerId, fareQuoteId, ORIGIN.lat, ORIGIN.lng, DESTINATION.lat, DESTINATION.lng],
+  );
+}
+
+describe('POST /v1/auth/delete-account — L4 da fila LGPD (migração 0055): active_trip e o registro automático', () => {
+  test('LG2: corrida em voo => 409 active_trip pela ROTA; a conta e a sessão continuam vivas', async () => {
+    const session = await registerAndLogin();
+    await insertActiveTrip(session.account.id);
+
+    const res = await deleteAccount(session.accessToken, PASSWORD);
+    assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.equal(res.body.error.code, 'active_trip');
+    assert.equal((await call('GET', '/v1/auth/me', { bearer: session.accessToken })).status, 200, 'a sessão não cai quando a exclusão é recusada');
+    assert.equal((await accountRow(session.account.id)).status, 'active');
+    assert.equal((await pool.query(`SELECT 1 FROM privacy_requests WHERE subject_account_id = $1`, [session.account.id])).rowCount, 0, 'nenhum pedido LGPD nasce quando a exclusão é recusada');
+  });
+
+  test('LG10: exclusão bem-sucedida pela ROTA grava, na mesma transação, o pedido deletion/self_service já fulfilled', async () => {
+    const session = await registerAndLogin();
+    const ok = await deleteAccount(session.accessToken, PASSWORD);
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+
+    const request = (await pool.query(
+      `SELECT type, channel, subject_kind, identity_status, identity_method, status, requester_email
+         FROM privacy_requests WHERE subject_account_id = $1`,
+      [session.account.id],
+    )).rows[0];
+    assert.ok(request, 'o pedido LGPD nasceu junto com a exclusão pela ROTA');
+    assert.deepEqual(
+      { type: request.type, channel: request.channel, subjectKind: request.subject_kind, identityStatus: request.identity_status, identityMethod: request.identity_method, status: request.status },
+      { type: 'deletion', channel: 'self_service', subjectKind: 'account', identityStatus: 'verified', identityMethod: 'app_session', status: 'fulfilled' },
+    );
+    assert.equal(request.requester_email, session.email, 'e-mail REAL — capturado antes de delete_account() anonimizar accounts.email');
+  });
+  // A prova que o documento exige para a LG10 não é o caminho feliz (esse passa mesmo se o pedido for gravado
+  // numa conexão à parte): é a FALHA FORÇADA. Um gatilho que recusa o INSERT do pedido tem de derrubar JUNTO a
+  // anonimização que já rodou antes dele na mesma transação — se os dois estivessem em transações diferentes, a
+  // conta sairia anonimizada SEM registro, que é exatamente o estado que a fila existe para impedir.
+  test('LG10: falha depois da exclusão (INSERT do pedido recusado) desfaz TUDO — conta intacta, nenhum pedido', async () => {
+    const session = await registerAndLogin();
+    // O gatilho recusa QUALQUER pedido enquanto existir, e é derrubado no `finally`. Isso é seguro porque a
+    // suíte da API roda com `--test-concurrency=1`: nenhum outro teste insere em `privacy_requests` nesta janela.
+    await pool.query(
+      `CREATE OR REPLACE FUNCTION teste_lg10_recusa_pedido() RETURNS TRIGGER LANGUAGE plpgsql AS $fn$
+       BEGIN
+           RAISE EXCEPTION 'falha forcada do teste LG10';
+       END;
+       $fn$;
+       CREATE TRIGGER teste_lg10_recusa_pedido BEFORE INSERT ON privacy_requests
+           FOR EACH ROW EXECUTE FUNCTION teste_lg10_recusa_pedido()`,
+    );
+    try {
+      const res = await deleteAccount(session.accessToken, PASSWORD);
+      assert.ok(res.status >= 500, `a rota tem de falhar, não fingir sucesso: ${res.status} ${JSON.stringify(res.body)}`);
+
+      const conta = await accountRow(session.account.id);
+      assert.equal(conta.status, 'active', 'a anonimização voltou atrás junto com o pedido');
+      assert.equal(conta.email, session.email, 'o e-mail real continua lá — nada foi anonimizado');
+      assert.equal((await pool.query(`SELECT 1 FROM privacy_requests WHERE subject_account_id = $1`, [session.account.id])).rowCount, 0);
+      assert.equal((await call('GET', '/v1/auth/me', { bearer: session.accessToken })).status, 200, 'a sessão continua viva');
+    } finally {
+      await pool.query('DROP TRIGGER IF EXISTS teste_lg10_recusa_pedido ON privacy_requests');
+      await pool.query('DROP FUNCTION IF EXISTS teste_lg10_recusa_pedido()');
+    }
+  });
+});

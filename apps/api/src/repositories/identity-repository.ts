@@ -241,13 +241,16 @@ export async function revokeFamilyByRefreshHash(db: Queryable, tokenHash: string
 }
 
 /**
- * Exclusão de conta (item 3 das pendências jurídicas): chama `delete_account()` (migração 0022), que faz tudo numa
- * transação só — anonimiza a conta, troca o hash da credencial pelo descartável, revoga sessões e aparelhos, fecha
- * códigos vivos. `ok` e `already_deleted` são tratados pelo chamador como o MESMO sucesso (idempotente: a conta já
- * não existe mais com dado pessoal, que é o que importa); `not_found` só ocorre se o id não existir (não deveria,
- * vindo de uma sessão válida).
+ * Exclusão de conta (item 3 das pendências jurídicas): chama `delete_account()` (migração 0022, estendida pela
+ * 0055 — fase L4), que faz tudo numa transação só — anonimiza a conta, troca o hash da credencial pelo
+ * descartável, revoga sessões e aparelhos, fecha códigos vivos. `ok` e `already_deleted` são tratados pelo
+ * chamador como o MESMO sucesso (idempotente: a conta já não existe mais com dado pessoal, que é o que
+ * importa); `not_found` só ocorre se o id não existir (não deveria, vindo de uma sessão válida ou de um pedido
+ * LGPD já vinculado). `active_trip` (0055, LG2): o titular tem corrida NÃO TERMINAL (como passageiro ou como
+ * motorista) — a função recusa sem alterar NADA; o chamador devolve 409 `active_trip`, nas duas portas (app e
+ * painel).
  */
-export type DeleteAccountOutcome = 'ok' | 'already_deleted' | 'not_found';
+export type DeleteAccountOutcome = 'ok' | 'already_deleted' | 'not_found' | 'active_trip';
 
 export async function deleteAccountRow(db: Queryable, accountId: string, scrubPasswordHash: string): Promise<DeleteAccountOutcome> {
   const result = await db.query<{ delete_account: DeleteAccountOutcome }>(`SELECT delete_account($1, $2) AS delete_account`, [accountId, scrubPasswordHash]);

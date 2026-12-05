@@ -10,7 +10,7 @@
  *  - conta sem e-mail verificado: senha certa => `email_not_verified`, nunca sessão;
  *  - renovação só por `rotate_refresh_token()`; qualquer desfecho != 'rotated' é recusa.
  */
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import type { AccountProfile, AccountSummary, AccountType, DeviceInput } from '../domain/auth.js';
 import { normalizeIdentifier } from '../domain/auth.js';
 import type { CurrentLegal } from '../domain/legal.js';
@@ -26,11 +26,12 @@ import { issueEmailCode } from '../repositories/email-code-repository.js';
 import {
   BirthDateRejectedError, createSession, deleteAccountRow, EmailTakenError, findAccountProfileById, findLoginCandidate, findPasswordHash, getRefreshTokenExpiry,
   insertAccessLog, insertOrReclaimAccount, PublicIdCollisionError, recordLoginSuccess, reserveAttempts, reserveDelayedAttempt, revokeAllFamilies,
-  revokeFamilyByRefreshHash, rotateRefreshToken, upsertDevice, type AttemptKey, type Queryable,
+  revokeFamilyByRefreshHash, rotateRefreshToken, upsertDevice, type AttemptKey, type DeleteAccountOutcome, type Queryable,
 } from '../repositories/identity-repository.js';
 import { ConsentOutdatedError, insertConsents } from '../repositories/legal-repository.js';
 import { deliverCode, type MailDeps } from './code-delivery.js';
 import { loadCurrentLegal } from './legal-service.js';
+import { recordSelfServiceDeletionWithClient } from './privacy-request-service.js';
 
 export { BirthDateRejectedError, EmailTakenError };
 
@@ -373,16 +374,25 @@ export type DeleteAccountResult =
   | { kind: 'ok' }
   | { kind: 'wrong_password' }
   | { kind: 'blocked'; retryAfterSeconds: number }
-  | { kind: 'account_missing' };
+  | { kind: 'account_missing' }
+  /** L4 (migração 0055, LG2): o titular tem corrida NÃO TERMINAL (como passageiro ou motorista) — recusa sem alterar nada. */
+  | { kind: 'active_trip' };
 
 /**
  * Exclusão de conta (item 3 das pendências jurídicas): reautentica por senha e, só se ela confere, anonimiza a
- * conta (`delete_account()`, migração 0022). Mesma defesa do login contra adivinhação de senha: espera progressiva
- * por par (aqui, a própria conta + IP: não há "identificador" alheio a provar, a chave já é o `accountId`),
- * reserva de lugar no bcrypt ANTES do banco (B-1) e comparação SEMPRE com um hash real ou o descartável. O hash
- * descartável também é o que SOBRESCREVE a credencial apagada:
- * nenhuma senha nova é gerada só para isso, e ele nunca autentica (a conta vira `status = 'deleted'` na mesma
- * transação, e o login já recusa qualquer conta que não seja `active`).
+ * conta (`delete_account()`, migração 0022, estendida pela 0055). Mesma defesa do login contra adivinhação de
+ * senha: espera progressiva por par (aqui, a própria conta + IP: não há "identificador" alheio a provar, a chave
+ * já é o `accountId`), reserva de lugar no bcrypt ANTES do banco (B-1) e comparação SEMPRE com um hash real ou o
+ * descartável. O hash descartável também é o que SOBRESCREVE a credencial apagada: nenhuma senha nova é gerada só
+ * para isso, e ele nunca autentica (a conta vira `status = 'deleted'` na mesma transação, e o login já recusa
+ * qualquer conta que não seja `active`).
+ *
+ * LG10 (`docs/arquitetura-antifraude-e-fila-lgpd.md` §B1/§B8): a exclusão bem-sucedida também grava, na MESMA
+ * transação de `delete_account()`, um pedido LGPD `deletion`/`self_service` já `fulfilled`
+ * (`recordSelfServiceDeletionWithClient`) — por isso `delete_account()` deixou de rodar sozinho num `db.query`
+ * solto e passou a rodar dentro de uma transação explícita (`deleteAccountAndRecordRequest`, abaixo): uma falha
+ * DEPOIS do INSERT do pedido desfaz os dois (ROLLBACK), nunca deixa a conta anonimizada sem o registro, ou
+ * vice-versa.
  */
 export async function deleteAccount(pool: Pool, config: AuthConfig, accountId: string, password: string, ctx: RequestContext): Promise<DeleteAccountResult> {
   const dummyHash = await getDummyHash(config.bcryptCost);
@@ -413,8 +423,34 @@ async function deleteAccountWithReservation(
   }
   await recordLoginSuccess(pool, [pairHash], ctx.ipHash);
 
-  const outcome = await deleteAccountRow(pool, accountId, dummyHash);
+  const outcome = await deleteAccountAndRecordRequest(pool, accountId, dummyHash);
   if (outcome === 'not_found') return { kind: 'account_missing' };
+  if (outcome === 'active_trip') return { kind: 'active_trip' };
   await insertAccessLog(pool, { event: 'account_deleted', accountId, deviceId: null, ...ctx });
   return { kind: 'ok' };
+}
+
+/**
+ * `delete_account()` (0022/0055) + LG10 (`recordSelfServiceDeletionWithClient`) NA MESMA transação — ver o
+ * comentário de `DeleteAccountResult` acima. `already_deleted`/`not_found`/`active_trip` nunca chegam a
+ * tocar o pedido LGPD (nada foi excluído de fato); só `'ok'` grava o registro automático.
+ */
+async function deleteAccountAndRecordRequest(pool: Pool, accountId: string, dummyHash: string): Promise<DeleteAccountOutcome> {
+  const client: PoolClient = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // E-mail REAL lido ANTES de delete_account() rodar — depois dela a coluna já é o anonimizado.
+    const profileBefore = await findAccountProfileById(client, accountId);
+    const outcome = await deleteAccountRow(client, accountId, dummyHash);
+    if (outcome === 'ok' && profileBefore) {
+      await recordSelfServiceDeletionWithClient(client, accountId, profileBefore.email);
+    }
+    await client.query('COMMIT');
+    return outcome;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
 }

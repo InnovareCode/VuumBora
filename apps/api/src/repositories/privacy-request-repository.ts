@@ -142,6 +142,35 @@ export async function insertRequest(client: PoolClient, input: InsertRequestInpu
   return mapRequestRow(result.rows[0]!);
 }
 
+export interface InsertSelfServiceDeletionInput {
+  readonly protocol: string;
+  readonly subjectAccountId: string;
+  /** Capturado pelo CHAMADOR antes de `delete_account()` rodar — depois dela o e-mail já é o anonimizado. */
+  readonly requesterEmail: string;
+  readonly deadlineDaysApplied: number;
+}
+
+/**
+ * LG10 (§B1/§B8): a exclusão pelo PRÓPRIO APP grava, na MESMA transação de `delete_account()`, um pedido
+ * `deletion`/`self_service` que já NASCE `fulfilled` — identidade `verified`/`app_session` (a sessão
+ * autenticada É a prova) — para a fila virar "o registro único de pedidos atendidos" mesmo sem um admin
+ * ter tocado nele. `created_by` fica NULL (sem admin) e `closed_at`/`closed_by`/`outcome` também ficam
+ * NULL (ninguém "fechou" no sentido de ciclo de vida do painel — a CHECK `privacy_requests_closed_consistent`
+ * só exige os três JUNTOS quando algum deles existe, nunca força `closed_at` por `status`).
+ */
+export async function insertSelfServiceDeletionRequest(client: PoolClient, input: InsertSelfServiceDeletionInput): Promise<RequestRow> {
+  const result = await client.query<RequestRowRaw>(
+    `INSERT INTO privacy_requests
+       (protocol, type, channel, subject_kind, subject_account_id, requester_email, description,
+        received_at, due_at, deadline_days_applied, identity_status, identity_method, status)
+     VALUES ($1, 'deletion', 'self_service', 'account', $2, $3, NULL,
+             now(), now() + ($4::int || ' days')::interval, $4, 'verified', 'app_session', 'fulfilled')
+     RETURNING ${REQUEST_COLUMNS}`,
+    [input.protocol, input.subjectAccountId, input.requesterEmail, input.deadlineDaysApplied],
+  );
+  return mapRequestRow(result.rows[0]!);
+}
+
 export async function findRequestById(db: Queryable, id: string): Promise<RequestRow | null> {
   const result = await db.query<RequestRowRaw>(
     `SELECT ${REQUEST_COLUMNS} FROM privacy_requests WHERE id = $1`,

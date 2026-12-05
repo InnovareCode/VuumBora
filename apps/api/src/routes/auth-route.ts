@@ -225,6 +225,11 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRoutesOpti
         return fail(reply, 403, 'wrong_password', 'Senha incorreta.');
       }
       if (result.kind === 'account_missing') return fail(reply, 401, 'unauthorized', 'Sessão inválida ou expirada.');
+      // L4 (migração 0055, LG2): corrida não terminal em voo (como passageiro ou motorista) — nada foi alterado.
+      if (result.kind === 'active_trip') {
+        request.log.info({ event: 'auth_delete_account_refused', reason: 'active_trip' });
+        return fail(reply, 409, 'active_trip', 'Você não pode excluir a conta com uma corrida em andamento. Finalize ou cancele a corrida antes de excluir.');
+      }
       request.log.info({ event: 'auth_account_deleted', accountId: request.authAccount!.accountId });
       return reply.code(200).send({ ok: true, data: { accountDeleted: true } });
     } catch (err) {
