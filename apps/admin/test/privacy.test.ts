@@ -12,9 +12,12 @@ import type { CreatePrivacyRequestInput } from '../src/api/privacyTypes';
 const NOW = Date.parse('2026-12-04T12:00:00Z');
 const INPUT: CreatePrivacyRequestInput = { type: 'access', requesterEmail: 'titular@example.com', receivedAt: '2026-12-01' };
 
-function mock(initialRole: AdminRole | null = 'dono') {
+function mock(
+  initialRole: AdminRole | null = 'dono',
+  extra: { readonly accountsWithActiveTrip?: readonly string[]; readonly driverApplicationsLinkedToDriver?: readonly string[] } = {},
+) {
   let role = initialRole;
-  const port = createMockPrivacyAdapter({ role: () => role, now: () => NOW });
+  const port = createMockPrivacyAdapter({ role: () => role, now: () => NOW, ...extra });
   return { port, setRole: (next: AdminRole | null) => (role = next) };
 }
 
@@ -167,6 +170,86 @@ describe('corrigir nome/telefone (correctSubject, fase L3)', () => {
     assert.deepEqual([...result.fields].sort(), ['fullName', 'phone']);
     const after = ok(await port.request(detail.id));
     assert.equal(after.events.at(-1)?.kind, 'corrected');
+  });
+});
+
+describe('eliminar dado do titular (fulfilDeletion, fase L4)', () => {
+  const STEP_UP = { password: 'senha-correta', code: '123456' };
+
+  async function linkedVerified(port: ReturnType<typeof mock>['port'], subjectKind: 'account' | 'driver_application' | 'waitlist', subjectId: string) {
+    const created = ok(await port.create(INPUT));
+    const linked = ok(await port.linkSubject(created.id, { subjectKind, subjectId, expectedVersion: created.version }));
+    return ok(await port.confirmIdentity(linked.id, { method: 'manual', note: 'conferido por teste', expectedVersion: linked.version }));
+  }
+
+  test('só dono executa — suporte e os demais papéis recebem forbidden mesmo com tudo pronto', async () => {
+    const { port, setRole } = mock('dono');
+    const detail = await linkedVerified(port, 'account', 'privacy-mock-account-1');
+    for (const role of ['suporte', 'operacao', null] as const) {
+      setRole(role);
+      assert.deepEqual(await port.fulfilDeletion(detail.id, { stepUp: STEP_UP }, 'idem-1'), { ok: false, error: { kind: 'forbidden' } });
+    }
+  });
+
+  test('sem Idempotency-Key: erro, nunca passa batido', async () => {
+    const { port } = mock('dono');
+    const detail = await linkedVerified(port, 'account', 'privacy-mock-account-1');
+    assert.equal((await port.fulfilDeletion(detail.id, { stepUp: STEP_UP }, '')).ok, false);
+  });
+
+  test('sem senha ou código: validação, antes de olhar o pedido', async () => {
+    const { port } = mock('dono');
+    const detail = await linkedVerified(port, 'account', 'privacy-mock-account-1');
+    assert.equal((await port.fulfilDeletion(detail.id, { stepUp: { password: '', code: '123456' } }, 'idem-1')).ok, false);
+    assert.equal((await port.fulfilDeletion(detail.id, { stepUp: { password: 'senha', code: '' } }, 'idem-1')).ok, false);
+  });
+
+  test('sem vínculo: conflict subject_not_linked', async () => {
+    const { port } = mock('dono');
+    const created = ok(await port.create(INPUT));
+    assert.deepEqual(await port.fulfilDeletion(created.id, { stepUp: STEP_UP }, 'idem-1'), { ok: false, error: { kind: 'conflict', reason: 'subject_not_linked' } });
+  });
+
+  test('identidade ainda não verificada: conflict identity_not_verified', async () => {
+    const { port } = mock('dono');
+    const created = ok(await port.create(INPUT));
+    const linked = ok(await port.linkSubject(created.id, { subjectKind: 'account', subjectId: 'privacy-mock-account-1', expectedVersion: created.version }));
+    assert.deepEqual(await port.fulfilDeletion(linked.id, { stepUp: STEP_UP }, 'idem-1'), { ok: false, error: { kind: 'conflict', reason: 'identity_not_verified' } });
+  });
+
+  test('conta com corrida em andamento: conflict active_trip (LG2)', async () => {
+    const { port } = mock('dono', { accountsWithActiveTrip: ['privacy-mock-account-1'] });
+    const detail = await linkedVerified(port, 'account', 'privacy-mock-account-1');
+    assert.deepEqual(await port.fulfilDeletion(detail.id, { stepUp: STEP_UP }, 'idem-1'), { ok: false, error: { kind: 'conflict', reason: 'active_trip' } });
+  });
+
+  test('candidatura já vinculada a um motorista: conflict driver_already_linked', async () => {
+    const { port } = mock('dono', { driverApplicationsLinkedToDriver: ['privacy-mock-application-1'] });
+    const detail = await linkedVerified(port, 'driver_application', 'privacy-mock-application-1');
+    assert.deepEqual(await port.fulfilDeletion(detail.id, { stepUp: STEP_UP }, 'idem-1'), { ok: false, error: { kind: 'conflict', reason: 'driver_already_linked' } });
+  });
+
+  test('sucesso: outcome vem do vínculo (account/driver_application/waitlist), e a trilha ganha "deletion_executed"', async () => {
+    const { port } = mock('dono');
+    const account = await linkedVerified(port, 'account', 'privacy-mock-account-1');
+    assert.deepEqual(await port.fulfilDeletion(account.id, { stepUp: STEP_UP }, 'idem-1'), { ok: true, data: { outcome: 'account_deleted' }, origin: 'mock' });
+    const afterAccount = ok(await port.request(account.id));
+    assert.equal(afterAccount.events.at(-1)?.kind, 'deletion_executed');
+
+    const application = await linkedVerified(port, 'driver_application', 'privacy-mock-application-1');
+    assert.deepEqual(await port.fulfilDeletion(application.id, { stepUp: STEP_UP }, 'idem-2'), { ok: true, data: { outcome: 'application_deleted' }, origin: 'mock' });
+
+    const waitlist = await linkedVerified(port, 'waitlist', 'privacy-mock-waitlist-1');
+    assert.deepEqual(await port.fulfilDeletion(waitlist.id, { stepUp: STEP_UP }, 'idem-3'), { ok: true, data: { outcome: 'waitlist_deleted' }, origin: 'mock' });
+  });
+
+  test('via de mão única (LG3): mesma chave repete o resultado; outra chave depois disso é idempotency_key_reused', async () => {
+    const { port } = mock('dono');
+    const detail = await linkedVerified(port, 'account', 'privacy-mock-account-1');
+    const first = await port.fulfilDeletion(detail.id, { stepUp: STEP_UP }, 'idem-1');
+    const replay = await port.fulfilDeletion(detail.id, { stepUp: STEP_UP }, 'idem-1');
+    assert.deepEqual(replay, first);
+    assert.deepEqual(await port.fulfilDeletion(detail.id, { stepUp: STEP_UP }, 'idem-outra'), { ok: false, error: { kind: 'conflict', reason: 'idempotency_key_reused' } });
   });
 });
 

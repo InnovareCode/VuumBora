@@ -250,3 +250,27 @@ export interface FulfilPrivacyExportResult {
   /** ISO 8601 — até quando o link vale. O token em si NUNCA volta nesta resposta (LG4/LG5). */
   readonly expiresAt: string;
 }
+
+/**
+ * `POST /v1/admin/privacy/requests/:id/fulfil/deletion` (fase L4) — elimina o sujeito VINCULADO ao
+ * pedido (conta, candidatura ou lista de espera). IRREVERSÍVEL e via de mão única (LG3): a mesma
+ * `Idempotency-Key` repete o resultado já executado; outra chave depois disso é `409 idempotency_key_reused`.
+ * Só `dono`, com step-up, e `Idempotency-Key` obrigatória — mesmo molde de `FulfilPrivacyExportInput`.
+ */
+export interface FulfilPrivacyDeletionInput {
+  readonly stepUp: { readonly password: string; readonly code: string };
+}
+
+export type PrivacyDeletionOutcome = 'account_deleted' | 'application_deleted' | 'waitlist_deleted';
+
+export interface FulfilPrivacyDeletionResult {
+  /** O que foi eliminado — decidido pelo VÍNCULO do pedido (`subjectKind`), nunca por escolha na tela. */
+  readonly outcome: PrivacyDeletionOutcome;
+}
+
+/** Rótulo do que de fato foi eliminado, pra mostrar na tela depois da confirmação. */
+export const PRIVACY_DELETION_OUTCOME_LABEL: Readonly<Record<PrivacyDeletionOutcome, string>> = {
+  account_deleted: 'Conta do titular eliminada',
+  application_deleted: 'Candidatura do titular eliminada',
+  waitlist_deleted: 'Inscrição do titular na lista de espera eliminada',
+};

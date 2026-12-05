@@ -61,3 +61,31 @@ export function privacyExportConflictMessage(error: ApiError): string | null {
       return null;
   }
 }
+
+/**
+ * Mesmo molde de `privacyExportConflictMessage`, mas para eliminar o sujeito vinculado (fase L4,
+ * IRREVERSÍVEL). `active_trip`/`driver_already_linked`/`idempotency_key_reused` só existem nesta rota
+ * (LG2/LG3). `request_conflict` entra por cautela: a chave gerada nova a cada abertura do diálogo evita
+ * que ela mesma apareça, mas outro admin pode ter revinculado o pedido no meio do caminho.
+ */
+export function privacyDeletionConflictMessage(error: ApiError): string | null {
+  if (error.kind !== 'conflict') return null;
+  switch (error.reason) {
+    case 'request_closed':
+      return 'Este pedido já foi encerrado.';
+    case 'request_conflict':
+      return 'Outra pessoa já alterou este pedido. Recarregue e tente novamente.';
+    case 'subject_not_linked':
+      return 'Vincule o pedido a um titular antes de eliminar o dado.';
+    case 'identity_not_verified':
+      return 'Verifique a identidade do titular antes de eliminar o dado.';
+    case 'active_trip':
+      return 'O titular tem uma corrida em andamento. A exclusão só pode ser executada depois que ela terminar.';
+    case 'driver_already_linked':
+      return 'Esta candidatura já está vinculada a uma conta de motorista. Exclua a CONTA, não a candidatura.';
+    case 'idempotency_key_reused':
+      return 'Esta eliminação já foi executada com outro conteúdo. Recarregue a página antes de tentar de novo.';
+    default:
+      return null;
+  }
+}

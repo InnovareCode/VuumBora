@@ -9,6 +9,8 @@ import {
   type CorrectPrivacySubjectInput,
   type CorrectPrivacySubjectResult,
   type CreatePrivacyRequestInput,
+  type FulfilPrivacyDeletionInput,
+  type FulfilPrivacyDeletionResult,
   type FulfilPrivacyExportInput,
   type FulfilPrivacyExportResult,
   type LinkPrivacySubjectInput,
@@ -29,6 +31,7 @@ import {
 } from './privacyTypes';
 import {
   parseCorrectPrivacySubjectResult,
+  parseFulfilPrivacyDeletionResult,
   parseFulfilPrivacyExportResult,
   parsePrivacyIdentityEmailSent,
   parsePrivacyRequestDetail,
@@ -79,6 +82,15 @@ export interface PrivacyPort {
    * `503 unavailable` (link não configurado no servidor)/`two_factor_unavailable`.
    */
   fulfilExport(requestId: string, input: FulfilPrivacyExportInput, idempotencyKey: string): Promise<Result<FulfilPrivacyExportResult>>;
+  /**
+   * `POST .../fulfil/deletion` (fase L4, só `dono`, com step-up) — IRREVERSÍVEL. O que é eliminado vem
+   * do VÍNCULO do pedido (`subjectKind`), nunca de escolha na tela. `404 not_found` ·
+   * `409 request_closed`/`subject_not_linked`/`identity_not_verified`/`active_trip`/`driver_already_linked`/
+   * `idempotency_key_reused` · `403 forbidden`/`csrf_token_invalid`/`password_invalid` ·
+   * `401 invalid_second_factor` · `429 account_locked`/`two_factor_locked` ·
+   * `400 invalid_body`/`idempotency_key_required` · `503 unavailable`/`two_factor_unavailable`.
+   */
+  fulfilDeletion(requestId: string, input: FulfilPrivacyDeletionInput, idempotencyKey: string): Promise<Result<FulfilPrivacyDeletionResult>>;
 }
 
 const FIELD_BY_CODE: Readonly<Record<string, string>> = {
@@ -168,12 +180,26 @@ export function createHttpPrivacyAdapter(baseUrl: string): PrivacyPort {
       });
       return finish(result, parseFulfilPrivacyExportResult);
     },
+    async fulfilDeletion(requestId, input, idempotencyKey) {
+      const result = await request<unknown>({
+        path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/fulfil/deletion`,
+        method: 'POST',
+        body: { stepUp: { password: input.stepUp.password, code: input.stepUp.code } },
+        idempotencyKey,
+        fieldByCode: FIELD_BY_CODE,
+      });
+      return finish(result, parseFulfilPrivacyDeletionResult);
+    },
   };
 }
 
 export interface MockPrivacyOptions {
   readonly role: () => AdminRole | null | undefined;
   readonly now?: () => number;
+  /** IDs de conta (mesmo `subjectId` de `linkSubject`) com corrida não terminal — `fulfilDeletion` devolve `409 active_trip` (LG2). */
+  readonly accountsWithActiveTrip?: readonly string[];
+  /** IDs de candidatura (mesmo `subjectId` de `linkSubject`) já vinculada a um motorista — `fulfilDeletion` devolve `409 driver_already_linked`. */
+  readonly driverApplicationsLinkedToDriver?: readonly string[];
 }
 
 const FORBIDDEN: ApiError = { kind: 'forbidden' };
@@ -257,6 +283,12 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
   const identityCodes = new Map<string, MockIdentityCode>();
   /** `request_id -> quando cada código foi enviado` (§B7: 3 por pedido por dia). */
   const codesSentAt = new Map<string, number[]>();
+  /** `subjectId` passado a `linkSubject`, por pedido — não exposto em `PrivacyRequestDetail`, só para `fulfilDeletion` achar `active_trip`/`driver_already_linked`. */
+  const subjectIdByRequest = new Map<string, string>();
+  /** Replay de `fulfilDeletion` (LG3): mesma chave = mesmo resultado; outra chave depois de já ter executado = `idempotency_key_reused` (via de mão única, nunca re-executa). */
+  const deletionReplay = new Map<string, { readonly idempotencyKey: string; readonly result: FulfilPrivacyDeletionResult }>();
+  const accountsWithActiveTrip = new Set(options.accountsWithActiveTrip ?? []);
+  const driverApplicationsLinkedToDriver = new Set(options.driverApplicationsLinkedToDriver ?? []);
 
   function denied(): boolean {
     const role = options.role();
@@ -389,6 +421,7 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
         return { ok: false, error: SUBJECT_NOT_FOUND };
       }
       const nowMs = now();
+      subjectIdByRequest.set(requestId, input.subjectId);
       const updated: PrivacyRequestDetail = {
         ...found,
         subjectKind: input.subjectKind,
@@ -541,6 +574,51 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
         events: [...found.events, { kind: 'exported', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
       };
       return { ok: true, data: { emailSent: true, expiresAt }, origin: 'mock' };
+    },
+
+    async fulfilDeletion(requestId, input, idempotencyKey) {
+      // Só `dono` (LG-D2), igual à rota real — e a checagem vem ANTES de qualquer outra, como no servidor.
+      if (options.role() !== 'dono') return { ok: false, error: FORBIDDEN };
+      if (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length === 0) {
+        return { ok: false, error: { kind: 'unknown', message: 'Informe o cabeçalho Idempotency-Key.' } };
+      }
+      // Eliminar EXIGE step-up: sem senha e código, o servidor recusa antes de olhar o pedido.
+      if (!input.stepUp?.password || !input.stepUp?.code) return { ok: false, error: INVALID_BODY };
+
+      const index = requests.findIndex((candidate) => candidate.id === requestId);
+      if (index === -1) return { ok: false, error: NOT_FOUND };
+      const found = requests[index]!;
+      if (TERMINAL_STATUSES.includes(found.status)) return { ok: false, error: { kind: 'conflict', reason: 'request_closed' } };
+      if (found.subjectKind === 'unidentified') return { ok: false, error: { kind: 'conflict', reason: 'subject_not_linked' } };
+      if (found.identityStatus !== 'verified') return { ok: false, error: { kind: 'conflict', reason: 'identity_not_verified' } };
+
+      // LG3: via de mão única — mesma chave repete o resultado já executado; outra chave depois disso é conflito.
+      const cached = deletionReplay.get(requestId);
+      if (cached) {
+        if (cached.idempotencyKey === idempotencyKey) return { ok: true, data: cached.result, origin: 'mock' };
+        return { ok: false, error: { kind: 'conflict', reason: 'idempotency_key_reused' } };
+      }
+
+      const subjectId = subjectIdByRequest.get(requestId);
+      let outcome: FulfilPrivacyDeletionResult['outcome'];
+      if (found.subjectKind === 'account') {
+        if (subjectId !== undefined && accountsWithActiveTrip.has(subjectId)) return { ok: false, error: { kind: 'conflict', reason: 'active_trip' } };
+        outcome = 'account_deleted';
+      } else if (found.subjectKind === 'driver_application') {
+        if (subjectId !== undefined && driverApplicationsLinkedToDriver.has(subjectId)) return { ok: false, error: { kind: 'conflict', reason: 'driver_already_linked' } };
+        outcome = 'application_deleted';
+      } else {
+        outcome = 'waitlist_deleted';
+      }
+
+      const nowMs = now();
+      const result: FulfilPrivacyDeletionResult = { outcome };
+      deletionReplay.set(requestId, { idempotencyKey, result });
+      requests[index] = {
+        ...found,
+        events: [...found.events, { kind: 'deletion_executed', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
+      };
+      return { ok: true, data: result, origin: 'mock' };
     },
   };
 }

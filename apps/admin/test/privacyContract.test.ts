@@ -8,9 +8,10 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { createMockAdminPrivacy, PRIVACY_QUEUE_ROLES as PKG_ROLES } from '@vuumbora/api-client/admin';
 import { PRIVACY_QUEUE_ROLES } from '../src/api/privacyTypes';
-import { parsePrivacyRequestDetail, parsePrivacyRequestQueueItem, parsePrivacyRequestQueueResponse } from '../src/api/privacyResponses';
+import { parseFulfilPrivacyDeletionResult, parsePrivacyRequestDetail, parsePrivacyRequestQueueItem, parsePrivacyRequestQueueResponse } from '../src/api/privacyResponses';
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
+const NOW_ISO = new Date(NOW).toISOString();
 
 function data<T>(result: { readonly ok: boolean; readonly data?: T }): T {
   assert.equal(result.ok, true, 'o mock do pacote devia responder ok');
@@ -73,5 +74,40 @@ describe('a saída do mock do pacote passa pelos validadores do painel', () => {
     const parsedLast = parsePrivacyRequestQueueResponse(lastPage);
     assert.equal(parsedLast.ok, true, parsedLast.ok ? '' : parsedLast.reason);
     if (parsedLast.ok) assert.equal(parsedLast.value.nextCursor, null);
+  });
+
+  test('eliminar sujeito (fulfilDeletion, fase L4): outcome do pacote passa pelo validador do painel', async () => {
+    const { port } = createMockAdminPrivacy({
+      role: 'dono',
+      clock: () => NOW,
+      nextId: () => 'privacy-request-3',
+      subjects: { accounts: [{ id: 'conta-com-corrida', accountType: 'passenger', email: 'a@example.com', fullName: 'Fulano', status: 'active', createdAt: NOW_ISO }] },
+      accountsWithActiveTrip: ['conta-com-corrida'],
+    });
+    const created = data(await port.create({ type: 'deletion', requesterEmail: 'titular3@example.com', receivedAt: '2026-12-01' }));
+    const linked = data(await port.linkSubject(created.id, { subjectKind: 'account', subjectId: 'conta-com-corrida', expectedVersion: created.version }));
+    const verified = data(await port.confirmIdentity(linked.id, { method: 'manual', note: 'conferido', expectedVersion: linked.version }));
+
+    // Semeada com corrida em andamento: a execução real recusa antes de eliminar — confere o conflito ANTES do caminho feliz.
+    // `blocked.error` é o `ApiError` do PRÓPRIO pacote (com `code`, que o admin não usa) — só a forma
+    // `kind`/`reason` importa aqui, o resto é convertido pelo adaptador http/mock do painel, não testado nesta ponta.
+    const blocked = await port.fulfilDeletion(verified.id, { stepUp: { password: 'x', code: '123456' } }, 'idem-pkg-1');
+    assert.equal(blocked.ok, false);
+    assert.equal(!blocked.ok && blocked.error.kind, 'conflict');
+    assert.equal(!blocked.ok && blocked.error.kind === 'conflict' && blocked.error.reason, 'active_trip');
+
+    const { port: port2 } = createMockAdminPrivacy({
+      role: 'dono',
+      clock: () => NOW,
+      nextId: () => 'privacy-request-4',
+      subjects: { waitlistSignups: [{ id: 'inscricao-qualquer', email: 'b@example.com', createdAt: NOW_ISO }] },
+    });
+    const created2 = data(await port2.create({ type: 'deletion', requesterEmail: 'titular4@example.com', receivedAt: '2026-12-01' }));
+    const linked2 = data(await port2.linkSubject(created2.id, { subjectKind: 'waitlist', subjectId: 'inscricao-qualquer', expectedVersion: created2.version }));
+    const verified2 = data(await port2.confirmIdentity(linked2.id, { method: 'manual', note: 'conferido', expectedVersion: linked2.version }));
+    const result = data(await port2.fulfilDeletion(verified2.id, { stepUp: { password: 'x', code: '123456' } }, 'idem-pkg-2'));
+    const parsed = parseFulfilPrivacyDeletionResult(result);
+    assert.equal(parsed.ok, true, parsed.ok ? '' : parsed.reason);
+    if (parsed.ok) assert.deepEqual(parsed.value, result);
   });
 });

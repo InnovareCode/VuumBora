@@ -724,10 +724,23 @@ export interface FulfilPrivacyExportResult {
 }
 
 /**
- * Fases L0+L1+L2+L3: registrar, listar, ver detalhe, buscar/vincular sujeito, verificar identidade,
- * exportar e corrigir nome/telefone. `Idempotency-Key` NÃO é exigido em L0/L1 — o documento só a torna
- * obrigatória em `fulfil/*` (execução irreversível): `correctSubject`/`fulfilExport` EXIGEM o cabeçalho.
- * Exclusão (L4) ainda não tem porta.
+ * `POST /v1/admin/privacy/requests/:id/fulfil/deletion` — fase L4 (§B7/§B9, JU-13). Como `fulfilExport`,
+ * `stepUp` é SEMPRE obrigatório: esta é a execução irreversível da fila.
+ */
+export interface FulfilPrivacyDeletionInput {
+  readonly stepUp: StepUpInput;
+}
+
+export interface FulfilPrivacyDeletionResult {
+  /** O que foi eliminado — decidido pelo VÍNCULO do pedido, nunca escolhido na tela. */
+  readonly outcome: 'account_deleted' | 'application_deleted' | 'waitlist_deleted';
+}
+
+/**
+ * Fases L0+L1+L2+L3+L4: registrar, listar, ver detalhe, buscar/vincular sujeito, verificar identidade,
+ * exportar, corrigir nome/telefone e eliminar. `Idempotency-Key` NÃO é exigido em L0/L1 — o documento só
+ * a torna obrigatória em `fulfil/*` (execução irreversível): `correctSubject`/`fulfilExport`/
+ * `fulfilDeletion` EXIGEM o cabeçalho.
  */
 export interface AdminPrivacyPort {
   /** `400 invalid_body` · `400 invalid_cursor`. */
@@ -761,12 +774,24 @@ export interface AdminPrivacyPort {
   /**
    * Fase L2. Só `dono` (`403 forbidden`, LG-D2). `404 not_found` · `409 request_closed` ·
    * `409 subject_not_linked` (pedido `unidentified`) · `409 identity_not_verified` (LG1) ·
+   * `409 request_conflict` (o pedido mudou de titular durante o step-up: nada é enviado) ·
    * `400 invalid_body` · `400 idempotency_key_required` · `503 unavailable` (link não configurado) ·
    * mais os códigos do step-up (`401 invalid_second_factor`, `403 password_invalid`,
    * `409 two_factor_not_enrolled`, `429 account_locked`, `429 two_factor_locked`,
    * `503 two_factor_unavailable`) — mesmos de `FareAdminPort.createFareTable`.
    */
   fulfilExport(requestId: string, input: FulfilPrivacyExportInput, idempotencyKey: string): Promise<Result<FulfilPrivacyExportResult>>;
+  /**
+   * Fase L4 — IRREVERSÍVEL. Só `dono` (`403 forbidden`, LG-D2). O que é eliminado vem do vínculo do
+   * pedido (conta, candidatura ou lista de espera), nunca de escolha na tela. `404 not_found` ·
+   * `409 request_closed` · `409 subject_not_linked` · `409 identity_not_verified` (LG1) ·
+   * `409 active_trip` (corrida não terminal, LG2) · `409 driver_already_linked` (candidatura já virou
+   * conta de motorista: exclua a CONTA) · `409 idempotency_key_reused` (mesma chave, outro conteúdo) ·
+   * `409 request_conflict` (o pedido mudou de titular durante o step-up: nada é apagado) ·
+   * `400 invalid_body` · `400 idempotency_key_required` · `503 unavailable` · mais os códigos do
+   * step-up, iguais aos de `fulfilExport`.
+   */
+  fulfilDeletion(requestId: string, input: FulfilPrivacyDeletionInput, idempotencyKey: string): Promise<Result<FulfilPrivacyDeletionResult>>;
 }
 
 /** Catálogo FECHADO dos `code` da fila LGPD (fases L0+L1+L2+L3). Acréscimo do L2 (step-up, §B7): os
@@ -796,6 +821,10 @@ export const ADMIN_PRIVACY_ERRORS = {
   subject_not_linked: { status: 409, message: 'Vincule o pedido a um sujeito antes de verificar a identidade.' },
   type_not_applicable: { status: 409, message: 'Este método de verificação não se aplica a este tipo de sujeito.' },
   identity_not_verified: { status: 409, message: 'Verifique a identidade do titular antes de executar este pedido.' },
+  // L4 (`fulfilDeletion`): corrida não terminal (LG2) e candidatura que já virou conta de motorista.
+  active_trip: { status: 409, message: 'O titular tem uma corrida em andamento. A exclusão só pode ser executada depois que ela terminar.' },
+  driver_already_linked: { status: 409, message: 'Esta candidatura já está vinculada a uma conta de motorista. Exclua a CONTA, não a candidatura.' },
+  idempotency_key_reused: { status: 409, message: 'Esta chave já foi usada com outro conteúdo.' },
   two_factor_not_enrolled: { status: 409, message: 'Ative a verificação em duas etapas antes de alterar esta configuração.' },
   code_locked: { status: 429, message: 'Muitas tentativas com este código. Peça um novo código.' },
   code_rate_limited: { status: 429, message: 'Limite de códigos deste pedido hoje foi atingido. Tente novamente mais tarde.' },

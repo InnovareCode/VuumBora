@@ -2,8 +2,10 @@ import {
   PRIVACY_REQUEST_STATUSES,
   PRIVACY_REQUEST_TYPES,
   type CorrectPrivacySubjectResult,
+  type FulfilPrivacyDeletionResult,
   type FulfilPrivacyExportResult,
   type PrivacyCorrectionField,
+  type PrivacyDeletionOutcome,
   type PrivacyRequestDetail,
   type PrivacyRequestEvent,
   type PrivacyRequestQueueItem,
@@ -302,4 +304,15 @@ export function parseFulfilPrivacyExportResult(raw: unknown): Parsed<FulfilPriva
   const expiresAt = text(body.value, 'expiresAt');
   if (!expiresAt.ok) return expiresAt;
   return ok({ emailSent, expiresAt: expiresAt.value });
+}
+
+const DELETION_OUTCOMES = ['account_deleted', 'application_deleted', 'waitlist_deleted'] as const satisfies readonly PrivacyDeletionOutcome[];
+
+/** Eliminação do sujeito (L4): só diz O QUE foi eliminado — decidido pelo vínculo, nunca pela tela. */
+export function parseFulfilPrivacyDeletionResult(raw: unknown): Parsed<FulfilPrivacyDeletionResult> {
+  const body = requireObject(raw, 'eliminação de dado do titular');
+  if (!body.ok) return body;
+  const outcome = oneOf(body.value, 'outcome', DELETION_OUTCOMES);
+  if (!outcome.ok) return fail(`eliminação de dado do titular: ${outcome.reason}`);
+  return ok({ outcome: outcome.value });
 }

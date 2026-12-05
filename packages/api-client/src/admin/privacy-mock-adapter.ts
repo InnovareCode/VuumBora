@@ -18,6 +18,13 @@
  * nunca `accounts`) — por isso não tenta simular o valor ANTIGO na nota do evento, só registra `corrected`
  * com os campos pedidos. Quem precisa do texto com o valor antigo/novo (como o teste do servidor real)
  * confere contra `apps/api`, não contra este mock.
+ *
+ * L4: `fulfilDeletion` é IRREVERSÍVEL e via de mão única (LG3) — mesma chave = replay do resultado já
+ * executado; qualquer OUTRA chave depois da execução = `409 idempotency_key_reused` (nunca re-executa).
+ * O `outcome` vem do `subjectKind` do pedido, nunca de escolha de quem chama. Para exercitar `active_trip`
+ * (LG2) e `driver_already_linked`, semeie `options.accountsWithActiveTrip`/`driverApplicationsLinkedToDriver`
+ * com o MESMO `subjectId` passado a `linkSubject` — este mock guarda esse vínculo internamente (não exposto
+ * em `PrivacyRequestDetail`, mesma lacuna documentada acima para `correctSubject`).
  */
 import type { CursorPage, Result } from '../index';
 import { catalogError, NETWORK_FAILURE } from '../server-error';
@@ -33,6 +40,8 @@ import {
   type CorrectPrivacySubjectInput,
   type CorrectPrivacySubjectResult,
   type CreatePrivacyRequestInput,
+  type FulfilPrivacyDeletionInput,
+  type FulfilPrivacyDeletionResult,
   type FulfilPrivacyExportInput,
   type FulfilPrivacyExportResult,
   type LinkPrivacySubjectInput,
@@ -66,6 +75,10 @@ export interface MockAdminPrivacyOptions {
   readonly requests?: readonly PrivacyRequestDetail[];
   /** Universo que `subjectLookup` busca por e-mail (L1). Padrão: nenhum sujeito. */
   readonly subjects?: MockAdminPrivacySubjects;
+  /** IDs de conta (mesmo `subjectId` de `linkSubject`) com corrida não terminal — `fulfilDeletion` devolve `409 active_trip` (LG2). */
+  readonly accountsWithActiveTrip?: readonly string[];
+  /** IDs de candidatura (mesmo `subjectId` de `linkSubject`) já vinculada a um motorista — `fulfilDeletion` devolve `409 driver_already_linked`. */
+  readonly driverApplicationsLinkedToDriver?: readonly string[];
 }
 
 export interface MockAdminPrivacyControl {
@@ -146,6 +159,12 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
   const IDENTITY_CODE_DAILY_LIMIT = 3;
   /** Replay de `fulfilExport` por `Idempotency-Key` (mesma chave = mesma resposta, sem mintar outro "token"). */
   const exportReplay = new Map<string, { readonly idempotencyKey: string; readonly result: FulfilPrivacyExportResult }>();
+  /** `subjectId` passado a `linkSubject`, por pedido — não exposto em `PrivacyRequestDetail` (mesma lacuna de `correctSubject`), só para `fulfilDeletion` achar `active_trip`/`driver_already_linked`. */
+  const subjectIdByRequest = new Map<string, string>();
+  /** Replay de `fulfilDeletion` (LG3): mesma chave = mesmo resultado; outra chave depois de já ter executado = `idempotency_key_reused` (via de mão única, nunca re-executa). */
+  const deletionReplay = new Map<string, { readonly idempotencyKey: string; readonly result: FulfilPrivacyDeletionResult }>();
+  const accountsWithActiveTrip = new Set(options.accountsWithActiveTrip ?? []);
+  const driverApplicationsLinkedToDriver = new Set(options.driverApplicationsLinkedToDriver ?? []);
 
   const fail = (code: AdminPrivacyErrorCode) => failWith(catalogError(ADMIN_PRIVACY_ERRORS, code));
 
@@ -281,6 +300,7 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
     if (TERMINAL_STATUSES.includes(found.status)) return fail('request_closed');
     if (found.version !== input.expectedVersion) return fail('request_conflict');
     if (!subjectExists(input.subjectKind, input.subjectId)) return fail('subject_not_found');
+    subjectIdByRequest.set(requestId, input.subjectId);
     const updated: PrivacyRequestDetail = {
       ...found,
       subjectKind: input.subjectKind,
@@ -403,8 +423,49 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
     return succeed(result);
   }
 
+  async function fulfilDeletion(requestId: string, input: FulfilPrivacyDeletionInput, idempotencyKey: string): Promise<Result<FulfilPrivacyDeletionResult>> {
+    // Só dono (LG-D2) — checado SEMPRE, mesmo sem `failNext`, igual a `correctSubject`/`fulfilExport`.
+    if (role !== 'dono') return fail('forbidden');
+    if (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length === 0) return fail('idempotency_key_required');
+    // Step-up SIMPLIFICADO (mesmo molde de `fulfilExport`): só confere presença de `password`/`code`.
+    if (!input.stepUp?.password || !input.stepUp?.code) return fail('invalid_body');
+    const blocked = guard();
+    if (blocked) return blocked;
+
+    const index = requests.findIndex((candidate) => candidate.id === requestId);
+    if (index === -1) return fail('not_found');
+    const found = requests[index]!;
+    if (TERMINAL_STATUSES.includes(found.status)) return fail('request_closed');
+    if (found.subjectKind === 'unidentified') return fail('subject_not_linked');
+    if (found.identityStatus !== 'verified') return fail('identity_not_verified');
+
+    // LG3: via de mão única — mesma chave repete o resultado já executado; outra chave depois disso é conflito.
+    const cached = deletionReplay.get(requestId);
+    if (cached) return cached.idempotencyKey === idempotencyKey ? succeed(cached.result) : fail('idempotency_key_reused');
+
+    const subjectId = subjectIdByRequest.get(requestId);
+    let outcome: FulfilPrivacyDeletionResult['outcome'];
+    if (found.subjectKind === 'account') {
+      if (subjectId !== undefined && accountsWithActiveTrip.has(subjectId)) return fail('active_trip');
+      outcome = 'account_deleted';
+    } else if (found.subjectKind === 'driver_application') {
+      if (subjectId !== undefined && driverApplicationsLinkedToDriver.has(subjectId)) return fail('driver_already_linked');
+      outcome = 'application_deleted';
+    } else {
+      outcome = 'waitlist_deleted';
+    }
+
+    const result: FulfilPrivacyDeletionResult = { outcome };
+    deletionReplay.set(requestId, { idempotencyKey, result });
+    requests[index] = {
+      ...found,
+      events: [...found.events, { kind: 'deletion_executed', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(clock()).toISOString() }],
+    };
+    return succeed(result);
+  }
+
   return {
-    port: { queue, create, request, subjectLookup, linkSubject, sendIdentityCode, confirmIdentity, correctSubject, fulfilExport },
+    port: { queue, create, request, subjectLookup, linkSubject, sendIdentityCode, confirmIdentity, correctSubject, fulfilExport, fulfilDeletion },
     control: {
       failNext(code) {
         forcedFailure = code;

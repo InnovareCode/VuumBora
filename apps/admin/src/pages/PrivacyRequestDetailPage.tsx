@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Link2, Pencil, Send, ShieldCheck } from 'lucide-react';
+import { Link2, Pencil, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import { usePrivacyRequestDetail } from '../hooks/usePrivacyRequestDetail';
 import { useAuth } from '../context/AuthContext';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestState';
@@ -12,10 +12,12 @@ import { LinkSubjectDialog } from '../components/privacy/LinkSubjectDialog';
 import { VerifyIdentityDialog } from '../components/privacy/VerifyIdentityDialog';
 import { CorrectSubjectDialog } from '../components/privacy/CorrectSubjectDialog';
 import { SendExportDialog } from '../components/privacy/SendExportDialog';
+import { DeleteSubjectDialog } from '../components/privacy/DeleteSubjectDialog';
 import { CopyButton } from '../components/CopyButton';
 import {
   CONCRETE_SUBJECT_KINDS,
   PRIVACY_CORRECTION_FIELD_LABEL,
+  PRIVACY_DELETION_OUTCOME_LABEL,
   PRIVACY_IDENTITY_METHOD_LABEL,
   PRIVACY_IDENTITY_STATUS_LABEL,
   PRIVACY_REQUEST_STATUS_LABEL,
@@ -23,6 +25,7 @@ import {
   canExecutePrivacyRequest,
   type ConcretePrivacySubjectKind,
   type CorrectPrivacySubjectResult,
+  type FulfilPrivacyDeletionResult,
   type FulfilPrivacyExportResult,
   type PrivacyRequestEvent,
 } from '../api';
@@ -55,6 +58,8 @@ const EVENT_KIND_LABEL: Record<string, string> = {
   identity_verified: 'Identidade verificada',
   identity_failed: 'Verificação de identidade falhou',
   corrected: 'Dados do titular corrigidos',
+  exported: 'Pacote de dados enviado',
+  deletion_executed: 'Dado do titular eliminado',
 };
 
 function eventTitle(event: PrivacyRequestEvent): string {
@@ -81,7 +86,8 @@ function isConcreteSubject(subjectKind: string): boolean {
  * Fase L1: buscar/vincular o titular e verificar identidade (código por e-mail ou manual) já têm ação
  * aqui. Fase L3: corrigir nome/telefone da CONTA vinculada — só `dono` executa (`canExecutePrivacyRequest`),
  * mas o botão aparece (desabilitado, com o motivo certo) para `suporte` também, nunca escondido com uma
- * dica que minta sobre quem pode (PG-53). Exportar e excluir dado continuam L2/L4, sem botão nesta tela.
+ * dica que minta sobre quem pode (PG-53). Fase L4: eliminar o sujeito vinculado — IRREVERSÍVEL, mesma
+ * regra PG-53, só para pedido de ELIMINAÇÃO (`type === 'deletion'`).
  */
 export function PrivacyRequestDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -91,6 +97,7 @@ export function PrivacyRequestDetailPage() {
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [correctOpen, setCorrectOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   function afterExportSent(result: FulfilPrivacyExportResult) {
@@ -100,6 +107,12 @@ export function PrivacyRequestDetailPage() {
         ? `E-mail enviado com o pacote de dados. O link vale até ${formatDateTime(result.expiresAt)}.`
         : `O link foi criado, mas o e-mail não saiu — avise o titular por outro canal. Vale até ${formatDateTime(result.expiresAt)}.`,
     );
+    void reload();
+  }
+
+  function afterDeleted(result: FulfilPrivacyDeletionResult) {
+    setDeleteOpen(false);
+    setNotice(`${PRIVACY_DELETION_OUTCOME_LABEL[result.outcome]}.`);
     void reload();
   }
 
@@ -137,6 +150,17 @@ export function PrivacyRequestDetailPage() {
       ? 'Verifique a identidade do titular antes de enviar o pacote de dados.'
       : roleBlocked
         ? 'Só o dono envia o pacote de dados — quem administra a fila vê esta ação, mas não a executa.'
+        : null;
+
+  // Eliminar o sujeito vinculado (fase L4, IRREVERSÍVEL) só vale para pedido de ELIMINAÇÃO, mesma régua
+  // PG-53 das duas acima: vínculo + identidade verificada + papel `dono`.
+  const deletionDisabled = subjectNotLinked || identityNotVerified || roleBlocked;
+  const deletionHint = subjectNotLinked
+    ? 'Vincule o pedido a um titular antes de eliminar o dado.'
+    : identityNotVerified
+      ? 'Verifique a identidade do titular antes de eliminar o dado.'
+      : roleBlocked
+        ? 'Só o dono elimina o dado do titular — quem administra a fila vê esta ação, mas não a executa.'
         : null;
 
   return (
@@ -238,6 +262,23 @@ export function PrivacyRequestDetailPage() {
                         Enviar pacote de dados
                       </button>
                       {exportHint && <p className="mt-1.5 text-caption text-text-muted">{exportHint}</p>}
+                    </dd>
+                  </div>
+                ) : null}
+                {data.type === 'deletion' ? (
+                  <div>
+                    <dt className="text-caption font-semibold uppercase tracking-wide text-text-muted">Eliminar dado do titular</dt>
+                    <dd className="mt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDeleteOpen(true)}
+                        disabled={deletionDisabled}
+                        className="flex min-h-9 items-center gap-1.5 rounded-pill border border-danger/40 px-3.5 py-1.5 text-caption font-bold text-danger outline-none transition-colors hover:bg-danger-fill hover:text-white focus-visible:ring-2 focus-visible:ring-info disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-danger"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Eliminar dado do titular
+                      </button>
+                      {deletionHint && <p className="mt-1.5 text-caption text-text-muted">{deletionHint}</p>}
                     </dd>
                   </div>
                 ) : null}
@@ -350,6 +391,20 @@ export function PrivacyRequestDetailPage() {
           }}
           onConflict={() => void reload()}
           onClose={() => setExportOpen(false)}
+        />
+      ) : null}
+
+      {deleteOpen && data && isConcreteSubject(data.subjectKind) ? (
+        <DeleteSubjectDialog
+          requestId={data.id}
+          subjectKind={data.subjectKind as ConcretePrivacySubjectKind}
+          onDeleted={afterDeleted}
+          onForbidden={() => {
+            setDeleteOpen(false);
+            revokeAccess();
+          }}
+          onConflict={() => void reload()}
+          onClose={() => setDeleteOpen(false)}
         />
       ) : null}
     </Page>

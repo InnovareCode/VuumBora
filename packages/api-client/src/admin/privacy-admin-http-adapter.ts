@@ -2,8 +2,8 @@
  * Adaptador `http` de `AdminPrivacyPort` (L0+L1+L2+L3): `GET/POST /v1/admin/privacy/requests`,
  * `GET /v1/admin/privacy/requests/:id`, `POST /v1/admin/privacy/subject-lookup`,
  * `POST /v1/admin/privacy/requests/:id/subject`, `.../identity/{send-code,confirm}`,
- * `.../fulfil/correction` e `.../fulfil/export` (`apps/api/src/routes/admin-privacy-route.ts`). Mesmo
- * transporte de `platform-fee-admin-http-adapter.ts` (`./admin-http`).
+ * `.../fulfil/correction`, `.../fulfil/export` e `.../fulfil/deletion` (`apps/api/src/routes/
+ * admin-privacy-route.ts`). Mesmo transporte de `platform-fee-admin-http-adapter.ts` (`./admin-http`).
  */
 import type { CursorPage } from '../index';
 import { fieldsOfCatalog } from '../server-error';
@@ -17,6 +17,8 @@ import {
   type CorrectPrivacySubjectInput,
   type CorrectPrivacySubjectResult,
   type CreatePrivacyRequestInput,
+  type FulfilPrivacyDeletionInput,
+  type FulfilPrivacyDeletionResult,
   type FulfilPrivacyExportInput,
   type FulfilPrivacyExportResult,
   type LinkPrivacySubjectInput,
@@ -178,6 +180,13 @@ function parseFulfilExportResult(value: unknown): FulfilPrivacyExportResult | nu
   return { emailSent: value['emailSent'], expiresAt: value['expiresAt'] };
 }
 
+const DELETION_OUTCOMES: readonly string[] = ['account_deleted', 'application_deleted', 'waitlist_deleted'];
+
+function parseFulfilDeletionResult(value: unknown): FulfilPrivacyDeletionResult | null {
+  if (!isRecord(value) || !isOneOf(value['outcome'], DELETION_OUTCOMES)) return null;
+  return { outcome: value['outcome'] as FulfilPrivacyDeletionResult['outcome'] };
+}
+
 export function createHttpAdminPrivacy(options: PrivacyAdminHttpOptions): AdminPrivacyPort {
   const request = createAdminHttpRequester(options, 'createHttpAdminPrivacy');
   return {
@@ -253,6 +262,16 @@ export function createHttpAdminPrivacy(options: PrivacyAdminHttpOptions): AdminP
         headers: { 'Idempotency-Key': idempotencyKey },
         fields: FIELDS,
         parse: parseFulfilExportResult,
+      });
+    },
+    async fulfilDeletion(requestId: string, input: FulfilPrivacyDeletionInput, idempotencyKey: string) {
+      return request({
+        method: 'POST',
+        path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/fulfil/deletion`,
+        body: { stepUp: input.stepUp },
+        headers: { 'Idempotency-Key': idempotencyKey },
+        fields: FIELDS,
+        parse: parseFulfilDeletionResult,
       });
     },
   };
