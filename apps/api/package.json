@@ -20,6 +20,7 @@
     "driver-applications:export": "node scripts/export-driver-applications.mjs",
     "driver-applications:delete": "node scripts/delete-driver-application.mjs",
     "identity:retention": "node scripts/retention-identity.mjs",
+    "lgpd-queue:retention": "node scripts/retention-lgpd-queue.mjs",
     "documents:expiry": "node scripts/document-expiry.mjs",
     "risk:sweep": "node scripts/risk-sweep.mjs",
     "quotes:purge": "node scripts/purge-fare-quotes.mjs",
