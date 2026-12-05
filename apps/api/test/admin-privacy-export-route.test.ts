@@ -321,3 +321,51 @@ describe('200: gera o link e manda por e-mail — nunca devolve o token', () => 
     assert.equal(await tokenCount(requestId), tokensAfterFirst + 1, 'chave diferente cria outro token');
   });
 });
+
+/**
+ * Mesma janela do `fulfil/deletion` (achado do Órion na L4), e aqui ela pesa mais: o step-up roda fora de
+ * transação, e se outro admin re-vincular o pedido a OUTRO titular nesse meio-tempo, mandar o pacote assim
+ * mesmo entrega dado pessoal de alguém à pessoa errada. O gatilho é a conexão pedida DEPOIS da que conferiu
+ * o TOTP (`admin_totp`) — contar conexões não serve, porque a chamada de re-vínculo abre as suas.
+ */
+describe('troca de titular no meio da execução (TOCTOU)', () => {
+  test('o pedido re-vinculado a outro titular durante o step-up: recusa, nenhum token e nenhum e-mail', async () => {
+    const antigo = await createTestAccount();
+    const novo = await createTestAccount();
+    const requestId = await createVerifiedRequest('account', antigo.id);
+    const versao = (await owner.query<{ version: number }>(`SELECT version FROM privacy_requests WHERE id = $1`, [requestId])).rows[0]!.version;
+    const enviadosAntes = mailbox.sent.length;
+
+    const original = pool.connect.bind(pool);
+    let viuTotp = false;
+    let trocou = false;
+    (pool as unknown as { connect: typeof pool.connect }).connect = (async (...args: unknown[]) => {
+      if (args.length > 0) return (original as (...a: unknown[]) => unknown)(...args);
+      if (viuTotp && !trocou) {
+        trocou = true;
+        const relink = await post(dono, `/privacy/requests/${requestId}/subject`, { subjectKind: 'account', subjectId: novo.id, expectedVersion: versao });
+        assert.equal(relink.status, 200, JSON.stringify(relink.body));
+      }
+      const client = await (original as (...a: unknown[]) => Promise<{ query: (...q: unknown[]) => unknown }>)(...args);
+      const queryOriginal = client.query.bind(client);
+      client.query = ((...q: unknown[]) => {
+        const texto = typeof q[0] === 'string' ? q[0] : (q[0] as { text?: string } | undefined)?.text ?? '';
+        if (texto.includes('admin_totp')) viuTotp = true;
+        return queryOriginal(...q);
+      }) as typeof client.query;
+      return client;
+    }) as typeof pool.connect;
+
+    try {
+      const res = await post(dono, `/privacy/requests/${requestId}/fulfil/export`, { stepUp: await stepUp(dono) }, { 'idempotency-key': randomUUID() });
+      assert.ok(trocou, 'a troca de titular tem de ter acontecido no meio da chamada');
+      assert.equal(res.status, 409, JSON.stringify(res.body));
+    } finally {
+      (pool as unknown as { connect: typeof pool.connect }).connect = original;
+    }
+
+    assert.equal(mailbox.sent.length, enviadosAntes, 'nenhum pacote pode ter saído por e-mail');
+    const tokens = (await owner.query(`SELECT 1 FROM privacy_export_tokens WHERE request_id = $1`, [requestId])).rowCount;
+    assert.equal(tokens, 0, 'nenhum link de uso único pode ter nascido');
+  });
+});

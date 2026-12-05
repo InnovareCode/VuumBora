@@ -314,3 +314,62 @@ describe('200: elimina o sujeito vinculado, por tipo', () => {
     assert.equal(reused.body.error.code, 'idempotency_key_reused');
   });
 });
+
+/**
+ * Achado do Órion na revisão da L4: o step-up roda FORA de transação, entre a fase que confere as
+ * pré-condições e a que executa — e a primeira solta a trava da linha. Sem reconferir, a execução usava o
+ * sujeito capturado ANTES, e apagaria o titular antigo mesmo depois de outro admin re-vincular o pedido
+ * (`linkSubject` devolve a identidade a `pending`). A janela é real, mas curta demais para provar por
+ * corrida de verdade: aqui ela é aberta de propósito, no ponto EXATO — a troca acontece na conexão que o
+ * serviço pede DEPOIS da que conferiu o TOTP (`admin_totp`), ou seja, já com as pré-condições capturadas e
+ * a trava solta, pouco antes da transação que executa. Contar conexões não serve: a própria chamada de
+ * re-vínculo abre as suas, e o gatilho caía antes da hora (o teste passava sem a correção).
+ */
+describe('troca de titular no meio da execução (TOCTOU)', () => {
+  test('o pedido re-vinculado a outro titular durante o step-up: 409 request_conflict e NINGUÉM é apagado', async () => {
+    const antigo = await createTestAccount();
+    const novo = await createTestAccount();
+    const requestId = await createVerifiedRequest('account', antigo.id);
+    const versao = (await owner.query<{ version: number }>(`SELECT version FROM privacy_requests WHERE id = $1`, [requestId])).rows[0]!.version;
+
+    const original = pool.connect.bind(pool);
+    let viuTotp = false;
+    let trocou = false;
+    (pool as unknown as { connect: typeof pool.connect }).connect = (async (...args: unknown[]) => {
+      // `connect(cb)` (estilo callback) não devolve cliente: deixa passar sem embrulhar.
+      if (args.length > 0) return (original as (...a: unknown[]) => unknown)(...args);
+      if (viuTotp && !trocou) {
+        trocou = true;
+        const relink = await post(dono, `/privacy/requests/${requestId}/subject`, { subjectKind: 'account', subjectId: novo.id, expectedVersion: versao });
+        assert.equal(relink.status, 200, JSON.stringify(relink.body));
+      }
+      const client = (await (original as (...a: unknown[]) => Promise<{ query: (...q: unknown[]) => unknown }>)(...args));
+      const queryOriginal = client.query.bind(client);
+      client.query = ((...q: unknown[]) => {
+        const texto = typeof q[0] === 'string' ? q[0] : (q[0] as { text?: string } | undefined)?.text ?? '';
+        if (texto.includes('admin_totp')) viuTotp = true;
+        return queryOriginal(...q);
+      }) as typeof client.query;
+      return client;
+    }) as typeof pool.connect;
+
+    try {
+      const res = await post(dono, `/privacy/requests/${requestId}/fulfil/deletion`, { stepUp: await stepUp(dono) }, { 'idempotency-key': randomUUID() });
+      assert.ok(trocou, 'a troca de titular tem de ter acontecido no meio da chamada');
+      assert.equal(res.status, 409, JSON.stringify(res.body));
+      assert.ok(
+        ['request_conflict', 'identity_not_verified'].includes(res.body.error.code),
+        `recusa esperada por conflito de vínculo, veio: ${res.body.error.code}`,
+      );
+    } finally {
+      (pool as unknown as { connect: typeof pool.connect }).connect = original;
+    }
+
+    for (const conta of [antigo, novo]) {
+      const row = (await owner.query<{ status: string }>(`SELECT status FROM accounts WHERE id = $1`, [conta.id])).rows[0]!;
+      assert.equal(row.status, 'active', 'nenhuma das duas contas pode ter sido apagada');
+    }
+    const audit = (await owner.query(`SELECT 1 FROM admin_audit_log WHERE action = 'privacy_request.deletion_executed' AND target_id = $1`, [requestId])).rowCount;
+    assert.equal(audit, 0, 'nada de execução na auditoria');
+  });
+});

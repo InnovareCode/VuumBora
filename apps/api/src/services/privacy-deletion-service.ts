@@ -76,7 +76,7 @@ async function attempt<T>(pool: Pool, work: (client: PoolClient) => Promise<T>):
 export type FulfilDeletionOutcome =
   | { readonly kind: 'ok'; readonly outcome: deletionRepo.DeletionOutcome }
   | { readonly kind: 'step_up_failed'; readonly failure: StepUpFailure }
-  | { readonly kind: 'not_found' | 'request_closed' | 'subject_not_linked' | 'identity_not_verified' | 'active_trip' | 'driver_already_linked' | 'idempotency_key_reused' | 'unavailable' };
+  | { readonly kind: 'not_found' | 'request_closed' | 'subject_not_linked' | 'identity_not_verified' | 'active_trip' | 'driver_already_linked' | 'idempotency_key_reused' | 'request_conflict' | 'unavailable' };
 
 interface Prepared {
   readonly requestId: string;
@@ -123,6 +123,20 @@ export async function fulfilDeletion(
   if (gate.kind !== 'ok') return { kind: 'step_up_failed', failure: gate };
 
   return attempt<FulfilDeletionOutcome>(pool, async (client) => {
+    // O step-up acima roda FORA de transação, e a primeira soltou a trava da linha: entre uma e outra, outro
+    // admin pode ter re-vinculado o pedido a OUTRO sujeito (`linkSubject`, que devolve a identidade a
+    // `pending`) ou encerrado o pedido. Sem reconferir, esta execução apagaria o sujeito ANTIGO com a
+    // identidade de ninguém. Retravar aqui também serializa duas abas: a segunda só lê a auditoria depois que
+    // a primeira comitou, que é o que faz a garantia de execução única (LG3) valer de verdade.
+    const current = await repo.lockRequestById(client, requestId);
+    if (!current) throw new Abort({ kind: 'not_found' as const });
+    if (TERMINAL_STATUSES.includes(current.status)) throw new Abort({ kind: 'request_closed' as const });
+    if (current.identityStatus !== 'verified') throw new Abort({ kind: 'identity_not_verified' as const });
+    const currentSubjectId = current.subjectAccountId ?? current.subjectApplicationId ?? current.subjectWaitlistId;
+    if (current.subjectKind !== prepared.subjectKind || currentSubjectId !== prepared.subjectId) {
+      throw new Abort({ kind: 'request_conflict' as const });
+    }
+
     const last = await deletionRepo.lastDeletionAudit(client, requestId);
     if (last) throw new Abort(replayOrConflict(last, idempotencyKey));
 

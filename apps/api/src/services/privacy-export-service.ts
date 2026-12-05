@@ -73,7 +73,7 @@ async function attempt<T>(pool: Pool, work: (client: PoolClient) => Promise<T>):
 export type FulfilExportOutcome =
   | { readonly kind: 'ok'; readonly emailSent: boolean; readonly expiresAt: string }
   | { readonly kind: 'step_up_failed'; readonly failure: StepUpFailure }
-  | { readonly kind: 'not_found' | 'request_closed' | 'subject_not_linked' | 'identity_not_verified' | 'unavailable' };
+  | { readonly kind: 'not_found' | 'request_closed' | 'subject_not_linked' | 'identity_not_verified' | 'request_conflict' | 'unavailable' };
 
 interface Prepared {
   readonly requestId: string;
@@ -135,6 +135,18 @@ export async function fulfilExport(
   const expiresAtMs = Date.now() + EXPORT_TOKEN_TTL_DAYS * 86_400_000;
 
   const outcome = await attempt<{ readonly kind: 'ready'; readonly to: string; readonly fullName: string; readonly expiresAt: string } | FulfilExportOutcome>(pool, async (client) => {
+    // Mesma reconferência de `privacy-deletion-service.ts`, e aqui ela pesa mais: o step-up roda fora de
+    // transação, e se outro admin re-vinculou o pedido a OUTRO titular nesse meio-tempo, mandar o pacote
+    // assim mesmo é entregar dado pessoal de alguém à pessoa errada. Retravar também serializa duas abas.
+    const current = await repo.lockRequestById(client, requestId);
+    if (!current) throw new Abort({ kind: 'not_found' as const });
+    if (TERMINAL_STATUSES.includes(current.status)) throw new Abort({ kind: 'request_closed' as const });
+    if (current.identityStatus !== 'verified') throw new Abort({ kind: 'identity_not_verified' as const });
+    const currentSubjectId = current.subjectAccountId ?? current.subjectApplicationId ?? current.subjectWaitlistId;
+    if (current.subjectKind !== prepared.subjectKind || currentSubjectId !== prepared.subjectId) {
+      throw new Abort({ kind: 'request_conflict' as const });
+    }
+
     const last = await exportRepo.lastExportAudit(client, requestId);
     const replay = replayOf(last, idempotencyKey);
     if (replay) throw new Abort(replay);
