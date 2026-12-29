@@ -26,9 +26,12 @@ Consertado no caminho:
 **Também entregue em 05/12, e que a seção abaixo ainda lista como pendente:** L4 e L5 (o expurgo existe e
 nasce **desligado**, à espera dos prazos do advogado).
 
-**Falta para produção (ação do dono):** clicar em **Deploy** no Easypanel e aplicar as migrações pendentes
-com a credencial dona, porque `RUN_MIGRATIONS_ON_BOOT=false`. O servidor novo lê a coluna da `0057`: a
-migração vem **antes** do Deploy da API.
+**Publicado em produção em 29/12/2026, 12:05 (Natal):** API e painel no commit `1c6804b`, migração `0057`
+aplicada no boot, sem queda (`/healthz` 200 durante toda a troca), verificação pós-deploy com 11 OK, 0 falhas e
+os 2 avisos conhecidos dos textos legais. Cópia do banco feita e lida de volta antes.
+
+**Registro corrigido:** o item "papel restrito do banco" (F05c-2) constava como feito desde 27/11 e **não está
+concluído**. Volta para a F05c. Lição: estado de produção se confere em produção, não no diário.
 
 **Falta nas duas frentes:** **L6** (depende dos apps falarem com a API), **A4/A5** e o texto da resposta ao
 titular do art. 20 (advogado).

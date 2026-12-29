@@ -104,7 +104,7 @@ decisões comerciais e acesso a produção. A ordem é de quem destrava mais.
 | # | O quê | Quanto custa de você | Trava |
 |---|---|---|---|
 | F05c-1 | **Rotacionar os 4 segredos vazados** e a senha do Postgres | ~20 min no Easypanel | M2, e é exposição aberta hoje |
-| F05c-2 | ✅ **Papel restrito do banco ativo em produção** (`vuumbora_api`, `RUN_MIGRATIONS_ON_BOOT=false`; registro de 27/11 no `PROGRESSO.md`) | feito | M2. Reconferir com `conferir-papel-api.mjs` a cada migração com GRANT novo |
+| F05c-2 | **Papel restrito do banco: REABERTO em 29/12/2026.** Constava como feito em 27/11; a conferência em produção mostrou que falta concluir | ~15 min | M2, antes de abrir o cadastro |
 | F05c-3 | **Publicar os textos legais** em produção | ~5 min, depois do advogado | O cadastro responde 503 até isso |
 | F06 | **Conta Expo e primeiro build Android** | ~15 min | M2 (critério 8), teste de campo do M5, e toda prova em aparelho |
 | D-13b | **Contratar o bucket de objetos no Brasil** | fornecedor | Fecha o M3 |
