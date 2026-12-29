@@ -31,7 +31,10 @@ aplicada no boot, sem queda (`/healthz` 200 durante toda a troca), verificação
 os 2 avisos conhecidos dos textos legais. Cópia do banco feita e lida de volta antes.
 
 **Registro corrigido:** o item "papel restrito do banco" (F05c-2) constava como feito desde 27/11 e **não está
-concluído**. Volta para a F05c. Lição: estado de produção se confere em produção, não no diário.
+concluído**. Voltou para a F05c e foi
+**concluído de verdade em 29/12/2026, à tarde**: a API roda como `vuumbora_api`, conferida no contêiner novo
+(18 de 18, sem queda). Daqui em diante o Deploy **não aplica migração**: migração nova roda à parte, com a conta
+dona, antes do Deploy. Lição: estado de produção se confere em produção, não no diário.
 
 **Falta nas duas frentes:** **L6** (depende dos apps falarem com a API), **A4/A5** e o texto da resposta ao
 titular do art. 20 (advogado).

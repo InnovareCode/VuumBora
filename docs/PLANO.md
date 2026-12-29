@@ -104,7 +104,7 @@ decisões comerciais e acesso a produção. A ordem é de quem destrava mais.
 | # | O quê | Quanto custa de você | Trava |
 |---|---|---|---|
 | F05c-1 | **Rotacionar os 4 segredos vazados** e a senha do Postgres | ~20 min no Easypanel | M2, e é exposição aberta hoje |
-| F05c-2 | **Papel restrito do banco: REABERTO em 29/12/2026.** Constava como feito em 27/11; a conferência em produção mostrou que falta concluir | ~15 min | M2, antes de abrir o cadastro |
+| F05c-2 | **Papel restrito do banco: FEITO em 29/12/2026**, conferido no contêiner de produção (18 de 18). Migração nova passa a rodar à parte, com a conta dona, antes do Deploy | feito | M2, antes de abrir o cadastro |
 | F05c-3 | **Publicar os textos legais** em produção | ~5 min, depois do advogado | O cadastro responde 503 até isso |
 | F06 | **Conta Expo e primeiro build Android** | ~15 min | M2 (critério 8), teste de campo do M5, e toda prova em aparelho |
 | D-13b | **Contratar o bucket de objetos no Brasil** | fornecedor | Fecha o M3 |

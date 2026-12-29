@@ -633,7 +633,7 @@ opcionais mudam o alvo — o comentário no topo do próprio arquivo explica (`V
 - [ ] Admin de produção criado; login com 2FA funcionou
 - [ ] `ADMIN_ALLOWED_ORIGINS` e `ADMIN_TOTP_ENCRYPTION_KEY` preenchidas, sem barra final
 - [ ] `REQUIRE_SECRETS=true` no `vuumbora-backend`
-- [ ] **(29/12/2026: o papel restrito foi REABERTO, conferido em produção; migrações até a 0057.)** **Estado em 27/11/2026:** papel restrito `vuumbora_api` ativo e conferido (tudo OK), `RUN_MIGRATIONS_ON_BOOT=false`, migrações até a 0026 aplicadas, credencial dona guardada no gerenciador de senhas do dono. `AUTH_PEPPER` trocado; `AUTH_JWT_SECRET` provavelmente trocado (o gerador foi interrompido nele: conferir); **`ADMIN_TOTP_ENCRYPTION_KEY` ainda é o antigo, que passou pela conversa** — o dono adiou a troca ("estamos em desenvolvimento"). Trocar antes de abrir o cadastro, rodando de novo `tools/producao/gerar-segredos.ps1` e refazendo o 2FA (`reissue-2fa-enrollment.mjs --reset-2fa` com a credencial dona em `MIGRATION_DATABASE_URL`).
+- [ ] **(29/12/2026: papel restrito ativado e conferido no contêiner, 18 de 18; `RUN_MIGRATIONS_ON_BOOT=false`; migrações até a 0057. O registro de 27/11 a seguir estava errado nesse ponto.)** **Estado em 27/11/2026:** papel restrito `vuumbora_api` ativo e conferido (tudo OK), `RUN_MIGRATIONS_ON_BOOT=false`, migrações até a 0026 aplicadas, credencial dona guardada no gerenciador de senhas do dono. `AUTH_PEPPER` trocado; `AUTH_JWT_SECRET` provavelmente trocado (o gerador foi interrompido nele: conferir); **`ADMIN_TOTP_ENCRYPTION_KEY` ainda é o antigo, que passou pela conversa** — o dono adiou a troca ("estamos em desenvolvimento"). Trocar antes de abrir o cadastro, rodando de novo `tools/producao/gerar-segredos.ps1` e refazendo o 2FA (`reissue-2fa-enrollment.mjs --reset-2fa` com a credencial dona em `MIGRATION_DATABASE_URL`).
 - [ ] **Trocar os três segredos antes de abrir o cadastro** (`AUTH_PEPPER`, `AUTH_JWT_SECRET`,
       `ADMIN_TOTP_ENCRYPTION_KEY`). Os da primeira publicação, em 22/11/2026, foram gerados na conversa com a equipe
       porque o dono estava no celular, e ficaram no histórico. Gere os novos com
@@ -644,7 +644,7 @@ opcionais mudam o alvo — o comentário no topo do próprio arquivo explica (`V
       o que ele invalida é o código de e-mail PENDENTE (quem estiver no meio da verificação de cadastro ou da
       redefinição de senha precisa pedir um código novo) e a correlação dos hashes de IP já gravados na trilha de
       acesso com os de depois da troca (perde histórico de correlação, não é falha de segurança).
-- [ ] API no papel restrito `vuumbora_api` (antes de abrir o cadastro): `node scripts/ativar-papel-api.mjs`
+- [x] (29/12/2026) API no papel restrito `vuumbora_api` (antes de abrir o cadastro): `node scripts/ativar-papel-api.mjs`
       (credencial dona) seguido de `DATABASE_URL="<a URL impressa>" node scripts/conferir-papel-api.mjs` só mostra
       `OK` — `current_user` é `vuumbora_api`, `DELETE` em `admin_users`, `UPDATE` em `admin_audit_log` e qualquer DDL
       continuam recusados. (Desde a migração 0023 o papel PODE `INSERT`/`UPDATE` em `admin_users`, de propósito, para

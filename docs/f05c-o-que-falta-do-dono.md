@@ -14,7 +14,7 @@ lista é só o que falta e onde ir.
 | 5 | Configurar o SMTP do domínio e confirmar SPF/DKIM/DMARC | painel admin > Configurações > E-mail; conferir com `node tools/producao/verificar-dns-email.mjs vuumbora.com.br [seletor]` | ~20-30 min |
 | 6 | Revisar e aprovar os 3 textos jurídicos com o advogado (`docs/juridico/*`) — depois a equipe hospeda e publica | você + advogado | tempo do advogado + ~15 min seus |
 
-> **29/12/2026: o item 2 foi REABERTO.** A conferência em produção mostrou que ele não está concluído, ao contrário do que diz a nota abaixo.
+> **29/12/2026: o item 2 está FEITO**, conferido no contêiner de produção (18 de 18). A nota abaixo o dava como feito em 27/11, mas a conferência mostrou que não estava; foi concluído em 29/12.
 
 > ## ⚠️ Esta tabela estava DESATUALIZADA — conferido em 04/12/2026
 >
