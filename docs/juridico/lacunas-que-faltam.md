@@ -69,7 +69,7 @@ Regra da casa: as regras de taxa e repasse têm de ser publicadas antes de abrir
 - **Qual o prazo de guarda da candidatura, da lista de espera e da trilha de auditoria do painel?** Hoje não há prazo, e a trilha não pode ser apagada. Trava: tabela de retenção da privacidade.
 - **Posição do motorista fora da corrida: guardar ou não?** O código guarda o último ponto enquanto ele está disponível. O texto diz que não deve ser guardado, mas isso não foi decidido. Trava: 10.2 do motorista e 2.5 da privacidade.
 - **Prazo da trilha de posição da corrida.** O código guarda 90 dias (migração 0028). Confirmar se é esse o prazo que o dono aceita, e se a rotina que apaga está ativa. Trava: 10.2 do motorista e a tabela de retenção.
-- **Localização em segundo plano: vai existir?** Hoje não existe e não está decidido. Trava: nenhum texto pode prometer esse uso enquanto não houver decisão. Pergunta ao dono e ao advogado.
+- **Localização com o app minimizado: aprovar a redação.** Desde 29/12/2026 o app do motorista lê a posição enquanto ele está online, inclusive com o app minimizado no Android, com notificação fixa e sem a permissão "o tempo todo". Trava: 10.1 do motorista e 2.5 da privacidade. Pergunta ao dono e ao advogado.
 - **Prazo do registro de acesso (`access_log`): 90 dias ou 6 meses?** O código tem 90 dias. O plano previa 6 meses. Trava: tabela de retenção da privacidade.
 - **Prazo do IP em claro na trilha do painel e nos registros do site.** O dono decidiu manter em claro (21/11). O prazo não foi definido. Trava: 6.3, 6.4 e a tabela de retenção.
 

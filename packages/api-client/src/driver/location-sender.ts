@@ -47,6 +47,16 @@ export interface LocationSender {
   /** Liga o temporizador periódico (`flushIntervalMs`). Chamar de novo é inofensivo. */
   start(): void;
   stop(): void;
+  /**
+   * Apaga a fila (memória E disco) — SÓ ao sair da conta (rodada 2 do F06): sem isto, a trilha de GPS de
+   * uma conta ainda na fila (ex.: o envio falhou e ficou retido) seria mandada sob o TOKEN da PRÓXIMA conta
+   * que entrar no mesmo aparelho. Nunca usar para "ficar offline" normal — ali o certo é deixar a fila
+   * tentar entregar o que já capturou (`stop()` + `flushNow()`).
+   *
+   * Seguro com um `flushNow()` em voo (a resposta dele é ignorada, nem apaga pontos enfileirados depois) e com a
+   * leitura inicial do disco ainda em curso.
+   */
+  clear(): Promise<void>;
   /** Só para teste/diagnóstico — nunca usado para decidir o protocolo. */
   queueLength(): number;
 }
@@ -93,6 +103,8 @@ export function createLocationSender(options: LocationSenderOptions): LocationSe
   let loadPromise: Promise<void> | null = null;
   let flushPromise: Promise<void> | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
+  /** Muda a cada `clear()`: um envio em voo de antes não pode mexer na fila de depois. */
+  let generation = 0;
 
   function persist(): Promise<void> {
     const snapshot = JSON.stringify(queue);
@@ -137,6 +149,7 @@ export function createLocationSender(options: LocationSenderOptions): LocationSe
 
   async function flushOnce(): Promise<void> {
     await load();
+    const started = generation;
     while (queue.length > 0) {
       const batch = queue.slice(0, maxBatchSize);
       let result: Result<void>;
@@ -146,6 +159,7 @@ export function createLocationSender(options: LocationSenderOptions): LocationSe
         options.onFlushError?.(error);
         return; // falha de transporte inesperada: tenta de novo no próximo flush, sem consumir a fila
       }
+      if (started !== generation) return;
       if (result.ok) {
         queue = queue.slice(batch.length);
         await persist();
@@ -176,6 +190,15 @@ export function createLocationSender(options: LocationSenderOptions): LocationSe
     stop() {
       if (timer) clearInterval(timer);
       timer = null;
+    },
+    async clear() {
+      if (timer) clearInterval(timer);
+      timer = null;
+      generation += 1;
+      queue = [];
+      await load(); // leitura do disco ainda em curso traria a fila antiga de volta depois do apagar
+      queue = [];
+      await persist();
     },
     queueLength: () => queue.length,
   };

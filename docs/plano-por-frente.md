@@ -88,7 +88,7 @@ este documento os listava como inexistentes:
 | Início, origem e destino, categoria, confirmação | ✅ **com mapa real desde 03/12** | `index`, `destino`, `categoria`, `confirmacao` |
 | Corrida (buscando, a caminho, em andamento) | ✅ **com mapa real desde 03/12** | `corrida` |
 | Viagem concluída e avaliação | ✅ | `concluida` |
-| Histórico e detalhe/comprovante | 🟡 (o detalhe lê cache da lista) | `historico`, `historico-detalhe` |
+| Histórico e detalhe/comprovante | ✅ (o detalhe usa `GET /v1/trips/:id/receipt`) | `historico`, `historico-detalhe` |
 | Perfil, meus dados, configurações, privacidade e termos, sobre, excluir conta | ✅ | `perfil`, `perfil/dados`, `configuracoes`, `excluir-conta` |
 | Ajuda e segurança (SOS, compartilhar corrida) | ✅ | `ajuda` |
 | **Pagamento / carteira (P12)** | 🔴 **não existe** — nem ficha de tela tem | — |
@@ -113,7 +113,7 @@ restrição de domínio** (PM-07); e a **telemetria** do SDK, que no web não te
 ### Passageiro · Fase 3 — Pagamento (bloco 7) · 🧑 **D-03**
 
 - Tela de **meios de pagamento** (Pix e cartão, decisão D-03a) e o pagamento da corrida.
-- Comprovante com endpoint próprio: hoje o detalhe do histórico lê cache da lista.
+- ~~Comprovante com endpoint próprio~~ — ✅ feito (`GET /v1/trips/:id/receipt`, conferido em 29/12).
 
 ### Passageiro · Fase 4 — Prova em aparelho e polimento (bloco 5)
 
@@ -133,7 +133,7 @@ restrição de domínio** (PM-07); e a **telemetria** do SDK, que no web não te
 | Oferta de corrida em tela cheia | ✅ (contador preso ao servidor, com desvio de relógio corrigido) | `oferta` |
 | Corrida: a caminho, embarque com PIN, em andamento | ✅ **com mapa real desde 04/12** (`8e47c1a`); M08 e M06 seguem sem mapa por decisão de produto | `corrida` |
 | Corrida finalizada | ✅ | `finalizada` |
-| Histórico e detalhe | 🟡 **mock com selo** — não há rota de histórico do motorista no servidor (FT-05) | `historico`, `historico-detalhe` |
+| Histórico e detalhe | 🟡 **mock com selo**: as rotas `GET /v1/driver/trips` e `/:id` existem no servidor; falta ligar o app (conferido em 29/12) | `historico`, `historico-detalhe` |
 | Perfil, meus dados, suporte, excluir conta | ✅ **"Meus dados" lê o servidor desde 04/12** (`8e7db5b`) | `perfil`, `perfil/dados`, `suporte` |
 | **Ganhos (M11)** | 🔴 **não existe** — nem ficha de tela tem | — |
 
@@ -141,8 +141,8 @@ restrição de domínio** (PM-07); e a **telemetria** do SDK, que no web não te
 
 - ~~Tirar o dado falso~~ (03/12), ~~"Tempo online" no lugar de "Taxa de aceitação"~~ (D-17),
   ~~`GET /v1/auth/me` para "Meus dados"~~ (04/12, `8e7db5b`).
-- **Sobra uma desonestidade de tela:** o **histórico** do motorista ainda é mock com selo, porque
-  não existe rota de histórico no servidor (FT-05).
+- **Sobra uma desonestidade de tela:** o **histórico** do motorista ainda é mock com selo, e
+  falta ligar o app à rota que o servidor já tem (FT-05).
 
 ### Motorista · Fase 2 — Mapa real e navegação (bloco 3) · 🟡 **mapa feito, navegação não**
 

@@ -3,6 +3,7 @@ import { ConsentChecking } from '../../src/components/legal/ConsentChecking';
 import { ConsentReacceptScreen } from '../../src/components/legal/ConsentReacceptScreen';
 import { useConsentGate } from '../../src/legal/useConsentGate';
 import { stackScreenOptions } from '../../src/navigation/stackScreenOptions';
+import { useOfferNotifications } from '../../src/ride/useOfferNotifications';
 
 /**
  * Rotas do produto: só montadas com sessão (ver `Stack.Protected` em `app/_layout.tsx`). A Home é o `index`.
@@ -16,6 +17,9 @@ export const unstable_settings = { anchor: 'index' };
 
 export default function AppLayout() {
   const { gate, clear } = useConsentGate();
+  // Só liga a navegação automática com o `Stack` de fato montado (nunca durante o reaceite/checagem,
+  // onde `/oferta` nem existe no navegador ainda).
+  useOfferNotifications(gate.status === 'clear');
 
   if (gate.status === 'checking') return <ConsentChecking />;
   if (gate.status === 'reaccept') return <ConsentReacceptScreen pending={gate.pending} onDone={clear} />;

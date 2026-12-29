@@ -78,6 +78,25 @@ const config: ExpoConfig = {
         microphonePermission: false,
       },
     ],
+    // Posição do motorista (F06, docs/plano-m5.md §5): só "durante o uso" — NUNCA "sempre"/em segundo
+    // plano (decisão jurídica em aberto, ver src/location/driverLocationPort.ts). No Android, a captura
+    // contínua roda como serviço de PRIMEIRO PLANO com notificação fixa ("Você está online"):
+    // confirmado lendo o código nativo do pacote (node_modules/expo-location/android/.../LocationModule.kt,
+    // `startLocationUpdatesAsync`) que esse modo NÃO exige `ACCESS_BACKGROUND_LOCATION` — só
+    // `FOREGROUND_SERVICE`/`FOREGROUND_SERVICE_LOCATION` (`isAndroidForegroundServiceEnabled`, abaixo).
+    // `isAndroidBackgroundLocationEnabled` fica de fora de propósito: adicioná-lo pediria a permissão
+    // "o tempo todo" ao sistema, que este app nunca usa.
+    [
+      'expo-location',
+      {
+        locationWhenInUsePermission:
+          'O VuumBora Motorista usa sua localização para te mostrar no mapa, calcular a chegada até o embarque e o destino, e te manter visível para os passageiros enquanto você está online.',
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
+        motionUsagePermission: false,
+        isAndroidForegroundServiceEnabled: true,
+      },
+    ],
   ],
   experiments: { typedRoutes: true },
   // Alvo web habilitado só para preview/screenshot em desenvolvimento (pedido do dono) — entrega continua Android/iOS.

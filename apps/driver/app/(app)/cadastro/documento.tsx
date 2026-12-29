@@ -229,7 +229,7 @@ function DocumentUploadView({ typeCode }: { readonly typeCode: string }) {
     const client = getOnboardingClient();
     if (!client) return;
     devFired.current = true;
-    client.control.failNextUpload('network');
+    client.control?.failNextUpload('network');
     void send(DEV_FILE);
   }, [devSend, view.status, canSend, send]);
 

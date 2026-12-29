@@ -166,9 +166,10 @@ conduta. [A DEFINIR PELO DONO: canal, prazo e efeito da denúncia.]
 ## 10. Localização
 
 10.1. Para receber corridas e mostrar sua posição ao passageiro, o app usa a
-localização do aparelho. [REVISAR COM O ADVOGADO: o uso da localização **em
-segundo plano**, com o app fechado, ainda não está decidido e não existe no
-produto. Enquanto não houver decisão, o texto não pode prometer esse uso.]
+localização do aparelho enquanto você está **online**. No Android, isso continua com
+o app minimizado ou a tela apagada, com uma notificação fixa visível, e para quando
+você fica offline ou sai da conta. [REVISAR COM O ADVOGADO: redação e base legal
+deste uso. O app não pede a permissão de localização "o tempo todo".]
 
 10.2. [A DEFINIR PELO DONO e REVISAR COM O ADVOGADO: como a posição é guardada. A
 posição fora de corrida não deve ser guardada no histórico. Hoje o código guarda a

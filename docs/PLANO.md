@@ -30,7 +30,7 @@ Legenda: ✅ fechado · 🟡 código pronto, marco não fecha · 🔴 não come�
 | Marco | Estado | O que de fato está pronto, e a prova | O que falta para FECHAR |
 |---|---|---|---|
 | **M1** Backend e apps em teste | ✅ | Veredito em `veredito-iris-s1-passada-5.md` | — |
-| **M2** Publicação fechada | 🟡🧑 | API no ar desde 22–23/11; `tools/producao/verificar-pos-deploy.mjs` deu 11 OK / 0 falhas; painel admin com 2FA em produção; SPF e DMARC publicados; **SMTP configurado pelo dono em 03/12** | **Papel restrito do banco NÃO está ativo** — provado em 03/12: as migrações rodaram no boot, e `vuumbora_api` não tem DDL, logo a API conecta como dono do banco. **DKIM não verificável** de fora (23 seletores comuns sondados, nenhum responde). **Textos legais dão 503** nos dois públicos, então o cadastro está fechado por desenho. **Falta um Android real** fazendo cadastro → código → login → app reaberto (depende do build, F06) |
+| **M2** Publicação fechada | 🟡🧑 | API no ar desde 22–23/11; `tools/producao/verificar-pos-deploy.mjs` deu 11 OK / 0 falhas; painel admin com 2FA em produção; SPF e DMARC publicados; **SMTP configurado pelo dono em 03/12** | **Papel restrito do banco ativo desde 29/12**, conferido no contêiner. **DKIM não verificável** de fora (23 seletores comuns sondados, nenhum responde). **Textos legais dão 503** nos dois públicos, então o cadastro está fechado por desenho. **Falta um Android real** fazendo cadastro → código → login → app reaberto (depende do build, F06) |
 | **M3** Cadastro do motorista e documentos | 🟡🧑 | Código na main e aprovado: candidaturas com aprovar/recusar, gestão de usuários e papéis, porta de armazenamento com adaptador local provado, URL que expira, auditoria de visualização | **Bucket real no Brasil** (D-13 escolhida, fornecedor não contratado). **Decisão 9** (quem analisa documento, prazo, motivos de recusa). **Lista de documentos da STTU** (ação sua, não escolha). Para **abrir ao público**: decisão 7 publicada + DN-05 |
 | **M4** Geografia, categorias e preço | 🟡 | Cotação assinada com validade, tarifa versionada, categorias, simulador de tarifa em `tools/simulador-tarifa/` | **`POST /fare-tables` (K0) não existe no servidor** — conferido por busca em 03/12. **86 de 100 endereços de Natal** resolvem, abaixo dos 90% pedidos (plano alternativo em `area-de-servico-natal.md` §5). **PostGIS não está na imagem do banco**. Os **números da tarifa** são a decisão 7 |
 | **M5** Núcleo da corrida | 🟡🧑 | **A corrida vai do início ao fim**, fechado em 03/12: aceitar → chegar → iniciar com PIN real → concluir, contra API real, com `state_seq` subindo +2 no aceite. Avaliação, favorito, SOS dos dois lados, link de corrida compartilhada, operação ao vivo no painel. Carga: **zero atribuição dupla, APROVADO** com prova por mutação (`veredito-iris-m5-carga.md`) | **Quatro critérios do marco nunca foram medidos**: oferta em p95 < 2 s, recuperação de queda de rede de 30 s, custo do favorito que recusa, e Motorista mulher sem elegível não vazar para outro. E **10 corridas em ruas de Natal**, que precisam do build Android (F06) |
@@ -106,7 +106,7 @@ decisões comerciais e acesso a produção. A ordem é de quem destrava mais.
 | F05c-1 | **Rotacionar os 4 segredos vazados** e a senha do Postgres | ~20 min no Easypanel | M2, e é exposição aberta hoje |
 | F05c-2 | **Papel restrito do banco: FEITO em 29/12/2026**, conferido no contêiner de produção (18 de 18). Migração nova passa a rodar à parte, com a conta dona, antes do Deploy | feito | M2, antes de abrir o cadastro |
 | F05c-3 | **Publicar os textos legais** em produção | ~5 min, depois do advogado | O cadastro responde 503 até isso |
-| F06 | **Conta Expo e primeiro build Android** | ~15 min | M2 (critério 8), teste de campo do M5, e toda prova em aparelho |
+| F06 | **Teste em aparelho Android.** A conta Expo existe e os dois primeiros APKs saíram verdes em 01/12; falta instalar e provar num telefone | ~15 min + aparelho | Teste de campo do M5 e toda prova em aparelho |
 | D-13b | **Contratar o bucket de objetos no Brasil** | fornecedor | Fecha o M3 |
 | STTU | **Procurar a STTU** pela lista de documentos exigidos em Natal | uma visita | Abrir o cadastro |
 | 17a | **Conta de empresa no Google Play** | cadastro | M8 |
@@ -196,13 +196,13 @@ o que ela **não** mediu.
 | Qualquer coisa em aparelho real | **Nenhuma prova em Android ou iPhone.** Tudo foi provado em emulador, teste automatizado e API real — nunca num telefone. Depende do F06 |
 | DKIM do domínio | Não verificável de fora; 23 seletores comuns sondados, nenhum responde |
 | Retenção de dados | `trips:anonymize-addresses` e `quotes:purge` existem como script e **nada os executa** — o Easypanel não dispara nada sozinho |
-| Adaptador HTTP de `AdminTripPort` | Não existe, só mock |
-| Rota de conceder categoria | Não existe no servidor (adiada de propósito) |
-| E-mail de aviso do SOS (D-15) | Pendente |
 | `metro.config.js` do app do motorista | Sem dono em nenhuma zona; o ramo mock entra no bundle de release — inalcançável em execução, por desenho, conferido |
 | As 2 rotas de dívida do portão | `GET /v1/admin/driver-applications/summary` e `.../:id` continuam sem teste de integração; o portão impede a lista crescer, não conserta estas |
 | O limite do portão de rota | Prova que a rota foi alcançada por HTTP real, **não** que o estado anterior veio pela porta da frente |
-| **Dado falso na tela do motorista** | `apps/driver/app/(app)/index.tsx:108-111` mostra `São Paulo - SP`, `R$ 247,90`, `12`, `4,95` e `92%` **fixos no código, fora do modo simulado**. Tem de sair antes de qualquer pessoa de fora ver o app |
+| **Motorista online no app real** | ✅ código pronto em 29/12: GPS real, envio de posição e oferta que abre sozinha, provados pela tela web com servidor real. **Falta provar em Android** (tela apagada, notificação fixa, bateria) |
+| **Corrida do motorista no servidor** | "Finalizar" e "Cancelar" só mudam a tela, e os endereços são de exemplo. É a próxima frente |
+| **Trabalhador em produção** | O serviço que despacha as corridas (`apps/api/Dockerfile.worker`) só existe na homologação |
+| **Backup automático** | `scripts/backup/` está escrito; o serviço `vuumbora-backup` não existe em produção |
 | Uma chave só cifra tudo | Sem versão de chave nem rotação. De pé em homologação (falha fechada); precisa de rotação antes de abrir ao público |
 
 ---

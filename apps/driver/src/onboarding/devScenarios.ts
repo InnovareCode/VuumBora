@@ -10,7 +10,7 @@
  */
 import type { MockDriverOnboarding } from '@vuumbora/api-client/driver';
 import { natalCalendarDate } from '@vuumbora/domain/driver';
-import { resetOnboardingClient } from './onboardingClient';
+import { resetMockOnboardingClient } from './onboardingClient';
 
 export const DEV_SCENARIOS = [
   'sem-candidatura',
@@ -95,7 +95,7 @@ function approve(client: MockDriverOnboarding, document: { readonly id: string; 
  */
 export async function applyDevScenario(scenario: Exclude<DevScenario, 'carregando'>): Promise<void> {
   // Envio instantâneo nos cenários: só montam estado. O progresso de verdade (passos de 250 ms) fica para o fluxo normal.
-  const client = resetOnboardingClient({
+  const client = resetMockOnboardingClient({
     uploadStepDelayMs: 0,
     ...(scenario === 'sem-candidatura' ? { application: 'none' as const } : {}),
   });

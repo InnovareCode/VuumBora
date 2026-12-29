@@ -109,7 +109,7 @@ foto de perfil, antes da publicação.]
 | CNH, CRLV, certidão de antecedentes, comprovante de INSS, seguro | verificação exigida por lei | **não coletado hoje**. Só após aprovação, em etapa própria | obrigação legal, execução de contrato [REVISAR COM O ADVOGADO] |
 | Endereço residencial, bairro, CEP | contrato e cadastro real | **não coletado hoje** | execução de contrato |
 | Posição durante a disponibilidade e a corrida | despacho e segurança | trilha da corrida guardada por 90 dias (migração 0028). Fora da corrida, fica só o último ponto recebido enquanto o motorista está disponível (`driver_presence`). [A DEFINIR PELO DONO: manter ou não o último ponto fora da corrida] | execução de contrato, legítimo interesse [REVISAR] |
-| Localização em segundo plano | receber corridas com o app fechado | **não existe no produto e não está decidido** | [REVISAR COM O ADVOGADO antes de qualquer uso] |
+| Localização com o app minimizado ou a tela apagada (Android) | receber corridas e seguir a corrida enquanto está online | só enquanto o motorista está **online**, com notificação fixa; para ao ficar offline ou sair da conta. O app não pede a permissão "o tempo todo" e não lê a posição com o motorista offline | [REVISAR COM O ADVOGADO antes de publicar] |
 | Dados de pagamento e repasse | pagar o motorista | Pix e cartão: divisão automática (split); [A DEFINIR PELO DONO: provedor] | execução de contrato, obrigação legal |
 
 ### 2.6. Equipe interna (painel administrativo)

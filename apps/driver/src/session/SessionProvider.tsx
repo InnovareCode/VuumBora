@@ -13,7 +13,13 @@ import type { SessionState } from '@vuumbora/api-client/identity';
 import { identity } from '../identity/identityClient';
 import { useAuthFlowStore } from '../identity/authFlowStore';
 import { resetOnboarding } from '../onboarding/onboardingStore';
-import { driverRide } from '../ride/driverRideClient';
+import {
+  bestEffortGoOfflineBeforeSignOut,
+  driverRide,
+  reconcileDriverOnlineState,
+  resetDriverRideOnSignOut,
+  stopDriverLocationTracking,
+} from '../ride/driverRideClient';
 
 /**
  * Sessão do motorista = a sessão do cliente de identidade (`identity.session`, `@vuumbora/api-client`): quem tem o
@@ -90,12 +96,23 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     if (status === 'signedIn') {
       setServerUnconfirmed(false);
       useAuthFlowStore.getState().clearAll();
+      void reconcileDriverOnlineState(); // F06: corrida em andamento religa a captura; sem corrida, alinha para offline
     }
-    // Saiu: o cadastro lido para a conta anterior não pode aparecer para a próxima.
-    if (status === 'signedOut') resetOnboarding();
+    // Saiu: o cadastro lido para a conta anterior não pode aparecer para a próxima, a captura de posição
+    // (F06) para — "sair da conta e sessão encerrada param a captura" cobre logout E expiração — e a fila
+    // de posição ainda não enviada é APAGADA (rodada 2, achado 5): sem isto, a próxima conta a entrar neste
+    // aparelho mandaria, sob o próprio token, o rastro de GPS de quem saiu.
+    if (status === 'signedOut') {
+      resetOnboarding();
+      stopDriverLocationTracking();
+      resetDriverRideOnSignOut();
+    }
   }, [status]);
 
   const signOut = useCallback(async () => {
+    // Melhor esforço, prazo curto (rodada 2, achado 5): avisa o servidor que saiu do ar ANTES do logout de
+    // verdade — nunca deixa o despacho achando o motorista disponível depois que a conta já saiu daqui.
+    await bestEffortGoOfflineBeforeSignOut();
     try {
       const result = await identity.logout();
       setServerUnconfirmed(result.ok ? !result.data.serverRevoked : true);

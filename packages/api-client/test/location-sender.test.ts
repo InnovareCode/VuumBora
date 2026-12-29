@@ -154,3 +154,112 @@ describe('createLocationSender: start()/stop()', () => {
     assert.equal(sent.batches.length, countAtStop, 'depois do stop(), nada mais é mandado');
   });
 });
+
+describe('createLocationSender: clear() (sair da conta, rodada 2 do F06)', () => {
+  test('clear() esvazia a fila em memória E no disco — um sender novo sobre o MESMO armazenamento não acha nada', async () => {
+    const storage = createMemorySessionStorage();
+    const sent = fakeSend(() => NETWORK_DOWN); // nunca entrega — fica retido, como se a rede tivesse caído
+    const sender = createLocationSender({ send: sent.send, storage });
+    sender.enqueue(fix('2026-12-01T10:00:00-03:00'));
+    await sender.flushNow();
+    assert.equal(sender.queueLength(), 1, 'ficou retido (falha de rede) antes do clear()');
+
+    await sender.clear();
+    assert.equal(sender.queueLength(), 0);
+
+    // "entrou outra conta no mesmo aparelho": um sender NOVO sobre o MESMO storage não deve herdar o rastro.
+    const nextAccountSend = fakeSend(() => OK);
+    const nextAccount = createLocationSender({ send: nextAccountSend.send, storage });
+    nextAccount.enqueue(fix('2026-12-01T11:00:00-03:00'));
+    await nextAccount.flushNow();
+    assert.deepEqual(
+      nextAccountSend.batches[0]!.map((f) => f.at),
+      ['2026-12-01T11:00:00-03:00'],
+      'só o fix da conta nova — nada da conta anterior sobrou no disco',
+    );
+  });
+
+  test('clear() desliga o temporizador — nada mandado depois, mesmo que start() tenha sido chamado antes', async () => {
+    const storage = createMemorySessionStorage();
+    const sent = fakeSend(() => OK);
+    const sender = createLocationSender({ send: sent.send, storage, flushIntervalMs: 15 });
+    sender.enqueue(fix('2026-12-01T10:00:00-03:00'));
+    sender.start();
+    await waitFor(() => sent.batches.length >= 1, 'o temporizador mandou sozinho');
+    await sender.clear();
+    const countAtClear = sent.batches.length;
+    await sleep(60);
+    assert.equal(sent.batches.length, countAtClear, 'depois do clear(), o temporizador não manda mais nada');
+  });
+
+  test('flush em voo não ressuscita o que clear() acabou de apagar (envio lento termina DEPOIS do clear())', async () => {
+    const storage = createMemorySessionStorage();
+    const release: { fn: (() => void) | null } = { fn: null };
+    const sent = fakeSend(() => OK);
+    const sender = createLocationSender({
+      send: async (fixes) => {
+        await new Promise<void>((resolve) => {
+          release.fn = resolve;
+        });
+        return sent.send(fixes);
+      },
+      storage,
+    });
+    sender.enqueue(fix('2026-12-01T10:00:00-03:00'));
+    const flush = sender.flushNow(); // trava em `release.fn`, com o fix já capturado no lote em voo
+
+    await sender.clear(); // "saiu da conta" enquanto o envio ainda está pendurado
+    assert.equal(sender.queueLength(), 0);
+
+    release.fn?.(); // destrava o envio em voo — ele ainda vai terminar com sucesso
+    await flush;
+
+    assert.equal(sender.queueLength(), 0, 'continua vazia: o envio em voo só REMOVE da fila atual, nunca a repõe');
+    const storedRaw = await storage.getItem('vuumbora.driver.location_queue');
+    assert.deepEqual(storedRaw ? JSON.parse(storedRaw) : null, [], 'o disco também não voltou a ter o fix antigo');
+  });
+
+  test('ponto da conta NOVA enfileirado com o envio da antiga em voo não é descartado', async () => {
+    const release: { fn: (() => void) | null } = { fn: null };
+    const sent = fakeSend(() => OK);
+    let first = true;
+    const sender = createLocationSender({
+      send: async (fixes) => {
+        if (first) {
+          first = false;
+          await new Promise<void>((resolve) => {
+            release.fn = resolve;
+          });
+        }
+        return sent.send(fixes);
+      },
+      storage: createMemorySessionStorage(),
+    });
+    sender.enqueue(fix('2026-12-01T10:00:00-03:00'));
+    const flush = sender.flushNow();
+    await waitFor(() => release.fn !== null, 'o envio da conta antiga está em voo');
+    await sender.clear();
+    sender.enqueue(fix('2026-12-01T11:00:00-03:00'));
+    release.fn?.();
+    await flush;
+    assert.equal(sender.queueLength(), 1, 'o ponto da conta nova continua na fila');
+  });
+
+  test('clear() com a leitura do disco ainda em curso não deixa a fila antiga voltar', async () => {
+    const storage = createMemorySessionStorage();
+    await storage.setItem('vuumbora.driver.location_queue', JSON.stringify([fix('2026-12-01T10:00:00-03:00')]));
+    const slow = {
+      ...storage,
+      getItem: async (key: string) => {
+        const value = await storage.getItem(key);
+        await sleep(20);
+        return value;
+      },
+    };
+    const sender = createLocationSender({ send: fakeSend(() => NETWORK_DOWN).send, storage: slow });
+    const flush = sender.flushNow(); // começa a ler o disco
+    await sender.clear();
+    await flush;
+    assert.equal(sender.queueLength(), 0);
+  });
+});

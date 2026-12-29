@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { AppShell, BottomTabBar, MockBadge, NetworkBanner, theme } from '@vuumbora/ui';
+import { useEffect, useState } from 'react';
+import { Linking, StyleSheet, View } from 'react-native';
+import { AppShell, BottomTabBar, InlineAlert, MockBadge, NetworkBanner, SecondaryButton, theme } from '@vuumbora/ui';
 import { buildDriverTabs } from '../../src/navigation/driverTabs';
 import { DriverHeader } from '../../src/components/home/DriverHeader';
 import { OnlineToggle } from '../../src/components/home/OnlineToggle';
+import { onlineToggleErrorMessage, type OnlineToggleErrorInfo } from '../../src/components/home/onlineToggleError';
 import { DriverMapPreview } from '../../src/components/home/DriverMapPreview';
 import { DailySummarySection } from '../../src/components/home/DailySummarySection';
 import { formatOnlineDuration, useOnlineDurationSeconds } from '../../src/components/home/useOnlineDuration';
@@ -12,7 +13,8 @@ import { useOnboarding } from '../../src/onboarding/useOnboarding';
 import { useSummaryAction } from '../../src/onboarding/useSummaryAction';
 import { canGoOnline, loadErrorSummary, notStartedSummary, summarizeVerification } from '../../src/onboarding/verificationModel';
 import { useSession } from '../../src/session/SessionProvider';
-import { setDriverAvailability } from '../../src/ride/driverRideClient';
+import { onDriverTrackingFailure, setDriverAvailability } from '../../src/ride/driverRideClient';
+import { useDriverOnlineStatus } from '../../src/ride/driverOnlineStore';
 
 /**
  * M05 — Painel do motorista (Home), com o cartão de status do cadastro (M04) da fatia D6.
@@ -26,9 +28,10 @@ import { setDriverAvailability } from '../../src/ride/driverRideClient';
  * Isto resolve o Q5 (`docs/veredito-iris-s1-passada-5.md`): a Home não afirma mais "o cadastro só abre depois..." ao
  * lado de um "Online" ou de um "Cadastro em análise" fixos — cada frase só aparece no estado em que é verdade.
  *
- * Ainda de DEMONSTRAÇÃO: nome e notificações do cabeçalho (a regra de quem PODE ficar online é real —
- * `canGoOnline`, a mesma do servidor —, mas a troca de estado continua simulada: `PUT /v1/driver/availability`
- * pede a posição, que é do M5).
+ * Ainda de DEMONSTRAÇÃO: só nome e notificações do cabeçalho — a regra de quem PODE ficar online é real
+ * (`canGoOnline`, a mesma do servidor) e, em http, `PUT /v1/driver/availability` (F06) manda a posição
+ * REAL do GPS (`driverLocationPort`, `../src/location/`); falha (permissão, GPS desligado, sem sinal,
+ * recusa do servidor) vira aviso com ação na tela (`onlineToggleError.ts`), nunca `console.warn`.
  *
  * Corrigido em 03/12/2026 (dado falso fora do modo simulado + lacuna 7/D-17,
  * `docs/padrao-premium-telas.md:637`): a grade de métricas tinha "São Paulo - SP", "R$ 247,90", "12", "4,95"
@@ -36,36 +39,58 @@ import { setDriverAvailability } from '../../src/ride/driverRideClient';
  * mas não existe endpoint de ganhos (M11), corridas ou avaliação, então inventar um número (mesmo com selo)
  * não é honesto. Ganhos/corridas/avaliação agora são `PLACEHOLDER` ('—') até existir API real; "Taxa de
  * aceitação" virou "Tempo online hoje" (D-17), medido de verdade no dispositivo (`useOnlineDurationSeconds`);
- * a cidade do mapa ilustrativo só aparece com dado real (ainda não há `locationPort` no app de motorista) —
- * sem ele, o chip de cidade some, em vez de uma cidade inventada.
+ * a cidade do mapa ilustrativo segue sem aparecer (ninguém chama `geoPort.reverse` com o ponto do GPS
+ * ainda — `driverLocationPort`, F06, só manda o ponto para o despacho) — sem ela, o chip de cidade
+ * continua ausente, em vez de uma cidade inventada.
  */
 export default function DriverHomeScreen() {
   const { mode: sessionMode } = useSession();
   const { view } = useOnboarding();
   const summaryAction = useSummaryAction();
-  const [online, setOnline] = useState(false);
+  // Compartilhado (rodada 2 do F06): sobrevive a remontar esta tela/reabrir o app (`driverOnlineStore.ts`,
+  // reconciliado com o servidor por `driverRideClient.ts`) — nunca mais um `useState` que nasce `false`
+  // toda vez, mesmo com o servidor ainda dizendo que o motorista está online.
+  const onlineStatus = useDriverOnlineStatus();
   const [togglingOnline, setTogglingOnline] = useState(false);
+  const [toggleError, setToggleError] = useState<OnlineToggleErrorInfo | null>(null);
+  const [toggleErrorAttempt, setToggleErrorAttempt] = useState(0);
+  /** O que se tentava (ligar/desligar) quando falhou — "Tentar de novo" repete a MESMA intenção. */
+  const [lastToggleIntent, setLastToggleIntent] = useState(false);
 
   const mayGoOnline = view.status === 'ready' && canGoOnline(view.verification);
-  const isOnline = mayGoOnline && online;
+  const isOnline = mayGoOnline && onlineStatus === 'online';
   const onlineSeconds = useOnlineDurationSeconds(isOnline);
 
-  // C10: `PUT /v1/driver/availability` real do mock (`driverRideClient`) — a chave e o CTA não mudam
+  // A captura pode falhar SOZINHA, no meio de uma corrida (rodada 2, achado 2) — fora do clique do botão.
+  // `driverRideClient` já desliga tudo no servidor; aqui só mostra o aviso, do mesmo jeito que o clique.
+  useEffect(() => {
+    return onDriverTrackingFailure((reason) => {
+      setToggleError(onlineToggleErrorMessage({ kind: 'unavailable', retryable: true, code: reason }));
+      setToggleErrorAttempt((count) => count + 1);
+      setLastToggleIntent(true);
+    });
+  }, []);
+
+  // C10/F06: `PUT /v1/driver/availability` real (`driverRideClient`) — a chave e o CTA não mudam
   // otimisticamente (MOTORISTA.md): só comitam o novo estado depois da confirmação (aqui, síncrona
-  // o bastante para precisar do `setTimeout` continuar simulando a latência de rede).
+  // o bastante para precisar do `setTimeout` continuar simulando a latência de rede). `driverRideClient`
+  // já atualiza o estado compartilhado (`driverOnlineStore`) sozinho — esta tela só reage ao erro.
   function handleToggleOnline(next: boolean) {
     if (togglingOnline) return;
     setTogglingOnline(true);
+    setToggleError(null);
+    setLastToggleIntent(next);
     setTimeout(() => {
       void setDriverAvailability(next).then((result) => {
         setTogglingOnline(false);
         if (result.ok) {
-          setOnline(next);
+          setToggleError(null);
         } else {
-          // A Home só mostra este cartão quando `mayGoOnline` já é verdade (mesma regra do servidor),
-          // então um conflito aqui seria o estado ter mudado por fora — não comita, fica como estava.
-          // eslint-disable-next-line no-console -- não há tela de erro própria para este caso raro.
-          console.warn('[driver] setAvailability recusado', result.error);
+          // Permissão negada, GPS desligado, sem sinal ou recusa do servidor (ex.: o estado mudou por
+          // fora) viram aviso com ação na tela — nunca mais só `console.warn` (achado real: a pessoa
+          // tocava "Ficar online" e nada parecia acontecer).
+          setToggleError(onlineToggleErrorMessage(result.error));
+          setToggleErrorAttempt((count) => count + 1);
         }
       });
     }, 600);
@@ -115,6 +140,15 @@ export default function DriverHomeScreen() {
           <MockBadge label="acesso simulado, sem autenticação real" testID="simulated-access-badge" />
         ) : null}
         {renderStatus()}
+        {mayGoOnline && toggleError ? (
+          <InlineAlert key={toggleErrorAttempt} tone="warning" message={toggleError.message} testID="online-toggle-error">
+            {toggleError.openSettings ? (
+              <SecondaryButton label="Abrir configurações" onPress={() => void Linking.openSettings?.()} testID="online-toggle-open-settings" />
+            ) : (
+              <SecondaryButton label="Tentar de novo" onPress={() => handleToggleOnline(lastToggleIntent)} testID="online-toggle-retry" />
+            )}
+          </InlineAlert>
+        ) : null}
         {isOnline ? <DriverMapPreview /> : null}
 
         <DailySummarySection onlineTimeLabel={formatOnlineDuration(onlineSeconds)} />

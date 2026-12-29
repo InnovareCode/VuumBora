@@ -32,7 +32,13 @@ import { MoreOptionsSheet } from '../../src/components/ride/MoreOptionsSheet';
 import { useElapsedSeconds } from '../../src/components/ride/useElapsedSeconds';
 import { openEmergencyCall } from '../../src/support/openSupportChannel';
 import { openNavigation } from '../../src/navigation/openNavigation';
-import { ensureAssignedTrip, getCurrentTripId, getDriverTripPort, newIdempotencyKey } from '../../src/ride/driverRideClient';
+import {
+  ensureAssignedTrip,
+  getCurrentTripId,
+  getDriverTripPort,
+  newIdempotencyKey,
+  notifyDriverTripPhaseChanged,
+} from '../../src/ride/driverRideClient';
 import { formatDistanceKm, formatElapsedClock, formatPickupDistance, formatPickupEta } from '../../src/utils/offerFormat';
 
 const COMPACT_WIDTH_BREAKPOINT = 375;
@@ -152,6 +158,7 @@ export default function RideInProgressScreen() {
   function handleConfirmCancel() {
     if (cancelling) return;
     setCancelling(true);
+    notifyDriverTripPhaseChanged(false); // M5 §5: volta a 10 s — o motorista continua online, sem corrida.
     setTimeout(() => router.replace('/'), 800); // volta ao painel ONLINE (o motorista não perde o turno)
   }
 
@@ -241,9 +248,11 @@ export default function RideInProgressScreen() {
         setPhase('in_progress');
         return;
       case 'completed':
+        notifyDriverTripPhaseChanged(false); // M5 §5: corrida terminou — volta a 10 s.
         router.replace('/finalizada');
         return;
       default:
+        notifyDriverTripPhaseChanged(false); // M5 §5: saiu da corrida por fora (cancelada/sem atribuição).
         router.replace('/'); // cancelled/failed/requested/searching_driver/driver_assigned: sem tela aqui
     }
   }
@@ -291,6 +300,7 @@ export default function RideInProgressScreen() {
   function handleConfirmFinish() {
     if (finishLoading) return;
     setFinishLoading(true);
+    notifyDriverTripPhaseChanged(false); // M5 §5: corrida terminou — volta a 10 s.
     setTimeout(() => router.replace('/finalizada'), 900);
   }
 

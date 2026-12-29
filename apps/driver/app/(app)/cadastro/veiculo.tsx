@@ -127,7 +127,7 @@ export default function CadastroVeiculoScreen() {
     const client = getOnboardingClient();
     if (!client || view.status !== 'ready') return;
     devFired.current = true;
-    client.control.failNext(devError);
+    client.control?.failNext(devError);
     void submit();
   }, [devError, view.status, submit]);
 

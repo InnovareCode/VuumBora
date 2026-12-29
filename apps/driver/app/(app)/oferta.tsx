@@ -28,6 +28,7 @@ import {
   forceOfferTakenForDev,
   getRideMode,
   getServerClockOffsetMs,
+  notifyDriverTripPhaseChanged,
   refreshCurrentOfferFromServer,
   startNewOfferCycle,
   subscribeCurrentOffer,
@@ -226,6 +227,7 @@ export default function RideOfferScreen() {
     void acceptCurrentOffer().then((result) => {
       setAccepting(false);
       if (result.ok) {
+        notifyDriverTripPhaseChanged(true); // M5 §5: a captura de posição passa a 5 s durante a corrida.
         router.replace('/corrida');
         return;
       }
@@ -370,7 +372,7 @@ export default function RideOfferScreen() {
 
         {revokedReason ? <InlineAlert tone="info" message={REVOKED_MESSAGE[revokedReason]} testID="oferta-revogada" /> : null}
 
-        <MockBadge label="oferta de demonstração" testID="oferta-mock-badge" />
+        {rideMode === 'mock' ? <MockBadge label="oferta de demonstração" testID="oferta-mock-badge" /> : null}
       </View>
     </AppShell>
   );

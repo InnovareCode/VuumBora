@@ -7,6 +7,22 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 29/12/2026, à noite: o motorista fica online de verdade
+
+**Entregue (código na `main`, sem Deploy: só muda o app):** GPS real (`expo-location` + serviço em primeiro
+plano no Android), fila de posições enviada em lote (~10 s online, ~5 s em corrida), oferta real que abre
+sozinha em qualquer aba, e cadastro do motorista ligado à API. O app **não** pede a localização "o tempo todo".
+
+**Como o estado online se acerta ao entrar** (`apps/driver/src/ride/onlineReconciler.ts`): com corrida ativa, o
+app religa captura e envio; sem corrida, alinha o servidor para offline; com falha de rede, **não** decide e
+tenta de novo em 5 s. Sair da conta zera fila, corrida, oferta e estado online.
+
+**Provado:** 8 cenários pela tela web com API, worker e Postgres reais (GPS simulado). **Não provado:** Android
+real, com tela apagada, notificação fixa, economia de bateria e processo morto.
+
+**Falta logo depois:** a corrida do motorista ainda não fala com o servidor (`corrida.tsx` e `finalizada.tsx`
+usam dados de exemplo; "Finalizar" e "Cancelar" só mudam a tela). Nome e notificações da Home também são exemplo.
+
 ## Estado em 29/12/2026: a fase L7 fechou (art. 20 da LGPD)
 
 **Entregue:** o pedido de **revisão de decisão automatizada** liga ao caso do antifraude que originou a

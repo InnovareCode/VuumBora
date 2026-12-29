@@ -250,12 +250,18 @@ mostra quem precisa mexer no código se a resposta mudar.
 - **Impacto:** Vega (ligar o `preHandler` nas rotas de compromisso novo).
 
 **20. Localização e posição do motorista.**
-- **Situação verificada:** o app não usa `expo-location` nas dependências, nem uso
-  em segundo plano. O plano (§8.1) propõe não guardar posição de motorista fora de
+- **Situação verificada (29/12/2026):** o app do motorista passou a ler o GPS
+  (`expo-location`). Só enquanto o motorista está **online**, porque ele tocou em
+  "Ficar online". No Android, a leitura **continua com o app minimizado ou a tela
+  apagada**, com notificação fixa visível, e para ao ficar offline ou sair da conta.
+  O app **não** pede a permissão de localização "o tempo todo". Falta comprovar num
+  aparelho real. O plano (§8.1) propõe não guardar posição de motorista fora de
   corrida, e guardar a trilha da corrida por 6 a 12 meses.
-- **Pergunta:** o uso em segundo plano é necessário? Qual o prazo para a trilha da
+- **Pergunta:** a leitura com o app minimizado, só online e com notificação fixa, está
+  adequada, e como o texto deve descrevê-la? Qual o prazo para a trilha da
   corrida? A posição fora de corrida deve ser guardada?
-- **Recomendação:** só com o app aberto, sem segundo plano por enquanto. Não guardar
+- **Recomendação:** manter só enquanto online, com a notificação, sem a permissão "o
+  tempo todo", e dizer isso com clareza no texto. Não guardar
   posição fora de corrida. Trilha da corrida por prazo curto, a definir.
 - **Impacto:** Lyra e Vega. Permissões de localização em segundo plano pedem
   justificativa nas lojas. Termos passageiro seção 10, motorista seção 10,

@@ -20,8 +20,16 @@ import { createRealtimeConnection, failWith, type RealtimeConnection } from '@vu
 import type { GeoPoint, Place, TripId } from '@vuumbora/domain';
 import type { DriverPhase, RideOffer } from '@vuumbora/domain/driver';
 import { identity } from '../identity/identityClient';
+import { driverLocationPort } from '../location/driverLocationPort';
+import type { DriverPositionFix, DriverTrackingStartResult } from '../location/driverLocationPort.types';
+import { setDriverOnlineState } from './driverOnlineStore';
 import { createLocationQueueStorage } from './locationQueueStorage';
+import { createOnlineReconciler } from './onlineReconciler';
 import { rideModeConfig } from './mode';
+
+/** M5 §5: 10 s online sem corrida, 5 s em corrida (atribuída) — nunca o contrário. */
+const ONLINE_LOCATION_INTERVAL_MS = 10_000;
+const TRIP_LOCATION_INTERVAL_MS = 5_000;
 
 /**
  * Cliente ÚNICO da corrida do motorista (onda 4, M06-M10; C10 ligou a oferta, o liga/desliga e,
@@ -49,13 +57,13 @@ import { rideModeConfig } from './mode';
  * continuam genéricos (delegam para `getDriverOfferPort()`, que é o mock OU o http): aceitar/
  * recusar/assinar a oferta atual é a MESMA operação nos dois modos.
  *
- * **Posição real (GPS) não existe nesta fatia** (serviço em primeiro plano é F06, `docs/plano-m5.md`
- * §12). `httpLocationSender` (fila PERSISTENTE, `createLocationSender` do pacote) já está pronta
- * para quem ler o GPS chamar `enqueueDriverLocationFix` — mas ninguém chama ainda. Por isso
- * `setDriverAvailability(true)` em http FALHA HONESTO (`unavailable`/`no_real_position_yet`) em vez
- * de fabricar um ponto fixo para o servidor real: mandar uma posição inventada para o despacho de
- * verdade mentiria sobre onde o motorista está (a mesma classe de problema que N23 cobre para dados
- * de corrida). Em mock, nada muda — continua o ponto fixo de sempre.
+ * **Posição real (GPS, F06) liga aqui.** `driverLocationPort` (`../location/`) lê um ponto fresco antes do
+ * 1º `setAvailability(true)` (nunca um ponto fabricado — mandar uma posição inventada para o despacho de
+ * verdade mentiria sobre onde o motorista está, a mesma classe de problema que N23 cobre para dados de
+ * corrida) e, depois, liga a captura CONTÍNUA (`startTracking`) que alimenta `httpLocationSender`
+ * (fila persistente, `createLocationSender` do pacote) — 10 s online sem corrida, 5 s em corrida
+ * (`notifyDriverTripPhaseChanged`, chamado por `oferta.tsx`/`corrida.tsx` nas transições de fase). Em
+ * mock, nada muda — continua o ponto fixo de sempre, sem GPS real.
  */
 
 const MOCK_PICKUP: Place = {
@@ -358,30 +366,215 @@ export function ensureAssignedTrip(): Promise<void> {
   return assigned;
 }
 
+/** `true` só enquanto a captura contínua (http) está ligada — guarda local, nunca reflete o mock. */
+let trackingOnline = false;
+
+function handleLocationFix(fix: DriverPositionFix): void {
+  httpRide?.locationSender.enqueue(fix);
+}
+
+/**
+ * Avisa quem está esperando saber que a captura PAROU sozinha, no meio de uma corrida, sem ninguém ter
+ * pedido (rodada 2 do F06, achado 2: antes o resultado de `startTracking` era ignorado — o motorista
+ * ficava "online" sem mandar posição nenhuma e sumia do despacho em ~30 s). `oferta.tsx`/`corrida.tsx`
+ * chamam `notifyDriverTripPhaseChanged` sem esperar resposta (`void`); é por aqui que a Home aprende da
+ * falha depois do fato, para mostrar o aviso (`onlineToggleError.ts`) mesmo fora do clique do botão.
+ */
+type TrackingFailureListener = (reason: DriverPositionFailureReason) => void;
+const trackingFailureListeners = new Set<TrackingFailureListener>();
+
+export function onDriverTrackingFailure(listener: TrackingFailureListener): () => void {
+  trackingFailureListeners.add(listener);
+  return () => trackingFailureListeners.delete(listener);
+}
+
+/** Desliga tudo no servidor e localmente quando a captura falha SOZINHA (fora do clique de "ficar online") — nunca
+ * deixa o servidor achando que o motorista está online sem ninguém mandando posição de verdade. */
+function revertAfterTrackingFailure(reason: DriverPositionFailureReason): void {
+  trackingOnline = false;
+  httpRide?.locationSender.stop();
+  void httpRide?.locationSender.flushNow();
+  setDriverOnlineState(false);
+  void httpRide?.journeyPort.setAvailability({ online: false });
+  trackingFailureListeners.forEach((listener) => listener(reason));
+}
+
+/**
+ * Liga (ou troca o intervalo d)a captura, SEM esperar o resultado (uso: `notifyDriverTripPhaseChanged`,
+ * chamado de `void` por `oferta.tsx`/`corrida.tsx`) — ver `onDriverTrackingFailure` para como o erro chega
+ * a quem precisa saber. `setDriverAvailability(true)` usa o caminho que ESPERA o resultado, abaixo.
+ */
+function startLocationTracking(intervalMs: number): void {
+  trackingOnline = true;
+  void driverLocationPort.startTracking({ intervalMs, onFix: handleLocationFix }).then((result) => {
+    if (!result.ok) revertAfterTrackingFailure(result.reason);
+  });
+}
+
+/**
+ * Para a captura contínua E o serviço em primeiro plano (Android) — chamada de `setDriverAvailability
+ * (false)`, do `signOut`/expiração de sessão (`SessionProvider.tsx`, "sair da conta e sessão encerrada
+ * param a captura") e defensivamente aqui embaixo, ao carregar o módulo (nunca deixa uma captura órfã
+ * de uma execução anterior rodando contra o estado local `online=false` com que toda tela nasce).
+ */
+export function stopDriverLocationTracking(): void {
+  trackingOnline = false;
+  void driverLocationPort.stopTracking();
+}
+
+/**
+ * M5 §5: troca o intervalo da captura (10 s online sem corrida ↔ 5 s em corrida) — chamada por
+ * `oferta.tsx` (aceite) e `corrida.tsx` (fim/cancelamento da corrida). No-op se a captura não está
+ * ligada (offline, ou mock), exceto ao ENTRAR em corrida, que sempre precisa da posição.
+ */
+export function notifyDriverTripPhaseChanged(inTrip: boolean): void {
+  if (!httpRide) return;
+  if (!trackingOnline) {
+    if (!inTrip) return;
+    // Aceitou com a captura parada (o servidor recusa "ficar offline" com oferta pendente): a corrida precisa da posição.
+    httpRide.locationSender.start();
+    setDriverOnlineState(true);
+  }
+  startLocationTracking(inTrip ? TRIP_LOCATION_INTERVAL_MS : ONLINE_LOCATION_INTERVAL_MS);
+}
+
+/** Resultado de `driverLocationPort.startTracking` — reexportado aqui só para o tipo de `revertAfterTrackingFailure`. */
+type DriverPositionFailureReason = Extract<DriverTrackingStartResult, { readonly ok: false }>['reason'];
+
+/**
+ * Liga a captura e ESPERA o resultado (usado por `setDriverAvailability(true)` e por `reconcileDriverOnlineState`,
+ * que precisam saber se deu certo antes de prometer "online" a alguém). Em falha, já desfaz tudo
+ * (`revertAfterTrackingFailure`) e devolve o motivo — quem chamou não precisa fazer mais nada no caminho de erro.
+ */
+async function startLocationTrackingOrRevert(intervalMs: number): Promise<DriverTrackingStartResult> {
+  trackingOnline = true;
+  const result = await driverLocationPort.startTracking({ intervalMs, onFix: handleLocationFix });
+  if (!result.ok) revertAfterTrackingFailure(result.reason);
+  return result;
+}
+
 /**
  * Liga/desliga (M05) — `PUT /v1/driver/availability`.
  *
- * **mock**: ponto fixo de sempre, sem GPS real nesta fatia.
+ * **mock**: ponto fixo de sempre, sem GPS real.
  *
- * **http**: desligar sempre funciona (R7: nunca trava o motorista online por falta de posição).
- * Ligar precisa de `point` de verdade (§9 do plano) — como o GPS real (F06) ainda não existe neste
- * app, fabricar um ponto fixo para o despacho REAL mentiria sobre onde o motorista está; por isso
- * falha HONESTO (`unavailable`/`no_real_position_yet`) em vez de inventar. A fila de posição
- * (`httpRide.locationSender`) já fica pronta para quando o GPS existir (`start()`/`enqueue`).
+ * **http**: desligar PARA A CAPTURA E A FILA ANTES de falar com o servidor (rodada 2 do F06, achado 3: a
+ * intenção de "sair do ar" é local e imediata — nunca deixa o GPS seguindo capturando/mandando depois que
+ * o motorista pediu para sair, e nunca deixa a TELA achando que ainda está online com a captura já parada;
+ * por isso o estado compartilhado (`setDriverOnlineState`) também já vira offline aqui, sem esperar a
+ * resposta do servidor). Isso sempre "funciona" do ponto de vista do app (R7); o `Result` devolvido ainda
+ * reflete se o SERVIDOR confirmou — uma falha de rede aqui é reportada, mas não desfaz o offline local.
+ *
+ * Ligar lê um ponto FRESCO de verdade (`driverLocationPort.currentPosition`, pede permissão se preciso)
+ * antes de mandar `point` ao servidor — sem permissão, GPS desligado ou sem sinal, falha HONESTO
+ * (`unavailable`, `code` diz o motivo) em vez de inventar um ponto. Confirmado o ponto pelo servidor, liga
+ * a captura contínua a 10 s (`ONLINE_LOCATION_INTERVAL_MS`) e só então marca "online" — se a captura falhar
+ * ao ligar (achado 2), desfaz (volta a offline no servidor) e devolve o motivo, em vez de deixar o
+ * motorista "online" sem mandar posição nenhuma.
  */
+const SUPERSEDED_ERROR = { kind: 'unavailable', retryable: true, code: 'superseded' } as const;
+/** `true` enquanto "ficar online" espera GPS ou servidor: sair da conta nesse meio-tempo também precisa avisar o servidor. */
+let goingOnline = false;
+
 export async function setDriverAvailability(online: boolean): Promise<Result<{ readonly phase: DriverPhase }>> {
   if (!httpRide) {
     const point: GeoPoint = MOCK_PICKUP.point;
-    return getMockRide().journeyPort.setAvailability(online ? { online, point } : { online });
-  }
-  if (!online) {
-    const result = await httpRide.journeyPort.setAvailability({ online: false });
-    httpRide.locationSender.stop();
-    void httpRide.locationSender.flushNow();
+    const result = await getMockRide().journeyPort.setAvailability(online ? { online, point } : { online });
+    if (result.ok) setDriverOnlineState(online);
     return result;
   }
-  return failWith({ kind: 'unavailable', retryable: true, code: 'no_real_position_yet' });
+  // Intenção nova: um "ligar" ou uma reconciliação ainda esperando resposta não pode mais escrever por cima desta.
+  const isCurrent = reconciler.begin();
+  if (!online) {
+    stopDriverLocationTracking();
+    httpRide.locationSender.stop();
+    void httpRide.locationSender.flushNow();
+    setDriverOnlineState(false);
+    return httpRide.journeyPort.setAvailability({ online: false });
+  }
+  goingOnline = true;
+  try {
+    const position = await driverLocationPort.currentPosition();
+    if (!isCurrent()) return failWith(SUPERSEDED_ERROR);
+    if (!position.ok) {
+      return failWith({ kind: 'unavailable', retryable: true, code: position.reason });
+    }
+    const result = await httpRide.journeyPort.setAvailability({ online: true, point: position.fix.point });
+    if (!isCurrent()) return failWith(SUPERSEDED_ERROR);
+    if (!result.ok) return result;
+    httpRide.locationSender.enqueue(position.fix);
+    httpRide.locationSender.start();
+    const started = await startLocationTrackingOrRevert(ONLINE_LOCATION_INTERVAL_MS);
+    if (!isCurrent()) return failWith(SUPERSEDED_ERROR);
+    if (!started.ok) {
+      return failWith({ kind: 'unavailable', retryable: true, code: started.reason });
+    }
+    setDriverOnlineState(true);
+    return result;
+  } finally {
+    goingOnline = false;
+  }
 }
+
+/**
+ * Melhor esforço, com PRAZO CURTO (rodada 2, achado 5): tenta avisar o servidor que o motorista saiu do ar
+ * ANTES do logout de verdade — nunca trava `signOut()` esperando a rede (o prazo vence e segue em frente).
+ * Só faz sentido chamar com uma captura achando que está ligada; sem isto, sair da conta enquanto online
+ * deixava o servidor pensando que o motorista continua disponível até o próximo "offline" manual.
+ */
+const SIGN_OUT_OFFLINE_DEADLINE_MS = 3_000;
+export async function bestEffortGoOfflineBeforeSignOut(): Promise<void> {
+  if (!httpRide || (!trackingOnline && !goingOnline)) return;
+  await Promise.race([
+    setDriverAvailability(false).then(
+      () => undefined,
+      () => undefined,
+    ),
+    new Promise<void>((resolve) => setTimeout(resolve, SIGN_OUT_OFFLINE_DEADLINE_MS)),
+  ]);
+}
+
+/**
+ * Zera o que era da conta que saiu: corrida e oferta atuais, estado online e a fila de posição (memória + disco) — sem isto, um fix retido
+ * (ex.: rede caiu bem antes do logout) seria mandado sob o TOKEN da PRÓXIMA conta que entrar neste mesmo
+ * aparelho. Chamado pelo `SessionProvider` no efeito de `signedOut` (cobre logout E expiração de sessão —
+ * nos dois casos, a fila de quem saiu não pode sobreviver para a próxima conta).
+ */
+export function resetDriverRideOnSignOut(): void {
+  if (!httpRide) return;
+  reconciler.begin(); // resposta atrasada da conta que saiu não religa nada na próxima
+  setDriverOnlineState(false);
+  currentTripId = null;
+  currentOffer = null;
+  assigned = null;
+  void httpRide.locationSender.clear();
+}
+
+/**
+ * Alinha "ligado/desligado" com o servidor quando uma conta ENTRA ou o app reabre com sessão — chamado pelo
+ * `SessionProvider` (antes do login não há token). As regras estão em `onlineReconciler.ts`; aqui só os efeitos.
+ * Retomar uma corrida religa a captura (5 s) E o envio da fila: sem o `start()`, os pontos só se acumulariam no aparelho.
+ */
+const reconciler = createOnlineReconciler({
+  currentTrip: () => getDriverTripPort().current(),
+  resume: (trip) => {
+    currentTripId = trip.tripId;
+    httpRide?.locationSender.start();
+    setDriverOnlineState(true);
+    startLocationTracking(TRIP_LOCATION_INTERVAL_MS);
+  },
+  alignOffline: () => {
+    setDriverOnlineState(false);
+    void httpRide?.journeyPort.setAvailability({ online: false });
+  },
+});
+
+export function reconcileDriverOnlineState(): Promise<void> {
+  return httpRide ? reconciler.reconcile() : Promise.resolve(); // mock: nasce offline, nada a reconciliar
+}
+
+// Nunca deixa a captura de uma execução anterior (Fast Refresh, processo recriado) rodando sem dono.
+if (httpRide) stopDriverLocationTracking();
 
 /** Nunca reusar a mesma chave entre tentativas (cada tentativa de código é uma ação nova). */
 export function newIdempotencyKey(): string {
@@ -390,16 +583,25 @@ export function newIdempotencyKey(): string {
 
 // Gancho de prova, SÓ em desenvolvimento no web (igual a `__vuumboraIdentity`): em http, permite
 // enfileirar/forçar o envio da fila de posição e fechar o canal de tempo real sem depender de
-// desligar a rede de verdade. Nunca existe no app da loja.
+// desligar a rede de verdade. `setAvailability`/`stopLocationTracking` (F06) expõem o fluxo de GPS real
+// mesmo fora da tela Home (útil para provar a captura sem depender do cadastro de motorista). Nunca existe no app da loja.
 if (__DEV__ && Platform.OS === 'web') {
   const hooks = globalThis as {
     __vuumboraDriverRide?: {
       readonly mode: 'mock' | 'http';
       readonly locationSender?: LocationSender;
       readonly realtime?: RealtimeConnection<never>;
+      readonly setAvailability?: typeof setDriverAvailability;
+      readonly stopLocationTracking?: typeof stopDriverLocationTracking;
     };
   };
   hooks.__vuumboraDriverRide = httpRide
-    ? { mode: 'http', locationSender: httpRide.locationSender, realtime: httpRide.realtime }
+    ? {
+        mode: 'http',
+        locationSender: httpRide.locationSender,
+        realtime: httpRide.realtime,
+        setAvailability: setDriverAvailability,
+        stopLocationTracking: stopDriverLocationTracking,
+      }
     : { mode: 'mock' };
 }
