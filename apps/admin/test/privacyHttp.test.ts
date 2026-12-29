@@ -64,7 +64,7 @@ describe('rotas, métodos e cabeçalhos', () => {
       id: 'p1', protocol: 'LGPD-2026-000001', type: 'access', channel: 'email', subjectKind: 'unidentified',
       identityStatus: 'pending', identityMethod: null,
       status: 'received', receivedAt: '2026-12-01T00:00:00.000Z', dueAt: '2026-12-16T00:00:00.000Z',
-      deadlineDaysApplied: 15, dueStatus: 'on_time', version: 1, createdAt: '2026-12-04T12:00:00.000Z',
+      deadlineDaysApplied: 15, dueStatus: 'on_time', riskCaseId: null, version: 1, createdAt: '2026-12-04T12:00:00.000Z',
     });
     const port = createHttpPrivacyAdapter(BASE);
     await port.create({ type: 'access', requesterEmail: 'titular@example.com', receivedAt: '2026-12-01' });
@@ -82,7 +82,7 @@ describe('rotas, métodos e cabeçalhos', () => {
       id: 'p/1', protocol: 'LGPD-2026-000002', type: 'deletion', channel: 'email', subjectKind: 'unidentified',
       identityStatus: 'pending', identityMethod: null,
       status: 'received', receivedAt: '2026-12-01T00:00:00.000Z', dueAt: '2026-12-16T00:00:00.000Z',
-      deadlineDaysApplied: 15, dueStatus: 'on_time', version: 1, createdAt: '2026-12-04T12:00:00.000Z',
+      deadlineDaysApplied: 15, dueStatus: 'on_time', riskCaseId: null, version: 1, createdAt: '2026-12-04T12:00:00.000Z',
       requesterEmail: 'titular@example.com', description: null, events: [],
     });
     const port = createHttpPrivacyAdapter(BASE);
@@ -144,7 +144,7 @@ describe('resposta malformada → contract_mismatch, falha fechada', () => {
     reply = ok({
       items: [{
         id: 'p1', protocol: 'LGPD-2026-000001', type: 'access', channel: 'email', subjectKind: 'unidentified',
-        status: 'estado_inventado', receivedAt: 'a', dueAt: 'b', deadlineDaysApplied: 15, dueStatus: 'on_time', createdAt: 'c',
+        status: 'estado_inventado', receivedAt: 'a', dueAt: 'b', deadlineDaysApplied: 15, dueStatus: 'on_time', riskCaseId: null, createdAt: 'c',
       }],
       nextCursor: null,
     });
@@ -155,7 +155,7 @@ describe('resposta malformada → contract_mismatch, falha fechada', () => {
   test('detalhe sem "events" (não é lista)', async () => {
     reply = ok({
       id: 'p1', protocol: 'LGPD-2026-000001', type: 'access', channel: 'email', subjectKind: 'unidentified',
-      status: 'received', receivedAt: 'a', dueAt: 'b', deadlineDaysApplied: 15, dueStatus: 'on_time', createdAt: 'c',
+      status: 'received', receivedAt: 'a', dueAt: 'b', deadlineDaysApplied: 15, dueStatus: 'on_time', riskCaseId: null, createdAt: 'c',
       requesterEmail: 'a@b.invalid', description: null,
     });
     const result = await createHttpPrivacyAdapter(BASE).request('p1');
@@ -171,5 +171,48 @@ describe('resposta malformada → contract_mismatch, falha fechada', () => {
   test('fila aceita nextCursor null como "não há mais"', async () => {
     reply = ok({ items: [], nextCursor: null });
     assert.deepEqual(await createHttpPrivacyAdapter(BASE).queue(), { ok: true, data: { items: [], nextCursor: null }, origin: 'real' });
+  });
+});
+
+describe('ligar ao caso do antifraude (linkRiskCase, fase L7)', () => {
+  const CASE_ID = '3f0c1d2e-0000-4000-8000-00000000000a';
+  const DETAIL = {
+    id: 'r1', protocol: 'LGPD-2026-000001', type: 'automated_review', channel: 'email', subjectKind: 'account', identityStatus: 'pending', identityMethod: null,
+    status: 'received', receivedAt: '2026-12-01T00:00:00.000Z', dueAt: '2026-12-16T00:00:00.000Z', deadlineDaysApplied: 15, dueStatus: 'on_time',
+    riskCaseId: CASE_ID, version: 3, createdAt: '2026-12-04T12:00:00.000Z', requesterEmail: 'titular@example.com', description: null, events: [],
+  };
+
+  test('POST com CSRF, caminho e corpo exatos; espaços colados junto do código são aparados', async () => {
+    reply = ok(DETAIL);
+    const result = await createHttpPrivacyAdapter(BASE).linkRiskCase('r1', { riskCaseId: `  ${CASE_ID} `, expectedVersion: 2 });
+    assert.equal(result.ok, true);
+    assert.equal(calls[0]?.url, `${BASE}/v1/admin/privacy/requests/r1/risk-case`);
+    assert.equal(calls[0]?.method, 'POST');
+    assert.equal(calls[0]?.headers['X-CSRF-Token'], 'csrf-de-teste');
+    assert.deepEqual(calls[0]?.body, { riskCaseId: CASE_ID, expectedVersion: 2 });
+  });
+
+  test('código curto (o da lista) nem sai do painel: vira erro no campo', async () => {
+    const result = await createHttpPrivacyAdapter(BASE).linkRiskCase('r1', { riskCaseId: '3f0c1d2e', expectedVersion: 2 });
+    assert.equal(calls.length, 0);
+    assert.equal(!result.ok && result.error.kind, 'validation');
+  });
+
+  test('404 do CASO não se confunde com 404 do pedido; 409 leva o motivo', async () => {
+    const port = createHttpPrivacyAdapter(BASE);
+    const input = { riskCaseId: CASE_ID, expectedVersion: 2 };
+    reply = err(404, 'risk_case_not_found');
+    assert.deepEqual(await port.linkRiskCase('r1', input), { ok: false, error: { kind: 'privacy_risk_case_not_found' } });
+    reply = err(404, 'not_found');
+    assert.deepEqual(await port.linkRiskCase('r1', input), { ok: false, error: { kind: 'not_found' } });
+    reply = err(409, 'subject_mismatch');
+    assert.deepEqual(await port.linkRiskCase('r1', input), { ok: false, error: { kind: 'conflict', reason: 'subject_mismatch' } });
+  });
+
+  test('resposta sem riskCaseId falha fechada (contract_mismatch)', async () => {
+    const { riskCaseId: _omitted, ...withoutCase } = DETAIL;
+    reply = ok(withoutCase);
+    const result = await createHttpPrivacyAdapter(BASE).linkRiskCase('r1', { riskCaseId: CASE_ID, expectedVersion: 2 });
+    assert.equal(!result.ok && result.error.kind, 'contract_mismatch');
   });
 });

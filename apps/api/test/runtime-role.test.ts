@@ -805,9 +805,9 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     const byTable = (table: string) => granted.rows.filter((r) => r.table_name === table).map((r) => r.column_name).sort();
     assert.deepEqual(byTable('privacy_requests'), [
       'assigned_to', 'closed_at', 'closed_by', 'identity_method', 'identity_status', 'outcome',
-      'refusal_basis', 'status', 'subject_account_id', 'subject_application_id', 'subject_kind',
+      'refusal_basis', 'risk_case_id', 'status', 'subject_account_id', 'subject_application_id', 'subject_kind',
       'subject_waitlist_id', 'updated_at', 'version',
-    ].sort());
+    ].sort(), 'risk_case_id entra na 0057 (L7, art. 20) — a FK só existe desde essa migração');
     assert.deepEqual(byTable('privacy_request_deadlines'), ['days', 'provisional', 'updated_at', 'updated_by'].sort());
     assert.deepEqual(byTable('privacy_export_tokens'), ['used_at']);
   });

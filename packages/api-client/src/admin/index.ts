@@ -77,6 +77,7 @@ export type {
   FulfilPrivacyExportResult,
   GeoJsonPolygon,
   GrantableDriverCategory,
+  LinkRiskCaseInput,
   OpenRiskCaseInput,
   OpenRiskCaseResult,
   PlatformFeeAdminErrorCode,
@@ -130,7 +131,7 @@ export type { MockPlatformFee, MockPlatformFeeControl, MockPlatformFeeOptions } 
 export { createHttpPlatformFeeAdmin } from './platform-fee-admin-http-adapter';
 export type { PlatformFeeAdminHttpOptions } from './platform-fee-admin-http-adapter';
 export { createMockAdminPrivacy } from './privacy-mock-adapter';
-export type { MockAdminPrivacy, MockAdminPrivacyControl, MockAdminPrivacyOptions } from './privacy-mock-adapter';
+export type { MockAdminPrivacy, MockAdminPrivacyControl, MockAdminPrivacyOptions, MockAdminPrivacyRiskCase } from './privacy-mock-adapter';
 export { createHttpAdminPrivacy } from './privacy-admin-http-adapter';
 export type { PrivacyAdminHttpOptions } from './privacy-admin-http-adapter';
 export type { AdminCall, AdminHttpOptions } from './admin-http';

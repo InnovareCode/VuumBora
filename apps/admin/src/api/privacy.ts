@@ -14,6 +14,7 @@ import {
   type FulfilPrivacyExportInput,
   type FulfilPrivacyExportResult,
   type LinkPrivacySubjectInput,
+  type LinkRiskCaseInput,
   type PrivacyRequestDetail,
   type PrivacyRequestDueStatus,
   type PrivacyRequestEvent,
@@ -59,6 +60,12 @@ export interface PrivacyPort {
   subjectLookup(input: PrivacySubjectLookupInput): Promise<Result<PrivacySubjectLookupResult>>;
   /** `404 not_found` · `privacy_subject_not_found` · `409 request_closed`/`request_conflict` · `400 invalid_body`. */
   linkSubject(requestId: string, input: LinkPrivacySubjectInput): Promise<Result<PrivacyRequestDetail>>;
+  /**
+   * `POST .../:id/risk-case` (fase L7, art. 20). `404 not_found` · `privacy_risk_case_not_found` ·
+   * `409 request_closed`/`request_conflict`/`request_type_not_applicable`/`subject_mismatch`/
+   * `risk_case_already_linked` · `validation` no campo `riskCaseId` (código que não é um UUID completo).
+   */
+  linkRiskCase(requestId: string, input: LinkRiskCaseInput): Promise<Result<PrivacyRequestDetail>>;
   /** `404 not_found` · `409 request_closed`/`subject_not_linked` · `429 code_rate_limited` · `503 unavailable`. */
   sendIdentityCode(requestId: string): Promise<Result<{ readonly emailSent: boolean }>>;
   /**
@@ -92,6 +99,10 @@ export interface PrivacyPort {
    */
   fulfilDeletion(requestId: string, input: FulfilPrivacyDeletionInput, idempotencyKey: string): Promise<Result<FulfilPrivacyDeletionResult>>;
 }
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A fila de casos mostra o código ABREVIADO: é o erro mais provável aqui, e o servidor só diria "corpo inválido". */
+const RISK_CASE_ID_INVALID: ApiError = { kind: 'validation', fields: { riskCaseId: 'Cole o código completo, que aparece dentro da tela do caso. O código curto da lista não serve.' } };
 
 const FIELD_BY_CODE: Readonly<Record<string, string>> = {
   invalid_cursor: 'cursor',
@@ -147,6 +158,17 @@ export function createHttpPrivacyAdapter(baseUrl: string): PrivacyPort {
         path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/subject`,
         method: 'POST',
         body: { subjectKind: input.subjectKind, subjectId: input.subjectId, expectedVersion: input.expectedVersion },
+        fieldByCode: FIELD_BY_CODE,
+      });
+      return finish(result, parsePrivacyRequestDetail);
+    },
+    async linkRiskCase(requestId, input) {
+      const riskCaseId = input.riskCaseId.trim();
+      if (!UUID_PATTERN.test(riskCaseId)) return { ok: false, error: RISK_CASE_ID_INVALID };
+      const result = await request<unknown>({
+        path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/risk-case`,
+        method: 'POST',
+        body: { riskCaseId, expectedVersion: input.expectedVersion },
         fieldByCode: FIELD_BY_CODE,
       });
       return finish(result, parsePrivacyRequestDetail);
@@ -232,10 +254,24 @@ const IDENTITY_CODE_DAILY_LIMIT = 3;
  * precisa de ALGO para achar, senão a tela de vínculo nunca sai do "nenhum resultado" neste modo.
  */
 const MOCK_SUBJECTS: PrivacySubjectLookupResult = {
-  accounts: [{ id: 'privacy-mock-account-1', accountType: 'passenger', email: 'titular@exemplo.com', fullName: 'Titular de Teste', status: 'active', createdAt: '2026-01-10T12:00:00.000Z' }],
+  accounts: [
+    { id: 'privacy-mock-account-1', accountType: 'passenger', email: 'titular@exemplo.com', fullName: 'Titular de Teste', status: 'active', createdAt: '2026-01-10T12:00:00.000Z' },
+    // Mesma pessoa do `risk-case-1` de `risk.ts`: sem ela, ligar um pedido a um caso nunca daria certo no modo simulado.
+    { id: 'b1b1b1b1-0000-4000-8000-000000000001', accountType: 'passenger', email: 'passageiro.demo@example.com', fullName: 'Passageiro Demonstração', status: 'active', createdAt: '2026-01-12T12:00:00.000Z' },
+  ],
   driverApplications: [{ id: 'privacy-mock-application-1', email: 'candidato@exemplo.com', name: 'Candidato de Teste', status: 'approved', createdAt: '2026-02-05T09:30:00.000Z' }],
   waitlistSignups: [{ id: 'privacy-mock-waitlist-1', email: 'espera@exemplo.com', createdAt: '2026-03-01T08:00:00.000Z' }],
 };
+
+/**
+ * `id do caso → conta` dos casos semeados em `risk.ts` (L7). Os dois mocks não compartilham estado: a
+ * prioridade do caso NÃO sobe na fila de casos do modo simulado — só o servidor real faz isso.
+ */
+const MOCK_RISK_CASE_ACCOUNT: ReadonlyMap<string, string> = new Map([
+  ['risk-case-1', 'b1b1b1b1-0000-4000-8000-000000000001'],
+  ['risk-case-2', 'd3d3d3d3-0000-4000-8000-000000000003'],
+  ['risk-case-3', 'b4b4b4b4-0000-4000-8000-000000000004'],
+]);
 
 function subjectExistsInMock(kind: 'account' | 'driver_application' | 'waitlist', id: string): boolean {
   if (kind === 'account') return MOCK_SUBJECTS.accounts.some((a) => a.id === id);
@@ -339,6 +375,7 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
         dueAt: request.dueAt,
         deadlineDaysApplied: request.deadlineDaysApplied,
         dueStatus: dueStatusOf(request.dueAt, nowMs, request.status),
+        riskCaseId: request.riskCaseId,
         version: request.version,
         createdAt: request.createdAt,
       }));
@@ -376,6 +413,7 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
         dueAt,
         deadlineDaysApplied: DEADLINE_DAYS_APPLIED,
         dueStatus: dueStatusOf(dueAt, nowMs, 'received'),
+        riskCaseId: null,
         version: 1,
         createdAt,
         requesterEmail: input.requesterEmail.trim().toLowerCase(),
@@ -421,14 +459,45 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
         return { ok: false, error: SUBJECT_NOT_FOUND };
       }
       const nowMs = now();
+      // O caso do antifraude é de UMA conta — trocar o sujeito derruba o vínculo (L7), como no servidor.
+      const subjectChanged = found.subjectKind !== input.subjectKind || subjectIdByRequest.get(requestId) !== input.subjectId;
       subjectIdByRequest.set(requestId, input.subjectId);
       const updated: PrivacyRequestDetail = {
         ...found,
         subjectKind: input.subjectKind,
+        riskCaseId: subjectChanged ? null : found.riskCaseId,
         version: found.version + 1,
         events: [...found.events, { kind: 'subject_linked', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
       };
       requests[index] = updated;
+      return { ok: true, data: { ...updated, dueStatus: dueStatusOf(updated.dueAt, nowMs, updated.status) }, origin: 'mock' };
+    },
+
+    async linkRiskCase(requestId, input) {
+      if (denied()) return { ok: false, error: FORBIDDEN };
+      const riskCaseId = input.riskCaseId.trim();
+      if (riskCaseId.length === 0) return { ok: false, error: RISK_CASE_ID_INVALID };
+      // Mesma ordem do serviço real (`privacy-request-service.ts#linkRiskCase`).
+      const index = requests.findIndex((candidate) => candidate.id === requestId);
+      if (index === -1) return { ok: false, error: NOT_FOUND };
+      const found = requests[index]!;
+      if (TERMINAL_STATUSES.includes(found.status)) return { ok: false, error: { kind: 'conflict', reason: 'request_closed' } };
+      if (found.version !== input.expectedVersion) return { ok: false, error: { kind: 'conflict', reason: 'request_conflict' } };
+      if (found.type !== 'automated_review') return { ok: false, error: { kind: 'conflict', reason: 'request_type_not_applicable' } };
+      if (found.riskCaseId !== null && found.riskCaseId !== riskCaseId) return { ok: false, error: { kind: 'conflict', reason: 'risk_case_already_linked' } };
+      const caseAccountId = MOCK_RISK_CASE_ACCOUNT.get(riskCaseId);
+      if (caseAccountId === undefined) return { ok: false, error: { kind: 'privacy_risk_case_not_found' } };
+      if (found.subjectKind !== 'account' || subjectIdByRequest.get(requestId) !== caseAccountId) return { ok: false, error: { kind: 'conflict', reason: 'subject_mismatch' } };
+      const nowMs = now();
+      if (found.riskCaseId === null) {
+        requests[index] = {
+          ...found,
+          riskCaseId,
+          version: found.version + 1,
+          events: [...found.events, { kind: 'risk_case_linked', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
+        };
+      }
+      const updated = requests[index]!;
       return { ok: true, data: { ...updated, dueStatus: dueStatusOf(updated.dueAt, nowMs, updated.status) }, origin: 'mock' };
     },
 
@@ -571,7 +640,7 @@ export function createMockPrivacyAdapter(options: MockPrivacyOptions): PrivacyPo
       const expiresAt = new Date(nowMs + 7 * 24 * 60 * 60 * 1000).toISOString();
       requests[index] = {
         ...found,
-        events: [...found.events, { kind: 'exported', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
+        events: [...found.events, { kind: 'export_sent', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(nowMs).toISOString() }],
       };
       return { ok: true, data: { emailSent: true, expiresAt }, origin: 'mock' };
     },

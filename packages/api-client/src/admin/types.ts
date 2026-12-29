@@ -611,6 +611,8 @@ export interface PrivacyRequestQueueItem {
   readonly dueAt: string;
   readonly deadlineDaysApplied: number;
   readonly dueStatus: PrivacyRequestDueStatus;
+  /** Fase L7 (§A3, art. 20): caso do antifraude vinculado — só não-nulo quando `type === 'automated_review'`. */
+  readonly riskCaseId: string | null;
   /** Concorrência otimista (fase L1): `subject`/`identity/confirm` exigem o valor ATUAL em `expectedVersion`. */
   readonly version: number;
   readonly createdAt: string;
@@ -686,6 +688,15 @@ export interface LinkPrivacySubjectInput {
 }
 
 /**
+ * `POST /v1/admin/privacy/requests/:id/risk-case` — vincula o pedido ao caso do antifraude que originou
+ * a contenção automática (fase L7, art. 20 — §A3). Só pedido `type === 'automated_review'`.
+ */
+export interface LinkRiskCaseInput {
+  readonly riskCaseId: string;
+  readonly expectedVersion: number;
+}
+
+/**
  * `POST /v1/admin/privacy/requests/:id/identity/confirm` — `{ code, expectedVersion }` confere o código
  * enviado por `sendIdentityCode` (só pedido vinculado a CONTA); `{ method: "manual", note, expectedVersion }`
  * registra verificação fora do sistema (nota obrigatória, papel `dono` só).
@@ -754,6 +765,14 @@ export interface AdminPrivacyPort {
   /** `404 not_found` · `404 subject_not_found` · `409 request_closed` · `409 request_conflict` · `400 invalid_body`. */
   linkSubject(requestId: string, input: LinkPrivacySubjectInput): Promise<Result<PrivacyRequestDetail>>;
   /**
+   * Fase L7 (art. 20, §A3). Eleva a prioridade do caso para `'high'` (nunca desce). Religar ao MESMO
+   * caso já vinculado é no-op (idempotente); a outro caso é recusa. `404 not_found` · `409 request_closed` ·
+   * `409 request_conflict` · `409 request_type_not_applicable` (pedido não é `automated_review`) ·
+   * `404 risk_case_not_found` · `409 subject_mismatch` (pedido vinculado a conta diferente da do caso) ·
+   * `409 risk_case_already_linked` (já vinculado a OUTRO caso) · `400 invalid_body`.
+   */
+  linkRiskCase(requestId: string, input: LinkRiskCaseInput): Promise<Result<PrivacyRequestDetail>>;
+  /**
    * `404 not_found` · `409 request_closed` · `409 subject_not_linked` (pedido não vinculado a CONTA) ·
    * `429 code_rate_limited` (3 por pedido por dia) · `503 unavailable`.
    */
@@ -811,6 +830,8 @@ export const ADMIN_PRIVACY_ERRORS = {
   password_invalid: { status: 403, message: 'Senha atual incorreta.' },
   not_found: { status: 404, message: 'Pedido não encontrado.' },
   subject_not_found: { status: 404, message: 'Sujeito não encontrado.' },
+  // L7 (art. 20, §A3): vincular o pedido ao caso do antifraude.
+  risk_case_not_found: { status: 404, message: 'Caso de risco não encontrado.' },
   received_at_out_of_range: {
     status: 422,
     message: 'A data em que o e-mail chegou é inválida (não pode ser no futuro nem mais antiga que 30 dias).',
@@ -818,6 +839,10 @@ export const ADMIN_PRIVACY_ERRORS = {
   },
   request_closed: { status: 409, message: 'Este pedido já foi encerrado.' },
   request_conflict: { status: 409, message: 'Outra pessoa já alterou este pedido. Recarregue e tente novamente.' },
+  // L7 (art. 20, §A3): vincular o pedido ao caso do antifraude.
+  request_type_not_applicable: { status: 409, message: 'Este vínculo só vale para pedidos de revisão de decisão automatizada (art. 20).' },
+  subject_mismatch: { status: 409, message: 'O pedido precisa estar vinculado à mesma conta do caso de risco.' },
+  risk_case_already_linked: { status: 409, message: 'Este pedido já está vinculado a outro caso de risco.' },
   subject_not_linked: { status: 409, message: 'Vincule o pedido a um sujeito antes de verificar a identidade.' },
   type_not_applicable: { status: 409, message: 'Este método de verificação não se aplica a este tipo de sujeito.' },
   identity_not_verified: { status: 409, message: 'Verifique a identidade do titular antes de executar este pedido.' },

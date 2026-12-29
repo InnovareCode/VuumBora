@@ -66,6 +66,8 @@ export interface RequestRow {
   readonly identityStatus: string;
   readonly identityMethod: string | null;
   readonly status: PrivacyRequestStatus;
+  /** Fase L7 (§B2/§A3, art. 20): caso do antifraude vinculado — só não-nulo quando `type === 'automated_review'`. */
+  readonly riskCaseId: string | null;
   readonly version: number;
   readonly createdAt: string;
 }
@@ -87,6 +89,7 @@ interface RequestRowRaw {
   identity_status: string;
   identity_method: string | null;
   status: string;
+  risk_case_id: string | null;
   version: number;
   created_at: Date;
 }
@@ -94,7 +97,7 @@ interface RequestRowRaw {
 /** Colunas de `privacy_requests` lidas em TODA consulta — um lugar só, para nunca haver SELECT divergente. */
 const REQUEST_COLUMNS = `id, protocol, type, channel, subject_kind, subject_account_id, subject_application_id,
        subject_waitlist_id, requester_email, description, received_at, due_at, deadline_days_applied,
-       identity_status, identity_method, status, version, created_at`;
+       identity_status, identity_method, status, risk_case_id, version, created_at`;
 
 function mapRequestRow(row: RequestRowRaw): RequestRow {
   return {
@@ -114,6 +117,7 @@ function mapRequestRow(row: RequestRowRaw): RequestRow {
     identityStatus: row.identity_status,
     identityMethod: row.identity_method,
     status: row.status as PrivacyRequestStatus,
+    riskCaseId: row.risk_case_id,
     version: row.version,
     createdAt: row.created_at.toISOString(),
   };
@@ -326,6 +330,7 @@ export async function linkSubject(client: PoolClient, id: string, input: LinkSub
         SET subject_kind = $2, subject_account_id = $3, subject_application_id = $4, subject_waitlist_id = $5,
             identity_status = CASE WHEN $6 THEN 'pending' ELSE identity_status END,
             identity_method = CASE WHEN $6 THEN NULL ELSE identity_method END,
+            risk_case_id = CASE WHEN $6 THEN NULL ELSE risk_case_id END,
             version = version + 1
       WHERE id = $1
   RETURNING ${REQUEST_COLUMNS}`,
@@ -346,6 +351,19 @@ export async function setIdentityStatus(
       WHERE id = $1
   RETURNING ${REQUEST_COLUMNS}`,
     [id, input.identityStatus, input.identityMethod],
+  );
+  return mapRequestRow(result.rows[0]!);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fase L7: vincular ao caso do antifraude (§B2/§A3, art. 20). Só chamar depois de `lockRequestById` ter
+// confirmado tipo/status/versão, na MESMA transação que travou (e vai alterar) o caso em `risk-case-repository.ts`.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export async function linkRiskCase(client: PoolClient, id: string, riskCaseId: string): Promise<RequestRow> {
+  const result = await client.query<RequestRowRaw>(
+    `UPDATE privacy_requests SET risk_case_id = $2, version = version + 1 WHERE id = $1 RETURNING ${REQUEST_COLUMNS}`,
+    [id, riskCaseId],
   );
   return mapRequestRow(result.rows[0]!);
 }

@@ -22,6 +22,25 @@ export function privacyConflictMessage(error: ApiError): string | null {
   }
 }
 
+/** Ligar o pedido de revisão ao caso do antifraude (fase L7, art. 20). */
+export function privacyRiskCaseConflictMessage(error: ApiError): string | null {
+  if (error.kind !== 'conflict') return null;
+  switch (error.reason) {
+    case 'request_closed':
+      return 'Este pedido já foi encerrado.';
+    case 'request_conflict':
+      return 'Outra pessoa já alterou este pedido. Recarregue e tente novamente.';
+    case 'request_type_not_applicable':
+      return 'Este vínculo só vale para pedidos de revisão de decisão automatizada (art. 20).';
+    case 'subject_mismatch':
+      return 'Este caso é de outra conta. O pedido só pode ser ligado a um caso do próprio titular.';
+    case 'risk_case_already_linked':
+      return 'Este pedido já está vinculado a outro caso de risco.';
+    default:
+      return null;
+  }
+}
+
 /**
  * Mesmo molde de `privacyConflictMessage`, mas para corrigir nome/telefone (fase L3, §B7) — o
  * `type_not_applicable`/`subject_not_linked` têm causa real diferente aqui (correção exige CONTA e

@@ -7,6 +7,32 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 29/12/2026: a fase L7 fechou (art. 20 da LGPD)
+
+**Entregue:** o pedido de **revisão de decisão automatizada** liga ao caso do antifraude que originou a
+decisão, e o caso sobe para prioridade alta (só sobe, nunca desce). Rota
+`POST /v1/admin/privacy/requests/:id/risk-case`, migração `0057`, pacote e tela do painel. Quem atende a fila
+(`dono`, `suporte`) cola o **código do caso**, que agora aparece inteiro na tela do caso: `suporte` não lê
+casos, então recebe o código de quem lê.
+
+Consertado no caminho:
+
+- **Trocar o titular do pedido derruba o vínculo com o caso.** Sem isso, o pedido da pessoa B ficaria
+  apontando para o caso da pessoa A, sem rota para corrigir. Mesma classe do achado da L1 com a identidade.
+- **O rollback da `0057` travaria** depois do primeiro vínculo gravado (a trilha é append-only e o CHECK
+  antigo recusa o evento novo). Agora entra `NOT VALID` nesse caso; provado com e sem vínculos.
+- A trilha do painel mostrava `export_sent` cru no lugar de "Pacote de dados enviado".
+
+**Também entregue em 05/12, e que a seção abaixo ainda lista como pendente:** L4 e L5 (o expurgo existe e
+nasce **desligado**, à espera dos prazos do advogado).
+
+**Falta para produção (ação do dono):** clicar em **Deploy** no Easypanel e aplicar as migrações pendentes
+com a credencial dona, porque `RUN_MIGRATIONS_ON_BOOT=false`. O servidor novo lê a coluna da `0057`: a
+migração vem **antes** do Deploy da API.
+
+**Falta nas duas frentes:** **L6** (depende dos apps falarem com a API), **A4/A5** e o texto da resposta ao
+titular do art. 20 (advogado).
+
 ## Estado em 05/12/2026: o antifraude passou a conter, e a fila LGPD atende de verdade
 
 **Entregue e empurrado nos últimos dois dias (painel admin, as fases do

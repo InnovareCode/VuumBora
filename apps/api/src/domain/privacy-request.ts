@@ -278,3 +278,21 @@ export function parseCorrectionBody(body: unknown): CorrectionInput | null {
   }
   return result;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fase L7: vincular ao caso do antifraude que originou a contenção (§B2/§A3, art. 20 — `automated_review`).
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface LinkRiskCaseInput {
+  readonly riskCaseId: string;
+  readonly expectedVersion: number;
+}
+
+/** `{ riskCaseId, expectedVersion }` de `POST /privacy/requests/:id/risk-case`. `null` = `400 invalid_body`. */
+export function parseLinkRiskCaseBody(body: unknown): LinkRiskCaseInput | null {
+  if (!isRecord(body)) return null;
+  const { riskCaseId, expectedVersion } = body;
+  if (typeof riskCaseId !== 'string' || !isUuid(riskCaseId)) return null;
+  if (!isExpectedVersion(expectedVersion)) return null;
+  return { riskCaseId: riskCaseId.toLowerCase(), expectedVersion };
+}

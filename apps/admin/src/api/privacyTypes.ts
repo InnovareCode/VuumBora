@@ -122,6 +122,8 @@ export interface PrivacyRequestQueueItem {
   readonly dueAt: string;
   readonly deadlineDaysApplied: number;
   readonly dueStatus: PrivacyRequestDueStatus;
+  /** Fase L7 (art. 20): caso do antifraude vinculado — só não-nulo quando `type === 'automated_review'`. */
+  readonly riskCaseId: string | null;
   /** Concorrência otimista (fase L1): `linkSubject`/`confirmIdentity` exigem o valor ATUAL em `expectedVersion`. */
   readonly version: number;
   readonly createdAt: string;
@@ -200,6 +202,15 @@ export interface PrivacySubjectLookupResult {
 export interface LinkPrivacySubjectInput {
   readonly subjectKind: ConcretePrivacySubjectKind;
   readonly subjectId: string;
+  readonly expectedVersion: number;
+}
+
+/**
+ * `POST /v1/admin/privacy/requests/:id/risk-case` (fase L7, art. 20) — liga o pedido de revisão ao caso do
+ * antifraude que originou a decisão e sobe a prioridade do caso. Só pedido `type === 'automated_review'`.
+ */
+export interface LinkRiskCaseInput {
+  readonly riskCaseId: string;
   readonly expectedVersion: number;
 }
 

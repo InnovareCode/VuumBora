@@ -25,6 +25,12 @@
  * (LG2) e `driver_already_linked`, semeie `options.accountsWithActiveTrip`/`driverApplicationsLinkedToDriver`
  * com o MESMO `subjectId` passado a `linkSubject` — este mock guarda esse vínculo internamente (não exposto
  * em `PrivacyRequestDetail`, mesma lacuna documentada acima para `correctSubject`).
+ *
+ * L7 (art. 20, §A3): `linkRiskCase` vincula o pedido a um caso do antifraude SEMEADO em `options.riskCases`
+ * (este mock não conhece `AdminRiskPort` — não existe adaptador compartilhado entre as duas fatias ainda).
+ * Religar ao MESMO caso já vinculado é no-op; a outro caso é `risk_case_already_linked`. A prioridade do
+ * caso semeado sobe para `'high'` (nunca desce) a cada chamada bem-sucedida — leia com
+ * `control.riskCasePriorityOf(riskCaseId)`, já que `RiskCaseDetail` não é modelado aqui.
  */
 import type { CursorPage, Result } from '../index';
 import { catalogError, NETWORK_FAILURE } from '../server-error';
@@ -45,6 +51,7 @@ import {
   type FulfilPrivacyExportInput,
   type FulfilPrivacyExportResult,
   type LinkPrivacySubjectInput,
+  type LinkRiskCaseInput,
   type PrivacyRequestDetail,
   type PrivacyRequestDueStatus,
   type PrivacyRequestEvent,
@@ -58,12 +65,21 @@ import {
   type PrivacySubjectLookupInput,
   type PrivacySubjectLookupResult,
   type PrivacySubjectWaitlistMatch,
+  type RiskCasePriority,
 } from './types';
 
 export interface MockAdminPrivacySubjects {
   readonly accounts?: readonly PrivacySubjectAccountMatch[];
   readonly driverApplications?: readonly PrivacySubjectDriverApplicationMatch[];
   readonly waitlistSignups?: readonly PrivacySubjectWaitlistMatch[];
+}
+
+/** Caso do antifraude semeado para `linkRiskCase` (L7) — este mock não modela `RiskCaseDetail` inteiro, só o necessário à checagem de sujeito. */
+export interface MockAdminPrivacyRiskCase {
+  readonly id: string;
+  readonly subjectAccountId: string;
+  /** Padrão `'normal'` — mesmo padrão do servidor (`risk_cases.priority`). */
+  readonly priority?: RiskCasePriority;
 }
 
 export interface MockAdminPrivacyOptions {
@@ -79,11 +95,15 @@ export interface MockAdminPrivacyOptions {
   readonly accountsWithActiveTrip?: readonly string[];
   /** IDs de candidatura (mesmo `subjectId` de `linkSubject`) já vinculada a um motorista — `fulfilDeletion` devolve `409 driver_already_linked`. */
   readonly driverApplicationsLinkedToDriver?: readonly string[];
+  /** Casos do antifraude que `linkRiskCase` (L7) pode encontrar por `riskCaseId`. Padrão: nenhum. */
+  readonly riskCases?: readonly MockAdminPrivacyRiskCase[];
 }
 
 export interface MockAdminPrivacyControl {
   failNext(code: AdminPrivacyErrorCode | 'network'): void;
   setRole(role: AdminRole): void;
+  /** Prioridade ATUAL do caso semeado (L7) — `undefined` se o id não foi semeado. */
+  riskCasePriorityOf(riskCaseId: string): RiskCasePriority | undefined;
 }
 
 export interface MockAdminPrivacy {
@@ -165,6 +185,10 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
   const deletionReplay = new Map<string, { readonly idempotencyKey: string; readonly result: FulfilPrivacyDeletionResult }>();
   const accountsWithActiveTrip = new Set(options.accountsWithActiveTrip ?? []);
   const driverApplicationsLinkedToDriver = new Set(options.driverApplicationsLinkedToDriver ?? []);
+  /** `riskCaseId -> subjectAccountId` dos casos semeados (L7) — nunca muda depois de semeado. */
+  const riskCaseSubjectAccountId = new Map((options.riskCases ?? []).map((riskCase) => [riskCase.id, riskCase.subjectAccountId] as const));
+  /** `riskCaseId -> priority` ATUAL (L7) — só sobe para `'high'`, nunca desce (mesmo molde de `bumpPriorityToHigh` no servidor). */
+  const riskCasePriority = new Map<string, RiskCasePriority>((options.riskCases ?? []).map((riskCase) => [riskCase.id, riskCase.priority ?? 'normal'] as const));
 
   const fail = (code: AdminPrivacyErrorCode) => failWith(catalogError(ADMIN_PRIVACY_ERRORS, code));
 
@@ -222,6 +246,7 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
       dueAt: request.dueAt,
       deadlineDaysApplied: request.deadlineDaysApplied,
       dueStatus: dueStatusOf(request.dueAt, nowMs, request.status),
+      riskCaseId: request.riskCaseId,
       version: request.version,
       createdAt: request.createdAt,
     }));
@@ -253,6 +278,7 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
       dueAt,
       deadlineDaysApplied: DEADLINE_DAYS_APPLIED,
       dueStatus: dueStatusOf(dueAt, nowMs, 'received'),
+      riskCaseId: null,
       version: 1,
       createdAt: now,
       requesterEmail: (input.requesterEmail as string).trim().toLowerCase(),
@@ -300,14 +326,53 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
     if (TERMINAL_STATUSES.includes(found.status)) return fail('request_closed');
     if (found.version !== input.expectedVersion) return fail('request_conflict');
     if (!subjectExists(input.subjectKind, input.subjectId)) return fail('subject_not_found');
+    // L7: o caso do antifraude é de UMA conta — trocar o sujeito derruba o vínculo, como no servidor.
+    const subjectChanged = found.subjectKind !== input.subjectKind || subjectIdByRequest.get(requestId) !== input.subjectId;
     subjectIdByRequest.set(requestId, input.subjectId);
     const updated: PrivacyRequestDetail = {
       ...found,
       subjectKind: input.subjectKind,
+      riskCaseId: subjectChanged ? null : found.riskCaseId,
       version: found.version + 1,
       events: [...found.events, { kind: 'subject_linked', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(clock()).toISOString() }],
     };
     requests[index] = updated;
+    const nowMs = clock();
+    return succeed({ ...updated, dueStatus: dueStatusOf(updated.dueAt, nowMs, updated.status) });
+  }
+
+  /** L7 (art. 20, §A3) — mesma ORDEM de checagem do serviço real (`privacy-request-service.ts#linkRiskCase`). */
+  async function linkRiskCase(requestId: string, input: LinkRiskCaseInput): Promise<Result<PrivacyRequestDetail>> {
+    const blocked = guard();
+    if (blocked) return blocked;
+    if (typeof input?.riskCaseId !== 'string' || input.riskCaseId.trim().length === 0) return fail('invalid_body');
+    if (typeof input?.expectedVersion !== 'number' || !Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) return fail('invalid_body');
+
+    const index = requests.findIndex((candidate) => candidate.id === requestId);
+    if (index === -1) return fail('not_found');
+    const found = requests[index]!;
+    if (TERMINAL_STATUSES.includes(found.status)) return fail('request_closed');
+    if (found.version !== input.expectedVersion) return fail('request_conflict');
+    if (found.type !== 'automated_review') return fail('request_type_not_applicable');
+    if (found.riskCaseId !== null && found.riskCaseId !== input.riskCaseId) return fail('risk_case_already_linked');
+
+    const caseSubjectAccountId = riskCaseSubjectAccountId.get(input.riskCaseId);
+    if (caseSubjectAccountId === undefined) return fail('risk_case_not_found');
+    if (found.subjectKind !== 'account' || subjectIdByRequest.get(requestId) !== caseSubjectAccountId) return fail('subject_mismatch');
+
+    const alreadyLinked = found.riskCaseId === input.riskCaseId;
+    // Sobe SEMPRE para 'high' (escalonou agora ou já estava) — mesmo molde de `bumpPriorityToHigh` no servidor; nunca desce.
+    riskCasePriority.set(input.riskCaseId, 'high');
+
+    if (!alreadyLinked) {
+      requests[index] = {
+        ...found,
+        riskCaseId: input.riskCaseId,
+        version: found.version + 1,
+        events: [...found.events, { kind: 'risk_case_linked', fromStatus: null, toStatus: null, adminId: null, actor: 'admin', note: null, createdAt: new Date(clock()).toISOString() }],
+      };
+    }
+    const updated = requests[index]!;
     const nowMs = clock();
     return succeed({ ...updated, dueStatus: dueStatusOf(updated.dueAt, nowMs, updated.status) });
   }
@@ -465,13 +530,16 @@ export function createMockAdminPrivacy(options: MockAdminPrivacyOptions): MockAd
   }
 
   return {
-    port: { queue, create, request, subjectLookup, linkSubject, sendIdentityCode, confirmIdentity, correctSubject, fulfilExport, fulfilDeletion },
+    port: { queue, create, request, subjectLookup, linkSubject, linkRiskCase, sendIdentityCode, confirmIdentity, correctSubject, fulfilExport, fulfilDeletion },
     control: {
       failNext(code) {
         forcedFailure = code;
       },
       setRole(next) {
         role = next;
+      },
+      riskCasePriorityOf(riskCaseId) {
+        return riskCasePriority.get(riskCaseId);
       },
     },
   };

@@ -223,6 +223,24 @@ export async function resolveCase(client: PoolClient, id: string, input: Resolve
   return mapCaseRow(result.rows[0]!);
 }
 
+/**
+ * Art. 20 (L7, §A3): sobe a prioridade para `high`. SÓ ESCALONA — nunca chamar para baixar (mesma régua
+ * de `risk-sweep-service.ts`, `priority = CASE WHEN $3 = 'high' THEN 'high' ELSE priority END`: a
+ * prioridade do antifraude nunca desce sozinha). Sem efeito (nenhuma linha afetada) se já era `high` —
+ * o CHAMADOR decide se precisa olhar o retorno; aqui não dispara erro nem incrementa `version` à toa.
+ * Só chamar depois de `lockCaseById` ter travado a linha.
+ */
+export async function bumpPriorityToHigh(client: PoolClient, id: string): Promise<RiskCaseRow> {
+  const result = await client.query<RiskCaseRowRaw>(
+    `UPDATE risk_cases SET priority = 'high', version = version + 1 WHERE id = $1 AND priority <> 'high' RETURNING ${CASE_COLUMNS}`,
+    [id],
+  );
+  if (result.rows[0]) return mapCaseRow(result.rows[0]);
+  // Já era 'high' (idempotente, nenhuma linha correspondeu ao WHERE) — devolve o estado atual, sem tocar em nada.
+  const current = await findCaseById(client, id);
+  return current!;
+}
+
 export interface RiskSignalRow {
   readonly id: string;
   readonly ruleCode: string;

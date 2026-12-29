@@ -178,6 +178,13 @@ export function RiskCaseDetailPage() {
             </PageSection>
 
             <PageSection title="Decisão">
+              {/* Código COMPLETO: quem atende a fila de privacidade precisa dele para ligar um pedido de revisão (art. 20). */}
+              <div className="mb-3 text-small">
+                <p className="text-caption font-semibold uppercase tracking-wide text-text-muted">Código do caso</p>
+                <div className="mt-1">
+                  <CopyButton value={data.id} label="código do caso" />
+                </div>
+              </div>
               {data.status === 'resolved' && data.resolution ? (
                 <dl className="flex flex-col gap-3 text-small">
                   <div>

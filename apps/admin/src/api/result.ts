@@ -84,6 +84,8 @@ export type ApiError =
   | { readonly kind: 'privacy_identity_code_locked' }
   /** 404 `subject_not_found` (vincular sujeito, §B6): o id apontado não existe mais na lista escolhida — busque de novo. */
   | { readonly kind: 'privacy_subject_not_found' }
+  /** 404 `risk_case_not_found` (ligar o pedido ao caso do antifraude, L7): o código informado não é de nenhum caso. */
+  | { readonly kind: 'privacy_risk_case_not_found' }
   /**
    * 409 `geo_not_configured`/`document_storage_not_configured` (`POST .../test`): faltam credenciais salvas
    * para testar a conexão — `missing` nomeia o CAMPO ausente, nunca o valor.
@@ -198,6 +200,8 @@ export function errorMessage(error: ApiError): string {
       return 'Muitas tentativas com este código. Peça um novo código.';
     case 'privacy_subject_not_found':
       return 'Este sujeito não existe mais. Busque de novo e escolha outro.';
+    case 'privacy_risk_case_not_found':
+      return 'Nenhum caso com este código. Confira o código na tela do caso e tente de novo.';
     case 'settings_not_configured':
       return error.scope === 'geo' ? 'Salve o token do Mapbox antes de testar a conexão.' : 'Salve servidor, região, bucket e credenciais antes de testar a conexão.';
     case 'settings_test_failed':

@@ -90,7 +90,7 @@ describe('fulfilDeletion: guardas', () => {
     const closed: PrivacyRequestDetail = {
       id: 'req-closed-1', protocol: 'LGPD-2026-000001', type: 'deletion', channel: 'email', subjectKind: 'account',
       identityStatus: 'verified', identityMethod: 'manual', status: 'fulfilled', receivedAt: '2026-11-01T00:00:00.000Z',
-      dueAt: '2026-11-16T00:00:00.000Z', deadlineDaysApplied: 15, dueStatus: 'on_time', version: 2, createdAt: '2026-11-01T00:00:00Z',
+      dueAt: '2026-11-16T00:00:00.000Z', deadlineDaysApplied: 15, dueStatus: 'on_time', riskCaseId: null, version: 2, createdAt: '2026-11-01T00:00:00Z',
       requesterEmail: 'titular@example.com', description: null, events: [],
     };
     const { port } = createMockAdminPrivacy({ role: 'dono', clock: () => NOW, requests: [closed] });

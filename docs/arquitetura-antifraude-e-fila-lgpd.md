@@ -372,6 +372,7 @@ Mesmas convenções da §A6. `Idempotency-Key` obrigatório em toda execução (
 | `GET /privacy/requests/:id` | dono, suporte | — | `privacy_request.viewed` |
 | `POST /privacy/subject-lookup` (`{ email }` → contas, candidaturas e inscrições que batem) | dono, suporte | não | `privacy_subject.looked_up` (sem o e-mail) — **limite de taxa próprio** (é busca de pessoa por e-mail) |
 | `POST /privacy/requests/:id/subject` (vincular) | dono, suporte | não | `privacy_request.subject_linked` |
+| `POST /privacy/requests/:id/risk-case` (`{ riskCaseId, expectedVersion }`, só `automated_review`; L7) | dono, suporte | não | `privacy_request.risk_case_linked` |
 | `POST /privacy/requests/:id/identity/send-code` | dono, suporte | não | `privacy_request.identity_code_sent` (limite: 3 por pedido por dia) |
 | `POST /privacy/requests/:id/identity/confirm` (`{ code }` ou `{ method: "manual", note }`) | dono, suporte (`manual`: só dono) | não | `privacy_request.identity_verified` / `.identity_failed` |
 | `POST /privacy/requests/:id/assign` · `/note` · `/status` | dono, suporte | não | `privacy_request.*` |
@@ -449,18 +450,18 @@ depois da outra, nunca em paralelo** (a cópia da função é a base da prova de
 |---|---|---|---|---|---|
 | **A0** ✅ | PG-52: `accounts_block_complete` + ajudante de fixture nos 6 testes; o Órion confere | Cronos → Vega | — | Não | P |
 | **A1** ✅ | Migração das quatro tabelas `risk_*` (regras semeadas **desligadas**); `risk-sweep-service` + tique no trabalhador + script; as regras de `case`/`signal` da §A2; AF1–AF4, AF8, AF9, AF11 | Cronos → Vega | A0 | Não | M |
-| **A2** | Rotas de casos e `resolve` integrado a `blockPassenger`/`suspend`; telas "Segurança › Casos" | Vega → Lyra | A1 | Não | M |
-| **A3** | Contenção em uso: verificação na cotação (serviço **e** gatilho) e no despacho; rotas de regras com step-up; tela de regras; AF5–AF7, AF10 | Cronos → Vega → Lyra | A2 | Ligar em produção: **sim** (texto + AD-06) | M |
+| **A2** ✅ | Rotas de casos e `resolve` integrado a `blockPassenger`/`suspend`; telas "Segurança › Casos" | Vega → Lyra | A1 | Não | M |
+| **A3** ✅ | Contenção em uso: verificação na cotação (serviço **e** gatilho) e no despacho; rotas de regras com step-up; tela de regras; AF5–AF7, AF10 | Cronos → Vega → Lyra | A2 | Ligar em produção: **sim** (texto + AD-06) | M |
 | **A4** | Calibração: 30 dias de sinais na operação real; o dono põe limiares e decide se liga alguma contenção | dono | A1 em produção | — | — |
 | **A5** | Sinais de pagamento e conluio com dinheiro | plano do M6 | A3 + M6 | — | M |
 | **L0** ✅ | Migração das quatro tabelas `privacy_*`; prazos semeados provisórios; máquina de estados com gatilho; registrar pedido de e-mail; lista e detalhe; alerta diário de prazo; LG7–LG9 | Cronos → Vega → Lyra | — | Não | M |
-| **L1** | Busca de sujeito, vínculo, verificação por código (`purpose` novo) e manual | Vega → Lyra | L0 | Não | P |
-| **L2** | Pacote de dados + link de uso único + rota pública; LG4, LG5 | Vega → Lyra | L1 | Conteúdo final: confirmar | M |
-| **L3** | Correção de nome e telefone; LG6 | Vega → Lyra | L1 | Não | P |
-| **L4** | Exclusão pelo painel (conta, candidatura, lista de espera); trava de corrida em `delete_account()`; registro automático da exclusão pelo app; LG1–LG3, LG10 | Cronos → Vega → Lyra | L1 | Regra definitiva: **JU-13** (a porta é construída com a regra atual) | M |
-| **L5** | Expurgo parametrizado de pedidos, eventos, sinais e casos | Vega | L0, A1 | **Sim**, para ligar (JU-12/14/18/19/27) | P |
+| **L1** ✅ | Busca de sujeito, vínculo, verificação por código (`purpose` novo) e manual | Vega → Lyra | L0 | Não | P |
+| **L2** ✅ | Pacote de dados + link de uso único + rota pública; LG4, LG5 | Vega → Lyra | L1 | Conteúdo final: confirmar | M |
+| **L3** ✅ | Correção de nome e telefone; LG6 | Vega → Lyra | L1 | Não | P |
+| **L4** ✅ | Exclusão pelo painel (conta, candidatura, lista de espera); trava de corrida em `delete_account()`; registro automático da exclusão pelo app; LG1–LG3, LG10 | Cronos → Vega → Lyra | L1 | Regra definitiva: **JU-13** (a porta é construída com a regra atual) | M |
+| **L5** ✅ | Expurgo parametrizado de pedidos, eventos, sinais e casos | Vega | L0, A1 | **Sim**, para ligar (JU-12/14/18/19/27) | P |
 | **L6** | Pedido pelo app (P14) e "meus pedidos" | Vega → Lyra | L0 + apps falando com a API | Não | M |
-| **L7** | Art. 20: pedido `automated_review` liga ao caso e sobe a prioridade | Vega → Lyra | A3, L0 | Texto: sim | P |
+| **L7** ✅ | Art. 20: pedido `automated_review` liga ao caso e sobe a prioridade | Vega → Lyra | A3, L0 | Texto: sim | P |
 
 > **Andamento em 04/12/2026 (noite, 2): A0, L0 e A1 fechadas.** A varredura de risco roda, observa e
 > abre caso humano, sem poder conter ninguém (contenção é A3). Suíte da API 1090/1090. **Cinco** das 14

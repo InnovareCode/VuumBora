@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { Link2, Pencil, Send, ShieldCheck, Trash2 } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { ExternalLink, Link2, Pencil, Send, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { usePrivacyRequestDetail } from '../hooks/usePrivacyRequestDetail';
 import { useAuth } from '../context/AuthContext';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestState';
@@ -9,6 +9,7 @@ import { Page } from '../components/layout/Page';
 import { PageSection } from '../components/layout/PageSection';
 import { DueBadge } from '../components/privacy/DueBadge';
 import { LinkSubjectDialog } from '../components/privacy/LinkSubjectDialog';
+import { LinkRiskCaseDialog } from '../components/privacy/LinkRiskCaseDialog';
 import { VerifyIdentityDialog } from '../components/privacy/VerifyIdentityDialog';
 import { CorrectSubjectDialog } from '../components/privacy/CorrectSubjectDialog';
 import { SendExportDialog } from '../components/privacy/SendExportDialog';
@@ -23,6 +24,7 @@ import {
   PRIVACY_REQUEST_STATUS_LABEL,
   PRIVACY_REQUEST_TYPE_LABEL,
   canExecutePrivacyRequest,
+  canManageRiskCases,
   type ConcretePrivacySubjectKind,
   type CorrectPrivacySubjectResult,
   type FulfilPrivacyDeletionResult,
@@ -58,8 +60,9 @@ const EVENT_KIND_LABEL: Record<string, string> = {
   identity_verified: 'Identidade verificada',
   identity_failed: 'Verificação de identidade falhou',
   corrected: 'Dados do titular corrigidos',
-  exported: 'Pacote de dados enviado',
+  export_sent: 'Pacote de dados enviado',
   deletion_executed: 'Dado do titular eliminado',
+  risk_case_linked: 'Vinculado ao caso do antifraude',
 };
 
 function eventTitle(event: PrivacyRequestEvent): string {
@@ -87,18 +90,21 @@ function isConcreteSubject(subjectKind: string): boolean {
  * aqui. Fase L3: corrigir nome/telefone da CONTA vinculada — só `dono` executa (`canExecutePrivacyRequest`),
  * mas o botão aparece (desabilitado, com o motivo certo) para `suporte` também, nunca escondido com uma
  * dica que minta sobre quem pode (PG-53). Fase L4: eliminar o sujeito vinculado — IRREVERSÍVEL, mesma
- * regra PG-53, só para pedido de ELIMINAÇÃO (`type === 'deletion'`).
+ * regra PG-53, só para pedido de ELIMINAÇÃO (`type === 'deletion'`). Fase L7: ligar o pedido de REVISÃO
+ * (`type === 'automated_review'`, art. 20) ao caso do antifraude — `dono` e `suporte`, sem step-up.
  */
 export function PrivacyRequestDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const { admin } = useAuth();
   const { data, loading, error, errorKind, reload, applyUpdate, revokeAccess } = usePrivacyRequestDetail(id);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [riskCaseOpen, setRiskCaseOpen] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [correctOpen, setCorrectOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [riskCaseConflict, setRiskCaseConflict] = useState<string | null>(null);
 
   function afterExportSent(result: FulfilPrivacyExportResult) {
     setExportOpen(false);
@@ -178,6 +184,12 @@ export function PrivacyRequestDetailPage() {
       {notice && (
         <p role="status" className="rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-small text-text">
           {notice}
+        </p>
+      )}
+
+      {riskCaseConflict && (
+        <p role="alert" className="rounded-xl border border-danger/30 bg-danger-fill px-4 py-3 text-small text-text">
+          {riskCaseConflict}
         </p>
       )}
 
@@ -282,6 +294,43 @@ export function PrivacyRequestDetailPage() {
                     </dd>
                   </div>
                 ) : null}
+                {data.type === 'automated_review' ? (
+                  <div>
+                    <dt className="text-caption font-semibold uppercase tracking-wide text-text-muted">Caso do antifraude</dt>
+                    <dd className="mt-1.5">
+                      {data.riskCaseId ? (
+                        <div className="flex flex-col items-start gap-1.5">
+                          <CopyButton value={data.riskCaseId} label="código do caso" />
+                          {canManageRiskCases(admin?.role) && (
+                            <Link
+                              to={`/risk-cases/${encodeURIComponent(data.riskCaseId)}`}
+                              className="flex min-h-9 items-center gap-1.5 rounded-pill border border-border-control px-3.5 py-1.5 text-caption font-bold text-text outline-none transition-colors hover:bg-elevated focus-visible:ring-2 focus-visible:ring-info"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                              Abrir caso
+                            </Link>
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRiskCaseConflict(null);
+                              setRiskCaseOpen(true);
+                            }}
+                            disabled={data.subjectKind !== 'account'}
+                            className="flex min-h-9 items-center gap-1.5 rounded-pill bg-cta px-3.5 py-1.5 text-caption font-bold text-on-cta outline-none transition-colors hover:bg-cta-pressed focus-visible:ring-2 focus-visible:ring-info disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                            Vincular ao caso
+                          </button>
+                          {data.subjectKind !== 'account' && <p className="mt-1.5 text-caption text-text-muted">Só pedido vinculado a uma conta pode ser ligado a um caso.</p>}
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                ) : null}
                 {data.description ? (
                   <div>
                     <dt className="text-caption font-semibold uppercase tracking-wide text-text-muted">Anotação</dt>
@@ -347,6 +396,28 @@ export function PrivacyRequestDetailPage() {
           }}
           onConflict={() => void reload()}
           onClose={() => setLinkOpen(false)}
+        />
+      ) : null}
+
+      {riskCaseOpen && data ? (
+        <LinkRiskCaseDialog
+          requestId={data.id}
+          expectedVersion={data.version}
+          onLinked={(updated) => {
+            setRiskCaseOpen(false);
+            setNotice('Pedido vinculado ao caso do antifraude.');
+            applyUpdate(updated);
+          }}
+          onForbidden={() => {
+            setRiskCaseOpen(false);
+            revokeAccess();
+          }}
+          onConflict={(message) => {
+            setRiskCaseOpen(false);
+            setRiskCaseConflict(message);
+            void reload();
+          }}
+          onClose={() => setRiskCaseOpen(false)}
         />
       ) : null}
 

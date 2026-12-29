@@ -99,6 +99,8 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   // Vincular sujeito à fila LGPD (§B6): o id apontado não existe mais na lista escolhida — ANTES do 404 genérico
   // ("pedido não encontrado" seria a mensagem errada para "a conta/candidatura/inscrição que você escolheu").
   if (status === 404 && err?.code === 'subject_not_found') return { kind: 'privacy_subject_not_found' };
+  // Ligar o pedido ao caso do antifraude (L7): quem não existe é o CASO, não o pedido aberto na tela.
+  if (status === 404 && err?.code === 'risk_case_not_found') return { kind: 'privacy_risk_case_not_found' };
   if (status === 404) return { kind: 'not_found' };
   // 423 `account_locked` (gestão de usuários, F07): mesma espera progressiva do par e-mail+IP do LOGIN, só que
   // aqui é a senha de reautenticação de uma mutação (criar/desativar/reativar/trocar papel). Status diferente

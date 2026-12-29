@@ -7,6 +7,8 @@
  *   GET  /privacy/requests/:id                                  detalhe com a trilha (auditada: `.viewed`)
  *   POST /privacy/subject-lookup  { email }                     busca conta/candidatura/inscrição (L1)
  *   POST /privacy/requests/:id/subject  { subjectKind, subjectId, expectedVersion }         vincula (L1)
+ *   POST /privacy/requests/:id/risk-case  { riskCaseId, expectedVersion }    vincula ao caso do antifraude
+ *        que originou a contenção (L7, art. 20) — só `type=automated_review`; sobe o caso para `priority: 'high'`
  *   POST /privacy/requests/:id/identity/send-code                manda código ao e-mail da CONTA (L1)
  *   POST /privacy/requests/:id/identity/confirm  { code, expectedVersion } OU
  *        { method:"manual", note, expectedVersion }              confere identidade (L1)
@@ -32,7 +34,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db.js';
 import {
   parseConfirmIdentityBody, parseCorrectionBody, parseCreateRequestBody, parseIdempotencyKey,
-  parseLinkSubjectBody, parseQueueQuery, parseRequestId, parseSubjectLookupBody,
+  parseLinkRiskCaseBody, parseLinkSubjectBody, parseQueueQuery, parseRequestId, parseSubjectLookupBody,
 } from '../domain/privacy-request.js';
 import { stepUpSchema } from '../domain/step-up.js';
 import { env } from '../env.js';
@@ -54,6 +56,11 @@ const ERRORS = {
   invalid_cursor: [400, 'Cursor de paginação inválido.'],
   not_found: [404, 'Pedido não encontrado.'],
   subject_not_found: [404, 'Sujeito não encontrado.'],
+  // L7 (art. 20, §A3): vincular o pedido ao caso do antifraude.
+  risk_case_not_found: [404, 'Caso de risco não encontrado.'],
+  request_type_not_applicable: [409, 'Este vínculo só vale para pedidos de revisão de decisão automatizada (art. 20).'],
+  subject_mismatch: [409, 'O pedido precisa estar vinculado à mesma conta do caso de risco.'],
+  risk_case_already_linked: [409, 'Este pedido já está vinculado a outro caso de risco.'],
   received_at_out_of_range: [422, 'A data em que o e-mail chegou é inválida (não pode ser no futuro nem mais antiga que 30 dias).'],
   request_closed: [409, 'Este pedido já foi encerrado.'],
   request_conflict: [409, 'Outra pessoa já alterou este pedido. Recarregue e tente novamente.'],
@@ -207,6 +214,20 @@ export function registerAdminPrivacyRoutes(app: FastifyInstance, options: AdminP
       return ok(reply, outcome.request);
     } catch (err) {
       return internalFailure(request, reply, err, 'privacy_request_subject_failed_internal');
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/privacy/requests/:id/risk-case', mutate, async (request, reply) => {
+    const id = parseRequestId(request.params.id);
+    if (!id) return refuse(request, reply, 'privacy_request_risk_case_refused', 'not_found');
+    const body = parseLinkRiskCaseBody(request.body);
+    if (!body) return refuse(request, reply, 'privacy_request_risk_case_refused', 'invalid_body');
+    try {
+      const outcome = await service.linkRiskCase(pool, id, body, actorOf(request));
+      if (outcome.kind !== 'ok') return refuse(request, reply, 'privacy_request_risk_case_refused', outcome.kind);
+      return ok(reply, outcome.request);
+    } catch (err) {
+      return internalFailure(request, reply, err, 'privacy_request_risk_case_failed_internal');
     }
   });
 

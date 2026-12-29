@@ -16,7 +16,8 @@
 import type { Pool, PoolClient } from 'pg';
 import {
   dueStatusOf, isReceivedAtInRange, type ConfirmIdentityInput, type CorrectionInput, type CreateRequestInput,
-  type DueStatus, type LinkSubjectInput, type PrivacyRequestStatus, type QueueQuery, TERMINAL_STATUSES,
+  type DueStatus, type LinkRiskCaseInput, type LinkSubjectInput, type PrivacyRequestStatus, type QueueQuery,
+  TERMINAL_STATUSES,
 } from '../domain/privacy-request.js';
 import { decodeCursor, encodeCursor } from '../domain/pagination.js';
 import { isUuid } from '../domain/driver-onboarding.js';
@@ -25,6 +26,7 @@ import { generateEmailCode, hashEmailCode } from '../lib/email-code.js';
 import { insertAuditLog } from '../repositories/admin-audit-repository.js';
 import { consumeEmailCode, issueEmailCode } from '../repositories/email-code-repository.js';
 import * as repo from '../repositories/privacy-request-repository.js';
+import * as riskCaseRepo from '../repositories/risk-case-repository.js';
 import { deliverCode, type MailDeps } from './code-delivery.js';
 
 export interface AdminActor {
@@ -87,6 +89,8 @@ export interface CreatedRequest {
   readonly dueAt: string;
   readonly deadlineDaysApplied: number;
   readonly dueStatus: DueStatus;
+  /** Fase L7 (§B2/§A3, art. 20): caso do antifraude vinculado — só não-nulo em `type === 'automated_review'`. */
+  readonly riskCaseId: string | null;
   /** Concorrência otimista (L1): toda chamada de `subject`/`identity/confirm` precisa do valor ATUAL. */
   readonly version: number;
   readonly createdAt: string;
@@ -99,7 +103,7 @@ function toCreatedRequest(row: repo.RequestRow, now: Date): CreatedRequest {
     id: row.id, protocol: row.protocol, type: row.type, channel: row.channel, subjectKind: row.subjectKind,
     identityStatus: row.identityStatus, identityMethod: row.identityMethod,
     status: row.status, receivedAt: row.receivedAt, dueAt: row.dueAt, deadlineDaysApplied: row.deadlineDaysApplied,
-    dueStatus: dueStatusOf(row.dueAt, now, row.status), version: row.version, createdAt: row.createdAt,
+    dueStatus: dueStatusOf(row.dueAt, now, row.status), riskCaseId: row.riskCaseId, version: row.version, createdAt: row.createdAt,
   };
 }
 
@@ -249,6 +253,10 @@ export type LinkSubjectOutcome =
  * apontar para a conta B, senão L2-L4 (exportar/excluir) herdam esse portão furado. O reset só é visível
  * no evento/auditoria quando muda algo de fato (identidade já estava `verified`/`failed`): vincular um
  * pedido recém-criado (`pending` por padrão) à sua PRIMEIRA conta não gera nota nem campo extra.
+ *
+ * Fase L7, mesma classe de furo: o vínculo com o caso do antifraude também cai quando o sujeito muda. O
+ * caso é de UMA conta; mantê-lo deixaria o pedido da pessoa B apontando para o caso da pessoa A, e
+ * `risk_case_already_linked` impediria de corrigir.
  */
 export async function linkSubject(pool: Pool, requestId: string, input: LinkSubjectInput, actor: AdminActor): Promise<LinkSubjectOutcome> {
   return attempt<LinkSubjectOutcome>(pool, async (client) => {
@@ -265,6 +273,11 @@ export async function linkSubject(pool: Pool, requestId: string, input: LinkSubj
       || row.subjectApplicationId !== (input.subjectKind === 'driver_application' ? input.subjectId : null)
       || row.subjectWaitlistId !== (input.subjectKind === 'waitlist' ? input.subjectId : null);
     const identityReset = subjectChanged && row.identityStatus !== 'pending';
+    const riskCaseUnlinked = subjectChanged && row.riskCaseId !== null;
+    const notes = [
+      ...(identityReset ? ['Identidade resetada porque o sujeito vinculado mudou.'] : []),
+      ...(riskCaseUnlinked ? ['Vínculo com o caso do antifraude removido porque o sujeito vinculado mudou.'] : []),
+    ];
 
     const linked = await repo.linkSubject(client, requestId, {
       subjectKind: input.subjectKind,
@@ -275,15 +288,85 @@ export async function linkSubject(pool: Pool, requestId: string, input: LinkSubj
     });
     await repo.insertEvent(client, {
       requestId, kind: 'subject_linked', fromStatus: null, toStatus: null, adminId: actor.adminId, actor: 'admin',
-      note: identityReset ? 'Identidade resetada porque o sujeito vinculado mudou.' : null,
+      note: notes.length > 0 ? notes.join(' ') : null,
     });
     await insertAuditLog(client, {
       adminId: actor.adminId, action: 'privacy_request.subject_linked', targetType: 'privacy_request', targetId: requestId,
       // subjectId é uma REFERÊNCIA (UUID), não o dado pessoal em si — igual a qualquer outro link por id neste serviço.
-      before: { subjectKind: row.subjectKind },
-      after: { subjectKind: input.subjectKind, subjectId: input.subjectId, ...(identityReset ? { identityReset: true } : {}) },
+      before: { subjectKind: row.subjectKind, ...(riskCaseUnlinked ? { riskCaseId: row.riskCaseId } : {}) },
+      after: {
+        subjectKind: input.subjectKind, subjectId: input.subjectId,
+        ...(identityReset ? { identityReset: true } : {}), ...(riskCaseUnlinked ? { riskCaseUnlinked: true } : {}),
+      },
       ipAddress: actor.ipAddress,
     });
+    return { kind: 'ok', request: toCreatedRequest(linked, new Date()) };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Vincular ao caso do antifraude (POST /privacy/requests/:id/risk-case) — fase L7 (§B2/§A3, art. 20)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type LinkRiskCaseOutcome =
+  | { readonly kind: 'ok'; readonly request: CreatedRequest }
+  | { readonly kind: 'not_found' | 'request_closed' | 'request_conflict' | 'request_type_not_applicable' | 'risk_case_not_found' | 'subject_mismatch' | 'risk_case_already_linked' };
+
+/**
+ * Ordem: 404 (pedido) → 409 `request_closed` → 409 `request_conflict` (versão do PEDIDO não bate) → 409
+ * `request_type_not_applicable` (só `automated_review` liga a caso — CHECK `privacy_requests_risk_case_type_valid`,
+ * 0057, é a segunda linha de defesa) → 409 `risk_case_already_linked` (pedido já aponta para OUTRO caso — não
+ * existe rota para desfazer ou trocar, de propósito, ver nota abaixo; só a troca de SUJEITO derruba o
+ * vínculo, em `linkSubject`) → 404 `risk_case_not_found` (o caso apontado não existe) → 409
+ * `subject_mismatch` (o pedido precisa estar vinculado à MESMA conta do caso — um caso é sempre sobre uma
+ * conta, `risk_cases.subject_account_id`; pedido ainda `unidentified` ou vinculado a OUTRO sujeito cai
+ * aqui) → liga (ou confirma o
+ * mesmo vínculo de novo, idempotente) → sobe a prioridade do caso para `high`.
+ *
+ * DECISÃO (pedida no handoff, "a prioridade não volta sozinha"): esta fase não cria um "desvincular". Sem
+ * essa rota, não existe caminho para a prioridade baixar de volta por este fluxo — e mesmo que um dia
+ * exista, a subida para `high` NUNCA deve descer sozinha só porque o vínculo saiu (quem decide se o caso
+ * ainda merece prioridade alta é quem RESOLVE o caso, não quem desfaz uma referência). `bumpPriorityToHigh`
+ * segue a MESMA régua de `risk-sweep-service.ts` (`priority = CASE WHEN ... THEN 'high' ELSE priority END`):
+ * só escalona, nunca chama para baixar. Replinkar ao MESMO caso é um no-op seguro (idempotente); replinkar
+ * a um caso DIFERENTE é recusado (`risk_case_already_linked`) em vez de trocar silenciosamente qual caso
+ * "ganhou" o art. 20 — se a equipe vinculou o caso errado, a correção é um caso para o Cronos decidir
+ * (coluna course-correction fora desta fatia, mesma classe de pendência que `risk_cases.opening_note` em
+ * `risk-case-service.ts`).
+ */
+export async function linkRiskCase(pool: Pool, requestId: string, input: LinkRiskCaseInput, actor: AdminActor): Promise<LinkRiskCaseOutcome> {
+  return attempt<LinkRiskCaseOutcome>(pool, async (client) => {
+    const row = await repo.lockRequestById(client, requestId);
+    if (!row) throw new Abort<LinkRiskCaseOutcome>({ kind: 'not_found' });
+    if (TERMINAL_STATUSES.includes(row.status)) throw new Abort<LinkRiskCaseOutcome>({ kind: 'request_closed' });
+    if (row.version !== input.expectedVersion) throw new Abort<LinkRiskCaseOutcome>({ kind: 'request_conflict' });
+    if (row.type !== 'automated_review') throw new Abort<LinkRiskCaseOutcome>({ kind: 'request_type_not_applicable' });
+    if (row.riskCaseId !== null && row.riskCaseId !== input.riskCaseId) throw new Abort<LinkRiskCaseOutcome>({ kind: 'risk_case_already_linked' });
+
+    const riskCase = await riskCaseRepo.lockCaseById(client, input.riskCaseId);
+    if (!riskCase) throw new Abort<LinkRiskCaseOutcome>({ kind: 'risk_case_not_found' });
+    if (row.subjectKind !== 'account' || row.subjectAccountId !== riskCase.subjectAccountId) throw new Abort<LinkRiskCaseOutcome>({ kind: 'subject_mismatch' });
+
+    const alreadyLinked = row.riskCaseId === input.riskCaseId;
+    // `bumpPriorityToHigh` sempre devolve priority='high' (escalonou agora, ou já estava); o que varia é
+    // se ELA precisou mudar algo — por isso a nota/auditoria comparam contra `riskCase.priority` (o valor
+    // ANTES desta chamada), não contra o retorno.
+    const priorityWasRaised = riskCase.priority !== 'high';
+    await riskCaseRepo.bumpPriorityToHigh(client, riskCase.id);
+
+    const linked = alreadyLinked ? row : await repo.linkRiskCase(client, requestId, input.riskCaseId);
+    if (!alreadyLinked) {
+      await repo.insertEvent(client, {
+        requestId, kind: 'risk_case_linked', fromStatus: null, toStatus: null, adminId: actor.adminId, actor: 'admin',
+        note: priorityWasRaised
+          ? 'Vinculado ao caso do antifraude; prioridade do caso elevada para alta (art. 20).'
+          : 'Vinculado ao caso do antifraude.',
+      });
+      await insertAuditLog(client, {
+        adminId: actor.adminId, action: 'privacy_request.risk_case_linked', targetType: 'privacy_request', targetId: requestId,
+        after: { riskCaseId: input.riskCaseId, priorityRaised: priorityWasRaised }, ipAddress: actor.ipAddress,
+      });
+    }
     return { kind: 'ok', request: toCreatedRequest(linked, new Date()) };
   });
 }

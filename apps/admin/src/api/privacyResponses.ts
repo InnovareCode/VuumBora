@@ -102,6 +102,8 @@ export function parsePrivacyRequestQueueItem(raw: unknown): Parsed<PrivacyReques
   if (!deadlineDaysApplied.ok) return fail(`pedido da fila LGPD: ${deadlineDaysApplied.reason}`);
   const dueStatus = oneOf(v, 'dueStatus', DUE_STATUSES);
   if (!dueStatus.ok) return fail(`pedido da fila LGPD: ${dueStatus.reason}`);
+  const riskCaseId = nullableText(v, 'riskCaseId');
+  if (!riskCaseId.ok) return fail(`pedido da fila LGPD: ${riskCaseId.reason}`);
   const version = nonNegativeInt(v, 'version');
   if (!version.ok) return fail(`pedido da fila LGPD: ${version.reason}`);
   const createdAt = text(v, 'createdAt');
@@ -119,6 +121,7 @@ export function parsePrivacyRequestQueueItem(raw: unknown): Parsed<PrivacyReques
     dueAt: dueAt.value,
     deadlineDaysApplied: deadlineDaysApplied.value,
     dueStatus: dueStatus.value,
+    riskCaseId: riskCaseId.value,
     version: version.value,
     createdAt: createdAt.value,
   });

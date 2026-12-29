@@ -43,6 +43,8 @@ export type PrivacyContractChecks = [
   Assert<Equals<Parameters<PanelPort['queue']>, Parameters<PkgPort['queue']>>>,
   Assert<Equals<Parameters<PanelPort['create']>, Parameters<PkgPort['create']>>>,
   Assert<Equals<Parameters<PanelPort['request']>, Parameters<PkgPort['request']>>>,
+  Assert<Equals<Parameters<PanelPort['linkRiskCase']>, Parameters<PkgPort['linkRiskCase']>>>,
+  Assert<Equals<DataOf<PanelPort['linkRiskCase']>, DataOf<PkgPort['linkRiskCase']>>>,
   Assert<Equals<DataOf<PanelPort['create']>, DataOf<PkgPort['create']>>>,
   Assert<Equals<DataOf<PanelPort['request']>, DataOf<PkgPort['request']>>>,
   // Papel: o mesmo vocabulário dos dois lados.

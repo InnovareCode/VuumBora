@@ -22,6 +22,7 @@ import {
   type FulfilPrivacyExportInput,
   type FulfilPrivacyExportResult,
   type LinkPrivacySubjectInput,
+  type LinkRiskCaseInput,
   type PrivacyRequestDetail,
   type PrivacyRequestEvent,
   type PrivacyRequestIdentityMethod,
@@ -61,12 +62,13 @@ function isOneOf(value: unknown, allowed: readonly string[]): boolean {
 
 function parseQueueItem(value: unknown): PrivacyRequestQueueItem | null {
   if (!isRecord(value)) return null;
-  const { id, protocol, type, channel, subjectKind, identityStatus, identityMethod, status, receivedAt, dueAt, deadlineDaysApplied, dueStatus, version, createdAt } = value;
+  const { id, protocol, type, channel, subjectKind, identityStatus, identityMethod, status, receivedAt, dueAt, deadlineDaysApplied, dueStatus, riskCaseId, version, createdAt } = value;
   if (!isText(id) || !isText(protocol)) return null;
   if (!isOneOf(type, PRIVACY_REQUEST_TYPES)) return null;
   if (!isOneOf(channel, CHANNELS) || !isOneOf(subjectKind, SUBJECT_KINDS) || !isOneOf(status, STATUSES) || !isOneOf(dueStatus, DUE_STATUSES)) return null;
   if (!isOneOf(identityStatus, IDENTITY_STATUSES)) return null;
   if (identityMethod !== null && !isOneOf(identityMethod, IDENTITY_METHODS)) return null;
+  if (riskCaseId !== null && !isText(riskCaseId)) return null;
   if (!isText(receivedAt) || !isText(dueAt) || !isFiniteNumber(deadlineDaysApplied) || !isFiniteNumber(version) || !isText(createdAt)) return null;
   return {
     id,
@@ -81,6 +83,7 @@ function parseQueueItem(value: unknown): PrivacyRequestQueueItem | null {
     dueAt,
     deadlineDaysApplied,
     dueStatus: dueStatus as PrivacyRequestQueueItem['dueStatus'],
+    riskCaseId: riskCaseId as string | null,
     version,
     createdAt,
   };
@@ -221,6 +224,15 @@ export function createHttpAdminPrivacy(options: PrivacyAdminHttpOptions): AdminP
         method: 'POST',
         path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/subject`,
         body: { subjectKind: input.subjectKind, subjectId: input.subjectId, expectedVersion: input.expectedVersion },
+        fields: FIELDS,
+        parse: parseDetail,
+      });
+    },
+    async linkRiskCase(requestId: string, input: LinkRiskCaseInput) {
+      return request({
+        method: 'POST',
+        path: `/v1/admin/privacy/requests/${encodeURIComponent(requestId)}/risk-case`,
+        body: { riskCaseId: input.riskCaseId, expectedVersion: input.expectedVersion },
         fields: FIELDS,
         parse: parseDetail,
       });

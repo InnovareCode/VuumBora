@@ -44,7 +44,7 @@ export function PrivacyRequestsQueuePage() {
         <PageHeader
           icon={FileLock2}
           title="Privacidade — Pedidos"
-          description="Pedidos do titular recebidos por e-mail (LGPD, art. 18 e 20). Vínculo à conta e execução chegam em fases seguintes."
+          description="Pedidos do titular recebidos por e-mail (LGPD, art. 18 e 20).."
           actions={
             <button
               type="button"

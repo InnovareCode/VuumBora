@@ -264,3 +264,44 @@ describe('detalhe (request)', () => {
     assert.deepEqual(await port.request('inventado'), { ok: false, error: { kind: 'not_found' } });
   });
 });
+
+describe('ligar ao caso do antifraude no mock (linkRiskCase, fase L7)', () => {
+  const CASE_ACCOUNT = 'b1b1b1b1-0000-4000-8000-000000000001';
+
+  async function reviewFor(port: ReturnType<typeof mock>['port'], subjectId: string) {
+    const created = ok(await port.create({ ...INPUT, type: 'automated_review' }));
+    return ok(await port.linkSubject(created.id, { subjectKind: 'account', subjectId, expectedVersion: created.version }));
+  }
+
+  test('liga (suporte também), grava a trilha e o religar ao mesmo caso não duplica', async () => {
+    const { port } = mock('suporte');
+    const review = await reviewFor(port, CASE_ACCOUNT);
+    const linked = ok(await port.linkRiskCase(review.id, { riskCaseId: 'risk-case-1', expectedVersion: review.version }));
+    assert.equal(linked.riskCaseId, 'risk-case-1');
+    const again = ok(await port.linkRiskCase(review.id, { riskCaseId: 'risk-case-1', expectedVersion: linked.version }));
+    assert.equal(again.version, linked.version);
+    assert.equal(again.events.filter((event) => event.kind === 'risk_case_linked').length, 1);
+  });
+
+  test('recusas: outra conta, caso inexistente, já ligado a outro, tipo errado, papel sem acesso', async () => {
+    const { port, setRole } = mock();
+    const other = await reviewFor(port, 'privacy-mock-account-1');
+    assert.deepEqual(await port.linkRiskCase(other.id, { riskCaseId: 'risk-case-1', expectedVersion: other.version }), { ok: false, error: { kind: 'conflict', reason: 'subject_mismatch' } });
+    assert.deepEqual(await port.linkRiskCase(other.id, { riskCaseId: 'inventado', expectedVersion: other.version }), { ok: false, error: { kind: 'privacy_risk_case_not_found' } });
+    const review = await reviewFor(port, CASE_ACCOUNT);
+    const linked = ok(await port.linkRiskCase(review.id, { riskCaseId: 'risk-case-1', expectedVersion: review.version }));
+    assert.deepEqual(await port.linkRiskCase(review.id, { riskCaseId: 'risk-case-2', expectedVersion: linked.version }), { ok: false, error: { kind: 'conflict', reason: 'risk_case_already_linked' } });
+    const access = ok(await port.create(INPUT));
+    assert.deepEqual(await port.linkRiskCase(access.id, { riskCaseId: 'risk-case-1', expectedVersion: access.version }), { ok: false, error: { kind: 'conflict', reason: 'request_type_not_applicable' } });
+    setRole('operacao');
+    assert.deepEqual(await port.linkRiskCase(review.id, { riskCaseId: 'risk-case-1', expectedVersion: linked.version }), { ok: false, error: { kind: 'forbidden' } });
+  });
+
+  test('trocar o titular derruba o vínculo com o caso', async () => {
+    const { port } = mock();
+    const review = await reviewFor(port, CASE_ACCOUNT);
+    const linked = ok(await port.linkRiskCase(review.id, { riskCaseId: 'risk-case-1', expectedVersion: review.version }));
+    const moved = ok(await port.linkSubject(review.id, { subjectKind: 'account', subjectId: 'privacy-mock-account-1', expectedVersion: linked.version }));
+    assert.equal(moved.riskCaseId, null);
+  });
+});
