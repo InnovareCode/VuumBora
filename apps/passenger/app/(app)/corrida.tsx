@@ -32,14 +32,14 @@ function interpolate(a: MapPoint, b: MapPoint, t: number): MapPoint {
 
 /** O carro na posição real do motorista. `fit`: entra no enquadramento (a caminho do embarque). */
 function vehiclePoint(coordinate: MapPoint, fit: boolean): RideRoutePoint {
-  return { id: 'vehicle', coordinate, color: tokens.color.map.userLocation, kind: 'vehicle', fit };
+  return { id: 'vehicle', coordinate, color: tokens.color.map.route, kind: 'driver', fit };
 }
 
 /** Origem (verde) + destino (coral) — só os pontos que existirem de verdade. */
 function buildPoints(originPoint: MapPoint | undefined, destinationPoint: MapPoint | undefined): RideRoutePoint[] {
   const points: RideRoutePoint[] = [];
-  if (originPoint) points.push({ id: 'origin', coordinate: originPoint, color: tokens.color.map.pickup });
-  if (destinationPoint) points.push({ id: 'destination', coordinate: destinationPoint, color: tokens.color.map.destination });
+  if (originPoint) points.push({ id: 'origin', coordinate: originPoint, color: tokens.color.map.pickup, kind: 'passenger' });
+  if (destinationPoint) points.push({ id: 'destination', coordinate: destinationPoint, color: tokens.color.map.destination, kind: 'destination' });
   return points;
 }
 
@@ -188,9 +188,9 @@ export default function RideScreen() {
   // verde encostava no painel e o azul nascia atrás do botão de voltar (achado do dono, 30/12/2026).
   const fitPadding = {
     top: theme.spacing['10'],
-    bottom: panelHeight + theme.spacing['2'] + theme.spacing['9'],
-    left: theme.spacing['8'],
-    right: theme.spacing['8'],
+    bottom: panelHeight + theme.spacing['2'] + theme.spacing['10'],
+    left: theme.spacing['9'],
+    right: theme.spacing['9'],
   };
   // "Chegou": o veículo e a origem coincidem (mesmo ponto) — sem teto, o enquadramento de 2 pontos
   // iguais vai ao zoom MÁXIMO do mapa e os ladrilhos daquele nível raramente estão em cache
@@ -317,11 +317,7 @@ export default function RideScreen() {
                 ...buildPoints(originPoint, destinationPoint),
                 ...(simulated && originPoint && destinationPoint
                   ? [
-                      {
-                        id: 'vehicle',
-                        coordinate: interpolate(originPoint, destinationPoint, Math.min(1, Math.max(0, (tripProgressPercent ?? 0) / 100))),
-                        color: tokens.color.map.userLocation,
-                      },
+                      vehiclePoint(interpolate(originPoint, destinationPoint, Math.min(1, Math.max(0, (tripProgressPercent ?? 0) / 100))), true),
                     ]
                   : []),
                 // Real: segue o motorista sem mover o enquadramento, que é o da viagem inteira.
@@ -370,14 +366,10 @@ export default function RideScreen() {
               ...buildPoints(originPoint, undefined),
               ...(simulated && originPoint && destinationPoint
                 ? [
-                    {
-                      id: 'vehicle',
-                      // "Chegou": o carro É o ponto de embarque. Antes disso: um pouco ANTES da
-                      // origem, na direção oposta ao destino (`t` negativo) — só para parecer que
-                      // vem de fora, nunca o caminho de verdade (que não existe sem Directions).
-                      coordinate: subphase === 'driver_arrived' ? originPoint : interpolate(destinationPoint, originPoint, 1.15),
-                      color: tokens.color.map.userLocation,
-                    },
+                    // "Chegou": o carro É o ponto de embarque. Antes disso: um pouco ANTES da
+                    // origem, na direção oposta ao destino (`t` negativo) — só para parecer que
+                    // vem de fora, nunca o caminho de verdade (que não existe sem Directions).
+                    vehiclePoint(subphase === 'driver_arrived' ? originPoint : interpolate(destinationPoint, originPoint, 1.15), true),
                   ]
                 : []),
               ...(!simulated && driverPoint && subphase !== 'driver_arrived' ? [vehiclePoint(driverPoint, true)] : []),

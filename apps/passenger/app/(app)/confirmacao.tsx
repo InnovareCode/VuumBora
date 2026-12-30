@@ -158,9 +158,9 @@ export default function ConfirmationScreen() {
   const originPoint = origin ? placePoint(origin) : undefined;
   const destinationPoint = destination ? placePoint(destination) : undefined;
   const pins: RideRoutePoint[] = [];
-  if (originPoint) pins.push({ id: 'origin', coordinate: { latitude: originPoint.lat, longitude: originPoint.lng }, color: tokens.color.map.pickup });
+  if (originPoint) pins.push({ id: 'origin', coordinate: { latitude: originPoint.lat, longitude: originPoint.lng }, color: tokens.color.map.pickup, kind: 'passenger' });
   if (destinationPoint) {
-    pins.push({ id: 'destination', coordinate: { latitude: destinationPoint.lat, longitude: destinationPoint.lng }, color: tokens.color.map.destination });
+    pins.push({ id: 'destination', coordinate: { latitude: destinationPoint.lat, longitude: destinationPoint.lng }, color: tokens.color.map.destination, kind: 'destination' });
   }
   const routeLineAll: RideRouteLinePoint[] = quoteRoute?.polyline ? decodePolyline(quoteRoute.polyline) : [];
   const routeLine = routeLineAll.length > 1 ? routeLineAll : undefined;
@@ -171,7 +171,7 @@ export default function ConfirmationScreen() {
   // voltar e um pino encostava no painel (achado do dono, 30/12/2026).
   const fitPadding = {
     top: theme.spacing['10'],
-    bottom: panelHeight + theme.spacing['2'] + theme.spacing['9'],
+    bottom: panelHeight + theme.spacing['2'] + theme.spacing['10'],
     left: theme.spacing['8'],
     right: theme.spacing['8'],
   };

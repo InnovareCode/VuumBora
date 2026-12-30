@@ -128,7 +128,7 @@ export default function PassengerHomeScreen() {
 
   const pins = useMemo<readonly RideRoutePoint[]>(() => {
     if (!located || !position) return [];
-    return [{ id: 'me', coordinate: { latitude: position.lat, longitude: position.lng }, color: tokens.color.map.userLocation }];
+    return [{ id: 'me', coordinate: { latitude: position.lat, longitude: position.lng }, color: tokens.color.map.pickup, kind: 'passenger' }];
   }, [located, position]);
 
   // O ponto da pessoa no centro do mapa VISÍVEL (entre os atalhos e o painel), não da tela: em 568 de altura o painel o cobria.

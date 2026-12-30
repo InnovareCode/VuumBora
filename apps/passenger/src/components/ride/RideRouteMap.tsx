@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, LineLayer, MapView, MarkerView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
-import { RideVehicleMarker } from './RideVehicleMarker';
+import { RideMapMarker, VEHICLE_ANCHOR, type RideMarkerKind } from './RideMapMarker';
 import { theme, tokens, fitCamera, type FitPadding, VUUMBORA_MAP_STYLE_JSON } from '@vuumbora/ui';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
@@ -21,8 +21,8 @@ export interface RideRoutePoint {
   readonly id: string;
   readonly coordinate: { readonly latitude: number; readonly longitude: number };
   readonly color: string;
-  /** `'vehicle'`: desenha o carro no lugar do ponto. */
-  readonly kind?: 'dot' | 'vehicle';
+  /** Avatar/ícone do marcador; sem ele, um ponto da cor. */
+  readonly kind?: RideMarkerKind;
   /** `false`: aparece, mas não move o enquadramento (o carro durante a viagem, que já segue dentro da rota). */
   readonly fit?: boolean;
 }
@@ -172,9 +172,11 @@ export const RideRouteMap = memo(function RideRouteMap({
           </ShapeSource>
         ) : null}
         {points.map((point) =>
-          point.kind === 'vehicle' ? (
-            <MarkerView key={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]} allowOverlap>
-              <RideVehicleMarker color={point.color} />
+          point.kind ? (
+            <MarkerView key={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]} allowOverlap
+              {...(point.kind === 'driver' ? { anchor: VEHICLE_ANCHOR } : {})}
+            >
+              <RideMapMarker kind={point.kind} />
             </MarkerView>
           ) : (
             <PointAnnotation key={point.id} id={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]}>
