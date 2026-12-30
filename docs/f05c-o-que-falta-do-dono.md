@@ -14,6 +14,10 @@ lista é só o que falta e onde ir.
 | 5 | Configurar o SMTP do domínio e confirmar SPF/DKIM/DMARC | painel admin > Configurações > E-mail; conferir com `node tools/producao/verificar-dns-email.mjs vuumbora.com.br [seletor]` | ~20-30 min |
 | 6 | Revisar e aprovar os 3 textos jurídicos com o advogado (`docs/juridico/*`) — depois a equipe hospeda e publica | você + advogado | tempo do advogado + ~15 min seus |
 
+> **30/12/2026, medido em produção:** item 2 FEITO; item 5 FEITO (SMTP salvo e envio de teste aceito em 03/12, SPF e DMARC
+> publicados; DKIM não conferido, falta o seletor); HTTPS do painel FEITO (certificado válido). Seguem abertos: item 1,
+> item 3 (`log_error_verbosity` ainda é `default`), item 4 (não existe serviço de backup) e item 6 (nenhum texto legal publicado).
+
 > **29/12/2026: o item 2 está FEITO**, conferido no contêiner de produção (18 de 18). A nota abaixo o dava como feito em 27/11, mas a conferência mostrou que não estava; foi concluído em 29/12.
 
 > ## ⚠️ Esta tabela estava DESATUALIZADA — conferido em 04/12/2026
