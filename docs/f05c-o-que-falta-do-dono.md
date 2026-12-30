@@ -16,9 +16,10 @@ lista é só o que falta e onde ir.
 
 > **30/12/2026, fim do dia, conferido no contêiner de produção:** itens 1 e 3 FEITOS. Os três segredos foram trocados
 > (`AUTH_PEPPER`, `AUTH_JWT_SECRET`, `ADMIN_TOTP_ENCRYPTION_KEY`), o 2FA do dono foi refeito com códigos de recuperação
-> novos e `log_error_verbosity` está em `terse`. **Item 5 voltou a ABERTO:** a senha do SMTP foi salva de novo, mas o
-> servidor de e-mail recusa a conexão vinda da API com `554 Blacklisted` do endereço interno do Docker, antes do login. Falta
-> liberar esse endereço no servidor de e-mail e repetir o teste. Seguem abertos também os itens 4 e 6. A nota abaixo é da
+> novos e `log_error_verbosity` está em `terse`. **Item 5 FEITO:** senha do SMTP salva de novo, teste
+> enviado e entregue às 16h16, com SPF, DKIM (seletor `s20261203692`) e DMARC publicados. O teste falhou antes porque o servidor
+> de e-mail tinha bloqueado o endereço da máquina por causa de outro sistema que roda nela; o bloqueio foi removido e pode
+> voltar enquanto aquele sistema não for corrigido. Seguem abertos os itens 4 e 6. A nota abaixo é da
 > manhã do mesmo dia.
 
 > **30/12/2026, medido em produção:** item 2 FEITO; item 5 FEITO (SMTP salvo e envio de teste aceito em 03/12, SPF e DMARC
