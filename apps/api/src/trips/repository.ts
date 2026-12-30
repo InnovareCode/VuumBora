@@ -274,6 +274,9 @@ export async function historyForPassenger(db: Queryable, passengerId: string, fi
   return paginate(result.rows, filter.limit);
 }
 
+/** O `endedAt` do histórico (`mapping.ts`): é por ele que o período filtra e a lista ordena, senão a corrida que vira a meia-noite some de "Hoje". */
+const ENDED_AT = 'COALESCE(completed_at, cancelled_at, created_at)';
+
 /**
  * Histórico do MOTORISTA: só corrida terminal em que ele TERMINOU atribuído (P1 da conferência PP-12) — um
  * motorista que devolveu a corrida para a busca (`driver_id` virou `NULL` na volta) nunca aparece aqui para
@@ -282,25 +285,25 @@ export async function historyForPassenger(db: Queryable, passengerId: string, fi
 export async function historyForDriver(db: Queryable, driverId: string, filter: HistoryFilter): Promise<HistoryPage> {
   const conditions = [`driver_id = $1`, `status IN ('completed','cancelled')`];
   const values: unknown[] = [driverId];
-  if (filter.from) { values.push(filter.from); conditions.push(`created_at >= $${values.length}`); }
-  if (filter.to) { values.push(filter.to); conditions.push(`created_at <= $${values.length}`); }
+  if (filter.from) { values.push(filter.from); conditions.push(`${ENDED_AT} >= $${values.length}`); }
+  if (filter.to) { values.push(filter.to); conditions.push(`${ENDED_AT} <= $${values.length}`); }
   if (filter.cursor) {
     values.push(filter.cursor.createdAt, filter.cursor.id);
-    conditions.push(`(created_at, id) < ($${values.length - 1}::timestamptz, $${values.length}::uuid)`);
+    conditions.push(`(${ENDED_AT}, id) < ($${values.length - 1}::timestamptz, $${values.length}::uuid)`);
   }
   values.push(filter.limit + 1);
   const result = await db.query<TripDbRow>(
-    `SELECT * FROM trips WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT $${values.length}`,
+    `SELECT * FROM trips WHERE ${conditions.join(' AND ')} ORDER BY ${ENDED_AT} DESC, id DESC LIMIT $${values.length}`,
     values,
   );
-  return paginate(result.rows, filter.limit);
+  return paginate(result.rows, filter.limit, (row) => row.completed_at ?? row.cancelled_at ?? row.created_at);
 }
 
-function paginate(rows: readonly TripDbRow[], limit: number): HistoryPage {
+function paginate(rows: readonly TripDbRow[], limit: number, sortedBy: (row: TripDbRow) => Date = (row) => row.created_at): HistoryPage {
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;
   const last = page[page.length - 1];
-  return { rows: page, nextCursor: hasMore && last ? encodeCursor(last.created_at.toISOString(), last.id) : null };
+  return { rows: page, nextCursor: hasMore && last ? encodeCursor(sortedBy(last).toISOString(), last.id) : null };
 }
 
 export { decodeCursor };

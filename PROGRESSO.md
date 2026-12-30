@@ -7,6 +7,12 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 30/12/2026 (noite): histórico do motorista pelo servidor
+
+- FT-05 aprovada pela Íris (navegador, API e banco reais). Período e ordem do histórico usam o FIM da corrida.
+- Painel: histórico de Tarifa e Comissão voltava "versões diferentes" na última página; corrigido (`c649eef`).
+- **Falta publicar** a API e o painel com estas duas mudanças.
+
 ## Estado em 30/12/2026: a oferta mostra o bairro de verdade
 
 **Entregue (código, ainda não publicado em produção):** o bairro que o Mapbox já informava vira campo próprio em

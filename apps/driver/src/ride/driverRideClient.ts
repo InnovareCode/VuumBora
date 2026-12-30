@@ -4,12 +4,14 @@ import {
   createDriverJourneyHttpAdapter,
   createDriverLocationHttpAdapter,
   createDriverOfferHttpAdapter,
+  createDriverTripHistoryHttpAdapter,
   createDriverTripHttpAdapter,
   createLocationSender,
   createMockDriverRidePort,
   type DriverJourneyPort,
   type DriverLocationPort,
   type DriverOfferPort,
+  type DriverTripHistoryPort,
   type DriverTripPort,
   type DriverTripSnapshot,
   type LocationSender,
@@ -20,6 +22,7 @@ import type { Result } from '@vuumbora/api-client';
 import { createRealtimeConnection, failWith, type RealtimeConnection } from '@vuumbora/api-client/trip';
 import type { GeoPoint, Place, TripId } from '@vuumbora/domain';
 import type { DriverPhase, RideOffer } from '@vuumbora/domain/driver';
+import { mockDriverTripHistoryPort } from '../components/history/tripHistoryMock';
 import { identity } from '../identity/identityClient';
 import { driverLocationPort } from '../location/driverLocationPort';
 import type { DriverPositionFix, DriverTrackingStartResult } from '../location/driverLocationPort.types';
@@ -156,6 +159,7 @@ function requiredAppVersion(): string {
 interface HttpRide {
   readonly offerPort: DriverOfferPort;
   readonly tripPort: DriverTripPort;
+  readonly historyPort: DriverTripHistoryPort;
   readonly journeyPort: DriverJourneyPort;
   readonly locationPort: DriverLocationPort;
   readonly realtime: RealtimeConnection<never>;
@@ -169,6 +173,7 @@ function createHttpRide(baseUrl: string, allowInsecureHttpValue: boolean | undef
   const realtime = createRealtimeConnection({ baseUrl, session: identity.session, ...insecure });
   attachClockOffsetListener(realtime);
   const tripPort = createDriverTripHttpAdapter({ baseUrl, appVersion, session: identity.session, connection: realtime, ...insecure });
+  const historyPort = createDriverTripHistoryHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const offerPort = createDriverOfferHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const journeyPort = createDriverJourneyHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const locationPort = createDriverLocationHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
@@ -188,7 +193,7 @@ function createHttpRide(baseUrl: string, allowInsecureHttpValue: boolean | undef
       }
     },
   });
-  return { offerPort, tripPort, journeyPort, locationPort, realtime, locationSender };
+  return { offerPort, tripPort, historyPort, journeyPort, locationPort, realtime, locationSender };
 }
 
 const httpRide: HttpRide | null = RIDE_MODE.mode === 'http' ? createHttpRide(RIDE_MODE.baseUrl, RIDE_MODE.allowInsecureHttp) : null;
@@ -212,6 +217,11 @@ export function getDriverOfferPort(): DriverOfferPort {
 
 export function getDriverTripPort(): DriverTripPort {
   return httpRide ? httpRide.tripPort : getMockRide().tripPort;
+}
+
+/** Histórico (M12). **mock**: corridas de exemplo fixas, não as da sessão simulada. */
+export function getDriverTripHistoryPort(): DriverTripHistoryPort {
+  return httpRide ? httpRide.historyPort : mockDriverTripHistoryPort;
 }
 
 /**

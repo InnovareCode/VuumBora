@@ -101,7 +101,7 @@ O núcleo da corrida fechou em 03/12. Isto é o que ficou declarado como dívida
 | **A9** | **Contato durante a corrida** — "contato mascarado" está no MVP desde o começo e nunca teve fatia. Chat de texto pelo WebSocket que já existe (a ligação mascarada vai para a trilha paralela, é serviço pago à parte) | `paridade-uber-99.md` §4 (A9); `plano-sistema.md` §2 |
 | A3, A7, A8, A10 a A13 | As outras lacunas de paridade que são trabalho de equipe — ver `paridade-uber-99.md` §3 grupo (a) | `paridade-uber-99.md` §3 |
 | ~~CD-01~~ | M13 "Dados pessoais" do motorista em demonstração | ✅ **FEITO em 04/12** (`8e7db5b`): lê `GET /v1/auth/me` com carregando, erro e sem rede. No caminho apareceu que o `packages/api-client` nunca espelhou o `birthDate` que a API já devolvia — corrigido. **Não provado:** data nula na tela (só no teste de parse) |
-| FT-05 | **ABERTO, corrigido em 29/12:** as rotas `GET /v1/driver/trips` e `/:id` **existem** no servidor; faltam o adaptador no `packages/api-client` e ligar a tela, que ainda roda em mock com selo | `apps/driver/app/(app)/historico.tsx` |
+| ~~FT-05~~ | ✅ **RESOLVIDO em 30/12:** lista e detalhe do histórico do motorista leem o servidor; período e ordem usam o FIM da corrida. Aprovado pela Íris no navegador com API e banco reais. A mudança na API vale em produção só depois de publicada | `apps/driver/app/(app)/historico.tsx` |
 
 **Fecha:** o M5 menos o teste de campo (Bloco 5).
 

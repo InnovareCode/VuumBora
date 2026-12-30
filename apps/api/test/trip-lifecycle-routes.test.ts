@@ -726,6 +726,52 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     assert.equal(strangerReceipt.body.error.code, 'not_found');
   });
 
+  test('GET /v1/driver/trips: o período filtra pelo FIM da corrida, não pelo pedido (a que vira a meia-noite fica em "Hoje")', async () => {
+    const { passenger, driver, vehicleId } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+    await advanceTo(tripId, ['driver_assigned', 'driver_en_route', 'driver_arrived'], driver.account.id, vehicleId);
+    await call(app, 'POST', `/v1/driver/trips/${tripId}/start`, { bearer: driver.accessToken, idempotencyKey: randomUUID(), body: { pickupCode: await pickupCodeOf(tripId) } });
+    await call(app, 'POST', `/v1/driver/trips/${tripId}/complete`, { bearer: driver.accessToken, idempotencyKey: randomUUID() });
+    const { rows } = await owner.query<{ created_at: Date; completed_at: Date }>('SELECT created_at, completed_at FROM trips WHERE id = $1', [tripId]);
+    const midnight = new Date(rows[0]!.created_at.getTime() + 1);
+    assert.ok(midnight < rows[0]!.completed_at, 'precondição: a "meia-noite" cai entre o pedido e o fim');
+
+    const idsWith = async (query: string): Promise<string[]> => {
+      const reply = await call(app, 'GET', `/v1/driver/trips?${query}`, { bearer: driver.accessToken });
+      assert.equal(reply.status, 200, JSON.stringify(reply.body));
+      return reply.body.data.items.map((i: { tripId: string }) => i.tripId);
+    };
+    assert.deepEqual(await idsWith(`from=${midnight.toISOString()}`), [tripId]);
+    assert.deepEqual(await idsWith(`to=${midnight.toISOString()}`), []);
+  });
+
+  test('GET /v1/driver/trips: ordena e pagina pelo FIM da corrida (a pedida antes e terminada depois vem primeiro)', async () => {
+    const { passenger: first, driver, vehicleId } = await newPassengerAndDriver(app);
+    const { passenger: second } = await newPassengerAndDriver(app);
+    const request = async (passenger: typeof first): Promise<string> => {
+      const quoteId = await insertFareQuote(passenger.account.id);
+      const reply = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+      return reply.body.data.tripId;
+    };
+    const finish = async (tripId: string): Promise<void> => {
+      await advanceTo(tripId, ['driver_assigned', 'driver_en_route', 'driver_arrived'], driver.account.id, vehicleId);
+      await call(app, 'POST', `/v1/driver/trips/${tripId}/start`, { bearer: driver.accessToken, idempotencyKey: randomUUID(), body: { pickupCode: await pickupCodeOf(tripId) } });
+      const done = await call(app, 'POST', `/v1/driver/trips/${tripId}/complete`, { bearer: driver.accessToken, idempotencyKey: randomUUID() });
+      assert.equal(done.status, 200, JSON.stringify(done.body));
+    };
+    const requestedFirst = await request(first);
+    const requestedSecond = await request(second);
+    await finish(requestedSecond);
+    await finish(requestedFirst);
+
+    const page1 = await call(app, 'GET', '/v1/driver/trips?limit=1', { bearer: driver.accessToken });
+    assert.deepEqual(page1.body.data.items.map((i: { tripId: string }) => i.tripId), [requestedFirst]);
+    const page2 = await call(app, 'GET', `/v1/driver/trips?limit=1&cursor=${encodeURIComponent(page1.body.data.nextCursor)}`, { bearer: driver.accessToken });
+    assert.deepEqual(page2.body.data.items.map((i: { tripId: string }) => i.tripId), [requestedSecond]);
+  });
+
   test('GET /v1/trips/:id/receipt: 404 not_found — corrida inexistente, mesma resposta de corrida de outra conta', async () => {
     const { passenger } = await newPassengerAndDriver(app);
     const missing = await call(app, 'GET', `/v1/trips/${randomUUID()}/receipt`, { bearer: passenger.accessToken });

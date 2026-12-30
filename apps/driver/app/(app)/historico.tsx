@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Car } from 'lucide-react-native';
 import {
   BottomTabBar,
   EmptyState,
   ErrorState,
   FadeIn,
+  LinkButton,
   LoadingSkeleton,
   MockBadge,
   NetworkBanner,
@@ -16,18 +17,14 @@ import {
   SectionHeader,
   SegmentedControl,
   formatBRL,
+  textStyle,
   theme,
+  useNetworkStatus,
 } from '@vuumbora/ui';
 import { buildDriverTabs } from '../../src/navigation/driverTabs';
 import { DriverTripRow } from '../../src/components/history/DriverTripRow';
-import {
-  filterTripsByPeriod,
-  formatTripRoute,
-  formatTripTime,
-  groupTripsByDay,
-  MOCK_DRIVER_TRIP_HISTORY,
-  type TripHistoryPeriod,
-} from '../../src/components/history/tripHistoryMock';
+import { formatTripRoute, formatTripTime, groupTripsByDay, type TripHistoryPeriod } from '../../src/components/history/tripHistoryFormat';
+import { useDriverTripHistory } from '../../src/ride/useDriverTripHistory';
 
 const COMPACT_WIDTH_BREAKPOINT = 375;
 
@@ -47,8 +44,8 @@ const EMPTY_PERIOD_LABEL: Record<TripHistoryPeriod, string> = {
 
 /**
  * Só de PROVA/QA (`__DEV__`, removido do bundle de produção pelo Metro — mesmo padrão de
- * `?devCenario=` da M05): força um dos estados da ficha §5 sem precisar de rede nem de
- * esperar a lista real existir. Nunca alcançável em produção.
+ * `?devCenario=` da M05): força um dos estados da ficha §5 sem precisar de
+ * rede. Nunca alcançável em produção.
  */
 type DevState = 'carregando' | 'vazio' | 'vazio-periodo' | 'sem-aprovacao' | 'erro';
 
@@ -58,10 +55,8 @@ function isDevState(value: string | undefined): value is DevState {
 
 /**
  * M12 — Histórico de corridas (motorista), onda 5 do padrão premium, sobre
- * `docs/fichas-de-tela/M12-historico-de-corridas.md`. Sem `DriverTripHistoryPort` real (o
- * contrato existe em `@vuumbora/api-client/driver` desde a PP-12, mas nenhum app faz rede de
- * verdade ainda) — a lista vem de `tripHistoryMock.ts`, TIPADA com o contrato real
- * (`DriverTripHistoryEntry`), pendência de ligação para a Vega.
+ * `docs/fichas-de-tela/M12-historico-de-corridas.md`. A lista vem de `useDriverTripHistory`: no modo
+ * servidor, `GET /v1/driver/trips` por página e por período; no simulado, corridas de exemplo com selo.
  *
  * Barra de abas: `buildDriverTabs` (ver `src/navigation/driverTabs.tsx`) — real navegação,
  * `router.replace`, mesma lista de itens que `index.tsx`/`perfil.tsx`.
@@ -73,18 +68,15 @@ export default function DriverTripHistoryScreen() {
   const forcedState = __DEV__ && isDevState(devEstado) ? devEstado : undefined;
 
   const [period, setPeriod] = useState<TripHistoryPeriod>('todos');
-  const [erroSimulado, setErroSimulado] = useState(forcedState === 'erro');
+  const [forcedErrorGone, setForcedErrorGone] = useState(false);
+  const online = useNetworkStatus();
+  const history = useDriverTripHistory(period);
 
   const approved = forcedState !== 'sem-aprovacao';
-  const loading = forcedState === 'carregando';
-  const erro = forcedState === 'erro' ? erroSimulado : false;
-
-  const allTrips = forcedState === 'vazio' || forcedState === 'sem-aprovacao' ? [] : MOCK_DRIVER_TRIP_HISTORY;
-  const filtered = useMemo(
-    () => (forcedState === 'vazio-periodo' ? [] : filterTripsByPeriod(allTrips, period)),
-    [allTrips, period, forcedState]
-  );
-  const groups = useMemo(() => groupTripsByDay(filtered), [filtered]);
+  const loading = forcedState === 'carregando' || history.status === 'loading';
+  const erro = (forcedState === 'erro' && !forcedErrorGone) || history.status === 'error';
+  const forcedEmpty = forcedState === 'vazio' || forcedState === 'vazio-periodo';
+  const groups = useMemo(() => (forcedEmpty ? [] : groupTripsByDay(history.items)), [history.items, forcedEmpty]);
 
   const tabs = buildDriverTabs('historico');
 
@@ -106,20 +98,23 @@ export default function DriverTripHistoryScreen() {
       tabBar={<BottomTabBar flat items={tabs} activeKey="historico" testID="driver-tab-bar" />}
       testID="historico-screen"
     >
-        {loading ? (
+        {erro ? (
+          <ErrorState
+            title="Não foi possível carregar suas corridas."
+            onRetry={() => {
+              setForcedErrorGone(true);
+              history.retry();
+            }}
+            retryLabel="Tentar de novo"
+            testID="historico-error"
+          />
+        ) : loading ? (
           <View style={styles.loading} testID="historico-loading">
             <LoadingSkeleton variant="line" width={120} />
             <LoadingSkeleton variant="block" height={64} />
             <LoadingSkeleton variant="block" height={64} />
             <LoadingSkeleton variant="block" height={64} />
           </View>
-        ) : erro ? (
-          <ErrorState
-            title="Não foi possível carregar suas corridas."
-            onRetry={() => setErroSimulado(false)}
-            retryLabel="Tentar de novo"
-            testID="historico-error"
-          />
         ) : !approved ? (
           <EmptyState
             icon={({ size, color }) => <Car size={size} color={color} strokeWidth={1.75} />}
@@ -159,10 +154,25 @@ export default function DriverTripHistoryScreen() {
                 </PanelGroup>
               </View>
             ))}
+            {history.loadMoreFailed ? (
+              <View style={styles.loadMoreError}>
+                <Text style={styles.loadMoreErrorText}>Não foi possível carregar mais.</Text>
+                <LinkButton label="Tentar de novo" role="button" onPress={history.loadMore} testID="historico-carregar-mais-de-novo" />
+              </View>
+            ) : history.nextCursor !== undefined ? (
+              <SecondaryButton
+                flat
+                label="Carregar mais"
+                onPress={history.loadMore}
+                loading={history.loadingMore}
+                disabled={!online}
+                testID="historico-carregar-mais"
+              />
+            ) : null}
           </FadeIn>
         )}
 
-        {approved && !loading && !erro ? <MockBadge label="corridas de exemplo" testID="historico-mock-badge" /> : null}
+        {approved && !loading && !erro && history.fromMock ? <MockBadge label="corridas de exemplo" testID="historico-mock-badge" /> : null}
     </PanelScreen>
   );
 }
@@ -171,4 +181,6 @@ const styles = StyleSheet.create({
   loading: { gap: theme.spacing['3'] },
   groups: { gap: theme.spacing['5'] },
   group: { gap: theme.spacing['2'] },
+  loadMoreError: { alignItems: 'center', gap: theme.spacing['1'] },
+  loadMoreErrorText: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
 });

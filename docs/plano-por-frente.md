@@ -142,7 +142,7 @@ restrição de domínio** (PM-07); e a **telemetria** do SDK, que no web não te
 - ~~Tirar o dado falso~~ (03/12), ~~"Tempo online" no lugar de "Taxa de aceitação"~~ (D-17),
   ~~`GET /v1/auth/me` para "Meus dados"~~ (04/12, `8e7db5b`).
 - **Sobra uma desonestidade de tela:** o **histórico** do motorista ainda é mock com selo, e
-  falta ligar o app à rota que o servidor já tem (FT-05).
+  histórico ligado ao servidor em 30/12 (FT-05, aprovado pela Íris).
 
 ### Motorista · Fase 2 — Mapa real e navegação (bloco 3) · 🟡 **mapa feito, navegação não**
 
