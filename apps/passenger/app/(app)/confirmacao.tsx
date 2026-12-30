@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Car, Circle, CreditCard, MapPin, MapPinned } from 'lucide-react-native';
+import { Car, ChevronLeft, Circle, CreditCard, MapPin, MapPinned } from 'lucide-react-native';
+import { decodePolyline } from '@vuumbora/domain';
 import type { ApiError } from '@vuumbora/api-client';
 import { canRequestRide } from '@vuumbora/domain/passenger';
 import {
   AppShell,
-  FooterActions,
   InlineAlert,
   LinkButton,
   LoadingSkeleton,
@@ -15,21 +15,22 @@ import {
   MoneyText,
   NetworkBanner,
   PrimaryButton,
-  ScreenHeader,
   SectionHeader,
-  SurfaceRaised,
   theme,
   textStyle,
   tokens,
   useNetworkStatus,
 } from '@vuumbora/ui';
+import { GlassIconButton } from '../../src/components/ride/GlassIconButton';
+import { MapFrame } from '../../src/components/ride/MapFrame';
+import { RideRouteMap, type RideRouteLinePoint, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { RouteSummaryRow } from '../../src/components/confirmation/RouteSummaryRow';
 import { PaymentMethodOption } from '../../src/components/confirmation/PaymentMethodOption';
 import { PAYMENT_METHODS } from '../../src/data/paymentMethods';
 import { useDevGeoParams } from '../../src/dev/devGeo';
 import { useDevRideSeed } from '../../src/dev/useDevRideSeed';
 import { passengerRide } from '../../src/ride/passengerRideClient';
-import { formatDistanceM, formatDurationS } from '../../src/geo/geoFormat';
+import { formatDistanceM, formatDurationS, placePoint } from '../../src/geo/geoFormat';
 import { describeGeoProblem, type GeoProblemView } from '../../src/geo/geoProblems';
 import { goBackOr } from '../../src/navigation/goBack';
 import { useSession } from '../../src/session/SessionProvider';
@@ -38,8 +39,11 @@ import { formatClockTime } from '../../src/utils/time';
 import { categoryName } from '../../src/utils/rideQuoteFormatting';
 
 /**
- * P06 — Confirmação da corrida (`docs/fichas-de-tela/P06-confirmacao.md`). PP-3 (P05+P06 num painel só) continua não
- * adotado: tela separada, `AppShell scroll glow`, um cartão só e um selo embaixo dele.
+ * P06 — Confirmação da corrida (`docs/fichas-de-tela/P06-confirmacao.md`), na MESMA moldura "mapa e
+ * painel" da P05/P07-P09 (`docs/layout-mapa-painel.md`, aprovada 30/12/2026, "confirmação segue a
+ * mesma moldura para o fluxo não quebrar no meio" — não há prancha própria para esta tela; a
+ * disposição segue o mesmo padrão título(28)/apoio(16) das demais). PP-3 (P05+P06 num painel só)
+ * continua não adotado: tela separada.
  *
  * Fatia G6:
  * - categoria, preço e rota vêm da cotação ASSINADA escolhida na P05 (nunca de texto local, aceite D2);
@@ -73,6 +77,7 @@ export default function ConfirmationScreen() {
 
   const [submitting, setSubmitting] = useState(false);
   const [sendError, setSendError] = useState<ApiError | undefined>(undefined);
+  const [panelHeight, setPanelHeight] = useState(0);
 
   const quote = selectedFareQuote({ fareQuotes, categoryId });
   const quoting = quoteStatus === 'loading';
@@ -150,51 +155,115 @@ export default function ConfirmationScreen() {
   // "tarifa de teste" — real, mas sem cobrança de verdade; em produção (tarifa real), nenhum selo.
   const selo = passengerRide.mode === 'mock' ? 'corrida de demonstração' : quote?.isTestFare ? 'tarifa de teste' : undefined;
 
+  const originPoint = origin ? placePoint(origin) : undefined;
+  const destinationPoint = destination ? placePoint(destination) : undefined;
+  const pins: RideRoutePoint[] = [];
+  if (originPoint) pins.push({ id: 'origin', coordinate: { latitude: originPoint.lat, longitude: originPoint.lng }, color: tokens.color.map.pickup });
+  if (destinationPoint) {
+    pins.push({ id: 'destination', coordinate: { latitude: destinationPoint.lat, longitude: destinationPoint.lng }, color: tokens.color.map.destination });
+  }
+  const routeLineAll: RideRouteLinePoint[] = quoteRoute?.polyline ? decodePolyline(quoteRoute.polyline) : [];
+  const routeLine = routeLineAll.length > 1 ? routeLineAll : undefined;
+  const mapAccessibilityLabel = `Mapa. Rota de ${origin?.address ?? 'Origem não definida'} até ${destination?.address ?? 'Destino não definido'}.`;
+  // Enquadramento dos pinos (ficha §8: "entre o topo e o painel", longe dele e do topo) — a altura
+  // REAL do painel, medida por `MapFrame`, mais a margem dela até a borda (`PANEL_EDGE`=8) e uma
+  // folga extra: medido (Playwright, 320×568) que sem essa folga o "i" do Mapbox batia no botão de
+  // voltar e um pino encostava no painel (achado do dono, 30/12/2026).
+  const fitPadding = {
+    top: theme.spacing['10'],
+    bottom: panelHeight + theme.spacing['2'] + theme.spacing['7'],
+    left: theme.spacing['8'],
+    right: theme.spacing['8'],
+  };
+
   return (
-    <AppShell
-      scroll
-      glow
-      footer={
-        // G-11: o CTA fica fixo no rodapé (o cartão + a lista de pagamento passam da dobra em 320×568).
-        <FooterActions testID="confirmation-footer">
-          {missing.length > 0 ? (
-            <InlineAlert tone="warning" message={`Falta escolher: ${missing.join(', ')}.`} testID="confirmation-missing-alert" />
-          ) : null}
-          {categoryUnavailable && !quoting ? (
-            <View style={styles.problem}>
-              <InlineAlert tone="warning" message="Essa categoria não está mais disponível. Escolha outra." announce testID="confirmation-category-unavailable" />
-              <LinkButton label="Escolher outra categoria" onPress={() => goBackOr('/categoria')} role="button" align="flex-start" testID="confirmation-choose-category" />
-            </View>
-          ) : null}
-          {priceUpdated && !quoting && quote ? (
-            <InlineAlert tone="info" title="O preço foi atualizado." message="Confira o valor novo antes de solicitar." announce testID="confirmation-price-updated" />
-          ) : null}
-          {problem ? (
-            <View style={styles.problem}>
-              <InlineAlert tone="danger" title={problem.title} message={problem.description} announce testID={`confirmation-problem-${problem.key}`} />
-              <LinkButton label={problem.actionLabel} onPress={handleProblemAction} role="button" align="flex-start" testID="confirmation-problem-action" />
-            </View>
-          ) : null}
-          <PrimaryButton
-            label="Solicitar corrida"
-            icon={<Car size={20} color={theme.role.ctaText} strokeWidth={2.25} />}
-            onPress={() => void handleRequest()}
-            disabled={!canRequest || !online}
-            loading={submitting}
-            accessibilityLabel={canRequest && online ? 'Solicitar corrida' : `Solicitar corrida, indisponível: ${blockedReason}`}
-            testID="request-ride-button"
+    <AppShell padded={false} testID="confirmation-screen">
+      <MapFrame
+        mapAccessibilityLabel={mapAccessibilityLabel}
+        mapBackground={
+          <RideRouteMap
+            points={pins}
+            routeLine={routeLine}
+            accessibilityLabel={mapAccessibilityLabel}
+            attributionOffsetBottom={panelHeight + 8}
+            fitPadding={fitPadding}
+            testID="confirmation-map"
           />
-          <Text style={styles.footerNote} testID="confirmation-footer-note">
-            {!online ? 'Sem conexão' : quote ? `Preço fechado: vale até ${formatClockTime(new Date(quote.expiresAt))}.` : ' '}
-          </Text>
-        </FooterActions>
-      }
-    >
-      <View style={styles.content}>
-        <ScreenHeader title="Confirme sua corrida" subtitle="Confira antes de solicitar" onBack={() => goBackOr('/categoria')} testID="confirmation-header" />
+        }
+        onPanelHeightChange={setPanelHeight}
+        topContent={
+          <GlassIconButton onPress={() => goBackOr('/categoria')} accessibilityLabel="Voltar para escolher a categoria" testID="confirmation-back-button">
+            <ChevronLeft size={22} color={theme.role.textPrimary} strokeWidth={2.25} />
+          </GlassIconButton>
+        }
+        footer={
+          <>
+            {missing.length > 0 ? (
+              <InlineAlert tone="warning" message={`Falta escolher: ${missing.join(', ')}.`} testID="confirmation-missing-alert" />
+            ) : null}
+            {categoryUnavailable && !quoting ? (
+              <View style={styles.problem}>
+                <InlineAlert tone="warning" message="Essa categoria não está mais disponível. Escolha outra." announce testID="confirmation-category-unavailable" />
+                <LinkButton label="Escolher outra categoria" onPress={() => goBackOr('/categoria')} role="button" align="flex-start" testID="confirmation-choose-category" />
+              </View>
+            ) : null}
+            {priceUpdated && !quoting && quote ? (
+              <InlineAlert tone="info" title="O preço foi atualizado." message="Confira o valor novo antes de solicitar." announce testID="confirmation-price-updated" />
+            ) : null}
+            {problem ? (
+              <View style={styles.problem}>
+                <InlineAlert tone="danger" title={problem.title} message={problem.description} announce testID={`confirmation-problem-${problem.key}`} />
+                <LinkButton label={problem.actionLabel} onPress={handleProblemAction} role="button" align="flex-start" testID="confirmation-problem-action" />
+              </View>
+            ) : null}
+            <PrimaryButton
+              flat
+              label="Solicitar corrida"
+              icon={<Car size={20} color={theme.role.ctaText} strokeWidth={2.25} />}
+              onPress={() => void handleRequest()}
+              disabled={!canRequest || !online}
+              loading={submitting}
+              accessibilityLabel={canRequest && online ? 'Solicitar corrida' : `Solicitar corrida, indisponível: ${blockedReason}`}
+              testID="request-ride-button"
+            />
+            <Text style={styles.footerNote} testID="confirmation-footer-note">
+              {!online ? 'Sem conexão' : quote ? `Preço fechado: vale até ${formatClockTime(new Date(quote.expiresAt))}.` : ' '}
+            </Text>
+          </>
+        }
+        testID="confirmation-frame"
+      >
         <NetworkBanner testID="confirmation-network-banner" />
 
-        <SurfaceRaised style={styles.card}>
+        <View style={styles.titleBlock}>
+          <Text style={styles.title} accessibilityRole="header">
+            Confirme sua corrida
+          </Text>
+          <Text style={styles.support}>Confira antes de solicitar</Text>
+        </View>
+
+        {/* Sem cartão aninhado (proposta aprovada 30/12/2026, "tirar o cartão... enxugar, mantendo
+            todos os dados") — o painel de vidro já é a superfície; estas linhas vivem direto nele,
+            separadas por traços finos, não por outra caixa dentro da caixa. */}
+        <View style={styles.routeList}>
+          {/* Preço primeiro: em 320x568 ele ficava abaixo da dobra, com o "Solicitar" já à mão. */}
+          {quoting ? (
+            <View testID="confirmation-quoting" accessibilityLabel="Atualizando o preço">
+              <LoadingSkeleton variant="block" height={56} lines={1} />
+            </View>
+          ) : quote ? (
+            <View style={styles.categoryRow}>
+              <Car size={24} color={theme.role.textSecondary} strokeWidth={1.75} />
+              <View style={styles.categoryTextBlock}>
+                <Text style={styles.categoryName}>{categoryName(quote.categorySlug, categoryInfo)}</Text>
+                {/* N2 da tela (ficha §3): rótulo pequeno em cima, número grande e tabular embaixo. Preço FECHADO (D-06). */}
+                <MoneyText value={quote.priceCents / 100} label="Preço" size="heading" testID="confirmation-price" />
+              </View>
+            </View>
+          ) : (
+            <Text style={styles.helperText}>Nenhuma categoria selecionada. Volte e escolha uma na tela anterior.</Text>
+          )}
+          <View style={styles.divider} />
           <RouteSummaryRow
             icon={<Circle size={14} color={tokens.color.map.pickup} fill={tokens.color.map.pickup} />}
             label="Origem"
@@ -217,30 +286,13 @@ export default function ConfirmationScreen() {
             </View>
           ) : null}
           <View style={styles.divider} />
-          {quoting ? (
-            <View testID="confirmation-quoting" accessibilityLabel="Atualizando o preço">
-              <LoadingSkeleton variant="block" height={56} lines={1} />
-            </View>
-          ) : quote ? (
-            <View style={styles.categoryRow}>
-              <Car size={24} color={theme.role.textSecondary} strokeWidth={1.75} />
-              <View style={styles.categoryTextBlock}>
-                <Text style={styles.categoryName}>{categoryName(quote.categorySlug, categoryInfo)}</Text>
-                {/* N2 da tela (ficha §3): rótulo pequeno em cima, número grande e tabular embaixo. Preço FECHADO (D-06). */}
-                <MoneyText value={quote.priceCents / 100} label="Preço" size="heading" testID="confirmation-price" />
-              </View>
-            </View>
-          ) : (
-            <Text style={styles.helperText}>Nenhuma categoria selecionada. Volte e escolha uma na tela anterior.</Text>
-          )}
-          <View style={styles.divider} />
           <RouteSummaryRow
             icon={<CreditCard size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Pagamento"
             value={PAYMENT_METHODS.find((m) => m.id === paymentMethodId)?.label ?? 'Não escolhida'}
             testID="confirmation-payment"
           />
-        </SurfaceRaised>
+        </View>
         {/* Um selo só, embaixo do cartão (ficha §2). Com tarifa de teste, é ELA que precisa ficar clara.
             Sem selo (`undefined`): modo `http` com tarifa real — nada fabricado para sinalizar. */}
         {selo ? <MockBadge label={selo} testID={quote?.isTestFare ? 'confirmation-test-fare-badge' : 'confirmation-mock-badge'} /> : null}
@@ -262,25 +314,19 @@ export default function ConfirmationScreen() {
         </View>
 
         {/* Mapbox exige o logo sempre que a Directions API dele participa do que a tela mostra (preço/rota da
-            cotação, `docs/mapbox.md`) — mesmo sem exibir o mapa deles aqui. Fim do conteúdo da tela, mesmo
-            posicionamento do exemplo oficial ("fim da lista de instruções"). */}
+            cotação, `docs/mapbox.md`) — o mapa agora É real e já traz o logo/atribuição por cima dele, mas o
+            texto "Directions powered by" segue obrigatório. Fim do conteúdo do painel. */}
         <MapboxAttribution testID="confirmation-mapbox-attribution" />
-      </View>
+      </MapFrame>
     </AppShell>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
-  card: {
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    // Borda iluminada de cima (direção de arte §4/§9 item 2) — `SurfaceRaised` dá o fundo gradiente.
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['4'],
-    gap: theme.spacing['3'],
-  },
+  titleBlock: { gap: theme.spacing['1'] },
+  title: { color: theme.role.textPrimary, ...textStyle('bold', 'heading') },
+  support: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
+  routeList: { gap: theme.spacing['3'] },
   divider: { height: 1, backgroundColor: theme.role.border },
   section: { gap: theme.spacing['2'] },
   routeRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['1'] },

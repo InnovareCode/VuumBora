@@ -20,9 +20,9 @@ export interface QuickAccessGridProps {
 
 /**
  * Linha de atalhos (Casa, Trabalho, Favoritos — ficha P03 §2/§11: a prancha tem 3, sem
- * subtítulo de endereço e sem "Agendar". 1 linha de N colunas em qualquer largura (320 a 430):
- * com 3 itens, 3 × ~90pt cabe até em 320pt (ficha: "3 colunas... cabe em 288"), diferente da
- * versão anterior com 4 itens + subtítulo, que precisava de grade 2×2 abaixo de 375pt.
+ * subtítulo de endereço e sem "Agendar"). Chips BAIXOS (ícone + texto lado a lado, não ícone em
+ * cima do texto) — proposta aprovada 30/12/2026: o ícone usa a MESMA cor do texto (nunca amarelo;
+ * o amarelo é só do CTA). 1 linha de N colunas em qualquer largura (320 a 430).
  *
  * Sem endereço salvo: a ficha pede o rótulo mudar para "Salvar Casa"/"Salvar Trabalho" — isso
  * depende de uma fonte real de "lugar salvo" (API do usuário, ainda não existe) e por isso não
@@ -54,11 +54,7 @@ function QuickAccessButton({ label, icon, onPress, mock }: Omit<QuickAccessItem,
           <Text style={styles.label} numberOfLines={1}>
             {label}
           </Text>
-          {mock ? (
-            <View style={styles.mockTag}>
-              <MockBadge label="demo" />
-            </View>
-          ) : null}
+          {mock ? <MockBadge label="demo" /> : null}
         </SurfaceRaised>
       )}
     </Pressable>
@@ -69,6 +65,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: theme.spacing['2'] },
   pressable: { flex: 1 },
   card: {
+    flexDirection: 'row',
     minHeight: theme.layout.touchTarget,
     borderRadius: theme.radius.lg,
     borderWidth: 1,
@@ -76,13 +73,16 @@ const styles = StyleSheet.create({
     // (`gradient.surface.raised`, ver SurfaceRaised).
     borderTopColor: theme.role.edgeTop,
     borderColor: theme.role.edgeBottom,
-    paddingVertical: theme.spacing['3'],
+    paddingVertical: theme.spacing['2'],
+    // Preenchimento MÍNIMO (não `spacing['2']`): medido (Playwright, 320px) que "Favoritos" — a
+    // mais longa das 3 — cortava com reticências na 3ª coluna (achado do dono, 30/12/2026). 3
+    // colunas de ~90pt não sobram muito pro texto depois do ícone; cada ponto aqui conta.
     paddingHorizontal: theme.spacing['1'],
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 4,
   },
   cardPressed: { opacity: 0.85 },
-  icon: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
   label: { color: theme.role.textPrimary, ...textStyle('semibold', 'caption') },
-  mockTag: { marginTop: 2 },
 });

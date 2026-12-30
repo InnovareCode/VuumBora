@@ -1,7 +1,8 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, LineLayer, MapView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
 import { theme, tokens } from '@vuumbora/ui';
+import { VUUMBORA_MAP_STYLE_JSON } from './mapStyle';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);
@@ -40,12 +41,25 @@ export interface RideRouteMapProps {
    */
   readonly attributionCorner?: 'bottom-left' | 'top-right';
   /**
+   * Só com `attributionCorner: 'bottom-left'` (padrão): eleva o logo/atribuição por cima do painel
+   * flutuante (`docs/layout-mapa-painel.md` §8, "nunca atrás do painel") — a altura REAL do painel
+   * (medida por quem chama, `MapFrame`), não um número fixo (telas e conteúdos de altura diferente).
+   */
+  readonly attributionOffsetBottom?: number;
+  /**
    * Folga, em pontos, entre o conteúdo (pinos + rota) e cada borda do mapa ao enquadrar. Padrão:
    * `PADDING` nos quatro lados. Quem desenha balões POR CIMA do mapa passa a altura real deles —
    * senão o enquadramento usa a caixa inteira e os pontos das pontas nascem EMBAIXO dos balões:
    * medido na P05 em 03/12/2026, origem e destino invisíveis com a rota aparecendo entre eles.
    */
   readonly fitPadding?: { readonly top: number; readonly bottom: number; readonly left: number; readonly right: number } | undefined;
+  /**
+   * Teto do zoom ao enquadrar `points`/`routeLine` (padrão: sem teto). Sem isso, 2 pontos
+   * coincidentes (ex. "chegou": veículo e embarque no mesmo lugar) fazem o enquadramento ir ao
+   * zoom MÁXIMO do mapa — ladrilhos daquele nível raramente estão em cache, e o mapa "fica vazio"
+   * por um instante (achado do dono, 30/12/2026, estado "chegou" em `/corrida`).
+   */
+  readonly maxZoomLevel?: number | undefined;
   readonly testID?: string;
 }
 
@@ -81,7 +95,23 @@ function lineStringFrom(line: readonly RideRouteLinePoint[]) {
  * `DriverPositionPort` para o passageiro (ver `docs/mapbox.md`) — quem chama só inclui o ponto
  * `vehicle` quando `simulated` for verdade (painel abaixo já mostra o selo correspondente).
  */
-export const RideRouteMap = memo(function RideRouteMap({ points, routeLine, accessibilityLabel, attributionCorner = 'bottom-left', fitPadding, testID }: RideRouteMapProps) {
+export const RideRouteMap = memo(function RideRouteMap({
+  points,
+  routeLine,
+  accessibilityLabel,
+  attributionCorner = 'bottom-left',
+  attributionOffsetBottom = 0,
+  fitPadding,
+  maxZoomLevel,
+  testID,
+}: RideRouteMapProps) {
+  // Rede de segurança (ficha, "camada ausente não pode derrubar o mapa"): `@rnmapbox/maps` não dá
+  // acesso a `setPaintProperty`/`getStyle()` em tempo de execução como o `mapbox-gl` do web (ver
+  // `mapStyle.ts`), então o estilo próprio entra inteiro via `styleJSON`. Se ele falhar ao carregar
+  // (`onMapLoadingError`, `type: 'style'`), cai para o `dark-v11` de fábrica — NÃO pôde ser
+  // observado rodando de verdade (sem device/emulador neste ambiente).
+  const [styleFallback, setStyleFallback] = useState(false);
+
   if (!token) {
     return (
       <View style={styles.fallback} accessibilityRole="image" accessibilityLabel={accessibilityLabel} testID={testID}>
@@ -96,21 +126,32 @@ export const RideRouteMap = memo(function RideRouteMap({ points, routeLine, acce
   const first = points[0];
   const hasLine = (routeLine?.length ?? 0) > 1;
 
+  // `MapLoadingErrorPayload` não é reexportado pelo pacote (só pelo arquivo interno do componente)
+  // — tipo local com só o campo que este arquivo lê, em vez de importar caminho interno frágil.
+  function handleMapLoadingError(event?: { readonly type?: 'style' | 'sprite' | 'source' | 'glyphs' | 'tile' }) {
+    if (event?.type === 'style' && !styleFallback) setStyleFallback(true);
+  }
+
   return (
     <View style={styles.root} accessibilityRole="image" accessibilityLabel={accessibilityLabel} testID={testID}>
       <MapView
         style={styles.map}
-        styleURL={Mapbox.StyleURL.Dark}
+        {...(styleFallback ? { styleURL: Mapbox.StyleURL.Dark } : { styleJSON: VUUMBORA_MAP_STYLE_JSON })}
+        onMapLoadingError={handleMapLoadingError}
         scaleBarEnabled={false}
         pitchEnabled={false}
         // Os dois juntos no MESMO canto (deslocados um do outro) — achado real medindo a P03/P05
         // (03/12/2026): o "i" de atribuição nascia embaixo do botão "Centralizar no meu local" (Home)
         // ou atrás do balão de destino (`RouteMapBanner`, rodapé de ponta a ponta).
-        logoPosition={attributionCorner === 'top-right' ? { top: 8, right: 40 } : { bottom: 8, left: 8 }}
-        attributionPosition={attributionCorner === 'top-right' ? { top: 8, right: 8 } : { bottom: 8, left: 40 }}
+        logoPosition={attributionCorner === 'top-right' ? { top: 8, right: 40 } : { bottom: 8 + attributionOffsetBottom, left: 8 }}
+        attributionPosition={attributionCorner === 'top-right' ? { top: 8, right: 8 } : { bottom: 8 + attributionOffsetBottom, left: 40 }}
       >
         {points.length > 1 || hasLine ? (
-          <Camera bounds={boundsFor(points, hasLine ? routeLine! : [], fitPadding)} animationDuration={0} />
+          <Camera
+            bounds={boundsFor(points, hasLine ? routeLine! : [], fitPadding)}
+            {...(maxZoomLevel !== undefined ? { maxZoomLevel } : {})}
+            animationDuration={0}
+          />
         ) : first ? (
           <Camera centerCoordinate={[first.coordinate.longitude, first.coordinate.latitude]} zoomLevel={SINGLE_POINT_ZOOM} animationDuration={0} />
         ) : null}

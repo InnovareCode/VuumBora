@@ -1,8 +1,6 @@
 import { memo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { ChevronRight, Search } from 'lucide-react-native';
-import { focusRingStyle, theme, textStyle, gradientColors, gradientLocations, useKeyboardFocusRing } from '@vuumbora/ui';
+import { Pressable, StyleSheet, Text } from 'react-native';
+import { focusRingStyle, theme, textStyle, tokens, useKeyboardFocusRing } from '@vuumbora/ui';
 
 /** Anel de foco de teclado em volta da pílula (G-22), no raio dela. */
 const BAR_FOCUS_RING = focusRingStyle('outside', theme.radius.xl);
@@ -13,16 +11,16 @@ export interface DestinationSearchBarProps {
   readonly destinationAddress?: string | undefined;
 }
 
-const PILL_COLORS = gradientColors(theme.gradient.searchLight);
-const PILL_LOCATIONS = gradientLocations(theme.gradient.searchLight);
-
 /**
  * Entrada de destino em destaque — ponto de partida do fluxo de busca (P04).
  * Botão de navegação (não campo de texto): a edição de verdade acontece na tela de destino.
  *
- * Pílula CLARA (direção de arte §4/§9 item 1), não mais amarela: na referência medida, o
- * amarelo fica livre para o CTA e é a pílula de busca — o elemento mais "alto" da tela —
- * que carrega o contraste de elevação, por inversão (clara sobre fundo escuro).
+ * Pílula de VIDRO (`glassOnMap`, ficha §7), uma linha só, SEM ícone: medido (Playwright, 320px)
+ * que a versão clara de 2 linhas (título+apoio, `subtitle`=18pt — fora da escala de 4 tamanhos da
+ * ficha §6) truncava "Para onde va…" no corredor estreito entre os dois botões circulares do topo
+ * — e que mesmo a pílula de 1 linha ainda truncava ENQUANTO tinha a lupa à esquerda (achado do
+ * dono, 30/12/2026: "'Para onde vamos?' inteiro em 320"). Sem o ícone, cabe: o formato de pílula
+ * sobre o mapa já basta como affordance de toque, igual ao resto dos controles flutuantes.
  */
 export const DestinationSearchBar = memo(function DestinationSearchBar({ onPress, destinationAddress }: DestinationSearchBarProps) {
   const hasDestination = Boolean(destinationAddress);
@@ -34,22 +32,11 @@ export const DestinationSearchBar = memo(function DestinationSearchBar({ onPress
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={hasDestination ? `Destino: ${destinationAddress}. Tocar para alterar` : 'Para onde vamos? Informe seu destino'}
-      style={({ pressed }) => [pressed && styles.barPressed, focusVisible && BAR_FOCUS_RING]}
+      style={({ pressed }) => [styles.bar, pressed && styles.barPressed, focusVisible && BAR_FOCUS_RING]}
     >
-      <LinearGradient colors={PILL_COLORS} locations={PILL_LOCATIONS} style={styles.bar}>
-        <View style={styles.iconCircle}>
-          <Search size={20} color={theme.role.textOnLight} strokeWidth={2.25} />
-        </View>
-        <View style={styles.textBlock}>
-          <Text style={styles.title} numberOfLines={1}>
-            {hasDestination ? destinationAddress : 'Para onde vamos?'}
-          </Text>
-          <Text style={styles.subtitle} numberOfLines={1}>
-            {hasDestination ? 'Tocar para alterar o destino' : 'Informe seu destino'}
-          </Text>
-        </View>
-        <ChevronRight size={22} color={theme.role.textOnLight} strokeWidth={2.25} />
-      </LinearGradient>
+      <Text style={styles.title} numberOfLines={1}>
+        {hasDestination ? destinationAddress : 'Para onde vamos?'}
+      </Text>
     </Pressable>
   );
 });
@@ -58,22 +45,14 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing['3'],
-    minHeight: theme.layout.searchHeight,
+    flex: 1,
+    minHeight: theme.layout.touchTarget,
     borderRadius: theme.radius.xl,
-    paddingHorizontal: theme.spacing['4'],
-    paddingVertical: theme.spacing['3'],
+    paddingHorizontal: theme.spacing['3'],
+    backgroundColor: tokens.color.overlay.glassOnMap,
+    borderWidth: 1,
+    borderColor: theme.role.border,
   },
   barPressed: { opacity: 0.88 },
-  iconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(12,17,27,0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  textBlock: { flex: 1 },
-  title: { color: theme.role.textOnLight, ...textStyle('bold', 'subtitle') },
-  subtitle: { color: theme.role.textOnLightMuted, ...textStyle('medium', 'small'), marginTop: 2 },
+  title: { flex: 1, color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
 });

@@ -4,6 +4,7 @@ import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { theme, tokens } from '@vuumbora/ui';
 import type { RideRouteLinePoint, RideRouteMapProps } from './RideRouteMap';
+import { VUUMBORA_MAP_STYLE } from './mapStyle';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 const PADDING = 56;
@@ -95,7 +96,13 @@ function applyRouteLine(map: mapboxgl.Map, routeLine: readonly RideRouteLinePoin
 }
 
 /** Aplica pinos + linha de rota + câmera no mapa já pronto (estilo carregado). Única função que toca o mapa de verdade, chamada tanto pelo efeito de criação (quando o estilo carrega depois do 1º ponto) quanto pelo efeito de atualização (quando `points`/`routeLine` mudam com o mapa já pronto). */
-function applyRouteState(map: mapboxgl.Map, points: RideRouteMapProps['points'], routeLine: RideRouteMapProps['routeLine'], fitPadding: RideRouteMapProps['fitPadding']) {
+function applyRouteState(
+  map: mapboxgl.Map,
+  points: RideRouteMapProps['points'],
+  routeLine: RideRouteMapProps['routeLine'],
+  fitPadding: RideRouteMapProps['fitPadding'],
+  maxZoomLevel: RideRouteMapProps['maxZoomLevel']
+) {
   // O container pode ter ganhado o tamanho FINAL (`minHeight` calculado dos balões) só DEPOIS
   // do `new mapboxgl.Map(...)` — sem `resize()`, o canvas interno fica preso ao tamanho de quando
   // nasceu e a projeção desalinha (achado real: pino saindo fora da caixa do mapa, medindo a P05
@@ -119,6 +126,10 @@ function applyRouteState(map: mapboxgl.Map, points: RideRouteMapProps['points'],
     map.fitBounds(bounds, {
       padding: fitPadding ? { ...fitPadding } : PADDING,
       duration: 0,
+      // Teto do zoom (ficha, achado do dono em 30/12/2026): sem isso, 2 pontos coincidentes (ex.
+      // "chegou") levam o `fitBounds` ao zoom MÁXIMO do mapa, com ladrilhos raramente em cache —
+      // o mapa "fica vazio" por um instante.
+      ...(maxZoomLevel !== undefined ? { maxZoom: maxZoomLevel } : {}),
     });
   } else if (points.length === 1) {
     map.jumpTo({ center: [points[0]!.coordinate.longitude, points[0]!.coordinate.latitude], zoom: SINGLE_POINT_ZOOM });
@@ -126,13 +137,22 @@ function applyRouteState(map: mapboxgl.Map, points: RideRouteMapProps['points'],
 }
 
 /** Mesma API de `RideRouteMap.tsx` (nativo) — ver ali o porquê do design. Aqui, `mapbox-gl` direto. */
-export const RideRouteMap = memo(function RideRouteMap({ points, routeLine, accessibilityLabel, attributionCorner = 'bottom-left', fitPadding, testID }: RideRouteMapProps) {
+export const RideRouteMap = memo(function RideRouteMap({
+  points,
+  routeLine,
+  accessibilityLabel,
+  attributionCorner = 'bottom-left',
+  attributionOffsetBottom = 0,
+  fitPadding,
+  maxZoomLevel,
+  testID,
+}: RideRouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   // Sempre a leitura mais recente de `points`/`routeLine`, pro listener de `load` (registrado
   // UMA vez só, no efeito de criação) nunca aplicar dados velhos — ver comentário no `addControl`.
-  const latestRef = useRef({ points, routeLine, fitPadding });
-  latestRef.current = { points, routeLine, fitPadding };
+  const latestRef = useRef({ points, routeLine, fitPadding, maxZoomLevel });
+  latestRef.current = { points, routeLine, fitPadding, maxZoomLevel };
   /** Há dado novo esperando um mapa pronto? Zerado só quando ele é de fato aplicado. */
   const pendingRef = useRef(true);
 
@@ -148,7 +168,9 @@ export const RideRouteMap = memo(function RideRouteMap({ points, routeLine, acce
     const first = points[0];
     const map = new mapboxgl.Map({
       container: containerRef.current,
-      style: 'mapbox://styles/mapbox/dark-v11',
+      // Estilo próprio, na paleta da marca (`mapStyle.ts`) — rede de segurança abaixo
+      // (`map.on('error', …)`) troca para o `dark-v11` de fábrica da Mapbox se ele falhar.
+      style: VUUMBORA_MAP_STYLE as unknown as mapboxgl.Style,
       center: first ? [first.coordinate.longitude, first.coordinate.latitude] : [0, 0],
       zoom: SINGLE_POINT_ZOOM,
       // Atribuição compacta no mesmo canto do logo (ver `attributionCorner`, mesma ideia do nativo
@@ -160,6 +182,18 @@ export const RideRouteMap = memo(function RideRouteMap({ points, routeLine, acce
     });
     map.addControl(new mapboxgl.AttributionControl({ compact: true }), attributionCorner);
     mapRef.current = map;
+    // Rede de segurança (ficha, "camada ausente não pode derrubar o mapa"): se o estilo próprio
+    // falhar ao carregar (ex. fonte indisponível), o mapa volta ao `dark-v11` de fábrica — sem cor
+    // da marca, mas nunca em branco/quebrado. `fellBackRef` evita um loop se o PRÓPRIO `dark-v11`
+    // também falhar (ex. token inválido): aí não há mais para onde cair.
+    let fellBack = false;
+    map.on('error', (event) => {
+      if (fellBack) return;
+      if (event.error?.message?.toLowerCase().includes('style')) {
+        fellBack = true;
+        map.setStyle('mapbox://styles/mapbox/dark-v11');
+      }
+    });
     // UM só listener de `load`, registrado aqui (não a cada mudança de `points`/`routeLine` — ver
     // efeito abaixo). Lê `latestRef` no momento em que o estilo termina de carregar, nunca o que
     // `points` valia quando o `useEffect` de criação rodou. Evitar empilhar um `once('load', …)`
@@ -177,7 +211,7 @@ export const RideRouteMap = memo(function RideRouteMap({ points, routeLine, acce
     const aplicarSePuder = () => {
       if (!pendingRef.current || !map.isStyleLoaded()) return;
       pendingRef.current = false;
-      applyRouteState(map, latestRef.current.points, latestRef.current.routeLine, latestRef.current.fitPadding);
+      applyRouteState(map, latestRef.current.points, latestRef.current.routeLine, latestRef.current.fitPadding, latestRef.current.maxZoomLevel);
     };
     // `load` e `idle`, NÃO `styledata`: medido em 03/12/2026 — o `styledata` dispara às dezenas
     // enquanto a cena ainda está se montando, e `isStyleLoaded()` já diz `true` ali. `idle` só
@@ -204,8 +238,35 @@ export const RideRouteMap = memo(function RideRouteMap({ points, routeLine, acce
     pendingRef.current = true;
     if (!map.isStyleLoaded()) return;
     pendingRef.current = false;
-    applyRouteState(map, points, routeLine, fitPadding);
-  }, [points, routeLine, fitPadding]);
+    applyRouteState(map, points, routeLine, fitPadding, maxZoomLevel);
+  }, [points, routeLine, fitPadding, maxZoomLevel]);
+
+  // Eleva o logo/atribuição por cima do painel flutuante (ver `attributionOffsetBottom` em
+  // `RideRouteMap.tsx`) — `mapbox-gl` só posiciona por CANTO (`bottom-left`), então o ajuste fino é
+  // uma margem no próprio elemento do controle, não uma prop do SDK.
+  useEffect(() => {
+    if (attributionCorner !== 'bottom-left') return;
+    // `HTMLDivElement` aqui é só o shim mínimo do RN/react-native-web (o `tsconfig` do app não tem
+    // `lib: dom` — canário deliberado contra código web colar em arquivo nativo, ver `tsconfig.json`
+    // e `mapStyle.ts`): sem `querySelector`/`style` de verdade no tipo, só em tempo de execução
+    // (sempre um `<div>` real no navegador). Cast local e estreito, não a `lib` do projeto inteira.
+    const container = containerRef.current as unknown as {
+      querySelector(selector: string): { style: { marginBottom: string; display: string; flexDirection: string; alignItems: string; gap: string } } | null;
+    } | null;
+    const corner = container?.querySelector('.mapboxgl-ctrl-bottom-left');
+    if (corner) {
+      corner.style.marginBottom = `${attributionOffsetBottom}px`;
+      // Logo e "i" de atribuição LADO A LADO, não empilhados (achado do dono, 30/12/2026: em
+      // telas baixas com painel alto, a pilha vertical da `mapboxgl-gl.css` de fábrica — logo
+      // em cima, atribuição embaixo — somava ~73px e invadia o botão de voltar). O próprio
+      // `AttributionControl({ compact: true })` já pede a versão compacta (só o "i", sem o texto
+      // legal por extenso) — isto só muda a DIREÇÃO da pilha, não esconde nada.
+      corner.style.display = 'flex';
+      corner.style.flexDirection = 'row';
+      corner.style.alignItems = 'center';
+      corner.style.gap = '4px';
+    }
+  }, [attributionCorner, attributionOffsetBottom]);
 
   if (!token) {
     return (

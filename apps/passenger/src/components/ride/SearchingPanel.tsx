@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Car, Circle, MapPin } from 'lucide-react-native';
 import { SLOW_DRIVER_SEARCH_SECONDS, type Place } from '@vuumbora/domain';
 import type { FareQuote, RideCategory } from '@vuumbora/api-client/passenger';
-import { InlineAlert, LinkButton, MockBadge, MoneyText, PrimaryButton, SurfaceRaised, theme, textStyle, tabularNums, tokens } from '@vuumbora/ui';
+import { InlineAlert, LinkButton, MockBadge, MoneyText, PrimaryButton, theme, textStyle, tabularNums, tokens } from '@vuumbora/ui';
 import { RouteSummaryRow } from '../confirmation/RouteSummaryRow';
 import { categoryName } from '../../utils/rideQuoteFormatting';
 import { formatElapsedClock } from '../../utils/time';
@@ -64,11 +64,11 @@ export const SearchingPanel = memo(function SearchingPanel({
         <Text style={styles.outcomeSupport}>{requestProblem.description}</Text>
         {requestProblem.retryLabel ? (
           <>
-            <PrimaryButton label={requestProblem.retryLabel} onPress={onRetry} accessibilityLabel={requestProblem.retryLabel} testID="retry-request-button" />
+            <PrimaryButton flat label={requestProblem.retryLabel} onPress={onRetry} accessibilityLabel={requestProblem.retryLabel} testID="retry-request-button" />
             <LinkButton label={requestProblem.homeLabel} onPress={onBackHome} testID="back-home-link" />
           </>
         ) : (
-          <PrimaryButton label={requestProblem.homeLabel} onPress={onBackHome} accessibilityLabel={requestProblem.homeLabel} testID="back-home-button" />
+          <PrimaryButton flat label={requestProblem.homeLabel} onPress={onBackHome} accessibilityLabel={requestProblem.homeLabel} testID="back-home-button" />
         )}
       </View>
     );
@@ -86,6 +86,7 @@ export const SearchingPanel = memo(function SearchingPanel({
         {/* N15 (`docs/plano-m5.md`): não existe "trocar categoria" na MESMA corrida — isto manda pra P05, que cota e pede
             de novo. Rótulo explícito (não "Tentar de novo") pra deixar claro que é um pedido NOVO. */}
         <PrimaryButton
+          flat
           label="Cotar outra categoria"
           onPress={onRetry}
           accessibilityLabel="Cotar outra categoria de corrida"
@@ -102,7 +103,7 @@ export const SearchingPanel = memo(function SearchingPanel({
         <Text style={styles.outcomeTitle} accessibilityRole="header">
           Seu pedido foi cancelado.
         </Text>
-        <PrimaryButton label="Voltar ao início" onPress={onBackHome} accessibilityLabel="Voltar para a tela inicial" testID="back-home-button" />
+        <PrimaryButton flat label="Voltar ao início" onPress={onBackHome} accessibilityLabel="Voltar para a tela inicial" testID="back-home-button" />
       </View>
     );
   }
@@ -124,7 +125,7 @@ export const SearchingPanel = memo(function SearchingPanel({
         <InlineAlert tone="info" message="O motorista cancelou. Estamos procurando outro." testID="driver-cancelled-alert" />
       ) : null}
 
-      <SurfaceRaised style={styles.card} testID="searching-summary-card">
+      <View style={styles.card} testID="searching-summary-card">
         <RouteSummaryRow
           icon={<Circle size={14} color={tokens.color.map.pickup} fill={tokens.color.map.pickup} />}
           label="Origem"
@@ -150,7 +151,7 @@ export const SearchingPanel = memo(function SearchingPanel({
             </View>
           </>
         ) : null}
-      </SurfaceRaised>
+      </View>
       {simulated ? <MockBadge label="busca de motorista simulada" testID="searching-mock-badge" /> : null}
     </View>
   );
@@ -158,20 +159,14 @@ export const SearchingPanel = memo(function SearchingPanel({
 
 const styles = StyleSheet.create({
   content: { gap: theme.spacing['3'] },
-  title: { color: theme.role.textPrimary, ...textStyle('bold', 'title') },
-  support: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  card: {
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['4'],
-    gap: theme.spacing['3'],
-  },
+  // Título(28)/apoio(16) do painel (`docs/layout-mapa-painel.md` §2) — era `title`(22)/`small`(14).
+  title: { color: theme.role.textPrimary, ...textStyle('bold', 'heading') },
+  support: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
+  card: { gap: theme.spacing['3'] },
   divider: { height: 1, backgroundColor: theme.role.border },
   categoryRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'] },
   categoryName: { flex: 1, color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   outcome: { gap: theme.spacing['3'], alignItems: 'stretch' },
-  outcomeTitle: { color: theme.role.textPrimary, ...textStyle('bold', 'title'), textAlign: 'center' },
-  outcomeSupport: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), textAlign: 'center' },
+  outcomeTitle: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), textAlign: 'center' },
+  outcomeSupport: { color: theme.role.textSecondary, ...textStyle('regular', 'body'), textAlign: 'center' },
 });

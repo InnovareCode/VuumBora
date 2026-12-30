@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { isRideCancellable } from '@vuumbora/domain/passenger';
-import { AppShell, ConfirmDialog, DangerButton, FooterActions, InlineAlert, NetworkBanner, theme, textStyle, tokens, useNetworkStatus } from '@vuumbora/ui';
+import { AppShell, ConfirmDialog, DangerButton, InlineAlert, NetworkBanner, theme, textStyle, tokens, useNetworkStatus } from '@vuumbora/ui';
 import { EmergencyCallRow } from '../../src/components/ride/EmergencyCallRow';
-import { RideMapLayout } from '../../src/components/ride/RideMapLayout';
+import { MapFrame } from '../../src/components/ride/MapFrame';
 import { RideRouteMap, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { SearchingPanel } from '../../src/components/ride/SearchingPanel';
 import { AssignedDriverPanel, type AssignedDriverSubphase } from '../../src/components/ride/AssignedDriverPanel';
@@ -40,22 +40,21 @@ function buildPoints(originPoint: MapPoint | undefined, destinationPoint: MapPoi
   return points;
 }
 
-/** Abaixo desta altura, com o mapa inteiro, a placa do carro ficava atrás do rodapé fixo (Íris, 320×568, 30/12/2026). */
-const SHORT_WINDOW = 700;
-
 /**
  * `/corrida` — P07 (buscando) + P08 (motorista a caminho/chegou) + P09 (em andamento) numa
- * rota só, com estados (PP-10, `docs/fichas-de-tela/README.md`). Substitui as antigas
- * `buscando.tsx`/`a-caminho.tsx`/`em-andamento.tsx`, que se redirecionavam entre si — o mapa
- * (`RideMapLayout`) não é desmontado nem remontado entre fases, só o conteúdo do painel troca.
+ * rota só, com estados (PP-10, `docs/fichas-de-tela/README.md`), na moldura "mapa e painel"
+ * (`docs/layout-mapa-painel.md`, aprovada pelo dono em 30/12/2026): mapa em tela cheia, painel
+ * flutuante embaixo — `MapFrame` substitui o antigo `RideMapLayout` (mapa fixo no topo + painel
+ * colado nas bordas). O mapa (`RideRouteMap`) não é desmontado nem remontado entre fases, só o
+ * conteúdo do painel troca.
  *
  * D-32: sem cabeçalho e sem seta de voltar em NENHUM estado — em corrida ativa não se volta
  * para a escolha de categoria/destino. No Android, o botão físico de voltar MINIMIZA o app
  * (`BackHandler.exitApp`) em vez de navegar para a tela anterior da pilha.
  *
- * Mapa real (A6, 03/12/2026): `RideRouteMap` substitui o fundo ilustrativo nas 3 fases de
- * rastreio (busca/a-caminho/em-andamento) — origem e destino são SEMPRE reais (vêm do pedido);
- * o veículo só aparece quando `simulated` (`interpolate`, acima).
+ * "Ligar 190" e "Cancelar corrida" lado a lado, sem amarelo (ficha §"Buscando..."): os dois vivem
+ * no RODAPÉ do painel (`MapFrame footer`, sempre visível, nunca dentro da rolagem) — mesma razão
+ * da versão anterior (`FooterActions`): achado da Íris (onda 4), "abaixo da dobra em 320–390px".
  */
 export default function RideScreen() {
   const { devPhase } = useLocalSearchParams<{ devPhase?: string }>();
@@ -80,8 +79,8 @@ export default function RideScreen() {
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelFailed, setCancelFailed] = useState(false);
+  const [panelHeight, setPanelHeight] = useState(0);
   const online = useNetworkStatus();
-  const { height: windowHeight } = useWindowDimensions();
   // Ponto REAL (vem do pedido) — `undefined` só se alguém chegar aqui sem corrida ativa (o efeito
   // de redirecionamento abaixo já cobre esse caso; aqui é só defesa para o `RideRouteMap`).
   const originPoint: MapPoint | undefined = origin?.point;
@@ -176,11 +175,38 @@ export default function RideScreen() {
     router.replace('/');
   }
 
+  // Enquadramento dos pinos (ficha §8: "entre o topo e o painel", longe dele e do topo) — a altura
+  // REAL do painel, medida por `MapFrame`, mais a margem dele até a borda (`PANEL_EDGE`=8, igual ao
+  // `theme.spacing['2']`) e uma folga extra: medido (Playwright, 320×568) que sem essa folga o pino
+  // verde encostava no painel e o azul nascia atrás do botão de voltar (achado do dono, 30/12/2026).
+  const fitPadding = {
+    top: theme.spacing['10'],
+    bottom: panelHeight + theme.spacing['2'] + theme.spacing['7'],
+    left: theme.spacing['8'],
+    right: theme.spacing['8'],
+  };
+  // "Chegou": o veículo e a origem coincidem (mesmo ponto) — sem teto, o enquadramento de 2 pontos
+  // iguais vai ao zoom MÁXIMO do mapa e os ladrilhos daquele nível raramente estão em cache
+  // ("mapa fica vazio", achado do dono). 17 ainda mostra o quarteirão, não só uma fachada.
+  const MAX_ZOOM_ARRIVED = 17;
+
   if (phase === 'failed' || phase === 'cancelled') {
     return (
-      <AppShell padded={false} scroll testID="ride-screen-outcome">
-        <RideMapLayout mapAccessibilityLabel="Mapa ilustrativo, corrida encerrada">
-          <NetworkBanner testID="ride-network-banner" />
+      <AppShell padded={false} testID="ride-screen-outcome">
+        <MapFrame
+          mapAccessibilityLabel="Mapa, corrida encerrada"
+          mapBackground={
+            <RideRouteMap
+              points={buildPoints(originPoint, destinationPoint)}
+              accessibilityLabel="Mapa, corrida encerrada"
+              attributionOffsetBottom={panelHeight + 8}
+              fitPadding={fitPadding}
+              testID="outcome-map"
+            />
+          }
+          onPanelHeightChange={setPanelHeight}
+          testID="ride-outcome-frame"
+        >
           <SearchingPanel
             status={phase}
             origin={origin}
@@ -195,45 +221,44 @@ export default function RideScreen() {
             simulated={simulated}
             testID="ride-outcome-panel"
           />
-        </RideMapLayout>
+        </MapFrame>
       </AppShell>
     );
   }
 
   if (searching) {
     return (
-      <AppShell
-        padded={false}
-        scroll
-        testID="ride-screen-searching"
-        footer={
-          // Mesma solução da P08 (achado da Íris, onda 4): "Cancelar pedido" ficava abaixo da
-          // dobra em 320px dentro do conteúdo que rola.
-          <FooterActions testID="searching-footer">
-            {cancelFailedAlert}
-            <DangerButton
-              label="Cancelar pedido"
-              onPress={handleCancelPress}
-              loading={cancelling}
-              disabled={!online || cancelling}
-              accessibilityLabel={online ? 'Cancelar pedido de corrida' : 'Cancelar pedido de corrida, indisponível: sem conexão'}
-              testID="cancel-search-button"
-            />
-            {!online ? <Text style={footerStyles.offlineHint}>Sem conexão</Text> : null}
-          </FooterActions>
-        }
-      >
-        <RideMapLayout
+      <AppShell padded={false} testID="ride-screen-searching">
+        <MapFrame
           mapAccessibilityLabel={`Mapa da rota de ${origin?.address ?? 'sua localização atual'} até ${destination?.address ?? 'o destino'}`}
           mapBackground={
             <RideRouteMap
               points={buildPoints(originPoint, destinationPoint)}
               accessibilityLabel={`Mapa da rota de ${origin?.address ?? 'sua localização atual'} até ${destination?.address ?? 'o destino'}`}
+              attributionOffsetBottom={panelHeight + 8}
+              fitPadding={fitPadding}
               testID="searching-map"
             />
           }
+          topContent={<NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />}
+          onPanelHeightChange={setPanelHeight}
+          footer={
+            <>
+              {cancelFailedAlert}
+              <DangerButton
+                flat
+                label="Cancelar pedido"
+                onPress={handleCancelPress}
+                loading={cancelling}
+                disabled={!online || cancelling}
+                accessibilityLabel={online ? 'Cancelar pedido de corrida' : 'Cancelar pedido de corrida, indisponível: sem conexão'}
+                testID="cancel-search-button"
+              />
+              {!online ? <Text style={styles.offlineHint}>Sem conexão</Text> : null}
+            </>
+          }
+          testID="ride-searching-frame"
         >
-          <NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />
           <SearchingPanel
             status="searching"
             origin={origin}
@@ -247,7 +272,7 @@ export default function RideScreen() {
             simulated={simulated}
             testID="searching-panel"
           />
-        </RideMapLayout>
+        </MapFrame>
 
         <ConfirmDialog
           visible={confirmVisible}
@@ -274,19 +299,8 @@ export default function RideScreen() {
 
   if (phase === 'in_progress') {
     return (
-      <AppShell
-        padded={false}
-        scroll
-        testID="ride-screen-in-progress"
-        footer={
-          // "Ligar 190" no MESMO rodapé fixo da P08 (ressalva da Íris, portão da onda 4): dentro do painel que rola, a
-          // faixa "Sem conexão" o empurrava para baixo da dobra a 320 — e sem rede é justamente quando ele mais importa.
-          <FooterActions testID="in-progress-footer">
-            <EmergencyCallRow tripId={tripId} testID="in-progress-emergency-row" />
-          </FooterActions>
-        }
-      >
-        <RideMapLayout
+      <AppShell padded={false} testID="ride-screen-in-progress">
+        <MapFrame
           mapAccessibilityLabel={`Rota até ${destination?.address ?? 'o destino'}${simulated ? ' (posição do veículo simulada)' : ''}`}
           mapBackground={
             <RideRouteMap
@@ -303,11 +317,17 @@ export default function RideScreen() {
                   : []),
               ]}
               accessibilityLabel={`Rota até ${destination?.address ?? 'o destino'}${simulated ? ' (posição do veículo simulada)' : ''}`}
+              attributionOffsetBottom={panelHeight + 8}
+              fitPadding={fitPadding}
               testID="in-progress-map"
             />
           }
+          topContent={<NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />}
+          onPanelHeightChange={setPanelHeight}
+          // D-33: o domínio não permite cancelar em `in_progress` — só "Ligar 190" sobra no rodapé.
+          footer={<EmergencyCallRow tripId={tripId} compact testID="in-progress-emergency-row" />}
+          testID="ride-in-progress-frame"
         >
-          <NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />
           <InProgressPanel
             driver={assignedDriver}
             destinationAddress={destination?.address}
@@ -315,7 +335,7 @@ export default function RideScreen() {
             tripEtaMinutes={tripEtaMinutes}
             testID="in-progress-panel"
           />
-        </RideMapLayout>
+        </MapFrame>
       </AppShell>
     );
   }
@@ -324,43 +344,13 @@ export default function RideScreen() {
   const subphase = phase as AssignedDriverSubphase;
   const cancellable = isRideCancellable(phase);
   return (
-    <AppShell
-      padded={false}
-      scroll
-      testID="ride-screen-assigned"
-      footer={
-        // "Ligar 190" e "Cancelar corrida" num rodapé FIXO (G-11-like, achado da Íris onda 4):
-        // com o bloco do código de embarque, os dois ficavam abaixo da dobra em 320-390px no
-        // estado "chegou" dentro do conteúdo que rola.
-        <FooterActions testID="assigned-driver-footer">
-          <EmergencyCallRow tripId={tripId} testID="assigned-driver-emergency-row" />
-          {cancellable ? (
-            <>
-              {cancelFailedAlert}
-              <DangerButton
-                label="Cancelar corrida"
-                onPress={handleCancelPress}
-                loading={cancelling}
-                disabled={!online || cancelling}
-                accessibilityLabel={online ? 'Cancelar corrida com motorista a caminho' : 'Cancelar corrida, indisponível: sem conexão'}
-                testID="cancel-ride-button"
-              />
-              {!online ? <Text style={footerStyles.offlineHint}>Sem conexão</Text> : null}
-            </>
-          ) : null}
-        </FooterActions>
-      }
-    >
-      <RideMapLayout
+    <AppShell padded={false} testID="ride-screen-assigned">
+      <MapFrame
         mapAccessibilityLabel={
           subphase === 'driver_arrived'
             ? `Mapa: motorista no local de embarque${simulated ? ' (posição simulada)' : ''}`
             : `Mapa: motorista a caminho do embarque${simulated ? ' (posição simulada)' : ''}`
         }
-        // Mapa menor no "chegou" (achado da Íris, onda 4): o carro já está parado — o código de
-        // embarque vale mais que o mapa aqui, e o painel precisa do espaço pra "Ligar 190" e
-        // "Cancelar corrida" (rodapé fixo) não cobrirem o cartão do código em 320-390px.
-        compactMap={subphase === 'driver_arrived' || windowHeight < SHORT_WINDOW}
         mapBackground={
           <RideRouteMap
             points={[
@@ -383,11 +373,45 @@ export default function RideScreen() {
                 ? `Mapa: motorista no local de embarque${simulated ? ' (posição simulada)' : ''}`
                 : `Mapa: motorista a caminho do embarque${simulated ? ' (posição simulada)' : ''}`
             }
+            attributionOffsetBottom={panelHeight + 8}
+            fitPadding={fitPadding}
+            {...(subphase === 'driver_arrived' ? { maxZoomLevel: MAX_ZOOM_ARRIVED } : {})}
             testID="assigned-map"
           />
         }
+        topContent={<NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />}
+        onPanelHeightChange={setPanelHeight}
+        footer={
+          <>
+            {cancelFailedAlert}
+            {/* "Ligar 190" e "Cancelar corrida" lado a lado, sem amarelo (ficha §"Buscando..."). */}
+            <View style={styles.footerRow}>
+              <View style={styles.footerHalf}>
+                <EmergencyCallRow tripId={tripId} compact testID="assigned-driver-emergency-row" />
+              </View>
+              {cancellable ? (
+                <View style={styles.footerHalf}>
+                  <DangerButton
+                    label="Cancelar corrida"
+                    onPress={handleCancelPress}
+                    loading={cancelling}
+                    disabled={!online || cancelling}
+                    // Fundo neutro + texto vermelho, sem borda (proposta aprovada 30/12/2026) — e
+                    // preenchimento reduzido: ao lado de "Ligar 190" numa metade de 320px, o padrão
+                    // já não deixava "Cancelar corrida" inteiro numa linha (medido, Playwright).
+                    flat
+                    compactPadding
+                    accessibilityLabel={online ? 'Cancelar corrida com motorista a caminho' : 'Cancelar corrida, indisponível: sem conexão'}
+                    testID="cancel-ride-button"
+                  />
+                </View>
+              ) : null}
+            </View>
+            {!online ? <Text style={styles.offlineHint}>Sem conexão</Text> : null}
+          </>
+        }
+        testID="ride-assigned-frame"
       >
-        <NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />
         <AssignedDriverPanel
           subphase={subphase}
           driver={assignedDriver}
@@ -397,7 +421,7 @@ export default function RideScreen() {
           simulated={simulated}
           testID="assigned-driver-panel"
         />
-      </RideMapLayout>
+      </MapFrame>
 
       <ConfirmDialog
         visible={confirmVisible}
@@ -418,6 +442,9 @@ export default function RideScreen() {
   );
 }
 
-const footerStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   offlineHint: { color: theme.role.textMuted, ...textStyle('regular', 'caption'), textAlign: 'center' },
+  footerRow: { flexDirection: 'row', gap: theme.spacing['2'] },
+  // Largura pelo rótulo, não metade a metade: em 320 "Cancelar corrida" não cabe em meia linha.
+  footerHalf: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
 });

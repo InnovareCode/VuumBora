@@ -1,15 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
-import { Briefcase, Home as HomeIcon, Star } from 'lucide-react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Briefcase, Home as HomeIcon, LocateFixed, Star } from 'lucide-react-native';
 import type { Place } from '@vuumbora/domain';
-import { AppShell, MockBadge, NetworkBanner, theme } from '@vuumbora/ui';
+import { AppShell, LinkButton, MockBadge, NetworkBanner, PrimaryButton, theme, textStyle, tokens } from '@vuumbora/ui';
 import { HomeHeader } from '../../src/components/home/HomeHeader';
 import { HomeMenuSheet } from '../../src/components/home/HomeMenuSheet';
 import { GreetingRow } from '../../src/components/home/GreetingRow';
-import { HomeMapPreview } from '../../src/components/home/HomeMapPreview';
 import { DestinationSearchBar } from '../../src/components/home/DestinationSearchBar';
+import { LocationPermissionCard } from '../../src/components/home/LocationPermissionCard';
 import { QuickAccessGrid, type QuickAccessItem } from '../../src/components/home/QuickAccessGrid';
+import { MapFrame } from '../../src/components/ride/MapFrame';
+import { GlassIconButton } from '../../src/components/ride/GlassIconButton';
+import { RideRouteMap, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { SAVED_PLACES } from '../../src/data/savedPlaces';
 import { useDevGeoParams } from '../../src/dev/devGeo';
 import { seedResumableTrip } from '../../src/dev/useDevResumeSeed';
@@ -24,13 +27,15 @@ function findSavedPlace(label: string) {
 }
 
 /**
- * P03 — Início do passageiro (`docs/fichas-de-tela/P03-inicio.md`). PP-9: menu ☰ no lugar das abas; PP-6: sem banner
- * de promessa; PP-2: categoria e "Solicitar corrida" moram na P05.
+ * P03 — Início do passageiro (`docs/fichas-de-tela/P03-inicio.md`, PP-9/PP-6/PP-2) na moldura
+ * "mapa e painel" (`docs/layout-mapa-painel.md`, aprovada pelo dono em 30/12/2026): o mapa ocupa a
+ * tela inteira; menu+busca+sino e os atalhos flutuam no topo (`MapFrame`/`HomeHeader`); o painel
+ * flutuante embaixo mostra só a saudação, o embarque e "Escolher destino" — a pergunta "Para onde
+ * vamos?" saiu do painel porque já é o placeholder da busca flutuante (ver `GreetingRow`).
  *
- * Fatia G6: o mapa mostra a POSIÇÃO DO APARELHO (`src/location`), com o nome que o servidor dá ao ponto
- * (`geoPort.reverse`) e o aviso de fora da área atendida. Sem posição (recusa, erro, aparelho sem o módulo), nada é
- * inventado: a P04 abre com a origem para digitar. O número fixo de notificações (3) saiu: não havia notificação real
- * por trás dele (ficha §10, "tirar o número até existir").
+ * Fatia G6: o mapa mostra a POSIÇÃO DO APARELHO (`src/location`), com o nome que o servidor dá ao
+ * ponto (`geoPort.reverse`) e o aviso de fora da área atendida. Sem posição (recusa, erro, aparelho
+ * sem o módulo), nada é inventado: a P04 abre com a origem para digitar.
  */
 export default function PassengerHomeScreen() {
   useDevGeoParams('reverse');
@@ -55,6 +60,7 @@ export default function PassengerHomeScreen() {
   const currentPlace = useCurrentLocationPlace();
 
   const [menuVisible, setMenuVisible] = useState(false);
+  const [panelHeight, setPanelHeight] = useState(0);
 
   useEffect(() => {
     ensureLocationStarted();
@@ -98,50 +104,97 @@ export default function PassengerHomeScreen() {
     {
       key: 'casa',
       label: casaPlace ? 'Casa' : 'Salvar Casa',
-      icon: <HomeIcon size={20} color={theme.role.ctaBackground} strokeWidth={1.75} />,
+      // Ícone na MESMA cor do texto (proposta aprovada 30/12/2026) — o amarelo é só do CTA.
+      icon: <HomeIcon size={16} color={theme.role.textPrimary} strokeWidth={1.75} />,
       onPress: casaPlace ? () => goToSavedPlace(casaPlace) : () => router.push('/destino'),
     },
     {
       key: 'trabalho',
       label: trabalhoPlace ? 'Trabalho' : 'Salvar Trabalho',
-      icon: <Briefcase size={20} color={theme.role.ctaBackground} strokeWidth={1.75} />,
+      icon: <Briefcase size={16} color={theme.role.textPrimary} strokeWidth={1.75} />,
       onPress: trabalhoPlace ? () => goToSavedPlace(trabalhoPlace) : () => router.push('/destino'),
     },
     {
       key: 'favoritos',
       label: 'Favoritos',
-      icon: <Star size={20} color={theme.role.ctaBackground} strokeWidth={1.75} />,
+      icon: <Star size={16} color={theme.role.textPrimary} strokeWidth={1.75} />,
       onPress: () => router.push('/destino'),
     },
   ];
 
-  return (
-    <AppShell scroll glow>
-      <View style={styles.content}>
-        <HomeHeader onPressMenu={() => setMenuVisible(true)} />
-        <NetworkBanner testID="home-network-banner" />
-        {sessionMode === 'mock' ? (
-          <MockBadge label="acesso simulado, sem autenticação real" testID="simulated-access-badge" />
-        ) : null}
-        <GreetingRow passengerName={passengerName} example={sessionMode === 'mock'} />
-        <DestinationSearchBar onPress={() => router.push('/destino')} destinationAddress={destination?.address} />
-        {/* Sem lugar salvo de verdade ainda, os atalhos com a API real só repetiriam a busca acima. */}
-        {SAVED_PLACES.length > 0 ? <QuickAccessGrid items={quickAccessItems} /> : null}
+  const located = locationStatus === 'located';
+  const needsPermission = locationStatus === 'needs_permission' || locationStatus === 'denied';
+  const showLocate = located || locationStatus === 'error';
 
-        {/* Ficha P03 §2: o mapa sangra até a borda e o pé da tela — por isso é o ÚLTIMO
-            elemento do conteúdo rolável, com `bleed` cancelando o padding do `AppShell`. */}
-        <HomeMapPreview
-          status={locationStatus}
-          placeStatus={placeStatus}
-          placeLabel={placeLabel}
-          inServiceArea={inServiceArea}
-          position={position}
-          onAllowLocation={requestLocationPermission}
-          onRelocate={relocate}
-          onTypeAddress={() => router.push('/destino')}
-          bleed
-        />
-      </View>
+  const pins = useMemo<readonly RideRoutePoint[]>(() => {
+    if (!located || !position) return [];
+    return [{ id: 'me', coordinate: { latitude: position.lat, longitude: position.lng }, color: tokens.color.map.userLocation }];
+  }, [located, position]);
+
+  const mapDescription = located
+    ? `Mapa. Você está em ${placeLabel ?? 'um ponto sem nome'}${inServiceArea === false ? ', fora da área atendida' : ''}.`
+    : 'Mapa de Natal.';
+
+  // Linha de apoio do painel (ficha §2/§"Início"): o embarque, quando dá para saber — nunca um
+  // endereço inventado. Sem localização ainda, convida a escolher o destino (é o que resolve).
+  const supportLine =
+    located && placeStatus === 'ready' && placeLabel
+      ? `Embarque em ${placeLabel}`
+      : located && placeStatus === 'loading'
+        ? 'Buscando seu endereço de embarque…'
+        : locationStatus === 'error'
+          ? 'Não achamos sua localização. Escolha o destino para começar.'
+          : 'Escolha seu destino para começar.';
+
+  return (
+    <AppShell padded={false} testID="home-screen">
+      <MapFrame
+        mapAccessibilityLabel={mapDescription}
+        mapBackground={pins.length > 0 ? <RideRouteMap points={pins} accessibilityLabel={mapDescription} testID="home-map-view" attributionOffsetBottom={panelHeight + 8} /> : null}
+        onPanelHeightChange={setPanelHeight}
+        mapFloatingControls={
+          showLocate ? (
+            <GlassIconButton onPress={relocate} accessibilityLabel="Centralizar no meu local" testID="home-locate-button">
+              <LocateFixed size={18} color={theme.role.textPrimary} strokeWidth={2} />
+            </GlassIconButton>
+          ) : undefined
+        }
+        topContent={
+          <>
+            <HomeHeader onPressMenu={() => setMenuVisible(true)}>
+              <DestinationSearchBar onPress={() => router.push('/destino')} destinationAddress={destination?.address} />
+            </HomeHeader>
+            {SAVED_PLACES.length > 0 ? <QuickAccessGrid items={quickAccessItems} /> : null}
+            {needsPermission ? (
+              <LocationPermissionCard
+                variant={locationStatus === 'denied' ? 'blocked' : 'ask'}
+                onAllow={requestLocationPermission}
+                onTypeAddress={() => router.push('/destino')}
+                testID="location-permission-card"
+              />
+            ) : null}
+          </>
+        }
+        footer={<PrimaryButton flat label="Escolher destino" onPress={() => router.push('/destino')} testID="home-choose-destination-button" />}
+        testID="home-frame"
+      >
+        <NetworkBanner testID="home-network-banner" />
+        {sessionMode === 'mock' ? <MockBadge label="acesso simulado, sem autenticação real" testID="simulated-access-badge" /> : null}
+        {locationStatus === 'error' ? (
+          <View style={styles.retryRow}>
+            <Text style={styles.retryHint}>Não achamos sua localização.</Text>
+            <LinkButton label="Tentar de novo" onPress={relocate} role="button" align="flex-start" testID="home-location-retry" />
+          </View>
+        ) : null}
+        <View accessibilityLiveRegion="polite">
+          <GreetingRow passengerName={passengerName} example={sessionMode === 'mock'} supportLine={supportLine} />
+          {located && placeStatus === 'ready' && inServiceArea === false ? (
+            <Text style={styles.outsideArea} testID="home-outside-area">
+              Fora da área atendida. Por enquanto, atendemos só a Grande Natal.
+            </Text>
+          ) : null}
+        </View>
+      </MapFrame>
 
       <HomeMenuSheet
         visible={menuVisible}
@@ -157,5 +210,7 @@ export default function PassengerHomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { flexGrow: 1, gap: theme.spacing['5'] },
+  retryRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'], flexWrap: 'wrap' },
+  retryHint: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  outsideArea: { color: theme.role.warning, ...textStyle('medium', 'caption'), marginTop: theme.spacing['1'] },
 });

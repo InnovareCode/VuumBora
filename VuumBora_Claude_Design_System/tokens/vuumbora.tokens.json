@@ -110,6 +110,11 @@
         "$value": "rgba(17,27,42,0.88)",
         "$description": "Chip/cartão sobre mapa ou foto — opaco, SEM blur (ver docs/direcao-de-arte.md §5)."
       },
+      "glassPanel": {
+        "$type": "color",
+        "$value": "rgba(17,27,42,0.97)",
+        "$description": "docs/layout-mapa-painel.md §1/§7 (aprovado 30/12/2026): painel flutuante sobre o mapa cheio — 'quase opaco', mesmo RGB de background.surface, SEM blur (direção de arte §5)."
+      },
       "tabBar": {
         "$type": "color",
         "$value": "rgba(9,15,27,0.94)",
@@ -307,6 +312,11 @@
     "xxl": {
       "$type": "dimension",
       "$value": "24px"
+    },
+    "panel": {
+      "$type": "dimension",
+      "$value": "36px",
+      "$description": "docs/layout-mapa-painel.md §1 (aprovado pelo dono 30/12/2026): raio do painel flutuante sobre o mapa cheio."
     },
     "pill": {
       "$type": "dimension",

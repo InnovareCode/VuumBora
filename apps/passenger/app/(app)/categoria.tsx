@@ -1,24 +1,28 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { ArrowRight, CreditCard, MapPinned } from 'lucide-react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { ArrowRight, ChevronLeft, Circle, CreditCard, MapPinned } from 'lucide-react-native';
 import { isQuoteExpired } from '@vuumbora/domain';
 import {
   AppShell,
-  FooterActions,
   InlineAlert,
   ListRow,
   LoadingSkeleton,
   MapboxAttribution,
   MockBadge,
+  MoneyText,
   NetworkBanner,
   PrimaryButton,
   SectionHeader,
+  VehicleIllustration,
   theme,
   textStyle,
+  tokens,
   useNetworkStatus,
 } from '@vuumbora/ui';
-import { RouteMapBanner } from '../../src/components/categoria/RouteMapBanner';
+import { GlassIconButton } from '../../src/components/ride/GlassIconButton';
+import { MapFrame } from '../../src/components/ride/MapFrame';
+import { RideRouteMap, type RideRouteLinePoint, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { RideCategoryCard } from '../../src/components/categoria/RideCategoryCard';
 import { categoryVisual } from '../../src/components/categoria/categoryVisuals';
 import { PaymentMethodOption } from '../../src/components/confirmation/PaymentMethodOption';
@@ -26,15 +30,19 @@ import { PAYMENT_METHODS } from '../../src/data/paymentMethods';
 import { passengerRide } from '../../src/ride/passengerRideClient';
 import { useDevGeoParams } from '../../src/dev/devGeo';
 import { useDevRideSeed } from '../../src/dev/useDevRideSeed';
+import { decodePolyline } from '@vuumbora/domain';
 import { describeRouteForReader, formatDistanceM, formatDurationS, placePoint } from '../../src/geo/geoFormat';
 import { describeGeoProblem } from '../../src/geo/geoProblems';
 import { goBackOr } from '../../src/navigation/goBack';
 import { useSession } from '../../src/session/SessionProvider';
 import { selectedFareQuote, useRideRequestStore } from '../../src/store/useRideRequestStore';
-import { categoryDescription, categoryEtaLabel, categoryName, formatQuotePrice } from '../../src/utils/rideQuoteFormatting';
+import { categoryDescription, categoryName, formatQuotePrice } from '../../src/utils/rideQuoteFormatting';
 
 /**
- * P05 — Categoria e preço (`docs/fichas-de-tela/P05-categoria-e-orcamento.md`). Fluxo: P04 → aqui → P06.
+ * P05 — Categoria e preço (`docs/fichas-de-tela/P05-categoria-e-orcamento.md`), na moldura "mapa e
+ * painel" (`docs/layout-mapa-painel.md`, aprovada pelo dono em 30/12/2026): `MapFrame` substitui o
+ * antigo `RouteMapBanner` (mapa fixo em cima + painel colado nas bordas) — voltar e o destino agora
+ * vivem num balão só, flutuando no topo sobre o mapa cheio.
  *
  * Fatia G6: tudo o que esta tela mostra de número vem da COTAÇÃO ASSINADA do contrato do M4 (`FareQuotePort`, via store):
  * quais categorias existem para o trajeto, o preço FECHADO de cada uma (D-06; por isso "Preço", não "Preço estimado") e
@@ -71,11 +79,7 @@ export default function CategoryScreen() {
   const [paymentPickerOpen, setPaymentPickerOpen] = useState(false);
   /** Quantas vezes "Continuar" foi tocado sem categoria: cada toque remonta o aviso, e o leitor de tela o anuncia de novo. */
   const [chooseNudges, setChooseNudges] = useState(0);
-
-  // `AppShell padded={false}` (o mapa sangra até a borda): é o PAINEL quem aplica o respiro lateral, no mesmo corte
-  // (< 375pt) que o `AppShell` usaria.
-  const { width } = useWindowDimensions();
-  const panelPadding = width < 375 ? theme.layout.screenPaddingCompact : theme.layout.screenPadding;
+  const [panelHeight, setPanelHeight] = useState(0);
 
   const selectedQuote = selectedFareQuote({ fareQuotes, categoryId });
   const selectedPayment = PAYMENT_METHODS.find((method) => method.id === paymentMethodId);
@@ -146,194 +150,284 @@ export default function CategoryScreen() {
     router.push('/confirmacao');
   }
 
+  const originPoint = origin ? placePoint(origin) : undefined;
+  const destinationPoint = destination ? placePoint(destination) : undefined;
+  const pins: RideRoutePoint[] = [];
+  if (originPoint) pins.push({ id: 'origin', coordinate: { latitude: originPoint.lat, longitude: originPoint.lng }, color: tokens.color.map.pickup });
+  if (destinationPoint) {
+    pins.push({ id: 'destination', coordinate: { latitude: destinationPoint.lat, longitude: destinationPoint.lng }, color: tokens.color.map.destination });
+  }
+  const routeDescription = quoteStatus === 'ready' && quoteRoute ? describeRouteForReader(quoteRoute.distanceM, quoteRoute.durationS) : undefined;
+  const mapAccessibilityLabel = `Mapa. Rota de ${origin?.address ?? 'Origem não definida'} até ${destination?.address ?? 'Destino não definido'}${routeDescription ? `, ${routeDescription}` : ''}.`;
+  const routeLine: readonly RideRouteLinePoint[] | undefined =
+    quoteStatus === 'ready' && quoteRoute?.polyline ? decodePolyline(quoteRoute.polyline).filter((_, index, arr) => arr.length > 1) : undefined;
+  // Enquadramento dos pinos (ficha §8: "entre o topo e o painel", longe dele e do topo) — a altura
+  // REAL do painel, medida por `MapFrame`, mais a margem dela até a borda (`PANEL_EDGE`=8) e uma
+  // folga extra: medido (Playwright, 320×568) que sem essa folga o pino verde encostava no painel
+  // e o azul nascia atrás do balão do topo (achado do dono, 30/12/2026).
+  const fitPadding = {
+    // Abaixo da pílula do destino (16 de margem + 44 dela + folga do pino).
+    top: theme.spacing['4'] + theme.layout.touchTarget + theme.spacing['6'],
+    bottom: panelHeight + theme.spacing['2'] + theme.spacing['7'],
+    left: theme.spacing['8'],
+    right: theme.spacing['8'],
+  };
+  const selectedVisual = selectedQuote ? categoryVisual(selectedQuote.categorySlug) : undefined;
+
   return (
-    <AppShell
-      padded={false}
-      scroll
-      footer={
-        <FooterActions testID="category-footer">
-          {recovery ? (
-            <PrimaryButton label={recovery.label} onPress={recovery.onPress} testID={recovery.testID} />
-          ) : (
-            <PrimaryButton
-              label="Continuar"
-              icon={<ArrowRight size={20} color={theme.role.ctaText} strokeWidth={2.25} />}
-              onPress={handleContinue}
-              disabled={!canContinue}
-              accessibilityLabel={canContinue ? 'Continuar' : `Continuar, indisponível: ${continueBlockedReason}`}
-              testID="continue-to-confirmation-button"
-            />
-          )}
-          {!online ? (
-            <Text style={styles.footerNote} testID="category-offline-note">
-              Sem conexão
-            </Text>
-          ) : null}
-        </FooterActions>
-      }
-    >
-      <View style={styles.content}>
-        <RouteMapBanner
-          originAddress={origin?.address ?? 'Origem não definida'}
-          destinationAddress={destination?.address ?? 'Destino não definido'}
-          originPoint={origin ? placePoint(origin) : undefined}
-          destinationPoint={destination ? placePoint(destination) : undefined}
-          polyline={quoteStatus === 'ready' ? quoteRoute?.polyline : undefined}
-          routeDescription={quoteStatus === 'ready' && quoteRoute ? describeRouteForReader(quoteRoute.distanceM, quoteRoute.durationS) : undefined}
-          onBack={handleChangeRoute}
-          testID="category-map"
-        />
-
-        <View style={[styles.panel, { paddingHorizontal: panelPadding }]}>
-          <View style={styles.handle} accessibilityElementsHidden importantForAccessibility="no" />
-          <NetworkBanner testID="category-network-banner" />
-
-          <View style={styles.titleBlock}>
-            <SectionHeader title="Escolha uma categoria" mock={quoteStatus === 'ready' && anyTestFare} mockLabel="tarifa de teste" testID="category-section-header" />
-            {quoteStatus === 'ready' && quoteRoute ? (
-              <View style={styles.routeRow} testID="category-route-summary">
-                <MapPinned size={14} color={theme.role.textSecondary} strokeWidth={2} />
-                <Text style={styles.routeText}>
-                  {formatDistanceM(quoteRoute.distanceM)} · cerca de {formatDurationS(quoteRoute.durationS)} de viagem
-                </Text>
-              </View>
-            ) : null}
+    <AppShell padded={false} testID="category-screen">
+      <MapFrame
+        mapAccessibilityLabel={mapAccessibilityLabel}
+        mapBackground={
+          <RideRouteMap
+            points={pins}
+            routeLine={routeLine && routeLine.length > 1 ? routeLine : undefined}
+            accessibilityLabel={mapAccessibilityLabel}
+            attributionOffsetBottom={panelHeight + 8}
+            fitPadding={fitPadding}
+            testID="category-map"
+          />
+        }
+        onPanelHeightChange={setPanelHeight}
+        topContent={
+          // Voltar e destino NUM balão só (proposta aprovada 30/12/2026: "destino em pílula no
+          // topo, ao lado do voltar") — antes eram 2 elementos separados (botão flutuante + pílula
+          // dentro do painel); agora os dois vivem na mesma linha flutuante sobre o mapa.
+          <View style={styles.topRow}>
+            <GlassIconButton
+              onPress={handleChangeRoute}
+              accessibilityLabel={`Voltar e editar o trajeto. Destino: ${destination?.address ?? 'não definido'}`}
+              testID="category-back-button"
+            >
+              <ChevronLeft size={22} color={theme.role.textPrimary} strokeWidth={2.25} />
+            </GlassIconButton>
+            <View style={styles.destinationPill}>
+              <Circle size={10} color={tokens.color.map.destination} fill={tokens.color.map.destination} strokeWidth={0} />
+              <Text style={styles.destinationText} numberOfLines={1}>
+                {destination?.address ?? 'Destino não definido'}
+              </Text>
+            </View>
           </View>
-
-          {showChooseAlert ? (
-            <InlineAlert
-              key={`escolha-${chooseNudges}`}
-              tone="warning"
-              message={categoryUnavailable ? 'Essa categoria não está mais disponível. Escolha outra.' : 'Escolha uma categoria para continuar.'}
-              announce
-              testID={categoryUnavailable ? 'category-unavailable' : 'category-choose-alert'}
-            />
-          ) : null}
-
-          {priceUpdated && quoteStatus === 'ready' && !categoryUnavailable ? (
-            <InlineAlert tone="info" title="O preço foi atualizado." message="Confira o valor novo antes de continuar." announce testID="category-price-updated" />
-          ) : null}
-
-          {/* Sem cotação para mostrar, o motivo vem num aviso COMPACTO (não no `EmptyState` de ícone grande): a 320×568 o
-              texto do "ainda não operamos" ficava atrás do rodapé em repouso (achado da Íris na G6). A ação fica no rodapé. */}
-          {quoteStatus === 'idle' ? (
-            // Defensivo: na navegação real esta tela só é alcançada com origem e destino definidos.
-            <InlineAlert
-              tone="info"
-              title="Defina seu trajeto"
-              message="Escolha de onde sai e para onde vai para ver as opções de viagem."
-              testID="category-idle-state"
-            />
-          ) : quoteStatus === 'loading' ? (
-            <View style={styles.categoryColumn} testID="category-loading-state" accessibilityLabel="Calculando o preço">
-              <LoadingSkeleton variant="block" height={66} lines={2} />
-            </View>
-          ) : problem ? (
-            // A ação mora no rodapé (`recovery`), visível sem rolar. "Não operamos" não é falha: tom informativo.
-            <InlineAlert
-              tone={problem.action === 'home' ? 'info' : problem.action === 'retry' || problem.action === 'requote' ? 'danger' : 'warning'}
-              title={problem.title}
-              message={problem.description}
-              announce
-              testID={`category-problem-${problem.key}`}
-            />
-          ) : fareQuotes.length === 0 ? (
-            <InlineAlert
-              tone="warning"
-              title="Ainda não atendemos este trajeto."
-              message="Nenhuma categoria atende esta rota agora. Escolha outro destino."
-              testID="category-empty-state"
-            />
-          ) : (
-            <View style={styles.categoryColumn} accessibilityRole="radiogroup" accessibilityLabel="Categoria">
-              {fareQuotes.map((quote) => {
-                const visual = categoryVisual(quote.categorySlug);
-                return (
-                  <RideCategoryCard
-                    key={quote.quoteId}
-                    name={categoryName(quote.categorySlug, categoryInfo)}
-                    icon={visual.icon}
-                    {...(visual.vehicleVariant ? { vehicleVariant: visual.vehicleVariant } : {})}
-                    detail={categoryDescription(quote.categorySlug, categoryInfo)}
-                    etaLabel={categoryEtaLabel(quote)}
-                    priceLabel={formatQuotePrice(quote)}
-                    priceDescription={quote.isTestFare ? 'preço de teste' : 'preço'}
-                    selected={categoryId === quote.categorySlug}
-                    onPress={() => setCategory(quote.categorySlug)}
-                    testID={`ride-category-${quote.categorySlug}`}
-                  />
-                );
-              })}
-            </View>
-          )}
-
-          {/* Pagamento só quando há o que pagar: sem cotação, ele só empurrava o motivo para baixo do rodapé. */}
-          {recovery ? null : (
-            <View style={styles.paymentSection}>
-              <ListRow
-                icon={<CreditCard size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
-                label="Pagamento"
-                value={selectedPayment?.label ?? 'Escolher forma de pagamento'}
-                onPress={() => setPaymentPickerOpen((prev) => !prev)}
-                accessibilityLabel={`Pagamento: ${selectedPayment?.label ?? 'nenhuma forma escolhida'}`}
-                testID="payment-row"
+        }
+        footer={
+          <>
+            {recovery ? (
+              <PrimaryButton flat label={recovery.label} onPress={recovery.onPress} testID={recovery.testID} />
+            ) : (
+              <PrimaryButton
+                flat
+                label="Continuar"
+                icon={<ArrowRight size={20} color={theme.role.ctaText} strokeWidth={2.25} />}
+                onPress={handleContinue}
+                disabled={!canContinue}
+                accessibilityLabel={canContinue ? 'Continuar' : `Continuar, indisponível: ${continueBlockedReason}`}
+                testID="continue-to-confirmation-button"
               />
-              {paymentPickerOpen ? (
-                <View style={styles.paymentList} accessibilityRole="radiogroup" accessibilityLabel="Forma de pagamento">
-                  {passengerRide.mode === 'mock' ? <MockBadge label="formas de pagamento fictícias" /> : null}
-                  {PAYMENT_METHODS.map((method) => (
-                    <PaymentMethodOption
-                      key={method.id}
-                      label={method.label}
-                      description={method.description}
-                      selected={paymentMethodId === method.id}
-                      onPress={() => {
-                        setPaymentMethod(method.id);
-                        setPaymentPickerOpen(false);
-                      }}
-                      testID={`payment-method-${method.id}`}
-                    />
-                  ))}
+            )}
+            {!online ? (
+              <Text style={styles.footerNote} testID="category-offline-note">
+                Sem conexão
+              </Text>
+            ) : null}
+          </>
+        }
+        testID="category-frame"
+      >
+        <NetworkBanner testID="category-network-banner" />
+
+        {/* Preço grande, distância/tempo/pagamento em linha, carro da categoria ESCOLHIDA ao lado
+            (proposta aprovada 30/12/2026) — só quando já existe uma categoria escolhida; sem isso,
+            cai na hierarquia padrão ("Escolha uma categoria") logo abaixo. */}
+        {quoteStatus === 'ready' && selectedQuote ? (
+          <View style={styles.priceRow}>
+            <View style={styles.priceBlock}>
+              <MoneyText
+                value={selectedQuote.priceCents / 100}
+                size="heading"
+                testID="category-selected-price"
+              />
+              <Text style={styles.priceCategoryName}>{categoryDescription(selectedQuote.categorySlug, categoryInfo) ?? categoryName(selectedQuote.categorySlug, categoryInfo)}</Text>
+              {quoteRoute ? (
+                <View style={styles.metaRow}>
+                  <View style={styles.metaItem}>
+                    <MapPinned size={14} color={theme.role.textSecondary} strokeWidth={2} />
+                    <Text style={styles.metaText}>
+                      {formatDistanceM(quoteRoute.distanceM)} · {formatDurationS(quoteRoute.durationS)}
+                    </Text>
+                  </View>
+                  <View style={styles.metaItem}>
+                    <CreditCard size={14} color={theme.role.textSecondary} strokeWidth={2} />
+                    <Text style={styles.metaText} numberOfLines={1}>
+                      {selectedPayment?.label ?? 'Escolher pagamento'}
+                    </Text>
+                  </View>
                 </View>
               ) : null}
             </View>
-          )}
+            {selectedVisual?.vehicleVariant ? (
+              <View style={styles.vehicleStage}>
+                <VehicleIllustration variant={selectedVisual.vehicleVariant} width={96} style={styles.vehicleImage} />
+              </View>
+            ) : selectedVisual ? (
+              <View style={styles.priceIconBox}>
+                <selectedVisual.icon size={24} color={theme.role.textSecondary} strokeWidth={1.75} />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
 
-          {/* Mapbox exige o logo sempre que a Directions API dele participa do que a tela mostra (preço/rota da
-              cotação, `docs/mapbox.md`) — mesmo sem exibir o mapa deles aqui. Fim do conteúdo do painel, mesmo
-              posicionamento do exemplo oficial ("fim da lista de instruções"). */}
-          <MapboxAttribution testID="category-mapbox-attribution" />
+        <View style={styles.titleBlock}>
+          <SectionHeader title="Escolha uma categoria" mock={quoteStatus === 'ready' && anyTestFare} mockLabel="tarifa de teste" testID="category-section-header" />
+          {quoteStatus === 'ready' && quoteRoute && !selectedQuote ? (
+            <View style={styles.routeRow} testID="category-route-summary">
+              <MapPinned size={14} color={theme.role.textSecondary} strokeWidth={2} />
+              <Text style={styles.routeText}>
+                {formatDistanceM(quoteRoute.distanceM)} · cerca de {formatDurationS(quoteRoute.durationS)} de viagem
+              </Text>
+            </View>
+          ) : null}
         </View>
-      </View>
+
+        {showChooseAlert ? (
+          <InlineAlert
+            key={`escolha-${chooseNudges}`}
+            tone="warning"
+            message={categoryUnavailable ? 'Essa categoria não está mais disponível. Escolha outra.' : 'Escolha uma categoria para continuar.'}
+            announce
+            testID={categoryUnavailable ? 'category-unavailable' : 'category-choose-alert'}
+          />
+        ) : null}
+
+        {priceUpdated && quoteStatus === 'ready' && !categoryUnavailable ? (
+          <InlineAlert tone="info" title="O preço foi atualizado." message="Confira o valor novo antes de continuar." announce testID="category-price-updated" />
+        ) : null}
+
+        {/* Sem cotação para mostrar, o motivo vem num aviso COMPACTO (não no `EmptyState` de ícone grande): a 320×568 o
+            texto do "ainda não operamos" ficava atrás do rodapé em repouso (achado da Íris na G6). A ação fica no rodapé. */}
+        {quoteStatus === 'idle' ? (
+          // Defensivo: na navegação real esta tela só é alcançada com origem e destino definidos.
+          <InlineAlert
+            tone="info"
+            title="Defina seu trajeto"
+            message="Escolha de onde sai e para onde vai para ver as opções de viagem."
+            testID="category-idle-state"
+          />
+        ) : quoteStatus === 'loading' ? (
+          <View style={styles.loadingColumn} testID="category-loading-state" accessibilityLabel="Calculando o preço">
+            <LoadingSkeleton variant="block" height={66} lines={2} />
+          </View>
+        ) : problem ? (
+          // A ação mora no rodapé (`recovery`), visível sem rolar. "Não operamos" não é falha: tom informativo.
+          <InlineAlert
+            tone={problem.action === 'home' ? 'info' : problem.action === 'retry' || problem.action === 'requote' ? 'danger' : 'warning'}
+            title={problem.title}
+            message={problem.description}
+            announce
+            testID={`category-problem-${problem.key}`}
+          />
+        ) : fareQuotes.length === 0 ? (
+          <InlineAlert
+            tone="warning"
+            title="Ainda não atendemos este trajeto."
+            message="Nenhuma categoria atende esta rota agora. Escolha outro destino."
+            testID="category-empty-state"
+          />
+        ) : (
+          // Lado a lado (proposta aprovada 30/12/2026, substitui a linha cheia decidida em
+          // 20/11/2026 — a mais nova vale): 2 colunas, nome + preço, sem miniatura.
+          <View style={styles.categoryGrid} accessibilityRole="radiogroup" accessibilityLabel="Categoria">
+            {fareQuotes.map((quote) => (
+              <RideCategoryCard
+                key={quote.quoteId}
+                name={categoryName(quote.categorySlug, categoryInfo)}
+                priceLabel={formatQuotePrice(quote)}
+                selected={categoryId === quote.categorySlug}
+                onPress={() => setCategory(quote.categorySlug)}
+                testID={`ride-category-${quote.categorySlug}`}
+              />
+            ))}
+          </View>
+        )}
+
+        {/* Pagamento só quando há o que pagar: sem cotação, ele só empurrava o motivo para baixo do rodapé. */}
+        {recovery ? null : (
+          <View style={styles.paymentSection}>
+            <ListRow
+              icon={<CreditCard size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+              label="Pagamento"
+              value={selectedPayment?.label ?? 'Escolher forma de pagamento'}
+              onPress={() => setPaymentPickerOpen((prev) => !prev)}
+              accessibilityLabel={`Pagamento: ${selectedPayment?.label ?? 'nenhuma forma escolhida'}`}
+              testID="payment-row"
+            />
+            {paymentPickerOpen ? (
+              <View style={styles.paymentList} accessibilityRole="radiogroup" accessibilityLabel="Forma de pagamento">
+                {passengerRide.mode === 'mock' ? <MockBadge label="formas de pagamento fictícias" /> : null}
+                {PAYMENT_METHODS.map((method) => (
+                  <PaymentMethodOption
+                    key={method.id}
+                    label={method.label}
+                    description={method.description}
+                    selected={paymentMethodId === method.id}
+                    onPress={() => {
+                      setPaymentMethod(method.id);
+                      setPaymentPickerOpen(false);
+                    }}
+                    testID={`payment-method-${method.id}`}
+                  />
+                ))}
+              </View>
+            ) : null}
+          </View>
+        )}
+
+        {/* Mapbox exige o logo sempre que a Directions API dele participa do que a tela mostra (preço/rota da
+            cotação, `docs/mapbox.md`) — mesmo sem exibir o mapa deles aqui (agora o mapa É real e já traz o
+            próprio logo/atribuição por cima dele — mas o texto "Directions powered by" segue obrigatório,
+            exigência do provedor para quem usa a Directions na cotação). Fim do conteúdo do painel. */}
+        <MapboxAttribution testID="category-mapbox-attribution" />
+      </MapFrame>
     </AppShell>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { flexGrow: 1 },
-  // `role.surface` chapado é a exceção prevista pela régua para "painel inferior" (padrão premium §4/§6), com
-  // `elevation.3`. Sem `flex` (ficha §2: "o painel tem a altura do conteúdo") — quem cresce é o mapa.
-  panel: {
-    backgroundColor: theme.role.surface,
-    borderTopLeftRadius: theme.radius.xxl,
-    borderTopRightRadius: theme.radius.xxl,
-    boxShadow: theme.elevation['3'],
-    paddingTop: theme.spacing['3'],
-    paddingBottom: theme.spacing['5'],
-    gap: theme.spacing['4'],
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'] },
+  destinationPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing['2'],
+    minHeight: theme.layout.touchTarget,
+    borderRadius: theme.radius.xl,
+    paddingHorizontal: theme.spacing['3'],
+    backgroundColor: tokens.color.overlay.glassOnMap,
+    borderWidth: 1,
+    borderColor: theme.role.border,
   },
-  handle: {
-    alignSelf: 'center',
-    width: theme.layout.sheetHandleWidth,
-    height: theme.layout.sheetHandleHeight,
-    borderRadius: theme.radius.pill,
-    backgroundColor: theme.role.borderControl,
-    marginBottom: theme.spacing['1'],
+  destinationText: { flex: 1, color: theme.role.textPrimary, ...textStyle('medium', 'small') },
+  priceRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
+  priceIconBox: {
+    width: 56,
+    height: 56,
+    borderRadius: theme.radius.lg,
+    backgroundColor: theme.role.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  // O PNG do carro tem fundo preto opaco: `screen` sobre um fundo da cor do painel apaga o preto sem precisar de imagem nova.
+  vehicleStage: { backgroundColor: theme.role.surface, isolation: 'isolate' },
+  vehicleImage: { mixBlendMode: 'screen' },
+  priceBlock: { flex: 1, gap: theme.spacing['1'] },
+  priceCategoryName: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing['4'], marginTop: theme.spacing['1'] },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['1'], maxWidth: '100%' },
+  metaText: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
   titleBlock: { gap: theme.spacing['2'] },
   routeRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['1'] },
   routeText: { flexShrink: 1, color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  categoryColumn: { gap: theme.spacing['2'] },
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing['2'] },
+  loadingColumn: { gap: theme.spacing['2'] },
   paymentSection: { gap: theme.spacing['2'] },
   paymentList: { gap: theme.spacing['2'], marginTop: theme.spacing['1'] },
   footerNote: { color: theme.role.textMuted, ...textStyle('regular', 'caption'), textAlign: 'center' },

@@ -65,6 +65,19 @@ export interface ButtonCoreProps {
   readonly errorMessage?: string;
   /** `prominent`: altura de CTA (56/52pt) mesmo em `secondary`/`danger` — ver `ButtonSize`. */
   readonly size?: ButtonSize;
+  /**
+   * Opt-in, só `variant="primary"`: fundo `ctaBackground` CHAPADO — sem gradiente, sem o "brilho"
+   * de 1px e sem `CTA_SHADOW` (`docs/layout-mapa-painel.md`, pedido do dono em 30/12/2026: "botão
+   * principal chapado... sem degradê, brilho nem sombra"). Padrão (`false`): comportamento intacto,
+   * o gradiente de marca de sempre — só as telas da moldura "mapa e painel" usam `flat`.
+   */
+  readonly flat?: boolean;
+  /**
+   * Opt-in: preenchimento horizontal reduzido (`spacing['2']`, não `spacing['6']`) — pra botões
+   * lado a lado numa metade de largura estreita (`docs/layout-mapa-painel.md`: "Ligar 190" e
+   * "Cancelar corrida" numa linha cada, inclusive em 320px). Padrão (`false`): preenchimento intacto.
+   */
+  readonly compactPadding?: boolean;
   readonly accessibilityLabel?: string;
   readonly testID?: string;
 }
@@ -81,7 +94,7 @@ interface VisualState {
   readonly flatBackground: string | undefined;
 }
 
-function getVisualState(variant: ButtonVariant, pressed: boolean, disabled: boolean, error: boolean): VisualState {
+function getVisualState(variant: ButtonVariant, pressed: boolean, disabled: boolean, error: boolean, flat: boolean): VisualState {
   // secondary E danger são contorno (direção de arte §3.1): desabilitado, os dois caem
   // no mesmo tratamento neutro (borda + fundo surfaceElevated), sem cor de ação.
   const hasOutline = variant === 'secondary' || variant === 'danger';
@@ -106,10 +119,11 @@ function getVisualState(variant: ButtonVariant, pressed: boolean, disabled: bool
         borderColor: 'transparent',
         borderTopColor: 'transparent',
         borderWidth: 0,
-        ctaGradient: !pressed,
+        ctaGradient: !pressed && !flat,
         overlayGradient: false,
         // Pressionado = brand.yellowPressed chapado (sem gradiente) — medido na referência.
-        flatBackground: pressed ? theme.role.ctaBackgroundPressed : undefined,
+        // `flat`: sempre chapado em `ctaBackground` (sem gradiente), mesmo sem pressionar.
+        flatBackground: pressed ? theme.role.ctaBackgroundPressed : flat ? theme.role.ctaBackground : undefined,
       };
     case 'secondary':
       return {
@@ -127,14 +141,17 @@ function getVisualState(variant: ButtonVariant, pressed: boolean, disabled: bool
       // bloco de cor da tela e competia com o CTA — auditoria A3). Texto em `danger`
       // (claro, para o contorno); borda e tingimento usam `dangerFill` como referência
       // de cor, igual à régua do botão secundário (borda cheia, fundo a 10%).
+      // `flat` (opt-in, pedido do dono em 30/12/2026 pra "Cancelar corrida" lado a lado com "Ligar
+      // 190"): fundo NEUTRO (`surfaceElevated`, não o tingido vermelho) e sem borda — o padrão
+      // (borda + tingido) continua intacto pra quem não passar `flat`.
       return {
         text: theme.role.danger,
-        borderColor: theme.role.dangerFill,
-        borderTopColor: theme.role.dangerFill,
-        borderWidth: 1.5,
+        borderColor: flat ? 'transparent' : theme.role.dangerFill,
+        borderTopColor: flat ? 'transparent' : theme.role.dangerFill,
+        borderWidth: flat ? 0 : 1.5,
         ctaGradient: false,
         overlayGradient: false,
-        flatBackground: DANGER_TINT,
+        flatBackground: flat ? theme.role.surfaceElevated : DANGER_TINT,
       };
   }
 }
@@ -149,6 +166,8 @@ export const ButtonCore = memo(function ButtonCore({
   error = false,
   errorMessage,
   size,
+  flat = false,
+  compactPadding = false,
   accessibilityLabel,
   testID,
 }: ButtonCoreProps) {
@@ -184,7 +203,7 @@ export const ButtonCore = memo(function ButtonCore({
         testID={testID}
       >
         {({ pressed }: PressableScaleRenderState) => {
-          const v = getVisualState(variant, pressed, disabled, error);
+          const v = getVisualState(variant, pressed, disabled, error, flat);
           const content = loading ? (
             <ActivityIndicator color={v.text} />
           ) : (
@@ -201,6 +220,7 @@ export const ButtonCore = memo(function ButtonCore({
           const base = [
             styles.base,
             isProminent ? { minHeight: primaryHeight } : undefined,
+            compactPadding ? { paddingHorizontal: theme.spacing['2'] } : undefined,
             {
               borderColor: v.borderColor,
               borderTopColor: v.borderTopColor,
@@ -208,7 +228,7 @@ export const ButtonCore = memo(function ButtonCore({
               opacity: variant === 'danger' && pressed && isInteractive ? 0.85 : 1,
             },
             v.flatBackground ? { backgroundColor: v.flatBackground } : undefined,
-            variant === 'primary' && !disabled ? { boxShadow: CTA_SHADOW } : undefined,
+            variant === 'primary' && !disabled && !flat ? { boxShadow: CTA_SHADOW } : undefined,
           ];
 
           const surface = v.ctaGradient ? (
