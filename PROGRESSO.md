@@ -7,6 +7,21 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 30/12/2026: a oferta mostra o bairro de verdade
+
+**Entregue (código, ainda não publicado em produção):** o bairro que o Mapbox já informava vira campo próprio em
+`GET /v1/geo/search` e `/v1/geo/reverse`, entra em `POST /v1/quotes`, fica em `fare_quotes` (migração `0058`), é
+copiado para a corrida e sai na oferta. O app do passageiro já repassa o campo.
+
+- **Opcional de ponta a ponta:** app antigo ou ponto sem bairro continua em "Bairro não informado", nunca o endereço.
+- **Bairro também é localização:** a `0058` recria `fare_quotes_guard()` e `anonymize_old_trip_addresses()` para
+  apagá-lo na mesma rodada do endereço.
+- **Publicar nesta ordem:** `0058` com a conta dona do banco, depois o Deploy da API. O código novo sem a coluna quebra
+  a cotação; o código antigo com a coluna funciona.
+
+**Achado aberto:** no app do passageiro, busca, pino e cotação ainda são do simulador (`src/geo/geoClient.ts`), embora
+o pedido já vá ao servidor. Um pedido real levaria uma cotação desconhecida e seria recusado.
+
 ## Estado em 29/12/2026, fim do dia: a corrida do motorista fala com o servidor
 
 **Entregue (só app, sem Deploy):** `/corrida` e `/finalizada` leem e mudam a corrida no servidor

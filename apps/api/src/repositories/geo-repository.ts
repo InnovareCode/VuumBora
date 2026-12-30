@@ -116,9 +116,11 @@ export interface QuoteRow {
   readonly originLat: number;
   readonly originLng: number;
   readonly originLabel: string;
+  readonly originNeighborhood: string | null;
   readonly destinationLat: number;
   readonly destinationLng: number;
   readonly destinationLabel: string;
+  readonly destinationNeighborhood: string | null;
   readonly distanceM: number;
   readonly durationS: number;
   readonly dynamicMultiplier: number;
@@ -133,12 +135,14 @@ export async function insertQuotes(client: PoolClient, rows: readonly QuoteRow[]
     await client.query(
       `INSERT INTO fare_quotes (id, account_id, fare_version_id, category_slug, origin_lat, origin_lng, origin_label,
                                 destination_lat, destination_lng, destination_label, distance_m, duration_s,
-                                dynamic_multiplier, price_cents, signature, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+                                dynamic_multiplier, price_cents, signature, expires_at,
+                                origin_neighborhood, destination_neighborhood)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
       [
         row.id, row.accountId, row.fareVersionId, row.categorySlug, row.originLat, row.originLng, row.originLabel,
         row.destinationLat, row.destinationLng, row.destinationLabel, row.distanceM, row.durationS,
         row.dynamicMultiplier.toFixed(2), row.priceCents, row.signature, row.expiresAt.toISOString(),
+        row.originNeighborhood, row.destinationNeighborhood,
       ],
     );
   }

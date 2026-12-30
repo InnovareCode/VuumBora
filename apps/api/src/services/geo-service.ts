@@ -53,7 +53,7 @@ export interface GeoUnavailable {
   readonly budgetExhausted: boolean;
 }
 
-export type ReverseOutcome = { readonly kind: 'ok'; readonly label: string; readonly inServiceArea: boolean } | GeoUnavailable;
+export type ReverseOutcome = { readonly kind: 'ok'; readonly label: string; readonly neighborhood?: string; readonly inServiceArea: boolean } | GeoUnavailable;
 
 export interface GeoServiceDeps {
   readonly db: Queryable;
@@ -136,7 +136,7 @@ export function createGeoService(deps: GeoServiceDeps): GeoService {
     const rounded = { lat: Math.round(point.lat * 10_000) / 10_000, lng: Math.round(point.lng * 10_000) / 10_000 };
     try {
       const { value } = await reverseCache.get(`${rounded.lat},${rounded.lng}`, () => provider.reverse(rounded));
-      return { kind: 'ok', label: value.label ?? UNNAMED_PIN_LABEL, inServiceArea: insideArea(point, area) };
+      return { kind: 'ok', label: value.label ?? UNNAMED_PIN_LABEL, ...(value.neighborhood ? { neighborhood: value.neighborhood } : {}), inServiceArea: insideArea(point, area) };
     } catch (err) {
       if (isBudgetExhausted(err)) return { kind: 'geo_unavailable', budgetExhausted: true };
       deps.log.warn({ event: 'geo_provider_failed', engine: 'reverse', ...engineFailureForLog(err) });

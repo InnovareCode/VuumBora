@@ -152,8 +152,8 @@ export interface QuoteForTripRequest {
   readonly priceCents: number;
   readonly isTest: boolean;
   readonly expired: boolean;
-  readonly origin: { readonly label: string; readonly lat: number; readonly lng: number };
-  readonly destination: { readonly label: string; readonly lat: number; readonly lng: number };
+  readonly origin: { readonly label: string; readonly lat: number; readonly lng: number; readonly neighborhood: string | null };
+  readonly destination: { readonly label: string; readonly lat: number; readonly lng: number; readonly neighborhood: string | null };
 }
 
 /**
@@ -161,20 +161,19 @@ export interface QuoteForTripRequest {
  * inexistente (404, sem distinguir, checklist de `services/quote-service.ts`). `expired` já vem calculado
  * pelo RELÓGIO DO BANCO (`clock_timestamp()`), nunca `Date.now()` do processo.
  *
- * **Lacuna conhecida (registrada no handoff da C4):** `fare_quotes` (0026) guarda só `lat/lng/label` de
- * origem e destino — não `address` nem `neighborhood` (o `Place` inteiro do `POST /v1/quotes` não é
- * persistido por completo). `trips.origin_address`/`destination_address` são `NOT NULL`; até a Cronos
- * decidir alargar `fare_quotes`, o pedido usa o `label` também como `address`, e `neighborhood` fica
- * `NULL`. Não é dado errado (o texto confirmado pelo passageiro), só menos rico do que o `Place` original.
+ * `fare_quotes` guarda o texto confirmado pelo passageiro (`label`), o ponto e o bairro (0058; `null` = desconhecido).
+ * Não há um `address` à parte: o pedido usa o `label`, que já é o endereço completo que o app mostrou.
  */
 export async function findQuoteForTripRequest(client: PoolClient, quoteId: string, accountId: string): Promise<QuoteForTripRequest | null> {
   const result = await client.query<{
     id: string; category_slug: string; price_cents: number; is_test: boolean; expired: boolean;
     origin_label: string; origin_lat: number; origin_lng: number;
     destination_label: string; destination_lat: number; destination_lng: number;
+    origin_neighborhood: string | null; destination_neighborhood: string | null;
   }>(
     `SELECT q.id, q.category_slug, q.price_cents, v.is_test, (clock_timestamp() >= q.expires_at) AS expired,
-            q.origin_label, q.origin_lat, q.origin_lng, q.destination_label, q.destination_lat, q.destination_lng
+            q.origin_label, q.origin_lat, q.origin_lng, q.destination_label, q.destination_lat, q.destination_lng,
+            q.origin_neighborhood, q.destination_neighborhood
        FROM fare_quotes q JOIN fare_rule_versions v ON v.id = q.fare_version_id
       WHERE q.id = $1 AND q.account_id = $2`,
     [quoteId, accountId],
@@ -187,8 +186,8 @@ export async function findQuoteForTripRequest(client: PoolClient, quoteId: strin
     priceCents: Number(row.price_cents),
     isTest: row.is_test,
     expired: row.expired,
-    origin: { label: row.origin_label, lat: row.origin_lat, lng: row.origin_lng },
-    destination: { label: row.destination_label, lat: row.destination_lat, lng: row.destination_lng },
+    origin: { label: row.origin_label, lat: row.origin_lat, lng: row.origin_lng, neighborhood: row.origin_neighborhood },
+    destination: { label: row.destination_label, lat: row.destination_lat, lng: row.destination_lng, neighborhood: row.destination_neighborhood },
   };
 }
 

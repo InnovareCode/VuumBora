@@ -45,6 +45,8 @@ export interface GeoSearchResult {
   readonly id: string;
   readonly label: string;
   readonly sublabel: string;
+  /** Bairro, quando o servidor sabe. Ausente = desconhecido. */
+  readonly neighborhood?: string;
   readonly lat: number;
   readonly lng: number;
   readonly source: GeoSearchSource;
@@ -56,6 +58,8 @@ export interface ReverseGeocodeResult {
   readonly lat: number;
   readonly lng: number;
   readonly inServiceArea: boolean;
+  /** Bairro, quando o servidor sabe. Ausente = desconhecido. */
+  readonly neighborhood?: string;
 }
 
 /** `GET /v1/categories`: só as LIGADAS (Motorista mulher, Pet e Entrega desligadas, D-08/D-09). */
@@ -83,6 +87,8 @@ export interface GeoPort {
 export interface QuotePoint extends LatLng {
   /** 1 a 200 caracteres. */
   readonly label: string;
+  /** 1 a 80 caracteres. É o que o motorista vê na oferta (nunca o endereço); sem ele, a oferta diz "Bairro não informado". */
+  readonly neighborhood?: string;
 }
 
 /** `POST /v1/quotes`. */

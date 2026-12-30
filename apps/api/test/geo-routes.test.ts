@@ -377,7 +377,7 @@ describe('pino (reverso)', () => {
   test('rótulo com a rua e o bairro; devolve a coordenada do pino, não a do Mapbox; dentro da área', async () => {
     const reply = await get(main.app, '/v1/geo/reverse?lat=-5.7982&lng=-35.2034', passenger);
     assert.equal(reply.status, 200, reply.raw);
-    assert.deepEqual(reply.body.data, { label: SYNTHETIC_PIN_LABEL, lat: -5.7982, lng: -35.2034, inServiceArea: true });
+    assert.deepEqual(reply.body.data, { label: SYNTHETIC_PIN_LABEL, lat: -5.7982, lng: -35.2034, neighborhood: 'Bairro Fictício', inServiceArea: true });
   });
 
   test('ponto sem nome (mar, a leste da Via Costeira): rótulo genérico; fora do polígono (está na caixa, não no contorno)', async () => {
@@ -389,7 +389,7 @@ describe('pino (reverso)', () => {
   test('o nome vem do ponto arredondado a 4 casas (cache e privacidade); a coordenada devolvida é a exata', async () => {
     const reply = await get(main.app, '/v1/geo/reverse?lat=-5.79824&lng=-35.20336', passenger);
     assert.equal(reply.status, 200, reply.raw);
-    assert.deepEqual(reply.body.data, { label: SYNTHETIC_PIN_LABEL, lat: -5.79824, lng: -35.20336, inServiceArea: true });
+    assert.deepEqual(reply.body.data, { label: SYNTHETIC_PIN_LABEL, lat: -5.79824, lng: -35.20336, neighborhood: 'Bairro Fictício', inServiceArea: true });
   });
 
   test('fora da área NÃO é erro: inServiceArea false', async () => {

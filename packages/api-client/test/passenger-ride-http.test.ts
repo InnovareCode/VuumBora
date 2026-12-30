@@ -126,7 +126,7 @@ describe('createPassengerRideHttpAdapter: fio (método, caminho, Idempotency-Key
       },
     }));
     const place = { label: 'Casa', address: 'Rua A, 1', point: { latitude: -5.791234, longitude: -35.211234 } };
-    const result = await createPassengerRideHttpAdapter(options(impl)).quote({ origin: place, destination: place });
+    const result = await createPassengerRideHttpAdapter(options(impl)).quote({ origin: { ...place, neighborhood: 'Tirol' }, destination: place });
     assert.ok(result.ok);
     assert.deepEqual(result.data.categories[0], {
       categoryId: 'vuumbora',
@@ -139,6 +139,8 @@ describe('createPassengerRideHttpAdapter: fio (método, caminho, Idempotency-Key
       availability: 'high',
     });
     assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/quotes');
+    const point = { lat: -5.791234, lng: -35.211234, label: 'Casa' };
+    assert.deepEqual(calls[0]!.body, { origin: { ...point, neighborhood: 'Tirol' }, destination: point }, 'o bairro vai junto quando se conhece');
   });
 
   test('quote(): categoria de nicho (sem faixa, servidor manda null/unknown) repassa igual, sem inventar dado', async () => {

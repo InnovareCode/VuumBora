@@ -61,11 +61,17 @@ function parsePickupEtaRange(value: unknown): { readonly min: number; readonly m
   return { min, max };
 }
 
+/** Campo opcional e decorativo: forma estranha conta como desconhecido, não derruba a resposta. */
+const neighborhoodOf = (value: Record<string, unknown>): { readonly neighborhood?: string } => {
+  const name = value['neighborhood'];
+  return isText(name) && name.trim() !== '' ? { neighborhood: name } : {};
+};
+
 function parseSearchResult(value: unknown): GeoSearchResult | null {
   if (!isRecord(value)) return null;
   const { id, label, sublabel, lat, lng, source } = value;
   if (!isText(id) || id === '' || !isText(label) || !isText(sublabel) || !isCoordinate(lat, lng) || !isText(source) || !SOURCES.has(source)) return null;
-  return { id, label, sublabel, lat, lng: lng as number, source: source as GeoSearchResult['source'] };
+  return { id, label, sublabel, lat, lng: lng as number, ...neighborhoodOf(value), source: source as GeoSearchResult['source'] };
 }
 
 function parseSearch(data: unknown): { readonly results: readonly GeoSearchResult[] } | null {
@@ -83,7 +89,7 @@ function parseReverse(data: unknown): ReverseGeocodeResult | null {
   if (!isRecord(data)) return null;
   const { label, lat, lng, inServiceArea } = data;
   if (!isText(label) || !isCoordinate(lat, lng) || typeof inServiceArea !== 'boolean') return null;
-  return { label, lat, lng: lng as number, inServiceArea };
+  return { label, lat, lng: lng as number, inServiceArea, ...neighborhoodOf(data) };
 }
 
 function parseServiceArea(data: unknown): ServiceArea | null {
@@ -143,7 +149,7 @@ function parseQuoteResult(data: unknown): FareQuoteResult | null {
   return { route: { distanceM, durationS, polyline }, quotes };
 }
 
-const pointBody = (point: QuotePoint) => ({ lat: point.lat, lng: point.lng, label: point.label });
+const pointBody = (point: QuotePoint) => ({ lat: point.lat, lng: point.lng, label: point.label, ...(point.neighborhood !== undefined ? { neighborhood: point.neighborhood } : {}) });
 
 /**
  * Coordenada na querystring com 6 casas (~11 cm): o GPS entrega `double` com até 15 casas, e `String(-5.812345678901234)`

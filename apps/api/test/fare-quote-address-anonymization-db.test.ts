@@ -42,9 +42,9 @@ async function insertFareQuote(accountId: string): Promise<string> {
   const res = await owner.query<{ id: string }>(
     `INSERT INTO fare_quotes (account_id, fare_version_id, category_slug, origin_lat, origin_lng, origin_label,
                                destination_lat, destination_lng, destination_label, distance_m, duration_s,
-                               price_cents, signature, expires_at)
+                               price_cents, signature, expires_at, origin_neighborhood, destination_neighborhood)
      VALUES ($1, $2, 'vuumbora', $3, $4, 'Midway Mall', $5, $6, 'Natal Shopping', 4200, 600, 1500, $7,
-             clock_timestamp() + interval '300 seconds')
+             clock_timestamp() + interval '300 seconds', 'Tirol', 'Candelária')
      RETURNING id`,
     [accountId, versionId, ORIGIN.lat, ORIGIN.lng, DESTINATION.lat, DESTINATION.lng, SIGNATURE],
   );
@@ -56,9 +56,10 @@ async function insertTrip(passengerId: string, driverId?: string): Promise<{ tri
   const fareQuoteId = await insertFareQuote(passengerId);
   const res = await owner.query<{ id: string }>(
     `INSERT INTO trips (passenger_id, driver_id, category_slug, fare_quote_id, origin_label, origin_address,
-                         origin_lat, origin_lng, destination_label, destination_address, destination_lat, destination_lng)
+                         origin_lat, origin_lng, destination_label, destination_address, destination_lat, destination_lng,
+                         origin_neighborhood, destination_neighborhood)
      VALUES ($1, $2, 'vuumbora', $3, 'Midway Mall', 'Av. Bernardo Vieira, 3775, Tirol, Natal - RN', $4, $5,
-             'Natal Shopping', 'Av. Sen. Salgado Filho, 2234, Candelária, Natal - RN', $6, $7)
+             'Natal Shopping', 'Av. Sen. Salgado Filho, 2234, Candelária, Natal - RN', $6, $7, 'Tirol', 'Candelária')
      RETURNING id`,
     [passengerId, driverId ?? null, fareQuoteId, ORIGIN.lat, ORIGIN.lng, DESTINATION.lat, DESTINATION.lng],
   );
@@ -82,6 +83,8 @@ type QuoteRow = {
   destination_lat: number | null;
   destination_lng: number | null;
   destination_label: string;
+  origin_neighborhood: string | null;
+  destination_neighborhood: string | null;
   address_anonymized_at: string | null;
   distance_m: number;
   duration_s: number;
@@ -108,11 +111,13 @@ after(async () => {
 describe('0037: a cotação que originou a corrida anonimiza junto (mesma rodada de M5-5)', () => {
   test('passado o prazo: trips e fare_quotes somem juntos, no mesmo lado (sem motorista)', async () => {
     const passengerId = await insertAccount(owner, 'passenger');
-    const { fareQuoteId } = await insertTrip(passengerId);
+    const { tripId, fareQuoteId } = await insertTrip(passengerId);
     await ageDeletion(passengerId, 6);
     await setRetention('5 years');
 
     assert.equal(await run(), 1);
+    const trip = (await owner.query(`SELECT origin_neighborhood, destination_neighborhood FROM trips WHERE id = $1`, [tripId])).rows[0];
+    assert.deepEqual(trip, { origin_neighborhood: null, destination_neighborhood: null }, 'o bairro some também na corrida');
     const q = await quoteRow(fareQuoteId);
     assert.equal(q.origin_lat, null);
     assert.equal(q.origin_lng, null);
@@ -120,6 +125,8 @@ describe('0037: a cotação que originou a corrida anonimiza junto (mesma rodada
     assert.equal(q.destination_lng, null);
     assert.equal(q.origin_label, 'Endereço anonimizado');
     assert.equal(q.destination_label, 'Endereço anonimizado');
+    assert.equal(q.origin_neighborhood, null, '0058: bairro também é localização');
+    assert.equal(q.destination_neighborhood, null);
     assert.ok(q.address_anonymized_at !== null);
   });
 
@@ -182,7 +189,20 @@ describe('0037: a cotação que originou a corrida anonimiza junto (mesma rodada
         `UPDATE fare_quotes
             SET origin_lat = NULL, origin_lng = NULL, origin_label = 'Endereço anonimizado',
                 destination_lat = NULL, destination_lng = NULL, destination_label = 'Endereço anonimizado',
+                origin_neighborhood = NULL, destination_neighborhood = NULL,
                 address_anonymized_at = now(), price_cents = 1
+          WHERE id = $1`,
+        [fareQuoteId],
+      ),
+      '42501',
+    );
+    // 0058: anonimizar o endereço e DEIXAR o bairro para trás também não passa.
+    await rejectsWith(
+      owner.query(
+        `UPDATE fare_quotes
+            SET origin_lat = NULL, origin_lng = NULL, origin_label = 'Endereço anonimizado',
+                destination_lat = NULL, destination_lng = NULL, destination_label = 'Endereço anonimizado',
+                address_anonymized_at = now()
           WHERE id = $1`,
         [fareQuoteId],
       ),

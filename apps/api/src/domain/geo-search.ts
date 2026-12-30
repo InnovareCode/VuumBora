@@ -28,6 +28,8 @@ export interface GeoSearchResult extends LatLng {
   readonly id: string;
   readonly label: string;
   readonly sublabel: string;
+  /** Bairro do ponto, quando a fonte informa. Ausente = desconhecido (nunca um palpite). */
+  readonly neighborhood?: string;
   readonly source: GeoSearchSource;
 }
 

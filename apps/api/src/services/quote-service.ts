@@ -60,6 +60,8 @@ const RETRYABLE_CONSTRAINTS = new Set(['fare_quotes_version_current', 'fare_quot
 
 export interface QuotePointInput extends LatLng {
   readonly label: string;
+  /** Bairro, quando conhecido: vai para a corrida e é o que a oferta do motorista mostra. */
+  readonly neighborhood?: string;
 }
 
 export interface CreateQuotesInput {
@@ -158,9 +160,11 @@ export function createQuoteService(deps: QuoteServiceDeps): QuoteService {
           originLat: input.origin.lat,
           originLng: input.origin.lng,
           originLabel: input.origin.label,
+          originNeighborhood: input.origin.neighborhood ?? null,
           destinationLat: input.destination.lat,
           destinationLng: input.destination.lng,
           destinationLabel: input.destination.label,
+          destinationNeighborhood: input.destination.neighborhood ?? null,
           distanceM: route.distanceM,
           durationS: route.durationS,
           dynamicMultiplier: fareResult.dynamicMultiplier,

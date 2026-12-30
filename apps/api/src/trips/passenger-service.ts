@@ -99,8 +99,8 @@ export async function requestTrip(deps: PassengerTripServiceDeps, accountId: str
             fareQuoteId: quote.id,
             preferFavorite: input.preferFavorite ?? false,
             billingMode: 'unbilled',
-            origin: { label: quote.origin.label, address: quote.origin.label, lat: quote.origin.lat, lng: quote.origin.lng, neighborhood: null },
-            destination: { label: quote.destination.label, address: quote.destination.label, lat: quote.destination.lat, lng: quote.destination.lng, neighborhood: null },
+            origin: { label: quote.origin.label, address: quote.origin.label, lat: quote.origin.lat, lng: quote.origin.lng, neighborhood: quote.origin.neighborhood },
+            destination: { label: quote.destination.label, address: quote.destination.label, lat: quote.destination.lat, lng: quote.destination.lng, neighborhood: quote.destination.neighborhood },
           });
           await client.query('RELEASE SAVEPOINT insert_trip');
           tripId = trip.id;

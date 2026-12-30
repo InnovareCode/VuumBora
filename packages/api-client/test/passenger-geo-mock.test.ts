@@ -102,7 +102,7 @@ describe('GET /v1/geo/reverse e área', () => {
     const { geoPort } = setup();
     const near = await geoPort.reverse({ lat: -5.8114, lng: -35.2062 });
     assert.ok(near.ok);
-    assert.deepEqual(near.data, { label: 'Midway Mall', lat: -5.8114, lng: -35.2062, inServiceArea: true });
+    assert.deepEqual(near.data, { label: 'Midway Mall', lat: -5.8114, lng: -35.2062, inServiceArea: true, neighborhood: 'Tirol' });
     const outside = await geoPort.reverse({ lat: CANTO_NE.lat, lng: CANTO_NE.lng });
     assert.ok(outside.ok);
     assert.equal(outside.data.inServiceArea, false);

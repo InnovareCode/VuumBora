@@ -175,7 +175,7 @@ export function createPassengerRideHttpAdapter(options: PassengerRideHttpOptions
   return {
     async quote(input: QuoteInput): Promise<Result<Quote>> {
       if (input.kind === 'delivery') return { ok: true, data: { categories: [] }, origin: 'real' }; // §13.3: Entrega desligada, sem rota real — não vale a chamada
-      const toQuotePoint = (place: Place) => ({ lat: place.point.latitude, lng: place.point.longitude, label: place.label });
+      const toQuotePoint = (place: Place) => ({ lat: place.point.latitude, lng: place.point.longitude, label: place.label, ...(place.neighborhood ? { neighborhood: place.neighborhood } : {}) });
       const result = await quotePort.createQuotes({ origin: toQuotePoint(input.origin), destination: toQuotePoint(input.destination) });
       if (!result.ok) return result;
       const categories: Quote['categories'][number][] = result.data.quotes.map((fareQuote) => ({

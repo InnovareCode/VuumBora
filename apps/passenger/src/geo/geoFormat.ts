@@ -8,6 +8,9 @@ import type { GeoSearchResult, LatLng, QuotePoint, ReverseGeocodeResult } from '
 
 const QUOTE_LABEL_MAX = 200;
 
+/** O bairro é o que o motorista vê na oferta; desconhecido fica AUSENTE, nunca um palpite tirado do endereço. */
+const withNeighborhood = (neighborhood: string | undefined) => (neighborhood ? { neighborhood } : {});
+
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const oneDecimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 
@@ -45,7 +48,7 @@ export function placePoint(place: Place): LatLng {
 /** Ponto da cotação: a coordenada CONFIRMADA + o texto que a pessoa viu ao confirmar. */
 export function toQuotePoint(place: Place): QuotePoint {
   const text = (place.address.trim() || place.label.trim() || 'Ponto no mapa').slice(0, QUOTE_LABEL_MAX);
-  return { lat: place.point.latitude, lng: place.point.longitude, label: text };
+  return { lat: place.point.latitude, lng: place.point.longitude, label: text, ...withNeighborhood(place.neighborhood) };
 }
 
 /** Resultado da busca como lugar (ainda NÃO confirmado: o pino confirma, N6). */
@@ -54,6 +57,7 @@ export function placeFromSearchResult(result: GeoSearchResult): Place {
     label: result.label,
     address: result.sublabel ? `${result.label}, ${result.sublabel}` : result.label,
     point: { latitude: result.lat, longitude: result.lng },
+    ...withNeighborhood(result.neighborhood),
   };
 }
 
@@ -68,17 +72,20 @@ export function placeFromConfirmedPin(reverse: ReverseGeocodeResult, start?: Pla
     label: reverse.label,
     address: sameAsStart ? start.address : reverse.label,
     point: { latitude: reverse.lat, longitude: reverse.lng },
+    // Sempre o bairro do PINO: arrastado para o bairro vizinho, o do ponto de partida estaria errado.
+    ...withNeighborhood(reverse.neighborhood ?? (sameAsStart ? start.neighborhood : undefined)),
   };
 }
 
 export const CURRENT_LOCATION_LABEL = 'Sua localização atual';
 
 /** A posição do aparelho como origem: rótulo fixo da ficha P04 + o endereço que o servidor deu ao ponto (se deu). */
-export function currentLocationPlace(point: LatLng, reverseLabel?: string, accuracyM?: number): Place {
+export function currentLocationPlace(point: LatLng, reverseLabel?: string, accuracyM?: number, neighborhood?: string): Place {
   return {
     label: CURRENT_LOCATION_LABEL,
     address: reverseLabel ?? CURRENT_LOCATION_LABEL,
     point: { latitude: point.lat, longitude: point.lng, ...(accuracyM !== undefined ? { accuracyM } : {}) },
+    ...withNeighborhood(neighborhood),
   };
 }
 

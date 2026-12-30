@@ -31,6 +31,8 @@ export interface LocationState {
   readonly position?: DevicePosition | undefined;
   readonly placeStatus: PlaceLookupStatus;
   readonly placeLabel?: string | undefined;
+  /** Bairro da posição, quando o servidor sabe (vai na cotação; é o que a oferta mostra). */
+  readonly placeNeighborhood?: string | undefined;
   readonly inServiceArea?: boolean | undefined;
 
   /** Começa a leitura uma vez (P03/P04 chamam ao montar). Não faz nada se já começou. */
@@ -50,7 +52,7 @@ export function setDevLocationPort(devPort: LocationPort): void {
   if (!__DEV__) return;
   port = devPort;
   generation += 1;
-  useLocationStore.setState({ status: 'idle', position: undefined, placeStatus: 'idle', placeLabel: undefined, inServiceArea: undefined });
+  useLocationStore.setState({ status: 'idle', position: undefined, placeStatus: 'idle', placeLabel: undefined, placeNeighborhood: undefined, inServiceArea: undefined });
 }
 
 export const useLocationStore = create<LocationState>((set, get) => {
@@ -59,10 +61,10 @@ export const useLocationStore = create<LocationState>((set, get) => {
     const result = await geoPort.reverse({ lat: position.lat, lng: position.lng });
     if (myGeneration !== generation) return;
     if (!result.ok) {
-      set({ placeStatus: 'error', placeLabel: undefined, inServiceArea: undefined });
+      set({ placeStatus: 'error', placeLabel: undefined, placeNeighborhood: undefined, inServiceArea: undefined });
       return;
     }
-    set({ placeStatus: 'ready', placeLabel: result.data.label, inServiceArea: result.data.inServiceArea });
+    set({ placeStatus: 'ready', placeLabel: result.data.label, placeNeighborhood: result.data.neighborhood, inServiceArea: result.data.inServiceArea });
   }
 
   async function locate(fresh: boolean): Promise<void> {
@@ -72,7 +74,7 @@ export const useLocationStore = create<LocationState>((set, get) => {
     if (myGeneration !== generation) return;
     if (!fix.ok) {
       const status: LocationStatus = fix.reason === 'denied' ? 'denied' : fix.reason === 'unavailable' ? 'unavailable' : 'error';
-      set({ status, position: undefined, placeStatus: 'idle', placeLabel: undefined, inServiceArea: undefined });
+      set({ status, position: undefined, placeStatus: 'idle', placeLabel: undefined, placeNeighborhood: undefined, inServiceArea: undefined });
       return;
     }
     const position: DevicePosition = { lat: fix.lat, lng: fix.lng, ...(fix.accuracyM !== undefined ? { accuracyM: fix.accuracyM } : {}) };
@@ -114,9 +116,9 @@ export const useLocationStore = create<LocationState>((set, get) => {
 });
 
 /** A posição como LUGAR de origem, ou `undefined` enquanto não há posição. */
-export function currentLocationAsPlace(state: Pick<LocationState, 'status' | 'position' | 'placeLabel'>): Place | undefined {
+export function currentLocationAsPlace(state: Pick<LocationState, 'status' | 'position' | 'placeLabel' | 'placeNeighborhood'>): Place | undefined {
   if (state.status !== 'located' || !state.position) return undefined;
-  return currentLocationPlace(state.position, state.placeLabel, state.position.accuracyM);
+  return currentLocationPlace(state.position, state.placeLabel, state.position.accuracyM, state.placeNeighborhood);
 }
 
 /**
@@ -127,7 +129,11 @@ export function useCurrentLocationPlace(): Place | undefined {
   const status = useLocationStore((state) => state.status);
   const position = useLocationStore((state) => state.position);
   const placeLabel = useLocationStore((state) => state.placeLabel);
-  return useMemo(() => currentLocationAsPlace({ status, position, placeLabel }), [status, position, placeLabel]);
+  const placeNeighborhood = useLocationStore((state) => state.placeNeighborhood);
+  return useMemo(
+    () => currentLocationAsPlace({ status, position, placeLabel, placeNeighborhood }),
+    [status, position, placeLabel, placeNeighborhood],
+  );
 }
 
 /** Ainda pode virar posição (a P04 mostra a origem travada "procurando" em vez de abrir o campo vazio). */

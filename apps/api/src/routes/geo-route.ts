@@ -239,7 +239,7 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
     try {
       const outcome = await geo.reverse(point);
       if (outcome.kind === 'geo_unavailable') return refuse(request, reply, 'geo_reverse_failed', 'geo_unavailable', outcome.budgetExhausted ? GEO_NOT_CONFIGURED_STATUS : ERRORS.geo_unavailable[0]);
-      return ok(reply, { label: outcome.label, lat: point.lat, lng: point.lng, inServiceArea: outcome.inServiceArea });
+      return ok(reply, { label: outcome.label, lat: point.lat, lng: point.lng, ...(outcome.neighborhood ? { neighborhood: outcome.neighborhood } : {}), inServiceArea: outcome.inServiceArea });
     } catch (err) {
       return internalFailure(request, reply, err, 'geo_reverse_failed_internal');
     }

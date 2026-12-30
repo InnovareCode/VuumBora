@@ -117,6 +117,22 @@ describe('createPassengerGeoHttpAdapter', () => {
     assert.equal(calls[2]!.url, 'https://api.teste.vuumbora.dev/v1/quotes/id%2Festranho%3Fx');
   });
 
+  test('bairro: lido na busca e no pino, enviado na cotação; ausente não vira chave; forma estranha conta como desconhecido', async () => {
+    const found = { id: 'gc:1', label: 'Rua X', sublabel: 'Tirol, Natal - RN', lat: -5.8, lng: -35.2, source: 'geocoding' };
+    const pin = { label: 'Rua X', lat: -5.8, lng: -35.2, inServiceArea: true };
+    for (const [sent, expected] of [['Tirol', 'Tirol'], [undefined, undefined], [7, undefined], ['  ', undefined]] as const) {
+      const { impl } = fakeFetch((seen) => (seen.url.includes('/reverse') ? ok({ ...pin, neighborhood: sent }) : ok({ results: [{ ...found, neighborhood: sent }] })));
+      const { geoPort } = createPassengerGeoHttpAdapter(options(impl));
+      const [search, reverse] = [await geoPort.search({ q: 'rua x' }), await geoPort.reverse({ lat: -5.8, lng: -35.2 })];
+      assert.ok(search.ok && reverse.ok);
+      assert.deepEqual(search.data.results[0], { ...found, ...(expected ? { neighborhood: expected } : {}) });
+      assert.deepEqual(reverse.data, { ...pin, ...(expected ? { neighborhood: expected } : {}) });
+    }
+    const { impl, calls } = fakeFetch(() => ok({ route: { distanceM: 9000, durationS: 1200, polyline: 'abc' }, quotes: [QUOTE] }));
+    await createPassengerGeoHttpAdapter(options(impl)).quotePort.createQuotes({ origin: { ...MIDWAY, neighborhood: 'Tirol' }, destination: PRAIA });
+    assert.deepEqual(calls[0]!.body, { origin: { ...MIDWAY, neighborhood: 'Tirol' }, destination: PRAIA });
+  });
+
   test('sucesso conferido: a forma certa vem com origin real; forma errada (portal cativo, proxy) vira unknown', async () => {
     const good = fakeFetch(() => ok({ route: { distanceM: 9000, durationS: 1200, polyline: 'abc' }, quotes: [QUOTE] }));
     const created = await createPassengerGeoHttpAdapter(options(good.impl)).quotePort.createQuotes({ origin: MIDWAY, destination: PRAIA });

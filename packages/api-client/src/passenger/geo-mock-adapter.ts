@@ -96,20 +96,20 @@ export interface MockPassengerGeo {
 /** Lugares de exemplo, todos dentro de `MOCK_SERVICE_AREA`. Os `curated` fazem o papel de `curated_places` (N6). */
 export const MOCK_GEO_PLACES: readonly MockGeoPlace[] = [
   { id: 'cur-aeroporto', label: 'Aeroporto Internacional de Natal', sublabel: 'São Gonçalo do Amarante - RN', lat: -5.7683, lng: -35.3761, source: 'curated', kind: 'place' },
-  { id: 'cur-rodoviaria', label: 'Terminal Rodoviário de Natal', sublabel: 'Cidade da Esperança, Natal - RN', lat: -5.8001, lng: -35.2331, source: 'curated', kind: 'place' },
-  { id: 'cur-midway', label: 'Midway Mall', sublabel: 'Av. Sen. Salgado Filho, 2234 - Tirol, Natal - RN', lat: -5.8113, lng: -35.2061, source: 'curated', kind: 'place' },
-  { id: 'cur-natal-shopping', label: 'Natal Shopping', sublabel: 'Candelária, Natal - RN', lat: -5.8432, lng: -35.2109, source: 'curated', kind: 'place' },
-  { id: 'cur-arena', label: 'Arena das Dunas', sublabel: 'Lagoa Nova, Natal - RN', lat: -5.8287, lng: -35.2124, source: 'curated', kind: 'place' },
-  { id: 'cur-walfredo', label: 'Hospital Walfredo Gurgel', sublabel: 'Tirol, Natal - RN', lat: -5.8021, lng: -35.2093, source: 'curated', kind: 'place' },
-  { id: 'geo-roberto-freire', label: 'Av. Eng. Roberto Freire, 2000', sublabel: 'Ponta Negra, Natal - RN', lat: -5.8778, lng: -35.1792, source: 'geocoding', kind: 'address' },
-  { id: 'geo-mossoro', label: 'Rua Mossoró, 500', sublabel: 'Tirol, Natal - RN', lat: -5.7982, lng: -35.2034, source: 'geocoding', kind: 'address' },
-  { id: 'geo-prudente', label: 'Av. Prudente de Morais, 3000', sublabel: 'Lagoa Nova, Natal - RN', lat: -5.8236, lng: -35.2079, source: 'geocoding', kind: 'address' },
-  { id: 'geo-hermes', label: 'Av. Hermes da Fonseca, 1000', sublabel: 'Tirol, Natal - RN', lat: -5.8053, lng: -35.2012, source: 'geocoding', kind: 'address' },
-  { id: 'geo-maria-lacerda', label: 'Av. Maria Lacerda Montenegro, 100', sublabel: 'Nova Parnamirim, Parnamirim - RN', lat: -5.8949, lng: -35.2135, source: 'geocoding', kind: 'address' },
-  { id: 'sb-ponta-negra', label: 'Praia de Ponta Negra', sublabel: 'Ponta Negra, Natal - RN', lat: -5.8871, lng: -35.1712, source: 'searchbox', kind: 'place' },
-  { id: 'sb-morro', label: 'Morro do Careca', sublabel: 'Ponta Negra, Natal - RN', lat: -5.8963, lng: -35.1693, source: 'searchbox', kind: 'place' },
-  { id: 'sb-reis-magos', label: 'Fortaleza dos Reis Magos', sublabel: 'Praia do Forte, Natal - RN', lat: -5.7561, lng: -35.1934, source: 'searchbox', kind: 'place' },
-  { id: 'sb-ufrn', label: 'UFRN - Campus Central', sublabel: 'Lagoa Nova, Natal - RN', lat: -5.8389, lng: -35.1997, source: 'searchbox', kind: 'place' },
+  { id: 'cur-rodoviaria', label: 'Terminal Rodoviário de Natal', sublabel: 'Cidade da Esperança, Natal - RN', lat: -5.8001, lng: -35.2331, neighborhood: 'Cidade da Esperança', source: 'curated', kind: 'place' },
+  { id: 'cur-midway', label: 'Midway Mall', sublabel: 'Av. Sen. Salgado Filho, 2234 - Tirol, Natal - RN', lat: -5.8113, lng: -35.2061, neighborhood: 'Tirol', source: 'curated', kind: 'place' },
+  { id: 'cur-natal-shopping', label: 'Natal Shopping', sublabel: 'Candelária, Natal - RN', lat: -5.8432, lng: -35.2109, neighborhood: 'Candelária', source: 'curated', kind: 'place' },
+  { id: 'cur-arena', label: 'Arena das Dunas', sublabel: 'Lagoa Nova, Natal - RN', lat: -5.8287, lng: -35.2124, neighborhood: 'Lagoa Nova', source: 'curated', kind: 'place' },
+  { id: 'cur-walfredo', label: 'Hospital Walfredo Gurgel', sublabel: 'Tirol, Natal - RN', lat: -5.8021, lng: -35.2093, neighborhood: 'Tirol', source: 'curated', kind: 'place' },
+  { id: 'geo-roberto-freire', label: 'Av. Eng. Roberto Freire, 2000', sublabel: 'Ponta Negra, Natal - RN', lat: -5.8778, lng: -35.1792, neighborhood: 'Ponta Negra', source: 'geocoding', kind: 'address' },
+  { id: 'geo-mossoro', label: 'Rua Mossoró, 500', sublabel: 'Tirol, Natal - RN', lat: -5.7982, lng: -35.2034, neighborhood: 'Tirol', source: 'geocoding', kind: 'address' },
+  { id: 'geo-prudente', label: 'Av. Prudente de Morais, 3000', sublabel: 'Lagoa Nova, Natal - RN', lat: -5.8236, lng: -35.2079, neighborhood: 'Lagoa Nova', source: 'geocoding', kind: 'address' },
+  { id: 'geo-hermes', label: 'Av. Hermes da Fonseca, 1000', sublabel: 'Tirol, Natal - RN', lat: -5.8053, lng: -35.2012, neighborhood: 'Tirol', source: 'geocoding', kind: 'address' },
+  { id: 'geo-maria-lacerda', label: 'Av. Maria Lacerda Montenegro, 100', sublabel: 'Nova Parnamirim, Parnamirim - RN', lat: -5.8949, lng: -35.2135, neighborhood: 'Nova Parnamirim', source: 'geocoding', kind: 'address' },
+  { id: 'sb-ponta-negra', label: 'Praia de Ponta Negra', sublabel: 'Ponta Negra, Natal - RN', lat: -5.8871, lng: -35.1712, neighborhood: 'Ponta Negra', source: 'searchbox', kind: 'place' },
+  { id: 'sb-morro', label: 'Morro do Careca', sublabel: 'Ponta Negra, Natal - RN', lat: -5.8963, lng: -35.1693, neighborhood: 'Ponta Negra', source: 'searchbox', kind: 'place' },
+  { id: 'sb-reis-magos', label: 'Fortaleza dos Reis Magos', sublabel: 'Praia do Forte, Natal - RN', lat: -5.7561, lng: -35.1934, neighborhood: 'Praia do Forte', source: 'searchbox', kind: 'place' },
+  { id: 'sb-ufrn', label: 'UFRN - Campus Central', sublabel: 'Lagoa Nova, Natal - RN', lat: -5.8389, lng: -35.1997, neighborhood: 'Lagoa Nova', source: 'searchbox', kind: 'place' },
 ];
 
 const MAX_RESULTS = 8;
@@ -117,6 +117,7 @@ const MIN_QUERY_LENGTH = 2;
 const MAX_QUERY_LENGTH = 100;
 /** Limites do servidor (`apps/api/src/domain/quote-input.ts`): mesmo corpo, mesmo 400 no mock e na API. */
 const MAX_LABEL_LENGTH = 200;
+const MAX_NEIGHBORHOOD_LENGTH = 80;
 const MAX_CATEGORY_SLUGS = 20;
 const MAX_SLUG_LENGTH = 64;
 /** Controle C0/DEL/C1, marcas de direção do texto e largura zero: o mesmo conjunto que o servidor recusa no rótulo. */
@@ -139,14 +140,18 @@ function isLatLng(value: unknown): value is LatLng {
   );
 }
 
-function isQuotePoint(value: unknown): value is QuotePoint {
-  if (!isLatLng(value)) return false;
-  const { label } = value as unknown as Record<string, unknown>;
-  if (typeof label !== 'string') return false;
-  const normalized = label.normalize('NFC'); // como o servidor: o tamanho conta a forma composta
+function isValidText(value: unknown, maxLength: number): boolean {
+  if (typeof value !== 'string') return false;
+  const normalized = value.normalize('NFC'); // como o servidor: o tamanho conta a forma composta
   if (FORBIDDEN_IN_LABEL.test(normalized)) return false;
   const trimmed = normalized.trim();
-  return trimmed.length > 0 && trimmed.length <= MAX_LABEL_LENGTH;
+  return trimmed.length > 0 && trimmed.length <= maxLength;
+}
+
+function isQuotePoint(value: unknown): value is QuotePoint {
+  if (!isLatLng(value)) return false;
+  const { label, neighborhood } = value as unknown as Record<string, unknown>;
+  return isValidText(label, MAX_LABEL_LENGTH) && (neighborhood === undefined || isValidText(neighborhood, MAX_NEIGHBORHOOD_LENGTH));
 }
 
 const toGeoPoint = (point: LatLng): GeoPoint => ({ latitude: point.lat, longitude: point.lng });
@@ -223,7 +228,7 @@ export function createMockPassengerGeo(options: MockPassengerGeoOptions = {}): M
     // `any`: as duas fontes numa chamada só (no servidor, quem abre a lista depende de o texto ter cara de endereço).
     const mapboxSources: readonly GeoSearchSource[] = kind === 'address' ? ['geocoding'] : kind === 'place' ? ['searchbox'] : ['geocoding', 'searchbox'];
     const ordered = [...bySource('curated'), ...mapboxSources.flatMap(bySource)];
-    const results = ordered.slice(0, MAX_RESULTS).map(({ id, label, sublabel, lat, lng, source }) => ({ id, label, sublabel, lat, lng, source }));
+    const results = ordered.slice(0, MAX_RESULTS).map(({ kind: _kind, ...result }) => result);
     return succeed({ results });
   }
 
@@ -240,8 +245,14 @@ export function createMockPassengerGeo(options: MockPassengerGeoOptions = {}): M
         nearestM = distance;
       }
     }
-    const label = nearest && nearestM <= REVERSE_MATCH_RADIUS_M ? nearest.label : 'Local marcado no mapa';
-    return succeed({ label, lat: point.lat, lng: point.lng, inServiceArea: isPointInServiceArea(toGeoPoint(point), area) });
+    const match = nearest && nearestM <= REVERSE_MATCH_RADIUS_M ? nearest : undefined;
+    return succeed({
+      label: match?.label ?? 'Local marcado no mapa',
+      lat: point.lat,
+      lng: point.lng,
+      inServiceArea: isPointInServiceArea(toGeoPoint(point), area),
+      ...(match?.neighborhood ? { neighborhood: match.neighborhood } : {}),
+    });
   }
 
   async function serviceArea(): Promise<Result<ServiceArea>> {

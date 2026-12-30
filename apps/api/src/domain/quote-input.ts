@@ -6,6 +6,8 @@
 import type { CreateQuotesInput, QuotePointInput } from '../services/quote-service.js';
 
 const MAX_LABEL_LENGTH = 200;
+/** O mesmo do CHECK `fare_quotes_neighborhoods_len` (0058). */
+const MAX_NEIGHBORHOOD_LENGTH = 80;
 const MAX_CATEGORY_SLUGS = 20;
 const MAX_SLUG_LENGTH = 64;
 /**
@@ -20,18 +22,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function parsePoint(value: unknown): QuotePointInput | null {
-  if (!isRecord(value)) return null;
-  const { lat, lng, label } = value;
-  if (typeof lat !== 'number' || !Number.isFinite(lat) || lat < -90 || lat > 90) return null;
-  if (typeof lng !== 'number' || !Number.isFinite(lng) || lng < -180 || lng > 180) return null;
-  if (typeof label !== 'string') return null;
+/** NFC + aparado, ou `null` se vazio, longo demais ou com caractere proibido (vai para a tela de outra pessoa). */
+function parseText(value: unknown, maxLength: number): string | null {
+  if (typeof value !== 'string') return null;
   // NFC: o mesmo rótulo tem UMA forma gravada ("José" composto, não "Jose" + acento solto), e o tamanho conta caracteres de verdade.
-  const normalized = label.normalize('NFC');
+  const normalized = value.normalize('NFC');
   if (FORBIDDEN_IN_LABEL.test(normalized)) return null;
   const trimmed = normalized.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_LABEL_LENGTH) return null;
-  return { lat, lng, label: trimmed };
+  return trimmed.length === 0 || trimmed.length > maxLength ? null : trimmed;
+}
+
+function parsePoint(value: unknown): QuotePointInput | null {
+  if (!isRecord(value)) return null;
+  const { lat, lng } = value;
+  if (typeof lat !== 'number' || !Number.isFinite(lat) || lat < -90 || lat > 90) return null;
+  if (typeof lng !== 'number' || !Number.isFinite(lng) || lng < -180 || lng > 180) return null;
+  const label = parseText(value['label'], MAX_LABEL_LENGTH);
+  if (label === null) return null;
+  // Opcional: app antigo não manda, e nem todo ponto tem bairro conhecido. Presente e inválido é 400, como o rótulo.
+  if (value['neighborhood'] === undefined) return { lat, lng, label };
+  const neighborhood = parseText(value['neighborhood'], MAX_NEIGHBORHOOD_LENGTH);
+  return neighborhood === null ? null : { lat, lng, label, neighborhood };
 }
 
 export function parseQuoteBody(body: unknown): CreateQuotesInput | null {

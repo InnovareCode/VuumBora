@@ -41,6 +41,8 @@ export interface ForwardRequest {
 export interface ReverseResult {
   /** `null` = o Mapbox não deu nome a este ponto (a rota usa o rótulo genérico). */
   readonly label: string | null;
+  /** Bairro do ponto, quando o Mapbox informa. É o que a oferta do motorista mostra no lugar do endereço. */
+  readonly neighborhood?: string;
 }
 
 export interface DrivingRoute {
@@ -130,6 +132,16 @@ function nameOf(context: Record<string, unknown>, key: string): string | undefin
   return isRecord(entry) ? text(entry['name']) : undefined;
 }
 
+/** Limite do CHECK `fare_quotes_neighborhoods_len` (0058). */
+const MAX_NEIGHBORHOOD_LENGTH = 80;
+
+/** O bairro do ponto: o próprio nome, se o resultado É um bairro; senão, o do contexto. "Cidade Da Esperança" vira "Cidade da Esperança". */
+function neighborhoodOf(properties: Record<string, unknown>, context: Record<string, unknown>): { readonly neighborhood?: string } {
+  const name = properties['feature_type'] === 'neighborhood' ? text(properties['name']) : nameOf(context, 'neighborhood');
+  if (!name || name.length > MAX_NEIGHBORHOOD_LENGTH) return {};
+  return { neighborhood: name.replace(/ (Da|De|Do|Das|Dos|E)(?= )/g, (particle) => particle.toLowerCase()) };
+}
+
 /** "Bairro, Cidade - UF" a partir do contexto do Mapbox (o mesmo formato curto do mock do K0). */
 function localityLine(context: Record<string, unknown>): string | undefined {
   const region = context['region'];
@@ -182,7 +194,7 @@ export function parseGeocodingFeatures(body: unknown): GeoSearchResult[] {
     const label = text(properties['name']) ?? text(properties['full_address']);
     if (!validPoint(point) || !label) continue;
     const sublabel = localityLine(context) ?? text(properties['place_formatted']) ?? '';
-    results.push({ id: resultId('geocoding', label, point), label, sublabel: sublabel === label ? '' : sublabel, lat: point.lat, lng: point.lng, source: 'geocoding' });
+    results.push({ id: resultId('geocoding', label, point), label, sublabel: sublabel === label ? '' : sublabel, lat: point.lat, lng: point.lng, ...neighborhoodOf(properties, context), source: 'geocoding' });
   }
   return results;
 }
@@ -202,7 +214,7 @@ export function parseSearchBoxFeatures(body: unknown): GeoSearchResult[] {
     const streetLine = street && !placeNames.includes(street) ? street : undefined;
     const parts = [streetLine, localityLine(context)].filter((part): part is string => part !== undefined);
     const sublabel = (parts.length > 0 ? parts.join(', ') : text(properties['full_address']) ?? text(properties['place_formatted']) ?? '').slice(0, MAX_TEXT_LENGTH);
-    results.push({ id: resultId('searchbox', label, point), label, sublabel, lat: point.lat, lng: point.lng, source: 'searchbox' });
+    results.push({ id: resultId('searchbox', label, point), label, sublabel, lat: point.lat, lng: point.lng, ...neighborhoodOf(properties, context), source: 'searchbox' });
   }
   return results;
 }
@@ -213,18 +225,22 @@ const REVERSE_PREFERENCE = ['address', 'street', 'neighborhood', 'locality', 'pl
 /** Geocoding v6 reverso → rótulo do pino ("Rua Mossoró, 480 - Petrópolis"), ou `null` se nada servir. */
 export function parseReverse(body: unknown): ReverseResult {
   const features = featuresOf(body);
-  let best: { rank: number; label: string } | null = null;
+  let best: { rank: number; label: string; neighborhood?: string } | null = null;
+  /** A rua às vezes vem sem bairro no contexto, e o bairro vem como resultado à parte do MESMO ponto. */
+  let areaNeighborhood: string | undefined;
   for (const feature of features) {
     const properties = isRecord(feature['properties']) ? feature['properties'] : {};
     const type = typeof properties['feature_type'] === 'string' ? properties['feature_type'] : '';
+    if (type === 'neighborhood') areaNeighborhood ??= neighborhoodOf(properties, {}).neighborhood;
     const rank = REVERSE_PREFERENCE.indexOf(type);
     const name = text(properties['name']);
     if (rank === -1 || !name || (best && best.rank <= rank)) continue;
     const context = isRecord(properties['context']) ? properties['context'] : {};
     const neighborhood = type === 'address' || type === 'street' ? nameOf(context, 'neighborhood') : undefined;
-    best = { rank, label: (neighborhood ? `${name} - ${neighborhood}` : name).slice(0, MAX_TEXT_LENGTH) };
+    best = { rank, label: (neighborhood ? `${name} - ${neighborhood}` : name).slice(0, MAX_TEXT_LENGTH), ...neighborhoodOf(properties, context) };
   }
-  return { label: best?.label ?? null };
+  const neighborhood = best?.neighborhood ?? areaNeighborhood;
+  return { label: best?.label ?? null, ...(neighborhood ? { neighborhood } : {}) };
 }
 
 export function parseDirections(body: unknown): DrivingRoute {
