@@ -4,13 +4,12 @@ import { Car } from 'lucide-react-native';
 import { theme } from '@vuumbora/ui';
 
 /**
- * Carro do motorista sobre o mapa (P08/P09) — posição ESTÁTICA e decorativa: não existe
- * posição real nem interpolação (pendência da Vega/C-12, ver ficha P08 §9/§10). Quem ancora
- * este marcador num ponto do mapa é o CHAMADOR (`position: absolute` em volta dele).
+ * Carro do motorista sobre o mapa (P08/P09) — decorativo para o leitor de tela (a fase e a
+ * previsão estão no painel). Quem ancora o marcador na posição do motorista é o `RideRouteMap`.
  */
-export const RideVehicleMarker = memo(function RideVehicleMarker() {
+export const RideVehicleMarker = memo(function RideVehicleMarker({ color }: { readonly color: string }) {
   return (
-    <View style={styles.root} accessible={false} importantForAccessibility="no-hide-descendants">
+    <View style={[styles.root, { backgroundColor: color }]} accessible={false} importantForAccessibility="no-hide-descendants">
       <Car size={18} color={theme.role.textPrimary} strokeWidth={2} />
     </View>
   );
@@ -23,7 +22,8 @@ const styles = StyleSheet.create({
     width: SIZE,
     height: SIZE,
     borderRadius: SIZE / 2,
-    backgroundColor: theme.role.glassOnMap,
+    borderWidth: 2,
+    borderColor: theme.role.textPrimary,
     alignItems: 'center',
     justifyContent: 'center',
     boxShadow: theme.elevation['2'],

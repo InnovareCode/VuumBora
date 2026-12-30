@@ -168,7 +168,7 @@ export default function CategoryScreen() {
   const fitPadding = {
     // Abaixo da pílula do destino (16 de margem + 44 dela + folga do pino).
     top: theme.spacing['4'] + theme.layout.touchTarget + theme.spacing['6'],
-    bottom: panelHeight + theme.spacing['2'] + theme.spacing['7'],
+    bottom: panelHeight + theme.spacing['2'] + theme.spacing['9'],
     left: theme.spacing['8'],
     right: theme.spacing['8'],
   };

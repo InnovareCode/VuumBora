@@ -171,7 +171,7 @@ export default function ConfirmationScreen() {
   // voltar e um pino encostava no painel (achado do dono, 30/12/2026).
   const fitPadding = {
     top: theme.spacing['10'],
-    bottom: panelHeight + theme.spacing['2'] + theme.spacing['7'],
+    bottom: panelHeight + theme.spacing['2'] + theme.spacing['9'],
     left: theme.spacing['8'],
     right: theme.spacing['8'],
   };

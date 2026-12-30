@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { isQuoteExpired, type Place, type TripId } from '@vuumbora/domain';
+import { decodePolyline, isQuoteExpired, type GeoPoint, type Place, type TripId } from '@vuumbora/domain';
 import { canRequestRide, transitionRide, type PassengerTripPhase, type RideDraft } from '@vuumbora/domain/passenger';
 import type { ApiError } from '@vuumbora/api-client';
 import type { FareQuote, QuoteRoute, RideCategory } from '@vuumbora/api-client/passenger';
@@ -13,6 +13,7 @@ import { geoProblemKey } from '../geo/geoProblems';
 import { selectCategoryAfterQuote } from './quoteSelection';
 import { canResumeActiveTrip } from './resumeGuard';
 import { passengerRide } from '../ride/passengerRideClient';
+import { destinationMinutes, pickupMinutes } from '../ride/tripEta';
 import { cancelActiveRide, resumeRideSubscription, startRideSimulation, stopRideSimulation } from '../sim/rideSimulator';
 import { uuid } from 'expo';
 
@@ -95,9 +96,11 @@ export interface RideRequestState {
   readonly pickupCode?: string | undefined;
   /** Só em `status: 'failed'` (M5 §9/N14) — hoje só existe `'no_driver_found'`. */
   readonly failureReason?: TripFailureReason | undefined;
-  /** Minutos estimados até o EMBARQUE (P08) — só existe no modo mock (ver `RideSimulationCallbacks.onDriverAssigned`). */
+  /** Última posição real do motorista (só `http`). */
+  readonly driverPoint?: GeoPoint | undefined;
+  /** Minutos estimados até o EMBARQUE (P08): fabricado no mock; em `http`, da posição do motorista (`tripEta.ts`). */
   readonly pickupEtaMinutes?: number | undefined;
-  /** Minutos estimados até o DESTINO (P09) — só existe no modo mock (sem posição/progresso real nesta fatia). */
+  /** Minutos estimados até o DESTINO (P09): fabricado no mock; em `http`, da posição do motorista (`tripEta.ts`). */
   readonly tripEtaMinutes?: number | undefined;
   /** `undefined` = sem progresso conhecido (modo `http`: nenhum sinal real de posição/distância percorrida ainda). */
   readonly tripProgressPercent?: number | undefined;
@@ -179,6 +182,24 @@ const EMPTY_QUOTE = { fareQuotes: [], quoteRoute: undefined } as const;
 
 export function selectedFareQuote(state: Pick<RideRequestState, 'fareQuotes' | 'categoryId'>): FareQuote | undefined {
   return state.fareQuotes.find((quote) => quote.categorySlug === state.categoryId);
+}
+
+type EtaState = Pick<RideRequestState, 'phase' | 'origin' | 'destination' | 'quoteRoute' | 'driverPoint'>;
+
+/** Posição nova do motorista: guarda o ponto e refaz a previsão da fase atual. */
+function driverLocationUpdate(state: EtaState, point: GeoPoint): Partial<RideRequestState> {
+  if (state.phase === 'in_progress') {
+    if (!state.destination) return { driverPoint: point };
+    const route = state.quoteRoute ? { points: decodePolyline(state.quoteRoute.polyline), durationS: state.quoteRoute.durationS } : undefined;
+    return { driverPoint: point, tripEtaMinutes: destinationMinutes(point, state.destination.point, route) };
+  }
+  return { driverPoint: point, ...(state.origin ? { pickupEtaMinutes: pickupMinutes(point, state.origin.point) } : {}) };
+}
+
+/** Mudança de fase: a previsão passa a ser a da fase nova já com o último ponto; de volta à busca, nada do motorista antigo sobra. */
+function phaseUpdate(state: EtaState, phase: PassengerTripPhase): Partial<RideRequestState> {
+  if (phase === 'searching_driver') return { phase, driverPoint: undefined, pickupEtaMinutes: undefined };
+  return { ...(state.driverPoint ? driverLocationUpdate({ ...state, phase }, state.driverPoint) : {}), phase };
 }
 
 export const useRideRequestStore = create<RideRequestState>((set, get) => ({
@@ -295,6 +316,7 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       priceUpdated: false,
       tripId: undefined,
       assignedDriver: undefined,
+      driverPoint: undefined,
       pickupCode: undefined,
       failureReason: undefined,
       pickupEtaMinutes: undefined,
@@ -310,7 +332,8 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       // (ver `rideSimulator.ts::bootstrapHttp`); o caminho mock pede a sua própria cotação (ponte F08).
       { categorySlug: selectedQuote.categorySlug, origin, destination, paymentMethodId, quoteId: selectedQuote.quoteId },
       {
-        onStatus: (status) => set({ phase: status }),
+        onStatus: (status) => set(phaseUpdate(get(), status)),
+        onDriverLocation: (point) => set(driverLocationUpdate(get(), point)),
         onRequestFailed: (error) => {
           // `port.request` recusou — vai pra `failed` (transição válida a partir de `searching_driver`) em vez de ficar
           // preso numa busca que nunca vai avançar. Sem `tripId` (a corrida não chegou a existir no mock), não há
@@ -320,7 +343,7 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
         },
         onTripCreated: (tripId) => set({ tripId }),
         onFailed: (reason) => set({ failureReason: reason }),
-        onDriverAssigned: (driver, pickupEtaMinutes) => set({ assignedDriver: driver, pickupEtaMinutes }),
+        onDriverAssigned: (driver, pickupEtaMinutes) => set({ assignedDriver: driver, ...(pickupEtaMinutes !== undefined ? { pickupEtaMinutes } : {}) }),
         onPickupEta: (minutes) => set({ pickupEtaMinutes: minutes }),
         onPickupCode: (code) => set({ pickupCode: code }),
         onTripProgress: (percent, etaMinutes) => set({ tripProgressPercent: percent, tripEtaMinutes: etaMinutes }),
@@ -346,6 +369,7 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       phase: 'draft',
       tripId: undefined,
       assignedDriver: undefined,
+      driverPoint: undefined,
       pickupCode: undefined,
       failureReason: undefined,
       pickupEtaMinutes: undefined,
@@ -384,6 +408,7 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       phase: 'draft',
       tripId: undefined,
       assignedDriver: undefined,
+      driverPoint: undefined,
       pickupCode: undefined,
       failureReason: undefined,
       pickupEtaMinutes: undefined,
@@ -415,12 +440,13 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       ...(snapshot.destination ? { destination: snapshot.destination } : {}),
     });
     resumeRideSubscription(snapshot.tripId, {
-      onStatus: (status) => set({ phase: status }),
+      onStatus: (status) => set(phaseUpdate(get(), status)),
+      onDriverLocation: (point) => set(driverLocationUpdate(get(), point)),
       onFailed: (reason) => set({ failureReason: reason }),
       // A corrida reaberta pode continuar avançando (despacho real, ou `control` de um atalho de
       // captura) — "fechar e abrir não pode perder a corrida" (C9) vale também para motorista/código
       // atribuídos DEPOIS da reabertura, não só para a fase.
-      onDriverAssigned: (driver, pickupEtaMinutes) => set({ assignedDriver: driver, pickupEtaMinutes }),
+      onDriverAssigned: (driver, pickupEtaMinutes) => set({ assignedDriver: driver, ...(pickupEtaMinutes !== undefined ? { pickupEtaMinutes } : {}) }),
       onPickupCode: (code) => set({ pickupCode: code }),
       onCompleted: () => {
         const requested = get().requestedQuote;

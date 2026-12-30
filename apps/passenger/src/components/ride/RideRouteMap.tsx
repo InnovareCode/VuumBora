@@ -1,21 +1,30 @@
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Mapbox, { Camera, LineLayer, MapView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
-import { theme, tokens, clampFitPadding, type FitPadding, VUUMBORA_MAP_STYLE_JSON } from '@vuumbora/ui';
+import Mapbox, { Camera, LineLayer, MapView, MarkerView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
+import { RideVehicleMarker } from './RideVehicleMarker';
+import { theme, tokens, fitCamera, type FitPadding, VUUMBORA_MAP_STYLE_JSON } from '@vuumbora/ui';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);
 
 const PADDING = 56;
 const SINGLE_POINT_ZOOM = 15;
+const MAX_FIT_ZOOM = 17;
 const EMPTY_CENTER_ZOOM = 12;
+const NO_PADDING = { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 };
 const DOT_SIZE = 16;
 const ROUTE_LINE_SOURCE_ID = 'ride-route-line';
+/** Depois do logo (~88 pt de largura a partir de 8): com 40 o "i" nascia em cima dele (visto no aparelho). */
+const ATTRIBUTION_LEFT = 100;
 
 export interface RideRoutePoint {
   readonly id: string;
   readonly coordinate: { readonly latitude: number; readonly longitude: number };
   readonly color: string;
+  /** `'vehicle'`: desenha o carro no lugar do ponto. */
+  readonly kind?: 'dot' | 'vehicle';
+  /** `false`: aparece, mas não move o enquadramento (o carro durante a viagem, que já segue dentro da rota). */
+  readonly fit?: boolean;
 }
 
 export interface RideRouteLinePoint {
@@ -65,20 +74,6 @@ export interface RideRouteMapProps {
   readonly testID?: string;
 }
 
-function boundsFor(points: readonly RideRoutePoint[], line: readonly RideRouteLinePoint[], padding: FitPadding) {
-  const coords = [...points.map((point) => point.coordinate), ...line];
-  const lats = coords.map((coord) => coord.latitude);
-  const lngs = coords.map((coord) => coord.longitude);
-  return {
-    ne: [Math.max(...lngs), Math.max(...lats)] as [number, number],
-    sw: [Math.min(...lngs), Math.min(...lats)] as [number, number],
-    paddingLeft: padding.left,
-    paddingRight: padding.right,
-    paddingTop: padding.top,
-    paddingBottom: padding.bottom,
-  };
-}
-
 function lineStringFrom(line: readonly RideRouteLinePoint[]) {
   return {
     type: 'Feature' as const,
@@ -92,10 +87,8 @@ function lineStringFrom(line: readonly RideRouteLinePoint[]) {
 
 /**
  * Mapa real (Mapbox) da corrida ativa — substitui o fundo ilustrativo de `RideMapLayout` nas 3
- * fases de `/corrida` (A6, 03/12/2026). Mostra só pontos REAIS (origem/destino vêm do pedido de
- * verdade); a posição do VEÍCULO é sempre de demonstração enquanto não existir
- * `DriverPositionPort` para o passageiro (ver `docs/mapbox.md`) — quem chama só inclui o ponto
- * `vehicle` quando `simulated` for verdade (painel abaixo já mostra o selo correspondente).
+ * fases de `/corrida` (A6, 03/12/2026). Mostra só pontos REAIS: origem e destino vêm
+ * do pedido, e o veículo vem da posição do motorista (`trip.location`); em modo `mock` ele é de demonstração e o painel mostra o selo.
  */
 export const RideRouteMap = memo(function RideRouteMap({
   points,
@@ -116,6 +109,19 @@ export const RideRouteMap = memo(function RideRouteMap({
   const [styleFallback, setStyleFallback] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
 
+  const fitPoints = points.filter((point) => point.fit !== false);
+  const hasLine = (routeLine?.length ?? 0) > 1;
+  const coordinates = [...fitPoints.map((point) => point.coordinate), ...(hasLine ? routeLine! : [])];
+  const camera = fitCamera({
+    coordinates,
+    size,
+    padding: fitPadding ?? { top: PADDING, bottom: PADDING, left: PADDING, right: PADDING },
+    maxZoom: maxZoomLevel ?? (coordinates.length === 1 ? SINGLE_POINT_ZOOM : MAX_FIT_ZOOM),
+  });
+  // Mesma referência enquanto a câmera não muda: um array novo a cada render recentraria o mapa que a pessoa arrastou.
+  const [longitude, latitude] = camera?.center ?? [];
+  const center = useMemo(() => (longitude !== undefined && latitude !== undefined ? [longitude, latitude] : undefined), [longitude, latitude]);
+
   if (!token) {
     return (
       <View style={styles.fallback} accessibilityRole="image" accessibilityLabel={accessibilityLabel} testID={testID}>
@@ -123,13 +129,6 @@ export const RideRouteMap = memo(function RideRouteMap({
       </View>
     );
   }
-
-  // `points` pode chegar vazio por um instante (Home antes da localização resolver, P05 antes do
-  // `devSeed`/trajeto real montar) — mostra o mapa mesmo assim, sem `Camera` até haver algo pra
-  // enquadrar (mesmo padrão do `PinPickerMap`: nunca um centro inventado).
-  const first = points[0];
-  const padding = clampFitPadding(fitPadding ?? { top: PADDING, bottom: PADDING, left: PADDING, right: PADDING }, size);
-  const hasLine = (routeLine?.length ?? 0) > 1;
 
   // `MapLoadingErrorPayload` não é reexportado pelo pacote (só pelo arquivo interno do componente)
   // — tipo local com só o campo que este arquivo lê, em vez de importar caminho interno frágil.
@@ -155,21 +154,12 @@ export const RideRouteMap = memo(function RideRouteMap({
         // (03/12/2026): o "i" de atribuição nascia embaixo do botão "Centralizar no meu local" (Home)
         // ou atrás do balão de destino (`RouteMapBanner`, rodapé de ponta a ponta).
         logoPosition={attributionCorner === 'top-right' ? { top: 8, right: 40 } : { bottom: 8 + attributionOffsetBottom, left: 8 }}
-        attributionPosition={attributionCorner === 'top-right' ? { top: 8, right: 8 } : { bottom: 8 + attributionOffsetBottom, left: 40 }}
+        attributionPosition={attributionCorner === 'top-right' ? { top: 8, right: 8 } : { bottom: 8 + attributionOffsetBottom, left: ATTRIBUTION_LEFT }}
       >
-        {points.length > 1 || hasLine ? (
-          <Camera
-            bounds={boundsFor(points, hasLine ? routeLine! : [], padding)}
-            {...(maxZoomLevel !== undefined ? { maxZoomLevel } : {})}
-            animationDuration={0}
-          />
-        ) : first ? (
-          <Camera centerCoordinate={[first.coordinate.longitude, first.coordinate.latitude]} zoomLevel={SINGLE_POINT_ZOOM} animationDuration={0}
-            {...(fitPadding
-              ? { padding: { paddingTop: padding.top, paddingBottom: padding.bottom, paddingLeft: padding.left, paddingRight: padding.right } }
-              : {})}
-          />
-        ) : emptyCenter ? (
+        {/* Sem ponto ainda (posição não resolvida): nenhum centro inventado. Folga zerada: ela já está no centro e no zoom. */}
+        {camera && center ? (
+          <Camera centerCoordinate={center} zoomLevel={camera.zoom} padding={NO_PADDING} animationDuration={0} />
+        ) : emptyCenter && coordinates.length === 0 ? (
           <Camera centerCoordinate={[emptyCenter.longitude, emptyCenter.latitude]} zoomLevel={EMPTY_CENTER_ZOOM} animationDuration={0} />
         ) : null}
         {hasLine ? (
@@ -181,11 +171,17 @@ export const RideRouteMap = memo(function RideRouteMap({
             <LineLayer id={`${ROUTE_LINE_SOURCE_ID}-main`} style={{ lineColor: tokens.color.map.route, lineWidth: 5, lineCap: 'round', lineJoin: 'round' }} />
           </ShapeSource>
         ) : null}
-        {points.map((point) => (
-          <PointAnnotation key={point.id} id={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]}>
-            <View style={[styles.dot, { backgroundColor: point.color }]} />
-          </PointAnnotation>
-        ))}
+        {points.map((point) =>
+          point.kind === 'vehicle' ? (
+            <MarkerView key={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]} allowOverlap>
+              <RideVehicleMarker color={point.color} />
+            </MarkerView>
+          ) : (
+            <PointAnnotation key={point.id} id={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]}>
+              <View style={[styles.dot, { backgroundColor: point.color }]} />
+            </PointAnnotation>
+          ),
+        )}
       </MapView>
     </View>
   );

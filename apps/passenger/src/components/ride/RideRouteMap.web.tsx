@@ -124,7 +124,7 @@ function applyRouteState(
   applyRouteLine(map, routeLine);
 
   const lineCoords = (routeLine?.length ?? 0) > 1 ? routeLine! : [];
-  const allCoords = [...points.map((point) => point.coordinate), ...lineCoords];
+  const allCoords = [...points.filter((point) => point.fit !== false).map((point) => point.coordinate), ...lineCoords];
   if (allCoords.length > 1) {
     const bounds = allCoords.reduce(
       (acc, coord) => acc.extend([coord.longitude, coord.latitude]),

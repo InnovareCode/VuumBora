@@ -22,12 +22,14 @@ function setup(retryMs = 5) {
     onPickupCode: (c) => log.push(`code:${c}`),
     onFailed: (r) => log.push(`failed:${r}`),
     onCompleted: () => log.push('completed'),
+    onLocation: (p) => log.push(`loc:${p.latitude}`),
   }, retryMs);
   return {
     log,
     pending,
     stop,
     emit: (status) => emit({ type: 'status', status }),
+    move: (latitude) => emit({ type: 'location', point: { latitude, longitude: -35.2 } }),
     answer: async (reply) => (pending.shift()(reply), tick()),
   };
 }
@@ -95,4 +97,19 @@ test('depois de parar, resposta atrasada não muda nada', async () => {
   t.stop();
   await t.answer(ok({ driver: DRIVER, pickupCode: '2217' }));
   assert.deepEqual(t.log, ['unsubscribe']);
+});
+
+test('posição do motorista é repassada, e só depois de ele ser conhecido', async () => {
+  const t = setup();
+  t.emit('driver_en_route');
+  t.move(-5.8);
+  assert.deepEqual(t.log, [], 'antes do motorista não há de quem ser a posição');
+  await t.answer(ok({ driver: DRIVER, pickupCode: '2217' }));
+  t.log.length = 0;
+  t.move(-5.81);
+  assert.deepEqual(t.log, ['loc:-5.81']);
+  t.emit('searching_driver');
+  t.move(-5.82);
+  assert.deepEqual(t.log, ['loc:-5.81', 'status:searching_driver'], 'posição atrasada do motorista que saiu');
+  t.stop();
 });

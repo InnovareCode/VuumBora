@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { decodePolyline } from '@vuumbora/domain';
 import { isRideCancellable } from '@vuumbora/domain/passenger';
 import { AppShell, ConfirmDialog, DangerButton, InlineAlert, NetworkBanner, theme, textStyle, tokens, useNetworkStatus, MapFrame } from '@vuumbora/ui';
 import { EmergencyCallRow } from '../../src/components/ride/EmergencyCallRow';
@@ -22,13 +23,16 @@ interface MapPoint {
 
 /**
  * Ponto entre `a` e `b` em linha reta, na fração `t` (sem recorte — `t>1` extrapola PASSADO `b`,
- * `t<0` fica ANTES de `a`) — só para o marcador do VEÍCULO em modo `simulated` (A6): não existe
- * `DriverPositionPort` real para o passageiro ainda (`docs/mapbox.md`), então a posição do carro é
- * sempre fabricada enquanto `simulated` for verdade — nunca em `http` (ali o marcador de veículo
- * simplesmente não aparece). Quem chama recorta para `[0,1]` quando o uso pedir (ex. progresso).
+ * `t<0` fica ANTES de `a`) — só para o marcador do VEÍCULO em modo `simulated` (A6): ali a posição do carro é
+ * fabricada só enquanto `simulated` for verdade — em `http` ela é a posição real (`vehiclePoint`). Quem chama recorta para `[0,1]` quando o uso pedir (ex. progresso).
  */
 function interpolate(a: MapPoint, b: MapPoint, t: number): MapPoint {
   return { latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t };
+}
+
+/** O carro na posição real do motorista. `fit`: entra no enquadramento (a caminho do embarque). */
+function vehiclePoint(coordinate: MapPoint, fit: boolean): RideRoutePoint {
+  return { id: 'vehicle', coordinate, color: tokens.color.map.userLocation, kind: 'vehicle', fit };
 }
 
 /** Origem (verde) + destino (coral) — só os pontos que existirem de verdade. */
@@ -70,6 +74,8 @@ export default function RideScreen() {
   const pickupEtaMinutes = useRideRequestStore((state) => state.pickupEtaMinutes);
   const tripEtaMinutes = useRideRequestStore((state) => state.tripEtaMinutes);
   const tripProgressPercent = useRideRequestStore((state) => state.tripProgressPercent);
+  const driverPoint = useRideRequestStore((state) => state.driverPoint);
+  const quoteRoute = useRideRequestStore((state) => state.quoteRoute);
   const cancelSearch = useRideRequestStore((state) => state.cancelSearch);
   const dismissRide = useRideRequestStore((state) => state.dismissRide);
   const requestError = useRideRequestStore((state) => state.requestError);
@@ -87,6 +93,8 @@ export default function RideScreen() {
   // M5/C9: a busca, o motorista atribuído e o progresso só são DE DEMONSTRAÇÃO em modo mock — em
   // `http` a corrida é real e os selos `MockBadge` correspondentes somem.
   const simulated = passengerRide.mode === 'mock';
+  // Rota que a cotação já trouxe (só em memória); some se o app foi reaberto no meio da corrida.
+  const routeLine = useMemo(() => (quoteRoute ? decodePolyline(quoteRoute.polyline) : undefined), [quoteRoute]);
   // "Sem conexão" por queda do CANAL de tempo real (servidor reiniciou, sessão substituída) — diferente de
   // `online` (conectividade do aparelho). Nunca dispara em modo mock (sem canal de verdade).
   const connectionWarning = useRideConnectionWarning();
@@ -180,7 +188,7 @@ export default function RideScreen() {
   // verde encostava no painel e o azul nascia atrás do botão de voltar (achado do dono, 30/12/2026).
   const fitPadding = {
     top: theme.spacing['10'],
-    bottom: panelHeight + theme.spacing['2'] + theme.spacing['7'],
+    bottom: panelHeight + theme.spacing['2'] + theme.spacing['9'],
     left: theme.spacing['8'],
     right: theme.spacing['8'],
   };
@@ -316,7 +324,10 @@ export default function RideScreen() {
                       },
                     ]
                   : []),
+                // Real: segue o motorista sem mover o enquadramento, que é o da viagem inteira.
+                ...(!simulated && driverPoint ? [vehiclePoint(driverPoint, false)] : []),
               ]}
+              routeLine={routeLine}
               accessibilityLabel={`Rota até ${destination?.address ?? 'o destino'}${simulated ? ' (posição do veículo simulada)' : ''}`}
               attributionOffsetBottom={panelHeight + 8}
               fitPadding={fitPadding}
@@ -369,6 +380,7 @@ export default function RideScreen() {
                     },
                   ]
                 : []),
+              ...(!simulated && driverPoint && subphase !== 'driver_arrived' ? [vehiclePoint(driverPoint, true)] : []),
             ]}
             accessibilityLabel={
               subphase === 'driver_arrived'

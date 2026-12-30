@@ -6,7 +6,7 @@
  * motorista só é aplicada DEPOIS dele, porque `/corrida` manda para a Home quem está nela sem motorista (achado da Íris em
  * 30/12: no aceite, a tela do passageiro voltava ao início). Se a leitura falhar, repete até conseguir ou a fase mudar.
  */
-import type { TripId, TripStatus } from '@vuumbora/domain';
+import type { GeoPoint, TripId, TripStatus } from '@vuumbora/domain';
 import type { PassengerRidePort, TripDriverSummary } from '@vuumbora/api-client/passenger';
 import type { TripFailureReason } from '@vuumbora/api-client/trip';
 
@@ -16,6 +16,8 @@ export interface FollowTripHandlers {
   readonly onPickupCode: (code: string | undefined) => void;
   readonly onFailed: (reason: TripFailureReason | undefined) => void;
   readonly onCompleted: () => void;
+  /** Posição do motorista (`trip.location`): só depois de o motorista ser conhecido. */
+  readonly onLocation?: (point: GeoPoint) => void;
   /** `true` descarta o evento (o cancelamento que a própria pessoa acabou de pedir). */
   readonly ignore?: (status: TripStatus) => boolean;
 }
@@ -44,7 +46,12 @@ export function followTrip(port: Pick<PassengerRidePort, 'status' | 'subscribe'>
   }
 
   const unsubscribe = port.subscribe(tripId, (event) => {
-    if (stopped || event.type !== 'status' || handlers.ignore?.(event.status)) return;
+    if (stopped) return;
+    if (event.type === 'location') {
+      if (driverKnown) handlers.onLocation?.(event.point);
+      return;
+    }
+    if (event.type !== 'status' || handlers.ignore?.(event.status)) return;
     const { status } = event;
     const myTurn = ++turn;
     clearTimeout(timer);

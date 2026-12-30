@@ -30,7 +30,7 @@
  * (desligada entre uma e outra), `onRequestFailed` leva a corrida a `failed`: nunca um fallback para outra categoria.
  * No M5, `POST /v1/trips` recebe o `quoteId` + `signature` da cotação nova e esta ponte some.
  */
-import type { Place, TripId, TripStatus } from '@vuumbora/domain';
+import type { GeoPoint, Place, TripId, TripStatus } from '@vuumbora/domain';
 import type { ApiError } from '@vuumbora/api-client';
 import type { TripFailureReason } from '@vuumbora/api-client/trip';
 import type { MockPassengerRideControl } from '@vuumbora/api-client/passenger';
@@ -77,6 +77,8 @@ export interface RideSimulationCallbacks {
   readonly onPickupCode: (code: string | undefined) => void;
   /** SÓ o caminho mock chama isto — o `http` não tem posição/progresso fabricado (ver `InProgressPanel`). */
   readonly onTripProgress: (percent: number, etaMinutes: number) => void;
+  /** SÓ o caminho `http`: posição real do motorista. */
+  readonly onDriverLocation: (point: GeoPoint) => void;
   /** Corrida chegou a `completed` — quem chama monta o recibo (a store já sabe a tarifa pedida). */
   readonly onCompleted: () => void;
 }
@@ -201,7 +203,7 @@ function subscribeStatus(tripId: TripId, myGeneration: number, callbacks: Pick<R
  */
 function subscribeStatusFull(
   tripId: TripId,
-  callbacks: Pick<RideSimulationCallbacks, 'onStatus' | 'onFailed' | 'onDriverAssigned' | 'onPickupCode' | 'onCompleted'>,
+  callbacks: Pick<RideSimulationCallbacks, 'onStatus' | 'onFailed' | 'onDriverAssigned' | 'onPickupCode' | 'onCompleted' | 'onDriverLocation'>,
 ): () => void {
   return followTrip(passengerRide.port, tripId, {
     onStatus: callbacks.onStatus,
@@ -209,6 +211,7 @@ function subscribeStatusFull(
     onPickupCode: callbacks.onPickupCode,
     onFailed: callbacks.onFailed,
     onCompleted: callbacks.onCompleted,
+    onLocation: callbacks.onDriverLocation,
     ignore: (status) => cancelling && status === 'cancelled',
   });
 }
@@ -226,7 +229,7 @@ function subscribeStatusFull(
  */
 export function resumeRideSubscription(
   tripId: TripId,
-  callbacks: Pick<RideSimulationCallbacks, 'onStatus' | 'onFailed' | 'onDriverAssigned' | 'onPickupCode' | 'onCompleted'>,
+  callbacks: Pick<RideSimulationCallbacks, 'onStatus' | 'onFailed' | 'onDriverAssigned' | 'onPickupCode' | 'onCompleted' | 'onDriverLocation'>,
 ): void {
   stopRideSimulation();
   activeTripId = tripId;
