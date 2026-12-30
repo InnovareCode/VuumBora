@@ -10,6 +10,7 @@ import { SearchingPanel } from '../../src/components/ride/SearchingPanel';
 import { AssignedDriverPanel, type AssignedDriverSubphase } from '../../src/components/ride/AssignedDriverPanel';
 import { InProgressPanel } from '../../src/components/ride/InProgressPanel';
 import { useDevRidePhaseOverride, isDevRidePhaseParam } from '../../src/dev/useDevRidePhaseOverride';
+import { useNearbyDrivers } from '../../src/geo/useNearbyDrivers';
 import { passengerRide } from '../../src/ride/passengerRideClient';
 import { describeRequestProblem } from '../../src/ride/requestProblems';
 import { useRideConnectionWarning } from '../../src/ride/useRideConnectionWarning';
@@ -74,7 +75,7 @@ export default function RideScreen() {
   const pickupCode = useRideRequestStore((state) => state.pickupCode);
   const pickupEtaMinutes = useRideRequestStore((state) => state.pickupEtaMinutes);
   const pickupDistanceM = useRideRequestStore((state) => state.pickupDistanceM);
-  const pickupLine = useRideRequestStore((state) => state.pickupLine);
+  const liveLine = useRideRequestStore((state) => state.routeLine);
   const tripEtaMinutes = useRideRequestStore((state) => state.tripEtaMinutes);
   const tripProgressPercent = useRideRequestStore((state) => state.tripProgressPercent);
   const driverPoint = useRideRequestStore((state) => state.driverPoint);
@@ -96,8 +97,8 @@ export default function RideScreen() {
   // M5/C9: a busca, o motorista atribuído e o progresso só são DE DEMONSTRAÇÃO em modo mock — em
   // `http` a corrida é real e os selos `MockBadge` correspondentes somem.
   const simulated = passengerRide.mode === 'mock';
-  // Rota que a cotação já trouxe (só em memória); some se o app foi reaberto no meio da corrida.
-  const routeLine = useMemo(() => (quoteRoute ? decodePolyline(quoteRoute.polyline) : undefined), [quoteRoute]);
+  // Rota que a cotação já trouxe (só em memória): vale na viagem até a primeira posição do motorista.
+  const quoteLine = useMemo(() => (quoteRoute ? decodePolyline(quoteRoute.polyline) : undefined), [quoteRoute]);
   // "Sem conexão" por queda do CANAL de tempo real (servidor reiniciou, sessão substituída) — diferente de
   // `online` (conectividade do aparelho). Nunca dispara em modo mock (sem canal de verdade).
   const connectionWarning = useRideConnectionWarning();
@@ -118,6 +119,7 @@ export default function RideScreen() {
 
   const searching = phase === 'searching_driver' || phase === 'requested';
   const elapsedSearchSeconds = useElapsedSeconds(searching);
+  const nearby = useNearbyDrivers(originPoint, searching);
   const arrived = phase === 'driver_arrived';
   const waitingSeconds = useElapsedSeconds(arrived);
   useScreenAwake(searching || arrived || phase === 'driver_assigned' || phase === 'driver_en_route' || phase === 'in_progress');
@@ -245,7 +247,7 @@ export default function RideScreen() {
           mapAccessibilityLabel={`Mapa da rota de ${origin?.address ?? 'sua localização atual'} até ${destination?.address ?? 'o destino'}`}
           mapBackground={
             <RideRouteMap
-              points={buildPoints(originPoint, destinationPoint)}
+              points={[...nearby, ...buildPoints(originPoint, destinationPoint)]}
               accessibilityLabel={`Mapa da rota de ${origin?.address ?? 'sua localização atual'} até ${destination?.address ?? 'o destino'}`}
               attributionOffsetBottom={panelHeight + 8}
               fitPadding={fitPadding}
@@ -327,7 +329,7 @@ export default function RideScreen() {
                 // Real: segue o motorista sem mover o enquadramento, que é o da viagem inteira.
                 ...(!simulated && driverPoint ? [vehiclePoint(driverPoint, false)] : []),
               ]}
-              routeLine={routeLine}
+              routeLine={liveLine ?? quoteLine}
               accessibilityLabel={`Rota até ${destination?.address ?? 'o destino'}${simulated ? ' (posição do veículo simulada)' : ''}`}
               attributionOffsetBottom={panelHeight + 8}
               fitPadding={fitPadding}
@@ -379,7 +381,7 @@ export default function RideScreen() {
               ...(!simulated && driverPoint && subphase !== 'driver_arrived' ? [vehiclePoint(driverPoint, true)] : []),
             ]}
             // O caminho por onde o motorista vem; some na chegada.
-            routeLine={subphase === 'driver_arrived' ? undefined : pickupLine}
+            routeLine={subphase === 'driver_arrived' ? undefined : liveLine}
             accessibilityLabel={
               subphase === 'driver_arrived'
                 ? `Mapa: motorista no local de embarque${simulated ? ' (posição simulada)' : ''}`

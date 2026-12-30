@@ -32,6 +32,7 @@ import { useDevGeoParams } from '../../src/dev/devGeo';
 import { useDevRideSeed } from '../../src/dev/useDevRideSeed';
 import { decodePolyline } from '@vuumbora/domain';
 import { describeRouteForReader, formatDistanceM, formatDurationS, placePoint } from '../../src/geo/geoFormat';
+import { useNearbyDrivers } from '../../src/geo/useNearbyDrivers';
 import { describeGeoProblem } from '../../src/geo/geoProblems';
 import { goBackOr } from '../../src/navigation/goBack';
 import { useSession } from '../../src/session/SessionProvider';
@@ -152,7 +153,8 @@ export default function CategoryScreen() {
 
   const originPoint = origin ? placePoint(origin) : undefined;
   const destinationPoint = destination ? placePoint(destination) : undefined;
-  const pins: RideRoutePoint[] = [];
+  const nearby = useNearbyDrivers(origin?.point);
+  const pins: RideRoutePoint[] = [...nearby];
   if (originPoint) pins.push({ id: 'origin', coordinate: { latitude: originPoint.lat, longitude: originPoint.lng }, color: tokens.color.map.pickup, kind: 'passenger' });
   if (destinationPoint) {
     pins.push({ id: 'destination', coordinate: { latitude: destinationPoint.lat, longitude: destinationPoint.lng }, color: tokens.color.map.destination, kind: 'destination' });

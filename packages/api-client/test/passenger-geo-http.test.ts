@@ -69,6 +69,15 @@ describe('createPassengerGeoHttpAdapter', () => {
     assert.deepEqual(!result.ok && result.error, { kind: 'rate_limited', code: 'rate_limited', retryAfterSeconds: 17 });
   });
 
+  test('nearbyDrivers(): coordenada com 6 casas; carro sem posição válida recusa a resposta', async () => {
+    const { impl, calls } = fakeFetch(() => ok({ drivers: [{ lat: -5.802, lng: -35.199, id: 'x' }] }));
+    const result = await createPassengerGeoHttpAdapter(options(impl)).geoPort.nearbyDrivers({ lat: -5.812345678, lng: -35.2 });
+    assert.deepEqual(result.ok && result.data, { drivers: [{ lat: -5.802, lng: -35.199 }] });
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/geo/nearby-drivers?lat=-5.812346&lng=-35.2');
+    const bad = await createPassengerGeoHttpAdapter(options(fakeFetch(() => ok({ drivers: [{ lat: 200, lng: 0 }] })).impl)).geoPort.nearbyDrivers({ lat: 0, lng: 0 });
+    assert.equal(bad.ok, false);
+  });
+
   test('fio da busca e do pino: querystring codificada, kind=any numa chamada só, near "lat,lng", Bearer e X-App-Version', async () => {
     const { impl, calls } = fakeFetch((seen) =>
       seen.url.includes('/reverse') ? ok({ label: 'Rua X', lat: -5.8, lng: -35.2, inServiceArea: true }) : ok({ results: [] }),

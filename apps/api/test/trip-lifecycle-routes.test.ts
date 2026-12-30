@@ -233,7 +233,7 @@ describe('N17: corrida sem cobrança só em homologação', () => {
   });
 });
 
-describe('GET /v1/trips/:id/pickup-route: o caminho do motorista até o embarque', () => {
+describe('GET /v1/trips/:id/route: o caminho que falta ao motorista', () => {
   const ROUTE = { distanceM: 1234.6, durationS: 321.4, polyline: '_p~iF~ps|U_ulLnnqC' };
   const asked: { origin: unknown; destination: unknown }[] = [];
   let failure: GeoProviderError | null = null;
@@ -256,11 +256,11 @@ describe('GET /v1/trips/:id/pickup-route: o caminho do motorista até o embarque
   const addPoint = (tripId: string, driverId: string, lat: number) =>
     owner.query(`INSERT INTO trip_location_points (trip_id, driver_id, lat, lng, at) VALUES ($1, $2, $3, -35.2, now())`, [tripId, driverId, lat]);
 
-  test('só o dono da corrida, só a caminho, com a última posição; falha do Mapbox não vira 500 e nada vai para o log', async () => {
+  test('só o dono da corrida, a caminho e na viagem, com a última posição; falha do Mapbox não vira 500 e nada vai para o log', async () => {
     const { app, logs } = await build(true, { config: testGeoConfig(), provider });
     opened.push(app);
     const { passenger, driver, vehicleId, tripId } = await tripWith(app);
-    const url = `/v1/trips/${tripId}/pickup-route`;
+    const url = `/v1/trips/${tripId}/route`;
     const get = (bearer?: string) => call(app, 'GET', url, bearer ? { bearer } : {});
 
     const searching = await get(passenger.accessToken);
@@ -290,6 +290,13 @@ describe('GET /v1/trips/:id/pickup-route: o caminho do motorista até o embarque
 
     await advanceTo(tripId, ['driver_arrived']);
     assert.equal((await get(passenger.accessToken)).body.data, null, 'chegou: não há mais caminho');
+
+    await advanceTo(tripId, ['in_progress']);
+    const before = asked.length;
+    assert.equal((await get(passenger.accessToken)).status, 200);
+    const { rows } = await owner.query<{ lat: number; lng: number }>('SELECT destination_lat AS lat, destination_lng AS lng FROM trips WHERE id = $1', [tripId]);
+    assert.deepEqual(asked.slice(before), [{ origin: { lat: -5.8301234, lng: -35.2 }, destination: rows[0] }], 'na viagem o caminho é até o destino');
+    assert.notDeepEqual(rows[0], ORIGIN);
     assert.ok(!logs().includes('5.8301234') && !logs().includes(ROUTE.polyline), 'posição e rota fora do log');
   });
 
@@ -298,7 +305,7 @@ describe('GET /v1/trips/:id/pickup-route: o caminho do motorista até o embarque
     opened.push(app);
     const { passenger, tripId } = await tripWith(app);
     const statuses: number[] = [];
-    for (let i = 0; i < 7; i += 1) statuses.push((await call(app, 'GET', `/v1/trips/${tripId}/pickup-route`, { bearer: passenger.accessToken })).status);
+    for (let i = 0; i < 7; i += 1) statuses.push((await call(app, 'GET', `/v1/trips/${tripId}/route`, { bearer: passenger.accessToken })).status);
     assert.deepEqual(statuses, [200, 200, 200, 200, 200, 200, 429]);
   });
 
@@ -311,7 +318,7 @@ describe('GET /v1/trips/:id/pickup-route: o caminho do motorista até o embarque
     await addPoint(tripId, driver.account.id, -5.83);
     const before = asked.length;
     const statuses: number[] = [];
-    for (let i = 0; i < 3; i += 1) statuses.push((await call(app, 'GET', `/v1/trips/${tripId}/pickup-route`, { bearer: passenger.accessToken })).status);
+    for (let i = 0; i < 3; i += 1) statuses.push((await call(app, 'GET', `/v1/trips/${tripId}/route`, { bearer: passenger.accessToken })).status);
     assert.deepEqual(statuses, [200, 200, 503]);
     assert.equal(asked.length - before, 2);
   });

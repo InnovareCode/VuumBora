@@ -12,6 +12,7 @@ import { LocationPermissionCard } from '../../src/components/home/LocationPermis
 import { QuickAccessGrid, type QuickAccessItem } from '../../src/components/home/QuickAccessGrid';
 import { RideRouteMap, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { SAVED_PLACES } from '../../src/data/savedPlaces';
+import { useNearbyDrivers } from '../../src/geo/useNearbyDrivers';
 import { useDevGeoParams } from '../../src/dev/devGeo';
 import { seedResumableTrip } from '../../src/dev/useDevResumeSeed';
 import { useAccountSummary } from '../../src/identity/useAccountSummary';
@@ -131,6 +132,11 @@ export default function PassengerHomeScreen() {
     return [{ id: 'me', coordinate: { latitude: position.lat, longitude: position.lng }, color: tokens.color.map.pickup, kind: 'passenger' }];
   }, [located, position]);
 
+  const here = useMemo(() => (located && position ? { latitude: position.lat, longitude: position.lng } : undefined), [located, position]);
+  const nearby = useNearbyDrivers(here, inServiceArea !== false);
+  // Os carros primeiro: o avatar da pessoa fica por cima.
+  const mapPoints = useMemo(() => (pins.length > 0 ? [...nearby, ...pins] : pins), [nearby, pins]);
+
   // O ponto da pessoa no centro do mapa VISÍVEL (entre os atalhos e o painel), não da tela: em 568 de altura o painel o cobria.
   const fitPadding = useMemo(
     () => ({ top: topHeight + theme.spacing['4'], bottom: panelHeight + theme.spacing['2'], left: 0, right: 0 }),
@@ -138,7 +144,7 @@ export default function PassengerHomeScreen() {
   );
 
   const mapDescription = located
-    ? `Mapa. Você está em ${placeLabel ?? 'um ponto sem nome'}${inServiceArea === false ? ', fora da área atendida' : ''}.`
+    ? `Mapa. Você está em ${placeLabel ?? 'um ponto sem nome'}${inServiceArea === false ? ', fora da área atendida' : ''}.${nearby.length > 0 ? ' Há motoristas por perto.' : ''}`
     : 'Mapa de Natal.';
 
   // Linha de apoio do painel (ficha §2/§"Início"): o embarque, quando dá para saber — nunca um
@@ -156,7 +162,7 @@ export default function PassengerHomeScreen() {
     <AppShell padded={false} testID="home-screen">
       <MapFrame
         mapAccessibilityLabel={mapDescription}
-        mapBackground={pins.length > 0 ? <RideRouteMap points={pins} accessibilityLabel={mapDescription} testID="home-map-view" attributionOffsetBottom={panelHeight + 8} fitPadding={fitPadding} /> : null}
+        mapBackground={pins.length > 0 ? <RideRouteMap points={mapPoints} accessibilityLabel={mapDescription} testID="home-map-view" attributionOffsetBottom={panelHeight + 8} fitPadding={fitPadding} /> : null}
         onPanelHeightChange={setPanelHeight}
         onTopHeightChange={setTopHeight}
         mapFloatingControls={

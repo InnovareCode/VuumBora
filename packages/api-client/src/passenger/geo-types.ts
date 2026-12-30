@@ -78,6 +78,11 @@ export interface GeoPort {
   search(input: GeoSearchInput): Promise<Result<{ readonly results: readonly GeoSearchResult[] }>>;
   /** `400 invalid_body` (coordenada fora do intervalo) · `429 rate_limited` · `503 geo_unavailable`. Fora da área NÃO é erro: `inServiceArea: false`. */
   reverse(point: LatLng): Promise<Result<ReverseGeocodeResult>>;
+  /**
+   * `GET /v1/geo/nearby-drivers?lat&lng` — carros livres por perto, só para desenhar no mapa. A posição é APROXIMADA (~330 m)
+   * e cada resposta é independente: não há como seguir um motorista. `429 rate_limited` · `503 unavailable`.
+   */
+  nearbyDrivers(point: LatLng): Promise<Result<{ readonly drivers: readonly LatLng[] }>>;
   /** A área vigente (polígono GeoJSON `[lng, lat]` + `bbox`). Regra do ponto: `isPointInServiceArea`, `@vuumbora/domain`. */
   serviceArea(): Promise<Result<ServiceArea>>;
   categories(): Promise<Result<readonly RideCategory[]>>;

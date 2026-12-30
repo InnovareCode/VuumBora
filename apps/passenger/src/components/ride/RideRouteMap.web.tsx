@@ -138,8 +138,8 @@ function applyRouteState(
       // o mapa "fica vazio" por um instante.
       ...(maxZoomLevel !== undefined ? { maxZoom: maxZoomLevel } : {}),
     });
-  } else if (points.length === 1) {
-    map.jumpTo({ center: [points[0]!.coordinate.longitude, points[0]!.coordinate.latitude], zoom: SINGLE_POINT_ZOOM, ...(fitPadding ? { padding: { ...padding } } : {}) });
+  } else if (allCoords.length === 1) {
+    map.jumpTo({ center: [allCoords[0]!.longitude, allCoords[0]!.latitude], zoom: SINGLE_POINT_ZOOM, ...(fitPadding ? { padding: { ...padding } } : {}) });
   }
 }
 

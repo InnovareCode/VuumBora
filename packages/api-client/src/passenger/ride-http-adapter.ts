@@ -229,8 +229,8 @@ export function createPassengerRideHttpAdapter(options: PassengerRideHttpOptions
     receipt: (tripId: TripId) =>
       request<PassengerTripHistoryEntry>({ method: 'GET', path: `/v1/trips/${encodeURIComponent(tripId)}/receipt`, fields: FIELDS, parse: parseHistoryEntry }),
 
-    pickupRoute: (tripId: TripId) =>
-      request<QuoteRoute | null>({ method: 'GET', path: `/v1/trips/${encodeURIComponent(tripId)}/pickup-route`, fields: FIELDS, parse: parseRoute, nullable: true }),
+    liveRoute: (tripId: TripId) =>
+      request<QuoteRoute | null>({ method: 'GET', path: `/v1/trips/${encodeURIComponent(tripId)}/route`, fields: FIELDS, parse: parseRoute, nullable: true }),
 
     history(input: PassengerTripHistoryInput) {
       const params = new URLSearchParams();

@@ -113,6 +113,8 @@ export const MOCK_GEO_PLACES: readonly MockGeoPlace[] = [
 ];
 
 const MAX_RESULTS = 8;
+/** Carros de demonstração em volta do ponto pedido (graus). */
+const NEARBY_OFFSETS = [[0.006, -0.003], [-0.003, 0.006], [0.003, 0.009], [-0.006, -0.006]] as const;
 const MIN_QUERY_LENGTH = 2;
 const MAX_QUERY_LENGTH = 100;
 /** Limites do servidor (`apps/api/src/domain/quote-input.ts`): mesmo corpo, mesmo 400 no mock e na API. */
@@ -255,6 +257,13 @@ export function createMockPassengerGeo(options: MockPassengerGeoOptions = {}): M
     });
   }
 
+  async function nearbyDrivers(point: LatLng): Promise<Result<{ readonly drivers: readonly LatLng[] }>> {
+    const forced = await begin();
+    if (forced) return forced;
+    if (!isLatLng(point)) return fail('invalid_body');
+    return succeed({ drivers: NEARBY_OFFSETS.map(([dLat, dLng]) => ({ lat: point.lat + dLat, lng: point.lng + dLng })) });
+  }
+
   async function serviceArea(): Promise<Result<ServiceArea>> {
     const forced = await begin();
     if (forced) return forced;
@@ -332,7 +341,7 @@ export function createMockPassengerGeo(options: MockPassengerGeoOptions = {}): M
   }
 
   return {
-    geoPort: { search, reverse, serviceArea, categories: categoriesRoute },
+    geoPort: { search, reverse, nearbyDrivers, serviceArea, categories: categoriesRoute },
     quotePort: { createQuotes, getQuote },
     control: {
       failNext(code) {

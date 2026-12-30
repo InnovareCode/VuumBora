@@ -517,7 +517,7 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
   }
 
   /** O mock não tem posição de motorista: nunca há caminho a mostrar. */
-  async function pickupRoute(tripId: TripId): Promise<Result<QuoteRoute | null>> {
+  async function liveRoute(tripId: TripId): Promise<Result<QuoteRoute | null>> {
     return store.get(tripId) ? succeed(null) : failWith(notFound());
   }
 
@@ -642,7 +642,7 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
   const { connection: realtimeConnection } = createMockRealtimeConnection({ clock, store, accountType: 'passenger' });
 
   return {
-    port: { quote, request, status, current, cancel, subscribe, history, rate, share, receipt, pickupRoute },
+    port: { quote, request, status, current, cancel, subscribe, history, rate, share, receipt, liveRoute },
     favoritePort,
     safetyPort,
     publicSharePort,

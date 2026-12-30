@@ -91,8 +91,8 @@ after(async () => {
 });
 
 describe('portões', () => {
-  test('sem sessão: 401 nas quatro rotas', async () => {
-    for (const url of [search({ q: 'midway' }), '/v1/geo/reverse?lat=-5.8&lng=-35.2', '/v1/service-area', '/v1/categories']) {
+  test('sem sessão: 401 em todas as rotas', async () => {
+    for (const url of [search({ q: 'midway' }), '/v1/geo/reverse?lat=-5.8&lng=-35.2', '/v1/geo/nearby-drivers?lat=-5.8&lng=-35.2', '/v1/service-area', '/v1/categories']) {
       assertRefused(await get(main.app, url), 'unauthorized');
     }
   });
@@ -109,8 +109,22 @@ describe('portões', () => {
       '/v1/geo/reverse?lat=-5.8',
       '/v1/geo/reverse?lat=-5.8&lng=-181',
       '/v1/geo/reverse?lat=1e2&lng=0',
+      '/v1/geo/nearby-drivers?lat=-5.8',
     ];
     for (const url of cases) assertRefused(await get(main.app, url, passenger), 'invalid_body');
+  });
+
+  test('carros próximos: só passageiro, resposta vazia sem motorista por perto, sétima no minuto recebe 429', async () => {
+    const t = await startGeoApp({});
+    const url = '/v1/geo/nearby-drivers?lat=-5.301&lng=-35.901';
+    assert.equal((await get(t.app, url, await sessionOn(t.app, 'driver'))).status, 403);
+    const token = await sessionOn(t.app);
+    const first = await get(t.app, url, token);
+    assert.equal(first.status, 200, first.raw);
+    assert.deepEqual(JSON.parse(first.raw).data, { drivers: [] });
+    assert.equal(first.headers['cache-control'], 'no-store');
+    for (let i = 0; i < 5; i += 1) assert.equal((await get(t.app, url, token)).status, 200);
+    assertRefused(await get(t.app, url, token), 'rate_limited');
   });
 
   test('conta de motorista também busca (o app do motorista mostra mapa)', async () => {

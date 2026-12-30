@@ -92,6 +92,16 @@ function parseReverse(data: unknown): ReverseGeocodeResult | null {
   return { label, lat, lng: lng as number, inServiceArea, ...neighborhoodOf(data) };
 }
 
+function parseNearbyDrivers(data: unknown): { readonly drivers: readonly LatLng[] } | null {
+  if (!isRecord(data) || !Array.isArray(data['drivers'])) return null;
+  const drivers: LatLng[] = [];
+  for (const raw of data['drivers']) {
+    if (!isRecord(raw) || !isCoordinate(raw['lat'], raw['lng'])) return null;
+    drivers.push({ lat: raw['lat'] as number, lng: raw['lng'] as number });
+  }
+  return { drivers };
+}
+
 function parseServiceArea(data: unknown): ServiceArea | null {
   if (!isRecord(data) || !isText(data['areaId']) || !isText(data['name']) || !isRecord(data['polygon']) || !Array.isArray(data['bbox']) || !isRecord(data['center'])) return null;
   const bbox = data['bbox'] as unknown[];
@@ -170,6 +180,10 @@ export function createPassengerGeoHttpAdapter(options: PassengerGeoHttpOptions):
     reverse(point: LatLng) {
       const params = new URLSearchParams({ lat: coordinateParam(point.lat), lng: coordinateParam(point.lng) });
       return request({ method: 'GET', path: `/v1/geo/reverse?${params.toString()}`, fields: FIELDS, parse: parseReverse });
+    },
+    nearbyDrivers(point: LatLng) {
+      const params = new URLSearchParams({ lat: coordinateParam(point.lat), lng: coordinateParam(point.lng) });
+      return request({ method: 'GET', path: `/v1/geo/nearby-drivers?${params.toString()}`, fields: FIELDS, parse: parseNearbyDrivers });
     },
     serviceArea: () => request({ method: 'GET', path: '/v1/service-area', fields: FIELDS, parse: parseServiceArea }),
     categories: () => request({ method: 'GET', path: '/v1/categories', fields: FIELDS, parse: parseCategories }),

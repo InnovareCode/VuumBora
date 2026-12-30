@@ -100,6 +100,7 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   // cotação e entra aqui como `account-gated`. Buscar, ver a área e saber o preço não comprometem ninguém.
   'GET /v1/geo/search': { kind: 'account-exempt', reason: 'busca de endereço: leitura, não cria compromisso' },
   'GET /v1/geo/reverse': { kind: 'account-exempt', reason: 'nome do ponto do pino: leitura, não cria compromisso' },
+  'GET /v1/geo/nearby-drivers': { kind: 'account-exempt', reason: 'carros próximos em posição aproximada: leitura, não cria compromisso' },
   'GET /v1/service-area': { kind: 'account-exempt', reason: 'área atendida: leitura de catálogo, não cria compromisso' },
   'GET /v1/categories': { kind: 'account-exempt', reason: 'categorias ligadas: leitura de catálogo, não cria compromisso' },
   'POST /v1/quotes': { kind: 'account-exempt', reason: 'cotação é preço, não pedido: o compromisso é o POST /v1/trips (M5), que consome a cotação' },
@@ -111,7 +112,7 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'POST /v1/trips': { kind: 'account-gated' },
   'GET /v1/trips/:id': { kind: 'account-exempt', reason: 'leitura da própria corrida: não cria compromisso' },
   'GET /v1/trips/:id/receipt': { kind: 'account-exempt', reason: 'leitura do comprovante da própria corrida: não cria compromisso' },
-  'GET /v1/trips/:id/pickup-route': { kind: 'account-exempt', reason: 'leitura do caminho do motorista na própria corrida: não cria compromisso' },
+  'GET /v1/trips/:id/route': { kind: 'account-exempt', reason: 'leitura do caminho do motorista na própria corrida: não cria compromisso' },
   'GET /v1/trips/current': { kind: 'account-exempt', reason: 'leitura da própria corrida: não cria compromisso' },
   'GET /v1/trips': { kind: 'account-exempt', reason: 'histórico: leitura, não cria compromisso' },
   'POST /v1/trips/:id/cancel': { kind: 'account-exempt', reason: 'cancelar é o oposto de um compromisso novo' },

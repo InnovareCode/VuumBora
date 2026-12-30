@@ -23,7 +23,7 @@ export interface RideRoutePoint {
   readonly color: string;
   /** Avatar/ícone do marcador; sem ele, um ponto da cor. */
   readonly kind?: RideMarkerKind;
-  /** `false`: aparece, mas não move o enquadramento (o carro durante a viagem, que já segue dentro da rota). */
+  /** `false`: aparece, mas não move o enquadramento (o carro durante a viagem, que já segue dentro da rota; os carros próximos). */
   readonly fit?: boolean;
 }
 

@@ -26,6 +26,7 @@ import { pool as apiPool, shutdown } from './helpers/harness.js';
 import { insertAccount } from './helpers/legal-kit.js';
 import { OWNER_DATABASE_URL } from './helpers/runtime-role-env.js';
 import { createSupplyEstimator, UNKNOWN_SUPPLY_ESTIMATE } from '../src/dispatch/estimate-supply.js';
+import { createNearbyDrivers } from '../src/dispatch/nearby-drivers.js';
 import { setAvailabilityPersisted } from '../src/dispatch/availability-service.js';
 
 const owner = new pg.Pool({ connectionString: OWNER_DATABASE_URL, max: 8 });
@@ -199,6 +200,34 @@ async function estimateWidth(origin: { lat: number; lng: number }, pool: pg.Pool
   const result = await estimator.estimate('natal', 'vuumbora', origin);
   return result.pickupEtaRangeS!;
 }
+
+describe('carros próximos no mapa: noção de oferta, nunca a posição de alguém', () => {
+  test('posição na grade (nunca a real), um carro por célula, nada além de lat/lng, e cache de 30s', async () => {
+    let clock = 0;
+    const nearby = createNearbyDrivers(apiPool, () => clock);
+    const origin = freshOrigin();
+    const at = { lat: origin.lat + 0.00123, lng: origin.lng + 0.00077 };
+    const a = await driverWithVehicle('perto-a');
+    const b = await driverWithVehicle('perto-b');
+    const far = await driverWithVehicle('perto-longe');
+    await goOnlineAt(a.driverId, at.lat, at.lng);
+    await goOnlineAt(b.driverId, at.lat, at.lng);
+    await goOnlineAt(far.driverId, origin.lat + 0.09, origin.lng);
+
+    const cars = await nearby.near('natal', origin);
+    assert.equal(cars.length, 1, 'dois na mesma célula são um carro só; a ~10 km não aparece');
+    assert.deepEqual(Object.keys(cars[0]!).sort(), ['lat', 'lng']);
+    for (const [shown, real] of [[cars[0]!.lat, at.lat], [cars[0]!.lng, at.lng]] as const) {
+      assert.ok(Math.abs(shown - real) <= 0.0016, 'perto do real');
+      assert.ok(Math.abs(shown / 0.003 - Math.round(shown / 0.003)) < 1e-6, 'mas sempre no centro da grade');
+    }
+
+    await owner.query(`UPDATE driver_online_state SET online = false WHERE driver_id = ANY($1::uuid[])`, [[a.driverId, b.driverId]]);
+    assert.equal((await nearby.near('natal', origin)).length, 1, 'dentro dos 30s vale o cache');
+    clock = 30_001;
+    assert.deepEqual(await nearby.near('natal', origin), []);
+  });
+});
 
 describe('raio da cotação (0035, pós-auditoria): o padrão é o INICIAL do despacho (3km), nunca o MÁXIMO (10km)', () => {
   test('candidato a ~5,5km (fora do supply_radius_km padrão, dentro do max_radius_km): none por padrão; aparece se o operador subir o raio', async () => {

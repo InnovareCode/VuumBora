@@ -50,6 +50,7 @@ function guarded<A extends readonly unknown[], T>(
 const geoPort: GeoPort = {
   search: guarded('search', mock.geoPort.search),
   reverse: guarded('reverse', mock.geoPort.reverse),
+  nearbyDrivers: guarded('nearbyDrivers', mock.geoPort.nearbyDrivers),
   serviceArea: guarded('serviceArea', mock.geoPort.serviceArea),
   categories: guarded('categories', mock.geoPort.categories),
 };

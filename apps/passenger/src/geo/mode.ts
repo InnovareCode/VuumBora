@@ -7,7 +7,7 @@
  */
 import type { FareQuotePort, GeoPort, GeoQuoteErrorCode, MockPassengerGeoControl } from '@vuumbora/api-client/passenger';
 
-export type GeoOperation = 'search' | 'reverse' | 'serviceArea' | 'categories' | 'createQuotes' | 'getQuote';
+export type GeoOperation = 'search' | 'reverse' | 'nearbyDrivers' | 'serviceArea' | 'categories' | 'createQuotes' | 'getQuote';
 export type DevGeoFailure = GeoQuoteErrorCode | 'network';
 export type DevEtaScenario = 'alta' | 'baixa' | 'nenhuma';
 

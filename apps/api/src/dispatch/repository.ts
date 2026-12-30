@@ -204,6 +204,8 @@ export interface FindCandidatesInput {
   readonly radiusKm: number;
   readonly excludeDriverIds: readonly string[];
   readonly limit: number;
+  /** Só o mapa de carros próximos: quem está com uma oferta na mão continua na rua. O despacho nunca liga isto. */
+  readonly includeWithPendingOffer?: boolean;
 }
 
 /**
@@ -225,7 +227,7 @@ export async function findCandidates(db: Queryable, input: FindCandidatesInput):
         AND p.lat BETWEEN $3 AND $4 AND p.lng BETWEEN $5 AND $6
         AND d.status = 'approved'
         AND EXISTS (SELECT 1 FROM vehicles v WHERE v.driver_id = d.account_id AND v.status = 'active')
-        AND NOT EXISTS (SELECT 1 FROM trip_offers o WHERE o.driver_id = d.account_id AND o.status = 'pending')
+        AND ($12::boolean OR NOT EXISTS (SELECT 1 FROM trip_offers o WHERE o.driver_id = d.account_id AND o.status = 'pending'))
         AND NOT EXISTS (
               SELECT 1 FROM trips t2
                WHERE t2.driver_id = d.account_id AND t2.status IN ('driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress'))
@@ -243,6 +245,7 @@ export async function findCandidates(db: Queryable, input: FindCandidatesInput):
       requiresEligibility,
       input.categorySlug,
       input.limit,
+      input.includeWithPendingOffer ?? false,
     ],
   );
   return result.rows.map((row) => ({ driverId: row.driver_id, lat: row.lat, lng: row.lng, onlineSince: row.online_since }));

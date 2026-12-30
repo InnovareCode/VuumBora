@@ -4,21 +4,25 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { theme, tokens } from '@vuumbora/ui';
 import vehicleSource from '../../../assets/map/vehicle.png';
 
-export type RideMarkerKind = 'passenger' | 'destination' | 'driver';
+export type RideMarkerKind = 'passenger' | 'destination' | 'driver' | 'nearby';
 
 const SIZE = 40;
 /** Maior que os outros: é o que a pessoa acompanha. Tamanho nativo do recorte (`tools/brand-assets/map-vehicle.py`). */
 const VEHICLE = { width: 76, height: 66 };
+/** Carros livres por perto: a mesma marca, menor, para não disputar com o passageiro nem com o motorista da corrida. */
+const NEARBY = { width: 46, height: 40 };
 const INNER = SIZE - 4;
 
 /** Ponta do alfinete dentro do recorte: é ela que marca a posição, não o meio da imagem. */
 const VEHICLE_ANCHOR = { x: 0.61, y: 0.9 };
-const FLAG = { width: 44, height: 48 };
+/** Menor que o avatar e que o carro (dono, 30/12/2026: com 44 ficou grande demais). Desenhada numa grade de 44×48. */
+const FLAG = { width: 26, height: 28 };
 
 export const MARKER_ANCHOR: Record<RideMarkerKind, { readonly x: number; readonly y: number }> = {
   passenger: { x: 0.5, y: 0.5 },
-  destination: { x: 6 / FLAG.width, y: 45 / FLAG.height },
+  destination: { x: 6 / 44, y: 45 / 48 },
   driver: VEHICLE_ANCHOR,
+  nearby: VEHICLE_ANCHOR,
 };
 
 /**
@@ -27,7 +31,7 @@ export const MARKER_ANCHOR: Record<RideMarkerKind, { readonly x: number; readonl
  * leitor de tela: a fase, os endereços e a previsão estão no painel. Quem ancora no mapa é o `RideRouteMap`.
  */
 export const RideMapMarker = memo(function RideMapMarker({ kind }: { readonly kind: RideMarkerKind }) {
-  if (kind === 'driver') return <Image source={vehicleSource} style={VEHICLE} accessible={false} importantForAccessibility="no" />;
+  if (kind === 'driver' || kind === 'nearby') return <Image source={vehicleSource} style={kind === 'driver' ? VEHICLE : NEARBY} accessible={false} importantForAccessibility="no" />;
   if (kind === 'destination') return <FinishFlag />;
   const ink = theme.role.screen;
   return (

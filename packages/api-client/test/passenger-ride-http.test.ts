@@ -75,15 +75,15 @@ describe('createPassengerRideHttpAdapter: fio (método, caminho, Idempotency-Key
     assert.deepEqual(calls[0]!.body, { quoteId: 'q1', paymentMethodId: 'test', preferFavorite: true });
   });
 
-  test('pickupRoute(): GET do caminho; null do servidor é resposta válida; forma errada é recusada', async () => {
+  test('liveRoute(): GET do caminho; null do servidor é resposta válida; forma errada é recusada', async () => {
     const route = { distanceM: 1200, durationS: 240, polyline: 'abc' };
     const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: route } }));
-    const result = await createPassengerRideHttpAdapter(options(impl)).pickupRoute('trip-1' as TripId);
+    const result = await createPassengerRideHttpAdapter(options(impl)).liveRoute('trip-1' as TripId);
     assert.deepEqual(result.ok && result.data, route);
-    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/trips/trip-1/pickup-route');
-    const none = await createPassengerRideHttpAdapter(options(fakeFetch(() => ({ status: 200, body: { ok: true, data: null } })).impl)).pickupRoute('trip-1' as TripId);
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/trips/trip-1/route');
+    const none = await createPassengerRideHttpAdapter(options(fakeFetch(() => ({ status: 200, body: { ok: true, data: null } })).impl)).liveRoute('trip-1' as TripId);
     assert.ok(none.ok && none.data === null);
-    const bad = await createPassengerRideHttpAdapter(options(fakeFetch(() => ({ status: 200, body: { ok: true, data: { distanceM: 1 } } })).impl)).pickupRoute('trip-1' as TripId);
+    const bad = await createPassengerRideHttpAdapter(options(fakeFetch(() => ({ status: 200, body: { ok: true, data: { distanceM: 1 } } })).impl)).liveRoute('trip-1' as TripId);
     assert.equal(bad.ok, false);
   });
 

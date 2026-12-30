@@ -206,11 +206,11 @@ export interface PassengerRidePort extends TripRealtimePort, TripSharePort {
    */
   history(input: PassengerTripHistoryInput): Promise<Result<TripHistoryPage<PassengerTripHistoryEntry>>>;
   /**
-   * `GET /v1/trips/:id/pickup-route` — caminho do motorista até o embarque, calculado na hora. `null`: nada a mostrar agora
+   * `GET /v1/trips/:id/route` — caminho que o motorista ainda tem (até o embarque; na viagem, até o destino), calculado na hora. `null`: nada a mostrar agora
    * (fora de `driver_assigned`/`driver_en_route`, ou motorista ainda sem posição). Só peça de novo quando ele sair do
    * caminho: gasta a cota de rotas da cotação. `503 route_unavailable`: siga com a estimativa em linha reta.
    */
-  pickupRoute(tripId: TripId): Promise<Result<QuoteRoute | null>>;
+  liveRoute(tripId: TripId): Promise<Result<QuoteRoute | null>>;
   /**
    * `GET /v1/trips/:id/receipt` — comprovante de UMA corrida já terminada, no MESMO formato de um
    * item de `history()` (`PassengerTripHistoryEntry`). Rota SEPARADA de `status()` de propósito:

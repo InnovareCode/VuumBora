@@ -1,9 +1,9 @@
 /**
  * Previsões da corrida real (modo `http`), calculadas no aparelho a partir da posição do motorista (`trip.location`). Puro,
  * testado em `test/tripEta.test.mjs`. Nenhuma chamada ao Mapbox: a rota da viagem é a da
- * cotação, e a do embarque vem do servidor (`pickupRoute`).
+ * cotação, e a do embarque (e a da viagem com o app reaberto) vem do servidor (`liveRoute`).
  *
- * Sem a rota (app reaberto no meio da corrida), vale a mesma estimativa do despacho (`apps/api/src/dispatch/matrix.ts`):
+ * Enquanto não há rota, vale a mesma estimativa do despacho (`apps/api/src/dispatch/matrix.ts`):
  * linha reta × 1,4 a 25 km/h.
  */
 import type { GeoPoint } from '@vuumbora/domain';
@@ -13,8 +13,8 @@ const SPEED_MPS = 25_000 / 3600;
 const EARTH_RADIUS_M = 6_371_000;
 /** Mais longe que isto da rota cotada, o motorista tomou outro caminho: a fração da rota não diz mais nada. */
 const OFF_ROUTE_M = 1500;
-/** Até o embarque a folga é curta (erro do GPS + largura da via): passou disso, o app pede o caminho novo. */
-const OFF_PICKUP_ROUTE_M = 120;
+/** Folga curta (erro do GPS + largura da via): passou disso, o app pede o caminho novo. */
+const OFF_ROUTE_REFRESH_M = 120;
 
 export interface KnownRoute {
   readonly points: readonly GeoPoint[];
@@ -80,19 +80,27 @@ export interface PickupEstimate {
 export function pickupEstimate(driver: GeoPoint, pickup: GeoPoint, route?: KnownRoute): PickupEstimate {
   if (route && route.points.length > 1) {
     const { offM, remainingM, totalM, ahead } = routeProgress(driver, route.points);
-    if (offM <= OFF_PICKUP_ROUTE_M && totalM > 0) {
+    if (offM <= OFF_ROUTE_REFRESH_M && totalM > 0) {
       return { minutes: toMinutes((route.durationS * remainingM) / totalM), distanceM: remainingM, line: [driver, ...ahead], needsRoute: false };
     }
   }
   return { minutes: toMinutes(straightLineSeconds(driver, pickup)), distanceM: distanceM(driver, pickup) * DETOUR_FACTOR, needsRoute: true };
 }
 
-/** Minutos até o destino: a parte que falta da rota cotada, ou a linha reta quando a rota não serve. */
-export function destinationMinutes(driver: GeoPoint, destination: GeoPoint, route?: KnownRoute): number {
-  const fallback = straightLineSeconds(driver, destination);
-  if (!route || route.points.length < 2) return toMinutes(fallback);
+export interface TripEstimate {
+  readonly minutes: number;
+  /** A rota INTEIRA, não só o que falta: encolher o traço a cada posição mexeria no enquadramento da viagem. */
+  readonly line?: readonly GeoPoint[];
+  readonly needsRoute: boolean;
+}
 
-  const { offM, remainingM, totalM } = routeProgress(driver, route.points);
-  if (offM > OFF_ROUTE_M || totalM === 0) return toMinutes(fallback);
-  return toMinutes((route.durationS * remainingM) / totalM);
+/** Quanto falta até o destino: a parte que resta da rota, ou a linha reta quando ela não serve. */
+export function tripEstimate(driver: GeoPoint, destination: GeoPoint, route?: KnownRoute): TripEstimate {
+  if (route && route.points.length > 1) {
+    const { offM, remainingM, totalM } = routeProgress(driver, route.points);
+    if (offM <= OFF_ROUTE_M && totalM > 0) {
+      return { minutes: toMinutes((route.durationS * remainingM) / totalM), line: route.points, needsRoute: offM > OFF_ROUTE_REFRESH_M };
+    }
+  }
+  return { minutes: toMinutes(straightLineSeconds(driver, destination)), needsRoute: true };
 }

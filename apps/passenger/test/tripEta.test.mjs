@@ -1,7 +1,7 @@
 // Previsões da corrida real a partir da posição do motorista (`src/ride/tripEta.ts`).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { destinationMinutes, distanceM, pickupEstimate } from '../src/ride/tripEta.ts';
+import { distanceM, pickupEstimate, tripEstimate } from '../src/ride/tripEta.ts';
 
 const at = (latitude, longitude = -35.2) => ({ latitude, longitude });
 const ROUTE = { points: [at(-5.8), at(-5.81), at(-5.82), at(-5.83), at(-5.84)], durationS: 1200 };
@@ -35,12 +35,22 @@ test('embarque: ~55 m ao lado ainda é a rota; ~220 m é outro caminho e pede ro
 });
 
 test('destino: a parte que falta da rota cotada', () => {
-  assert.equal(destinationMinutes(ROUTE.points[0], ROUTE.points[4], ROUTE), 20);
-  assert.equal(destinationMinutes(ROUTE.points[2], ROUTE.points[4], ROUTE), 10);
-  assert.equal(destinationMinutes(ROUTE.points[4], ROUTE.points[4], ROUTE), 0);
+  assert.equal(tripEstimate(ROUTE.points[0], ROUTE.points[4], ROUTE).minutes, 20);
+  assert.equal(tripEstimate(ROUTE.points[2], ROUTE.points[4], ROUTE).minutes, 10);
+  assert.equal(tripEstimate(ROUTE.points[4], ROUTE.points[4], ROUTE).minutes, 0);
 });
 
 test('destino: sem rota, ou longe dela, cai para a linha reta', () => {
-  assert.equal(destinationMinutes(at(-5.83), at(-5.84)), 4);
-  assert.equal(destinationMinutes(at(-5.84, -35.25), at(-5.84), ROUTE), destinationMinutes(at(-5.84, -35.25), at(-5.84)));
+  assert.equal(tripEstimate(at(-5.83), at(-5.84)).minutes, 4);
+  assert.deepEqual(tripEstimate(at(-5.84, -35.25), at(-5.84), ROUTE), tripEstimate(at(-5.84, -35.25), at(-5.84)));
+});
+
+test('destino: o traço é a rota inteira; fora dela ele fica e o app pede outra', () => {
+  const on = tripEstimate(at(-5.815), at(-5.84), ROUTE);
+  assert.equal(on.line, ROUTE.points);
+  assert.equal(on.needsRoute, false);
+  const off = tripEstimate(at(-5.815, -35.202), at(-5.84), ROUTE);
+  assert.equal(off.line, ROUTE.points);
+  assert.equal(off.needsRoute, true);
+  assert.equal(tripEstimate(at(-5.815), at(-5.84)).needsRoute, true, 'app reaberto: sem rota nenhuma, pede');
 });
