@@ -95,6 +95,6 @@ export function parsePlatformFeeListResponse(raw: unknown): Parsed<PlatformFeeLi
     items.push(parsed.value);
   }
   const nextCursorRaw = body.value['nextCursor'];
-  if (nextCursorRaw !== null && typeof nextCursorRaw !== 'string') return fail(`histórico de comissão: campo "nextCursor": esperado texto ou null, veio ${typeOf(nextCursorRaw)}`);
+  if (nextCursorRaw !== undefined && nextCursorRaw !== null && typeof nextCursorRaw !== 'string') return fail(`histórico de comissão: campo "nextCursor": esperado texto ou null, veio ${typeOf(nextCursorRaw)}`);
   return ok({ items, nextCursor: nextCursorRaw ?? null });
 }

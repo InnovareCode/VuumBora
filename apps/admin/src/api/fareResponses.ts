@@ -107,7 +107,7 @@ export function parseFareTableListResponse(raw: unknown): Parsed<FareTableListRe
     items.push(parsed.value);
   }
   const nextCursorRaw = body.value['nextCursor'];
-  if (nextCursorRaw !== null && typeof nextCursorRaw !== 'string') return fail(`histórico de tarifa: campo "nextCursor": esperado texto ou null, veio ${typeOf(nextCursorRaw)}`);
+  if (nextCursorRaw !== undefined && nextCursorRaw !== null && typeof nextCursorRaw !== 'string') return fail(`histórico de tarifa: campo "nextCursor": esperado texto ou null, veio ${typeOf(nextCursorRaw)}`);
   return ok({ items, nextCursor: nextCursorRaw ?? null });
 }
 

@@ -132,4 +132,9 @@ describe('resposta malformada → contract_mismatch, falha fechada', () => {
     reply = ok({ items: [], nextCursor: null });
     assert.deepEqual(await createHttpFareAdapter(BASE).fareTables(), { ok: true, data: { items: [], nextCursor: null }, origin: 'real' });
   });
+
+  test('histórico aceita nextCursor AUSENTE (é o que a API manda na última página) como "não há mais"', async () => {
+    reply = ok({ items: [] });
+    assert.deepEqual(await createHttpFareAdapter(BASE).fareTables(), { ok: true, data: { items: [], nextCursor: null }, origin: 'real' });
+  });
 });
