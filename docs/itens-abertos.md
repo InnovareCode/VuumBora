@@ -26,7 +26,7 @@ Nada aqui espera decisão. É o que está nas mãos da equipe neste momento.
 
 > **Já resolvido nesta varredura:** o `lacunas-que-faltam.md` afirmava que a exclusão de conta não
 > existe. **Existe** (rota, serviço e telas nos dois apps) — corrigido em 03/12, porque isso iria para
-> o advogado como informação falsa. O que falta é a regra jurídica e conferir corrida em andamento (PG-23).
+> o advogado como informação falsa. O que falta é a regra jurídica.
 
 ---
 
@@ -87,7 +87,7 @@ O núcleo da corrida fechou em 03/12. Isto é o que ficou declarado como dívida
 | PG-17 | Prova por mutação da fatia C5 (despacho) — a única sem | `PROGRESSO.md:277` |
 | PG-18 | Prova da C7 (adaptadores HTTP) contra Postgres e API reais | `PROGRESSO.md:278` |
 | PG-19 | 4 achados "importantes" do Órion sobre C5+C6, abertos | `PROGRESSO.md:279` |
-| PG-23 | `deleteAccount` não confere corrida em andamento | `PROGRESSO.md:435` |
+| PG-23 | **RESOLVIDO** (conferido em 30/12): `deleteAccount` recusa com `active_trip` quando há corrida em andamento | `apps/api/src/services/identity-service.ts` |
 | JU-26 | Bloqueio de novas corridas até o aceite dos textos: previsto e **não ligado** | `lacunas-que-faltam.md:89` |
 | P5-03 a P5-07 | **Os 4 critérios de carga nunca medidos** (p95 < 2 s, queda de rede de 30 s, favorito que recusa, Motorista mulher sem vazamento) + o arnês de 1.000 pedidos em homologação | `veredito-iris-m5-carga.md` |
 | PG-20 / PG-21 | A conferir na documentação: limite real da Matrix do Mapbox (~60/min, de memória) e o corte de conexão ociosa da Cloudflare (~100 s) sobre o WebSocket | `plano-m5.md:378-380` |
@@ -95,7 +95,7 @@ O núcleo da corrida fechou em 03/12. Isto é o que ficou declarado como dívida
 | ~~**A6**~~ | **MAPA REAL nas telas dos apps** | ✅ **FECHADA em 03-04/12.** Passageiro: Home, destino, categoria e corrida. Motorista: M07 e M09 (M06 e M08 seguem sem mapa por decisão de produto). Continua condicionada pela licença do Mapbox (M5-9b) e pelo token sem restrição (PM-07) |
 | ~~**VT-01**~~ | **RESOLVIDO em 03/12/2026** (migração `0045` + `PinPicker`): `service_areas` ganhou `center_lat`/`center_lng` — o centro é DECLARADO, com CHECK que o prende dentro da caixa do polígono, e o app abre nele. Medido no navegador pelo fluxo real: o ponto nasce em −5,7945 / −35,2110 (centro de Natal, ruas do Alecrim/Centro na tela), não mais a 8,3 km em zona rural | `0045_add_service_area_center.sql`, `PinPicker.tsx` |
 | ~~**VT-02**~~ | **RESOLVIDO em 03/12/2026** (Lyra + Atlas): Home e tela de categoria com mapa real. Dois defeitos achados medindo, não lendo: (1) a Home desenhava um mapa VAZIO (oceano em [0,0]) quando a localização era negada — hoje não cria mapa sem ponto; (2) na tela de categoria nada era desenhado sobre o mapa, porque o pedido chegava com o estilo ainda não pronto e nada reagendava, e porque o `mapboxgl.Marker` estourava dentro do `addTo`. Pontos viraram CAMADA `circle` (igual ao nativo) e o enquadramento respeita a altura real dos balões | `RideRouteMap.web.tsx`, `RouteMapBanner.tsx`, `HomeMapPreview.tsx` |
-| **VT-03** | **"Dinheiro" ainda é oferecido como forma de pagamento** na tela de confirmação — contra a decisão **P3** que o dono tomou em 03/12 (sem dinheiro no lançamento) | Atlas conferiu a tela em 03/12; `decisoes-que-destravam.md:27` |
+| **VT-03** | **RESOLVIDO em 30/12:** "Dinheiro" saiu das formas de pagamento de demonstração (decisão **P3**). Com a API real ele já não aparecia: só o pagamento de teste | `apps/passenger/src/data/mockPaymentMethods.ts` |
 | **VT-04** | **APURADO em 03/12 (ver `docs/mapbox.md` §Telemetria), falta a DECISÃO do dono.** No web não existe chave para desligar o envio a `events.mapbox.com` (a opção que existiria é do GL JS v3; usamos 2.15 — tentei e não compila). No nativo existe `setTelemetryEnabled(false)`. Nenhuma fonte oficial lida proíbe desligar; os *Product Terms* (PDF de 20/10/2026) **não foram lidos**, o arquivo veio truncado. Obrigação real: em iOS/Android, sem o botão de informação do Mapbox, é preciso oferecer opt-out. **Resta:** declarar o envio na Política de Privacidade (dono + advogado) | Atlas apurou nas fontes oficiais, 03/12 |
 | ~~**VT-05**~~ | ✅ **CONFERIDA em 04/12:** a prévia só monta com `?devCenario=aprovado` e "Ficar online" — por isso ninguém tinha visto. **Nenhum defeito nela** | Lyra, 04/12 |
 | **A9** | **Contato durante a corrida** — "contato mascarado" está no MVP desde o começo e nunca teve fatia. Chat de texto pelo WebSocket que já existe (a ligação mascarada vai para a trilha paralela, é serviço pago à parte) | `paridade-uber-99.md` §4 (A9); `plano-sistema.md` §2 |
