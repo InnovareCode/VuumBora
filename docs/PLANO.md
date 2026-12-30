@@ -201,7 +201,7 @@ o que ela **não** mediu.
 | O limite do portão de rota | Prova que a rota foi alcançada por HTTP real, **não** que o estado anterior veio pela porta da frente |
 | **Motorista online no app real** | ✅ código pronto em 29/12: GPS real, envio de posição e oferta que abre sozinha, provados pela tela web com servidor real. **Falta provar em Android** (tela apagada, notificação fixa, bateria) |
 | **Corrida do motorista no servidor** | ✅ código pronto em 29/12: chegada, código de embarque, conclusão, cancelamento e retomada, provados pela tela web com servidor real. Falta Android |
-| **Bairro na oferta** | ✅ código pronto em 30/12 (migração `0058`): a cotação guarda o bairro, o pedido copia e a oferta mostra. Falta publicar: rodar a `0058` com a conta dona **antes** do Deploy da API. Ponto sem bairro no Mapbox continua "Bairro não informado" |
+| **Bairro na oferta** | ✅ publicado em produção em 30/12 (migração `0058` e API): a cotação guarda o bairro, o pedido copia e a oferta mostra. Ponto sem bairro no Mapbox continua "Bairro não informado" |
 | **Busca e preço do passageiro no servidor** | ✅ código pronto em 30/12, provado pela tela web com servidor real: busca, pino, preço e pedido usam a mesma API e o mesmo modo (`VUUMBORA_RIDE`). O pagamento oferecido é só o de teste, o único que `POST /v1/trips` aceita. Falta Android real e o Mapbox ao vivo |
 | **Lugares salvos e atalhos Casa/Trabalho** | Não existem no servidor. No app real ficam escondidos (só aparecem no simulador) |
 | **Trabalhador em produção** | O serviço que despacha as corridas (`apps/api/Dockerfile.worker`) só existe na homologação |
