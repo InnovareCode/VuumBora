@@ -168,8 +168,8 @@ export default function CategoryScreen() {
   // folga extra: medido (Playwright, 320×568) que sem essa folga o pino verde encostava no painel
   // e o azul nascia atrás do balão do topo (achado do dono, 30/12/2026).
   const fitPadding = {
-    // Abaixo da pílula do destino (16 de margem + 44 dela + folga do pino).
-    top: theme.spacing['4'] + theme.layout.touchTarget + theme.spacing['6'],
+    // Abaixo da pílula do destino (16 de margem + 44 dela + a altura da pessoa, que fica em pé sobre o ponto).
+    top: theme.spacing['4'] + theme.layout.touchTarget + theme.spacing['10'],
     bottom: panelHeight + theme.spacing['2'] + theme.spacing['10'],
     left: theme.spacing['8'],
     right: theme.spacing['8'],
