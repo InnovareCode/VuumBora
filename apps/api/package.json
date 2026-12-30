@@ -24,6 +24,7 @@
     "documents:expiry": "node scripts/document-expiry.mjs",
     "risk:sweep": "node scripts/risk-sweep.mjs",
     "quotes:purge": "node scripts/purge-fare-quotes.mjs",
+    "google-challenges:purge": "node scripts/purge-google-challenges.mjs",
     "trips:anonymize-addresses": "node scripts/anonymize-trip-addresses.mjs",
     "legal:publish": "node scripts/publish-legal.mjs",
     "create-admin": "node scripts/create-admin.mjs",

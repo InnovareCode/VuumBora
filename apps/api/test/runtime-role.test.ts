@@ -36,6 +36,10 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   account_consents: ['INSERT'],
   account_credentials: ['INSERT', 'UPDATE'],
   account_email_codes: ['INSERT', 'UPDATE'],
+  // 0059 (C1, login com Google): nasce (INSERT); só last_used_at muda, e só por COLUNA (ver teste dedicado
+  // — has_table_privilege não vê GRANT por coluna, por isso UPDATE fica de fora daqui, igual a
+  // dispatch_settings/ride_categories/risk_rules). Apagar é só delete_account_google_data() (SECURITY DEFINER).
+  account_federated_identities: ['INSERT'],
   accounts: ['INSERT', 'UPDATE'],
   admin_audit_log: ['INSERT'],
   // 0023 (F07): a API passou a escrever o token de ativação do primeiro acesso e o de 2FA obrigatório — emitir
@@ -87,6 +91,9 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   fare_rule_versions: ['INSERT', 'UPDATE'],
   // 0042 (configuração editável, F2): singleton semeado VAZIO pela migração; o boot semeia por UPDATE (nunca INSERT).
   geo_provider_settings: ['UPDATE'],
+  // 0059 (C1, login com Google): nasce (nonce/ticket); só used_at muda, e só por COLUNA (mesma razão
+  // acima). Apagar é só purge_google_challenges() (SECURITY DEFINER) ou delete_account_google_data().
+  google_auth_challenges: ['INSERT'],
   // 0027 (C1): chave de idempotência — a API grava a resposta; nunca muda depois (replay é ler a linha).
   idempotency_keys: ['INSERT'],
   // 0027 (C1): fila de trabalhos — enfileira (INSERT) e reivindica/conclui/falha (UPDATE); nunca apaga.
@@ -618,6 +625,14 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await denied(`DELETE FROM accounts`);
     await denied(`DELETE FROM account_credentials`);
     await denied(`DELETE FROM account_email_codes`);
+    // 0059 (C1, login com Google): só UPDATE(last_used_at)/UPDATE(used_at) por coluna (ver teste dedicado);
+    // apagar é só pelas funções SECURITY DEFINER, nunca DELETE/TRUNCATE direto.
+    await denied(`DELETE FROM account_federated_identities`);
+    await denied(`TRUNCATE account_federated_identities`);
+    await denied(`UPDATE account_federated_identities SET provider_subject = 'adulterado'`);
+    await denied(`DELETE FROM google_auth_challenges`);
+    await denied(`TRUNCATE google_auth_challenges`);
+    await denied(`UPDATE google_auth_challenges SET challenge_hash = repeat('0', 64)`);
     await denied(`UPDATE account_consents SET version = 'adulterada'`);
     await denied(`DELETE FROM account_consents`);
     await denied(`TRUNCATE account_consents`);
@@ -828,6 +843,20 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     ].sort(), 'subject_account_id, subject_kind, opened_at e opened_by são identidade do caso — fixos depois de criado');
     assert.deepEqual(byTable('risk_signals'), ['case_id']);
     assert.deepEqual(byTable('risk_holds'), ['released_at', 'released_by', 'release_reason'].sort());
+  });
+
+  test('0059 (C1, login com Google): privilégio POR COLUNA — só last_used_at/used_at mudam pela API', async () => {
+    const granted = await owner.query<{ table_name: string; column_name: string }>(
+      `SELECT table_name, column_name FROM information_schema.column_privileges
+        WHERE grantee = 'vuumbora_api' AND privilege_type = 'UPDATE'
+          AND table_name IN ('account_federated_identities', 'google_auth_challenges')
+        ORDER BY table_name, column_name`,
+    );
+    const byTable = (table: string) => granted.rows.filter((r) => r.table_name === table).map((r) => r.column_name).sort();
+    assert.deepEqual(byTable('account_federated_identities'), ['last_used_at'],
+      'account_id, account_type, provider, provider_subject, email_at_link e linked_at são fixos depois de criado');
+    assert.deepEqual(byTable('google_auth_challenges'), ['used_at'],
+      'purpose, account_type, challenge_hash, subject, account_id, email e expires_at são fixos depois de criado');
   });
 });
 
