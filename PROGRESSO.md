@@ -19,8 +19,20 @@ copiado para a corrida e sai na oferta. O app do passageiro já repassa o campo.
 - **Publicar nesta ordem:** `0058` com a conta dona do banco, depois o Deploy da API. O código novo sem a coluna quebra
   a cotação; o código antigo com a coluna funciona.
 
-**Achado aberto:** no app do passageiro, busca, pino e cotação ainda são do simulador (`src/geo/geoClient.ts`), embora
-o pedido já vá ao servidor. Um pedido real levaria uma cotação desconhecida e seria recusado.
+## Estado em 30/12/2026, mais tarde: o passageiro busca e cota pelo servidor
+
+**Entregue (só app do passageiro):** `src/geo` ganhou `mode.http`/`mode.mock`, trocados pelo `metro.config.js` junto com
+a corrida (`VUUMBORA_RIDE`): cotação simulada com pedido real é recusada, então os dois modos não podem divergir.
+
+- **O pedido passava "Pix" e o servidor só aceita `test`:** no modo servidor a única forma oferecida é a de teste.
+- **Dado fictício saiu do modo servidor:** lugares salvos, atalhos, nome "Juliana" e nota 4,8 do motorista.
+- **Recusa do pedido tem texto próprio** (`src/ride/requestProblems.ts`); antes dizia "nenhum motorista disponível".
+- **Cancelar espera o servidor:** se falhar, a corrida continua na tela com aviso. Antes a tela limpava em silêncio.
+- **No aceite do motorista a tela voltava ao início** (achado da Íris): a fase chegava antes do motorista. Agora
+  `src/ride/followTrip.ts` só muda a fase com o motorista lido, e tem teste.
+- **Resposta perdida** repete uma vez com a mesma chave de idempotência; pedido abandonado em voo é cancelado.
+
+**Não provado:** Android real e Mapbox ao vivo.
 
 ## Estado em 29/12/2026, fim do dia: a corrida do motorista fala com o servidor
 

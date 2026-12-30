@@ -6,7 +6,8 @@ import type { FareQuote, QuoteRoute, RideCategory } from '@vuumbora/api-client/p
 import type { TripFailureReason } from '@vuumbora/api-client/trip';
 import { toAssignedDriverInfo, type AssignedDriverInfo } from '../data/mockDriverAssignment';
 import { buildMockReceipt, type TripReceipt } from '../data/mockTripReceipt';
-import { geoPort, quotePort } from '../geo/geoClient';
+import { DEFAULT_PAYMENT_METHOD_ID } from '../data/paymentMethods';
+import { geoMode, geoPort, quotePort } from '../geo/geoClient';
 import { toQuotePoint } from '../geo/geoFormat';
 import { geoProblemKey } from '../geo/geoProblems';
 import { selectCategoryAfterQuote } from './quoteSelection';
@@ -67,6 +68,8 @@ export interface RideRequestState {
   readonly fareQuotes: readonly FareQuote[];
   readonly quoteRoute?: QuoteRoute | undefined;
   readonly quoteError?: ApiError | undefined;
+  /** Por que `POST /v1/trips` recusou (fase `failed` sem corrida criada). Ausente quando faltou motorista. */
+  readonly requestError?: ApiError | undefined;
   /** A cotação venceu (ou sumiu) e foi refeita: a tela avisa "O preço foi atualizado" até a pessoa seguir. */
   readonly priceUpdated: boolean;
   /**
@@ -118,8 +121,13 @@ export interface RideRequestState {
   setPaymentMethod(paymentMethodId: string): void;
   /** Dispara a solicitação (draft → requested → searching_driver) e liga o simulador. */
   requestRide(): void;
-  /** Cancela a corrida/busca e volta para o rascunho (mantém origem/destino/categoria/pagamento). */
-  cancelSearch(): void;
+  /**
+   * Cancela a corrida/busca e volta para o rascunho (mantém origem/destino/categoria/pagamento). `false`: o servidor não
+   * confirmou, nada muda e a corrida segue valendo.
+   */
+  cancelSearch(): Promise<boolean>;
+  /** Sai de um desfecho (`failed`/`cancelled`) para o rascunho, sem falar com o servidor: não há o que cancelar. */
+  dismissRide(): void;
   /**
    * `POST /v1/trips/:id/rating` (M5 §9) — `favorite: true` favorita o motorista no mesmo golpe
    * (nenhuma chamada extra: o contrato já faz isso). Sem `tripId` (defensivo, não devia acontecer
@@ -164,7 +172,8 @@ function loadCategoryInfo(): Promise<readonly RideCategory[] | undefined> {
 
 // Lê as categorias já ao carregar o módulo (abertura do app), longe de qualquer cotação: a P05 não espera duas chamadas
 // em série, e um `failNext` posto antes de uma cotação nunca é consumido por esta leitura.
-void loadCategoryInfo();
+// Só no simulador: com a API real ainda não há sessão neste instante, e a leitura sai junto da primeira cotação.
+if (geoMode === 'mock') void loadCategoryInfo();
 
 const EMPTY_QUOTE = { fareQuotes: [], quoteRoute: undefined } as const;
 
@@ -175,7 +184,7 @@ export function selectedFareQuote(state: Pick<RideRequestState, 'fareQuotes' | '
 export const useRideRequestStore = create<RideRequestState>((set, get) => ({
   // Sem origem por padrão: ela vem da posição do aparelho (P03/P04, `src/location`) ou do que a pessoa escolher.
   // P05/P06 (onda 3 do padrão premium): a ficha mostra "Pagamento: Pix" já selecionado por padrão.
-  paymentMethodId: 'pix',
+  paymentMethodId: DEFAULT_PAYMENT_METHOD_ID,
   phase: 'draft',
   quoteStatus: 'idle',
   fareQuotes: [],
@@ -282,6 +291,7 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
     set({
       phase: toSearching.state,
       requestedQuote: selectedQuote,
+      requestError: undefined,
       priceUpdated: false,
       tripId: undefined,
       assignedDriver: undefined,
@@ -301,12 +311,12 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       { categorySlug: selectedQuote.categorySlug, origin, destination, paymentMethodId, quoteId: selectedQuote.quoteId },
       {
         onStatus: (status) => set({ phase: status }),
-        onRequestFailed: () => {
+        onRequestFailed: (error) => {
           // `port.request` recusou — vai pra `failed` (transição válida a partir de `searching_driver`) em vez de ficar
           // preso numa busca que nunca vai avançar. Sem `tripId` (a corrida não chegou a existir no mock), não há
           // `failureReason` de servidor — é um motivo local, diferente de N14.
           const toFailed = transitionRide(get().phase, 'failed');
-          if (toFailed.ok) set({ phase: toFailed.state, failureReason: undefined });
+          if (toFailed.ok) set({ phase: toFailed.state, failureReason: undefined, requestError: error });
         },
         onTripCreated: (tripId) => set({ tripId }),
         onFailed: (reason) => set({ failureReason: reason }),
@@ -323,11 +333,16 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
     );
   },
 
-  cancelSearch: () => {
-    // Cancela pela porta real do mock (quem cancela aqui é o passageiro) e para a simulação; o passageiro sempre volta
-    // pro rascunho local, mantendo origem/destino/categoria/pagamento já escolhidos (decisão de produto desde a P07).
-    cancelActiveRide();
+  cancelSearch: async () => {
+    if (!(await cancelActiveRide())) return false;
+    get().dismissRide();
+    return true;
+  },
+
+  dismissRide: () => {
+    stopRideSimulation();
     set({
+      requestError: undefined,
       phase: 'draft',
       tripId: undefined,
       assignedDriver: undefined,
@@ -405,11 +420,16 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       onDriverAssigned: (driver, pickupEtaMinutes) => set({ assignedDriver: driver, pickupEtaMinutes }),
       onPickupCode: (code) => set({ pickupCode: code }),
       onCompleted: () => {
-        // Só monta recibo se esta MESMA sessão do app já conhece a cotação pedida (`requestedQuote`
-        // nasce em `requestRide`, não sobrevive a um restart de processo) — sem ela, não há preço para
-        // reconstruir sem fabricar um valor (o snapshot do servidor não carrega tarifa, M5 §9).
         const requested = get().requestedQuote;
-        if (requested) set({ receipt: buildMockReceipt(requested.priceCents) });
+        if (requested) {
+          set({ receipt: buildMockReceipt(requested.priceCents) });
+          return;
+        }
+        // App reaberto no meio da corrida: a cotação não sobreviveu, então o valor vem do comprovante do servidor. Se a
+        // leitura falhar, a P10 abre sem o valor (nunca com um inventado).
+        void passengerRide.port.receipt(snapshot.tripId).then((result) => {
+          if (result.ok && result.data.fare && get().tripId === snapshot.tripId) set({ receipt: { total: result.data.fare } });
+        });
       },
     });
     return true;

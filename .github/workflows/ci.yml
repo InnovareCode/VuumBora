@@ -104,6 +104,14 @@ jobs:
               echo "::error::$app: o canário do modo mock ('$MOCK_CANARY') apareceu no export de PRODUÇÃO — mode.mock.ts entrou no bundle"
               exit 1
             fi
+            # Busca e preço do passageiro (src/geo): mesma troca de módulo. O arquivo tem de existir com o canário, senão
+            # a ausência no bundle não prova nada.
+            if [ "$app" = passenger ]; then
+              grep -qF "vuumbora-geo-mock-mode-canary" "$DIR/src/geo/mode.mock.ts" || { echo "::error::$app: canário sumiu de src/geo/mode.mock.ts"; exit 1; }
+              if grep -rqF "vuumbora-geo-mock-mode-canary" "$OUT/ok"; then
+                echo "::error::$app: src/geo/mode.mock.ts entrou no export de PRODUÇÃO (busca e preço simulados)"; exit 1
+              fi
+            fi
 
             echo "== $app: controle negativo (EXPO_PUBLIC_API_URL em http) tem de ABORTAR sem gerar nada"
             set +e

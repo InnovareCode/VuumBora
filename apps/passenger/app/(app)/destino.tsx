@@ -23,7 +23,7 @@ import {
 import { PinPicker } from '../../src/components/destination/PinPicker';
 import { PlaceRow } from '../../src/components/destination/PlaceRow';
 import { RouteInputCard } from '../../src/components/destination/RouteInputCard';
-import { MOCK_SAVED_PLACES } from '../../src/data/mockPlaces';
+import { SAVED_PLACES } from '../../src/data/savedPlaces';
 import { SEARCH_MAX_LENGTH, useAddressSearch } from '../../src/destination/useAddressSearch';
 import { useDevGeoParams } from '../../src/dev/devGeo';
 import { CURRENT_LOCATION_LABEL, placeFromSearchResult, placePoint } from '../../src/geo/geoFormat';
@@ -240,7 +240,7 @@ export default function DestinationScreen() {
   const handlePinCancel = useCallback(() => setPin(null), []);
 
   const savedToShow = useMemo(
-    () => MOCK_SAVED_PLACES.filter((place) => !recentPlaces.some((recent) => recent.address === place.address)),
+    () => SAVED_PLACES.filter((place) => !recentPlaces.some((recent) => recent.address === place.address)),
     [recentPlaces],
   );
 
@@ -340,12 +340,6 @@ export default function DestinationScreen() {
                 <Text style={styles.supportText} accessibilityLiveRegion="polite" testID="destination-results-count">
                   {search.results.length === 1 ? '1 resultado' : `${search.results.length} resultados`}
                 </Text>
-                {searchProblem ? (
-                  <View style={styles.problem}>
-                    <InlineAlert tone="warning" title="Alguns resultados podem estar faltando." message={searchProblem.title} testID={`destination-search-partial-${searchProblem.key}`} />
-                    <LinkButton label={searchProblem.actionLabel} onPress={handleSearchProblemAction} role="button" align="flex-start" testID="destination-search-partial-action" />
-                  </View>
-                ) : null}
                 {search.results.map((result) => (
                   <ListRow
                     key={result.id}
@@ -375,12 +369,14 @@ export default function DestinationScreen() {
               </View>
             ) : null}
 
-            <View style={styles.listSection}>
-              <SectionHeader title="Lugares salvos" mock mockLabel="endereços de exemplo" testID="saved-section-header" />
-              {savedToShow.map((place) => (
-                <PlaceRow key={place.label} place={place} onPress={handlePickSaved} testID={`saved-place-${place.label}`} />
-              ))}
-            </View>
+            {savedToShow.length > 0 ? (
+              <View style={styles.listSection}>
+                <SectionHeader title="Lugares salvos" mock mockLabel="endereços de exemplo" testID="saved-section-header" />
+                {savedToShow.map((place) => (
+                  <PlaceRow key={place.label} place={place} onPress={handlePickSaved} testID={`saved-place-${place.label}`} />
+                ))}
+              </View>
+            ) : null}
           </>
         ) : null}
       </View>

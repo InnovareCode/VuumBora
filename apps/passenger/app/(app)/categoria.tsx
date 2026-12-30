@@ -22,7 +22,8 @@ import { RouteMapBanner } from '../../src/components/categoria/RouteMapBanner';
 import { RideCategoryCard } from '../../src/components/categoria/RideCategoryCard';
 import { categoryVisual } from '../../src/components/categoria/categoryVisuals';
 import { PaymentMethodOption } from '../../src/components/confirmation/PaymentMethodOption';
-import { MOCK_PAYMENT_METHODS } from '../../src/data/mockPaymentMethods';
+import { PAYMENT_METHODS } from '../../src/data/paymentMethods';
+import { passengerRide } from '../../src/ride/passengerRideClient';
 import { useDevGeoParams } from '../../src/dev/devGeo';
 import { useDevRideSeed } from '../../src/dev/useDevRideSeed';
 import { describeRouteForReader, formatDistanceM, formatDurationS, placePoint } from '../../src/geo/geoFormat';
@@ -77,7 +78,7 @@ export default function CategoryScreen() {
   const panelPadding = width < 375 ? theme.layout.screenPaddingCompact : theme.layout.screenPadding;
 
   const selectedQuote = selectedFareQuote({ fareQuotes, categoryId });
-  const selectedPayment = MOCK_PAYMENT_METHODS.find((method) => method.id === paymentMethodId);
+  const selectedPayment = PAYMENT_METHODS.find((method) => method.id === paymentMethodId);
   const anyTestFare = fareQuotes.some((quote) => quote.isTestFare);
   // Sem categoria escolhida o "Continuar" NÃO desliga: tocar nele explica o que falta (o aviso é anunciado), em vez de um
   // botão morto sem motivo. Desliga só sem rede, cotando, sem cotação ou sem pagamento.
@@ -279,8 +280,8 @@ export default function CategoryScreen() {
               />
               {paymentPickerOpen ? (
                 <View style={styles.paymentList} accessibilityRole="radiogroup" accessibilityLabel="Forma de pagamento">
-                  <MockBadge label="formas de pagamento fictícias" />
-                  {MOCK_PAYMENT_METHODS.map((method) => (
+                  {passengerRide.mode === 'mock' ? <MockBadge label="formas de pagamento fictícias" /> : null}
+                  {PAYMENT_METHODS.map((method) => (
                     <PaymentMethodOption
                       key={method.id}
                       label={method.label}

@@ -25,7 +25,7 @@ import {
 } from '@vuumbora/ui';
 import { RouteSummaryRow } from '../../src/components/confirmation/RouteSummaryRow';
 import { PaymentMethodOption } from '../../src/components/confirmation/PaymentMethodOption';
-import { MOCK_PAYMENT_METHODS } from '../../src/data/mockPaymentMethods';
+import { PAYMENT_METHODS } from '../../src/data/paymentMethods';
 import { useDevGeoParams } from '../../src/dev/devGeo';
 import { useDevRideSeed } from '../../src/dev/useDevRideSeed';
 import { passengerRide } from '../../src/ride/passengerRideClient';
@@ -237,7 +237,7 @@ export default function ConfirmationScreen() {
           <RouteSummaryRow
             icon={<CreditCard size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Pagamento"
-            value={MOCK_PAYMENT_METHODS.find((m) => m.id === paymentMethodId)?.label ?? 'Não escolhida'}
+            value={PAYMENT_METHODS.find((m) => m.id === paymentMethodId)?.label ?? 'Não escolhida'}
             testID="confirmation-payment"
           />
         </SurfaceRaised>
@@ -248,7 +248,7 @@ export default function ConfirmationScreen() {
         <View style={styles.section}>
           <SectionHeader title="Forma de pagamento" testID="payment-section-header" />
           <View style={styles.paymentList} accessibilityRole="radiogroup" accessibilityLabel="Forma de pagamento">
-            {MOCK_PAYMENT_METHODS.map((method) => (
+            {PAYMENT_METHODS.map((method) => (
               <PaymentMethodOption
                 key={method.id}
                 label={method.label}

@@ -7,6 +7,7 @@ import { InlineAlert, LinkButton, MockBadge, MoneyText, PrimaryButton, SurfaceRa
 import { RouteSummaryRow } from '../confirmation/RouteSummaryRow';
 import { categoryName } from '../../utils/rideQuoteFormatting';
 import { formatElapsedClock } from '../../utils/time';
+import type { RequestProblemView } from '../../ride/requestProblems';
 
 export type SearchingPanelStatus = 'searching' | 'failed' | 'cancelled';
 
@@ -19,6 +20,8 @@ export interface SearchingPanelProps {
   /** Nomes das categorias do servidor (`GET /v1/categories`); vazio → catálogo de exibição local. */
   readonly categoryInfo?: readonly RideCategory[];
   readonly elapsedSeconds: number;
+  /** Só com `status: 'failed'`: o servidor recusou o pedido (ausente = faltou motorista). */
+  readonly requestProblem?: RequestProblemView | undefined;
   readonly driverCancelledNotice: boolean;
   readonly onRetry: () => void;
   readonly onBackHome: () => void;
@@ -45,12 +48,32 @@ export const SearchingPanel = memo(function SearchingPanel({
   quote,
   categoryInfo = [],
   elapsedSeconds,
+  requestProblem,
   driverCancelledNotice,
   onRetry,
   onBackHome,
   simulated,
   testID,
 }: SearchingPanelProps) {
+  if (status === 'failed' && requestProblem) {
+    return (
+      <View style={styles.outcome} testID={testID}>
+        <Text style={styles.outcomeTitle} accessibilityRole="header" testID="request-problem-title">
+          {requestProblem.title}
+        </Text>
+        <Text style={styles.outcomeSupport}>{requestProblem.description}</Text>
+        {requestProblem.retryLabel ? (
+          <>
+            <PrimaryButton label={requestProblem.retryLabel} onPress={onRetry} accessibilityLabel={requestProblem.retryLabel} testID="retry-request-button" />
+            <LinkButton label={requestProblem.homeLabel} onPress={onBackHome} testID="back-home-link" />
+          </>
+        ) : (
+          <PrimaryButton label={requestProblem.homeLabel} onPress={onBackHome} accessibilityLabel={requestProblem.homeLabel} testID="back-home-button" />
+        )}
+      </View>
+    );
+  }
+
   if (status === 'failed') {
     return (
       <View style={styles.outcome} testID={testID}>

@@ -3,8 +3,10 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { MockBadge, theme, textStyle } from '@vuumbora/ui';
 
 export interface GreetingRowProps {
-  /** Nome exibido — dado de DEMONSTRAÇÃO enquanto não há sessão autenticada real. */
-  readonly passengerName: string;
+  /** Primeiro nome da conta; ausente enquanto carrega ou se a leitura falhar (a saudação sai sem nome). */
+  readonly passengerName?: string | undefined;
+  /** Conta simulada: o nome é de exemplo. */
+  readonly example?: boolean;
 }
 
 const NARROW_BREAKPOINT = 360;
@@ -18,7 +20,7 @@ const NARROW_BREAKPOINT = 360;
  * < 360pt (ficha, estado "320×568"): some a linha "Olá, {nome}!" e o título encurta para
  * "Para onde vamos?" — cabe em 1 linha sem o nome disputar espaço com o título.
  */
-export const GreetingRow = memo(function GreetingRow({ passengerName }: GreetingRowProps) {
+export const GreetingRow = memo(function GreetingRow({ passengerName, example = false }: GreetingRowProps) {
   const { width } = useWindowDimensions();
   const narrow = width < NARROW_BREAKPOINT;
 
@@ -28,9 +30,9 @@ export const GreetingRow = memo(function GreetingRow({ passengerName }: Greeting
         <View style={styles.greetingRow}>
           {/* Texto longo (G-10): nome de até ~30 caracteres quebra em 2 linhas, nunca corta. */}
           <Text style={styles.greeting} numberOfLines={2}>
-            Olá, {passengerName}!
+            {passengerName ? `Olá, ${passengerName}!` : 'Olá!'}
           </Text>
-          <MockBadge label="nome de exemplo" />
+          {example ? <MockBadge label="nome de exemplo" /> : null}
         </View>
       )}
       <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>

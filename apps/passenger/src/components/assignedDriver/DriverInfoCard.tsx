@@ -27,10 +27,12 @@ export const DriverInfoCard = memo(function DriverInfoCard({ driver, variant = '
         <Text style={styles.name} numberOfLines={1}>
           {driver.name}
         </Text>
-        <View style={styles.ratingRow}>
-          <StarRating value={driver.rating} size={compact ? 12 : 16} icon={starIcon} {...(testID !== undefined ? { testID: `${testID}-rating` } : {})} />
-          <Text style={styles.ratingValue}>{driver.rating.toFixed(1)}</Text>
-        </View>
+        {driver.rating !== undefined ? (
+          <View style={styles.ratingRow}>
+            <StarRating value={driver.rating} size={compact ? 12 : 16} icon={starIcon} {...(testID !== undefined ? { testID: `${testID}-rating` } : {})} />
+            <Text style={styles.ratingValue}>{driver.rating.toFixed(1)}</Text>
+          </View>
+        ) : null}
         {!compact ? (
           // numberOfLines={2} (não 1): medido (Playwright, 320px) que "Chevrolet Onix •
           // Branco" não cabe numa linha só no card mais estreito — truncava o modelo.

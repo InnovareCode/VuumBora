@@ -14,14 +14,15 @@ export interface AssignedDriverInfo {
    */
   readonly driverId: string;
   readonly name: string;
-  readonly rating: number;
+  /** Ausente quando o servidor não informa: a tela esconde a nota, nunca inventa uma. */
+  readonly rating?: number;
   readonly vehicleModel: string;
   readonly vehicleColor: string;
   readonly plate: string;
   readonly photoUri?: string;
 }
 
-export const MOCK_ASSIGNED_DRIVER: AssignedDriverInfo = {
+export const MOCK_ASSIGNED_DRIVER: AssignedDriverInfo & { readonly rating: number } = {
   driverId: 'mock-driver-roberto-silva',
   name: 'Roberto Silva',
   rating: 4.8,
@@ -44,7 +45,7 @@ export function toAssignedDriverInfo(summary: TripDriverSummary): AssignedDriver
   return {
     driverId: summary.driverId,
     name: summary.firstName,
-    rating: summary.rating ?? MOCK_ASSIGNED_DRIVER.rating,
+    ...(summary.rating !== undefined ? { rating: summary.rating } : {}),
     vehicleModel: summary.vehicleModel ?? 'Veículo não informado',
     vehicleColor: summary.vehicleColor ?? '—',
     plate: summary.plate,

@@ -10,16 +10,17 @@ import { GreetingRow } from '../../src/components/home/GreetingRow';
 import { HomeMapPreview } from '../../src/components/home/HomeMapPreview';
 import { DestinationSearchBar } from '../../src/components/home/DestinationSearchBar';
 import { QuickAccessGrid, type QuickAccessItem } from '../../src/components/home/QuickAccessGrid';
-import { MOCK_SAVED_PLACES } from '../../src/data/mockPlaces';
+import { SAVED_PLACES } from '../../src/data/savedPlaces';
 import { useDevGeoParams } from '../../src/dev/devGeo';
 import { seedResumableTrip } from '../../src/dev/useDevResumeSeed';
+import { useAccountSummary } from '../../src/identity/useAccountSummary';
 import { useCurrentLocationPlace, useLocationStore } from '../../src/location/useLocationStore';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
 import { useSession } from '../../src/session/SessionProvider';
 
 /** Lugar salvo pelo rótulo do atalho (Casa/Trabalho) — `undefined` quando a pessoa ainda não salvou. */
 function findSavedPlace(label: string) {
-  return MOCK_SAVED_PLACES.find((place) => place.label.toLowerCase() === label.toLowerCase());
+  return SAVED_PLACES.find((place) => place.label.toLowerCase() === label.toLowerCase());
 }
 
 /**
@@ -36,6 +37,8 @@ export default function PassengerHomeScreen() {
   const { devResume } = useLocalSearchParams<{ devResume?: string }>();
 
   const { mode: sessionMode } = useSession();
+  const { state: account } = useAccountSummary();
+  const passengerName = sessionMode === 'mock' ? 'Juliana' : account.status === 'ready' ? account.account.fullName.trim().split(/\s+/)[0] : undefined;
   const destination = useRideRequestStore((state) => state.destination);
   const setRoute = useRideRequestStore((state) => state.setRoute);
   const setDestination = useRideRequestStore((state) => state.setDestination);
@@ -120,9 +123,10 @@ export default function PassengerHomeScreen() {
         {sessionMode === 'mock' ? (
           <MockBadge label="acesso simulado, sem autenticação real" testID="simulated-access-badge" />
         ) : null}
-        <GreetingRow passengerName="Juliana" />
+        <GreetingRow passengerName={passengerName} example={sessionMode === 'mock'} />
         <DestinationSearchBar onPress={() => router.push('/destino')} destinationAddress={destination?.address} />
-        <QuickAccessGrid items={quickAccessItems} />
+        {/* Sem lugar salvo de verdade ainda, os atalhos com a API real só repetiriam a busca acima. */}
+        {SAVED_PLACES.length > 0 ? <QuickAccessGrid items={quickAccessItems} /> : null}
 
         {/* Ficha P03 §2: o mapa sangra até a borda e o pé da tela — por isso é o ÚLTIMO
             elemento do conteúdo rolável, com `bleed` cancelando o padding do `AppShell`. */}

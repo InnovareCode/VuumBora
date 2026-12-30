@@ -31,9 +31,11 @@
  * No M5, `POST /v1/trips` recebe o `quoteId` + `signature` da cotação nova e esta ponte some.
  */
 import type { Place, TripId, TripStatus } from '@vuumbora/domain';
+import type { ApiError } from '@vuumbora/api-client';
 import type { TripFailureReason } from '@vuumbora/api-client/trip';
 import type { MockPassengerRideControl } from '@vuumbora/api-client/passenger';
 import { uuid } from 'expo';
+import { followTrip } from '../ride/followTrip';
 import { passengerRide } from '../ride/passengerRideClient';
 import { MOCK_ASSIGNED_DRIVER, toAssignedDriverInfo, type AssignedDriverInfo } from '../data/mockDriverAssignment';
 
@@ -54,8 +56,8 @@ export interface RideSimulationInput {
 /** Os pontos exatos que o simulador antigo escrevia direto na store — agora por callback. */
 export interface RideSimulationCallbacks {
   readonly onStatus: (status: TripStatus) => void;
-  /** `port.request` recusou (cotação vencida, categoria desligada entre a cotação e o pedido, etc.). */
-  readonly onRequestFailed: () => void;
+  /** `port.request` recusou (cotação vencida, categoria desligada, corrida já ativa...). `error` só no caminho `http`. */
+  readonly onRequestFailed: (error?: ApiError) => void;
   /** `port.request` aceitou: o `tripId` real da corrida, pra quem precisa dele depois (`rate`, `sos`, `current`). */
   readonly onTripCreated: (tripId: TripId) => void;
   /**
@@ -90,6 +92,10 @@ let pendingTimeout: ReturnType<typeof setTimeout> | null = null;
 let pendingInterval: ReturnType<typeof setInterval> | null = null;
 let unsubscribe: (() => void) | null = null;
 let activeTripId: TripId | null = null;
+/** Cancelamento em voo: o evento `cancelled` que ele mesmo provoca não vira a tela "Seu pedido foi cancelado". */
+let cancelling = false;
+
+const ENDED: readonly TripStatus[] = ['completed', 'cancelled', 'failed'];
 
 function firstNameOf(fullName: string): string {
   return fullName.split(' ')[0] ?? fullName;
@@ -127,21 +133,31 @@ export function stopRideSimulation(): void {
 }
 
 /**
- * Cancela a corrida ATUAL no mock pela porta real do passageiro (`port.cancel`, não `control` —
- * quem cancela aqui é o passageiro, não um ator simulado) e para a simulação. Sem corrida ativa
- * (bootstrap ainda não resolveu, ou já tinha terminado), só para a simulação. A store chama isto
- * em `cancelSearch` e decide por conta própria voltar para `draft` — o resultado do cancelamento
- * no mock não muda essa decisão (mesmo comportamento do simulador antigo, que já ignorava o
- * resultado de `transitionRide('cancelled')`).
+ * Cancela a corrida ATUAL pela porta do passageiro. Devolve `false` quando o servidor NÃO confirmou: a corrida continua
+ * valendo e quem chama não pode limpar a tela (um motorista pode estar a caminho). Resposta perdida é conferida em
+ * `status()`: se a corrida já acabou, vale como cancelada. Pedido ainda em voo: `bootstrapHttp` cancela quando ele voltar.
  */
-export function cancelActiveRide(): void {
+export async function cancelActiveRide(): Promise<boolean> {
   const tripId = activeTripId;
-  stopRideSimulation();
-  if (tripId === null) return;
-  passengerRide.port.cancel(tripId, {}, uuid.v4()).catch(() => {
-    // O mock nunca rejeita (só devolve `Result`); o catch é só pra uma chamada "dispare e esqueça"
-    // nunca estourar uma rejeição não tratada.
-  });
+  if (tripId === null || passengerRide.mode === 'mock') {
+    stopRideSimulation();
+    if (tripId !== null) void passengerRide.port.cancel(tripId, {}, uuid.v4()).catch(() => undefined);
+    return true;
+  }
+  cancelling = true;
+  try {
+    const result = await passengerRide.port.cancel(tripId, {}, uuid.v4());
+    if (!result.ok) {
+      const current = await passengerRide.port.status(tripId);
+      if (!current.ok || !ENDED.includes(current.data.status)) return false;
+    }
+    if (activeTripId === tripId) stopRideSimulation();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    cancelling = false;
+  }
 }
 
 /**
@@ -179,50 +195,21 @@ function subscribeStatus(tripId: TripId, myGeneration: number, callbacks: Pick<R
   });
 }
 
-const DRIVER_SUBPHASES: readonly TripStatus[] = ['driver_assigned', 'driver_en_route', 'driver_arrived'];
-
 /**
- * Espelho de `subscribeStatus`, mas reage a QUEM avança a corrida de fora (o servidor, no caminho
- * `http`) em vez de um passo agendado por este módulo: ao entrar em qualquer subfase de motorista,
- * busca `port.status()` para o resumo do motorista e o código de embarque (nenhum dos dois vem no
- * evento de tempo real, só no snapshot — mesma regra de `onFailed`); ao entrar em `in_progress`, o
- * código para de valer; ao chegar em `completed`, avisa `onCompleted`. Usada pelo caminho `http`
- * (`bootstrapHttp`) e por `resumeRideSubscription` nos DOIS modos (a corrida pode continuar
- * avançando — por despacho real ou por `control` de um atalho de captura — depois de reaberta).
+ * Espelho de `subscribeStatus` para quando QUEM avança a corrida está fora daqui (o servidor, no caminho `http`): a regra
+ * mora em `../ride/followTrip.ts`. Usada pelo caminho `http` (`bootstrapHttp`) e por `resumeRideSubscription` nos DOIS modos.
  */
 function subscribeStatusFull(
   tripId: TripId,
-  myGeneration: number,
   callbacks: Pick<RideSimulationCallbacks, 'onStatus' | 'onFailed' | 'onDriverAssigned' | 'onPickupCode' | 'onCompleted'>,
 ): () => void {
-  let lastAppliedStatus: TripStatus | undefined;
-  return passengerRide.port.subscribe(tripId, (event) => {
-    if (event.type !== 'status') return;
-    callbacks.onStatus(event.status);
-    const previousStatus = lastAppliedStatus;
-    lastAppliedStatus = event.status;
-
-    if (event.status === 'failed') {
-      void passengerRide.port.status(tripId).then((result) => {
-        if (myGeneration !== generation) return;
-        callbacks.onFailed(result.ok ? result.data.failureReason : undefined);
-      });
-      return;
-    }
-    if (event.status === 'completed') {
-      callbacks.onCompleted();
-      return;
-    }
-    if (event.status === 'in_progress' && previousStatus !== 'in_progress') {
-      callbacks.onPickupCode(undefined); // o código só vale até o embarque (D-12)
-      return;
-    }
-    if (!DRIVER_SUBPHASES.includes(event.status)) return;
-    void passengerRide.port.status(tripId).then((result) => {
-      if (myGeneration !== generation || !result.ok || !result.data.driver) return;
-      callbacks.onDriverAssigned(toAssignedDriverInfo(result.data.driver), undefined);
-      callbacks.onPickupCode(result.data.pickupCode);
-    });
+  return followTrip(passengerRide.port, tripId, {
+    onStatus: callbacks.onStatus,
+    onDriver: (driver) => callbacks.onDriverAssigned(toAssignedDriverInfo(driver), undefined),
+    onPickupCode: callbacks.onPickupCode,
+    onFailed: callbacks.onFailed,
+    onCompleted: callbacks.onCompleted,
+    ignore: (status) => cancelling && status === 'cancelled',
   });
 }
 
@@ -242,9 +229,8 @@ export function resumeRideSubscription(
   callbacks: Pick<RideSimulationCallbacks, 'onStatus' | 'onFailed' | 'onDriverAssigned' | 'onPickupCode' | 'onCompleted'>,
 ): void {
   stopRideSimulation();
-  const myGeneration = generation;
   activeTripId = tripId;
-  unsubscribe = subscribeStatusFull(tripId, myGeneration, callbacks);
+  unsubscribe = subscribeStatusFull(tripId, callbacks);
 }
 
 /** Ponte até o M5 (ver o cabeçalho): o `quoteId` da cotação ANTIGA para a mesma categoria e o mesmo trajeto. SÓ o mock usa. */
@@ -260,17 +246,27 @@ async function legacyQuoteIdFor(input: RideSimulationInput): Promise<string | un
  * `scheduleStep`/ticks: tudo o que a tela mostra depois de `onTripCreated` vem do evento real.
  */
 async function bootstrapHttp(input: RideSimulationInput, callbacks: RideSimulationCallbacks, myGeneration: number): Promise<void> {
-  const requested = await passengerRide.port.request({ quoteId: input.quoteId, paymentMethodId: input.paymentMethodId }, uuid.v4());
-  if (myGeneration !== generation) return; // cancelado/substituído enquanto o pedido ia e voltava
+  const body = { quoteId: input.quoteId, paymentMethodId: input.paymentMethodId };
+  const idempotencyKey = uuid.v4();
+  let requested = await passengerRide.port.request(body, idempotencyKey);
+  // Resposta perdida: o pedido pode ter sido criado. Repete UMA vez com a MESMA chave, que devolve a mesma corrida.
+  if (!requested.ok && requested.error.kind === 'network' && myGeneration === generation) {
+    requested = await passengerRide.port.request(body, idempotencyKey);
+  }
+  if (myGeneration !== generation) {
+    // A pessoa desistiu enquanto o pedido ia e voltava: a corrida criada não pode ficar procurando motorista sozinha.
+    if (requested.ok) void passengerRide.port.cancel(requested.data.tripId, {}, uuid.v4()).catch(() => undefined);
+    return;
+  }
   if (!requested.ok) {
-    console.warn('[ride] pedido à API falhou — a corrida não vai avançar.', requested.error);
-    callbacks.onRequestFailed();
+    console.warn('[ride] pedido à API falhou — a corrida não vai avançar.', requested.error.kind, requested.error.code ?? '');
+    callbacks.onRequestFailed(requested.error);
     return;
   }
   const tripId = requested.data.tripId;
   activeTripId = tripId;
   callbacks.onTripCreated(tripId);
-  unsubscribe = subscribeStatusFull(tripId, myGeneration, callbacks);
+  unsubscribe = subscribeStatusFull(tripId, callbacks);
 }
 
 async function bootstrapMock(input: RideSimulationInput, callbacks: RideSimulationCallbacks, myGeneration: number): Promise<void> {

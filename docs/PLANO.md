@@ -202,7 +202,9 @@ o que ela **não** mediu.
 | **Motorista online no app real** | ✅ código pronto em 29/12: GPS real, envio de posição e oferta que abre sozinha, provados pela tela web com servidor real. **Falta provar em Android** (tela apagada, notificação fixa, bateria) |
 | **Corrida do motorista no servidor** | ✅ código pronto em 29/12: chegada, código de embarque, conclusão, cancelamento e retomada, provados pela tela web com servidor real. Falta Android |
 | **Bairro na oferta** | ✅ código pronto em 30/12 (migração `0058`): a cotação guarda o bairro, o pedido copia e a oferta mostra. Falta publicar: rodar a `0058` com a conta dona **antes** do Deploy da API. Ponto sem bairro no Mapbox continua "Bairro não informado" |
-| **Busca e preço do passageiro no servidor** | O pedido de corrida já fala com a API, mas busca, pino e cotação do app ainda usam só o simulador (`apps/passenger/src/geo/geoClient.ts`): o pedido real levaria uma cotação que o servidor não conhece e seria recusado. A API está pronta; falta ligar o app |
+| **Busca e preço do passageiro no servidor** | ✅ código pronto em 30/12, provado pela tela web com servidor real: busca, pino, preço e pedido usam a mesma API e o mesmo modo (`VUUMBORA_RIDE`). O pagamento oferecido é só o de teste, o único que `POST /v1/trips` aceita. Falta Android real e o Mapbox ao vivo |
+| **App do passageiro reaberto no meio da corrida** | A corrida volta certa, mas sem mapa nem endereço de destino: `PassengerTripSnapshot` não traz origem e destino. Precisa de campo novo no servidor, no pacote e no app |
+| **Lugares salvos e atalhos Casa/Trabalho** | Não existem no servidor. No app real ficam escondidos (só aparecem no simulador) |
 | **Trabalhador em produção** | O serviço que despacha as corridas (`apps/api/Dockerfile.worker`) só existe na homologação |
 | **Backup automático** | `scripts/backup/` está escrito; o serviço `vuumbora-backup` não existe em produção |
 | Uma chave só cifra tudo | Sem versão de chave nem rotação. De pé em homologação (falha fechada); precisa de rotação antes de abrir ao público |

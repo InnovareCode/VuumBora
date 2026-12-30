@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { isRideCancellable } from '@vuumbora/domain/passenger';
-import { AppShell, ConfirmDialog, DangerButton, FooterActions, NetworkBanner, theme, textStyle, tokens, useNetworkStatus } from '@vuumbora/ui';
+import { AppShell, ConfirmDialog, DangerButton, FooterActions, InlineAlert, NetworkBanner, theme, textStyle, tokens, useNetworkStatus } from '@vuumbora/ui';
 import { EmergencyCallRow } from '../../src/components/ride/EmergencyCallRow';
 import { RideMapLayout } from '../../src/components/ride/RideMapLayout';
 import { RideRouteMap, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
@@ -11,6 +11,7 @@ import { AssignedDriverPanel, type AssignedDriverSubphase } from '../../src/comp
 import { InProgressPanel } from '../../src/components/ride/InProgressPanel';
 import { useDevRidePhaseOverride, isDevRidePhaseParam } from '../../src/dev/useDevRidePhaseOverride';
 import { passengerRide } from '../../src/ride/passengerRideClient';
+import { describeRequestProblem } from '../../src/ride/requestProblems';
 import { useRideConnectionWarning } from '../../src/ride/useRideConnectionWarning';
 import { useElapsedSeconds } from '../../src/utils/useElapsedSeconds';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
@@ -69,9 +70,13 @@ export default function RideScreen() {
   const tripEtaMinutes = useRideRequestStore((state) => state.tripEtaMinutes);
   const tripProgressPercent = useRideRequestStore((state) => state.tripProgressPercent);
   const cancelSearch = useRideRequestStore((state) => state.cancelSearch);
+  const dismissRide = useRideRequestStore((state) => state.dismissRide);
+  const requestError = useRideRequestStore((state) => state.requestError);
   const refreshQuote = useRideRequestStore((state) => state.refreshQuote);
 
   const [confirmVisible, setConfirmVisible] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelFailed, setCancelFailed] = useState(false);
   const online = useNetworkStatus();
   // Ponto REAL (vem do pedido) — `undefined` só se alguém chegar aqui sem corrida ativa (o efeito
   // de redirecionamento abaixo já cobre esse caso; aqui é só defesa para o `RideRouteMap`).
@@ -142,18 +147,28 @@ export default function RideScreen() {
 
   function handleConfirmCancel() {
     setConfirmVisible(false);
-    cancelSearch();
-    router.replace('/');
+    if (cancelling) return;
+    setCancelling(true);
+    setCancelFailed(false);
+    void cancelSearch().then((cancelled) => {
+      setCancelling(false);
+      if (cancelled) router.replace('/');
+      else setCancelFailed(true); // a corrida continua valendo: a tela fica onde está e avisa
+    });
   }
 
+  const cancelFailedAlert = cancelFailed ? (
+    <InlineAlert tone="danger" title="Não conseguimos cancelar." message="Sua corrida continua valendo. Tente de novo." announce testID="cancel-failed-alert" />
+  ) : null;
+
   function handleRetry() {
-    cancelSearch();
+    dismissRide();
     refreshQuote();
     router.replace('/categoria');
   }
 
   function handleBackHome() {
-    cancelSearch();
+    dismissRide();
     router.replace('/');
   }
 
@@ -169,6 +184,7 @@ export default function RideScreen() {
             quote={requestedQuote}
             categoryInfo={categoryInfo}
             elapsedSeconds={elapsedSearchSeconds}
+            requestProblem={requestError ? describeRequestProblem(requestError) : undefined}
             driverCancelledNotice={false}
             onRetry={handleRetry}
             onBackHome={handleBackHome}
@@ -190,10 +206,12 @@ export default function RideScreen() {
           // Mesma solução da P08 (achado da Íris, onda 4): "Cancelar pedido" ficava abaixo da
           // dobra em 320px dentro do conteúdo que rola.
           <FooterActions testID="searching-footer">
+            {cancelFailedAlert}
             <DangerButton
               label="Cancelar pedido"
               onPress={handleCancelPress}
-              disabled={!online}
+              loading={cancelling}
+              disabled={!online || cancelling}
               accessibilityLabel={online ? 'Cancelar pedido de corrida' : 'Cancelar pedido de corrida, indisponível: sem conexão'}
               testID="cancel-search-button"
             />
@@ -314,10 +332,12 @@ export default function RideScreen() {
           <EmergencyCallRow tripId={tripId} testID="assigned-driver-emergency-row" />
           {cancellable ? (
             <>
+              {cancelFailedAlert}
               <DangerButton
                 label="Cancelar corrida"
                 onPress={handleCancelPress}
-                disabled={!online}
+                loading={cancelling}
+                disabled={!online || cancelling}
                 accessibilityLabel={online ? 'Cancelar corrida com motorista a caminho' : 'Cancelar corrida, indisponível: sem conexão'}
                 testID="cancel-ride-button"
               />

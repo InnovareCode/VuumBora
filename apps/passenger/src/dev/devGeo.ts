@@ -80,8 +80,7 @@ export function useDevGeoParams(operation: GeoOperation): void {
     const scenario = parseDevLocation(devLocal);
     if (scenario) setDevLocationPort(devLocationPort(scenario));
     const failure = parseDevGeoFailure(devGeoErro);
-    // A busca da P04 faz duas chamadas (`address` e `place`): o cenário derruba as duas, senão a tela mostraria a lista parcial.
-    if (failure) devFailNextGeo(operation, failure, operation === 'search' ? 2 : 1);
+    if (failure) devFailNextGeo(operation, failure);
     if (operation === 'createQuotes') devSetEtaScenario(parseDevEtaScenario(devEta));
     // Só na montagem: o cenário é da URL com que a tela abriu.
     // eslint-disable-next-line react-hooks/exhaustive-deps

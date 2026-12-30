@@ -25,8 +25,9 @@ import {
 const starIcon = ({ filled, size, color }: StarRatingIconProps) => (
   <Star size={size} color={color} fill={filled ? color : 'none'} strokeWidth={1.75} />
 );
-import { MOCK_PAYMENT_METHODS } from '../../src/data/mockPaymentMethods';
+import { PAYMENT_METHODS } from '../../src/data/paymentMethods';
 import { formatMoneyBRL } from '../../src/utils/money';
+import { passengerRide } from '../../src/ride/passengerRideClient';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
 import { useDevRidePhaseOverride, isDevRidePhaseParam } from '../../src/dev/useDevRidePhaseOverride';
 
@@ -97,11 +98,12 @@ export default function TripCompletedScreen() {
     router.replace('/');
   }, [phase, devPhasePending]);
 
-  if (phase !== 'completed' || !receipt) {
+  if (phase !== 'completed') {
     return <AppShell testID="trip-completed-redirecting">{null}</AppShell>;
   }
 
-  const paymentLabel = MOCK_PAYMENT_METHODS.find((method) => method.id === paymentMethodId)?.label ?? 'forma não informada';
+  const simulated = passengerRide.mode === 'mock';
+  const paymentLabel = PAYMENT_METHODS.find((method) => method.id === paymentMethodId)?.label ?? 'forma não informada';
   // Só o primeiro nome (achado da Íris, onda 4): "Como foi a corrida com Roberto Silva?" é
   // formal demais pra pergunta de avaliação — "Roberto" basta.
   const driverFirstName = assignedDriver?.name.split(' ')[0] ?? 'o motorista';
@@ -161,14 +163,18 @@ export default function TripCompletedScreen() {
           </Text>
         ) : null}
 
-        <SurfaceRaised style={styles.fareCard} testID="final-fare-card">
-          <Text style={styles.fareLabel}>Valor final</Text>
-          <Text style={styles.fareValue} numberOfLines={1}>
-            {formatMoneyBRL(receipt.total)}
-          </Text>
-          <Text style={styles.farePayment}>Pago com {paymentLabel}</Text>
-        </SurfaceRaised>
-        <MockBadge label="valor de demonstração" testID="fare-mock-badge" />
+        {receipt ? (
+          <>
+            <SurfaceRaised style={styles.fareCard} testID="final-fare-card">
+              <Text style={styles.fareLabel}>Valor final</Text>
+              <Text style={styles.fareValue} numberOfLines={1}>
+                {formatMoneyBRL(receipt.total)}
+              </Text>
+              <Text style={styles.farePayment}>{simulated ? `Pago com ${paymentLabel}` : 'Corrida de teste: nada foi cobrado'}</Text>
+            </SurfaceRaised>
+            {simulated ? <MockBadge label="valor de demonstração" testID="fare-mock-badge" /> : null}
+          </>
+        ) : null}
 
         {ratingSubmitted && rating ? (
           <View style={styles.ratingDoneRow} testID="rating-submitted">
@@ -212,15 +218,15 @@ export default function TripCompletedScreen() {
         )}
 
         <View style={styles.listSection}>
-          <ListRow
+          {receipt ? <ListRow
             icon={<Receipt size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Ver comprovante"
             {...(receiptExpanded ? {} : { value: formatMoneyBRL(receipt.total) })}
             onPress={() => setReceiptExpanded((prev) => !prev)}
             accessibilityLabel={receiptExpanded ? 'Recolher comprovante' : `Ver comprovante, total ${formatMoneyBRL(receipt.total)}`}
             testID="receipt-row"
-          />
-          {receiptExpanded ? (
+          /> : null}
+          {receipt && receiptExpanded ? (
             <SurfaceRaised style={styles.receiptDetail} testID="receipt-detail">
               <View style={styles.receiptLine}>
                 <Text style={styles.receiptLabel}>Total</Text>
@@ -230,7 +236,7 @@ export default function TripCompletedScreen() {
                 <Text style={styles.receiptLabel}>Pagamento</Text>
                 <Text style={styles.receiptValue}>{paymentLabel}</Text>
               </View>
-              <MockBadge label="comprovante de demonstração" testID="receipt-mock-badge" />
+              {simulated ? <MockBadge label="comprovante de demonstração" testID="receipt-mock-badge" /> : null}
             </SurfaceRaised>
           ) : null}
 

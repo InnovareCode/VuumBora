@@ -187,6 +187,8 @@ function identityModeFileExists(target) {
 // ───────────────────────────────────────────────────────────────────────────────────────────────
 const RIDE_MODULE_SPECIFIER = './mode';
 const RIDE_CLIENT_FILE_ABS = path.join(__dirname, 'src', 'ride', 'passengerRideClient.ts');
+// Endereço e preço seguem o MESMO modo da corrida: a cotação de um lado não existe no outro.
+const GEO_CLIENT_FILE_ABS = path.join(__dirname, 'src', 'geo', 'geoClient.ts');
 
 function resolveRideModeTarget(profile, env) {
   if (profile === 'preview' || profile === 'production') return 'mode.http';
@@ -200,7 +202,7 @@ function resolveRideModeTarget(profile, env) {
 }
 
 function rideModeFileExists(target) {
-  return fs.existsSync(path.join(__dirname, 'src', 'ride', `${target}.ts`));
+  return ['ride', 'geo'].every((folder) => fs.existsSync(path.join(__dirname, 'src', folder, `${target}.ts`)));
 }
 
 /**
@@ -273,19 +275,19 @@ if (!identityModeFileExists(identityModeTarget)) {
 
 const rideModeTarget = resolveRideModeTarget(profile, buildEnv);
 if (!rideModeFileExists(rideModeTarget)) {
-  throw new Error(`src/ride/${rideModeTarget}.ts não existe — o resolver de corrida não tem para onde redirecionar "./mode".`);
+  throw new Error(`src/ride/${rideModeTarget}.ts ou src/geo/${rideModeTarget}.ts não existe — o resolver de corrida não tem para onde redirecionar "./mode".`);
 }
 
 const config = getDefaultConfig(__dirname);
 
-// Intercepta SÓ os pedidos "./mode" feitos por identityClient.ts e por passengerRideClient.ts; tudo o mais
+// Intercepta SÓ os pedidos "./mode" feitos por identityClient.ts, passengerRideClient.ts e geoClient.ts; tudo o mais
 // segue a resolução padrão do Metro (`context.resolveRequest` é o algoritmo default — delegar para ele em
 // vez de reimplementar resolução).
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === IDENTITY_MODULE_SPECIFIER && path.normalize(context.originModulePath) === IDENTITY_CLIENT_FILE_ABS) {
     return context.resolveRequest(context, `./${identityModeTarget}`, platform);
   }
-  if (moduleName === RIDE_MODULE_SPECIFIER && path.normalize(context.originModulePath) === RIDE_CLIENT_FILE_ABS) {
+  if (moduleName === RIDE_MODULE_SPECIFIER && [RIDE_CLIENT_FILE_ABS, GEO_CLIENT_FILE_ABS].includes(path.normalize(context.originModulePath))) {
     return context.resolveRequest(context, `./${rideModeTarget}`, platform);
   }
   return context.resolveRequest(context, moduleName, platform);

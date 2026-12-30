@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ApiError } from '@vuumbora/api-client';
-import type { GeoSearchResult, GeoSearchSource } from '@vuumbora/api-client/passenger';
+import type { GeoSearchResult } from '@vuumbora/api-client/passenger';
 import { geoPort } from '../geo/geoClient';
 
 export type AddressSearchStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'error' | 'offline';
@@ -8,7 +8,7 @@ export type AddressSearchStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'erro
 export interface AddressSearchState {
   readonly status: AddressSearchStatus;
   readonly results: readonly GeoSearchResult[];
-  /** Erro de uma das buscas. Com `ready`, a lista veio PARCIAL (a outra fonte respondeu). */
+  /** Só em `error`. */
   readonly error?: ApiError | undefined;
   /** O dado veio do adaptador `mock` (a tela mostra o selo "endereços de exemplo"). */
   readonly fromMock: boolean;
@@ -24,18 +24,12 @@ export const SEARCH_MAX_LENGTH = 100;
 const DEBOUNCE_MS = 300;
 /** Mesmo teto do servidor (`GET /v1/geo/search`, até 8 resultados). */
 const MAX_RESULTS = 8;
-const SOURCE_ORDER: readonly GeoSearchSource[] = ['curated', 'geocoding', 'searchbox'];
 
 const IDLE: AddressSearchState = { status: 'idle', results: [], fromMock: false };
 
 /**
- * Busca de endereço PELO SERVIDOR (N6). O contrato escolhe a fonte externa por `kind`: `address` junta os pontos
- * próprios com o Geocoding, `place` junta os pontos próprios com o Search Box. A pessoa digita uma coisa só ("midway",
- * "rua mossoró 500", "ponta negra"), então a tela faz as DUAS e junta: pontos próprios primeiro (sem repetir), depois
- * endereços, depois lugares, até 8.
- *
- * Custo conhecido: duas chamadas por busca contam em dobro no limite por conta (`429 rate_limited`). Reportado ao Atlas
- * como pedido de contrato (`kind` opcional "os dois" numa chamada só).
+ * Busca de endereço PELO SERVIDOR (N6), em UMA chamada (`kind: 'any'`): o servidor junta pontos próprios, endereços e
+ * lugares, já ordenados e sem repetição, e a busca conta uma vez só no limite por conta.
  */
 export function useAddressSearch(query: string, options: { readonly enabled: boolean; readonly online: boolean; readonly nearLat?: number; readonly nearLng?: number }): AddressSearchState & { retry(): void } {
   const [state, setState] = useState<AddressSearchState>(IDLE);
@@ -66,27 +60,14 @@ export function useAddressSearch(query: string, options: { readonly enabled: boo
       }
       setState({ status: 'loading', results: [], fromMock: false });
       const near = nearRef.current ? { near: nearRef.current } : {};
-      const [addresses, places] = await Promise.all([
-        geoPort.search({ q: trimmed, kind: 'address', ...near }),
-        geoPort.search({ q: trimmed, kind: 'place', ...near }),
-      ]);
+      const result = await geoPort.search({ q: trimmed, kind: 'any', ...near });
       if (cancelled) return;
-
-      const lists = [addresses, places].flatMap((result) => (result.ok ? [result.data.results] : []));
-      const error = !addresses.ok ? addresses.error : !places.ok ? places.error : undefined;
-      const fromMock = [addresses, places].some((result) => result.ok && result.origin === 'mock');
-
-      if (lists.length === 0) {
-        setState({ status: 'error', results: [], error, fromMock: false });
+      if (!result.ok) {
+        setState({ status: 'error', results: [], error: result.error, fromMock: false });
         return;
       }
-      const merged = mergeResults(lists);
-      if (merged.length === 0) {
-        // Uma fonte falhou e a outra não achou nada: não dá para dizer "nenhum endereço encontrado".
-        setState(error ? { status: 'error', results: [], error, fromMock } : { status: 'empty', results: [], fromMock });
-        return;
-      }
-      setState({ status: 'ready', results: merged, error, fromMock });
+      const results = result.data.results.slice(0, MAX_RESULTS);
+      setState({ status: results.length > 0 ? 'ready' : 'empty', results, fromMock: result.origin === 'mock' });
     }, delay);
     return () => {
       cancelled = true;
@@ -95,19 +76,4 @@ export function useAddressSearch(query: string, options: { readonly enabled: boo
   }, [query, enabled, online, attempt]);
 
   return { ...state, retry: () => setAttempt((value) => value + 1) };
-}
-
-function mergeResults(lists: readonly (readonly GeoSearchResult[])[]): readonly GeoSearchResult[] {
-  const seen = new Set<string>();
-  const merged: GeoSearchResult[] = [];
-  for (const source of SOURCE_ORDER) {
-    for (const list of lists) {
-      for (const result of list) {
-        if (result.source !== source || seen.has(result.id)) continue;
-        seen.add(result.id);
-        merged.push(result);
-      }
-    }
-  }
-  return merged.slice(0, MAX_RESULTS);
 }
