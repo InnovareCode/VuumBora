@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
-import { FileText } from 'lucide-react-native';
-import { AppShell, BrandLogo, ListRow, ScreenHeader, SurfaceRaised, theme, textStyle, tabularNums } from '@vuumbora/ui';
+import { Building2, FileText } from 'lucide-react-native';
+import { BrandLogo, ListRow, PanelGroup, PanelScreen, theme, textStyle, tabularNums } from '@vuumbora/ui';
 
 const COMPANY_NAME = 'Innovare Code';
 // CNPJ é dado público de identificação da empresa (nunca segredo): `docs/decisoes-do-dono.md`,
@@ -17,10 +17,7 @@ export default function AboutScreen() {
   const version = Constants.expoConfig?.version ?? '—';
 
   return (
-    <AppShell scroll glow testID="about-screen">
-      <View style={styles.content}>
-        <ScreenHeader title="Sobre o VuumBora" onBack={() => router.back()} testID="about-header" />
-
+    <PanelScreen title="Sobre o VuumBora" onBack={() => router.back()} testID="about-screen">
         <View style={styles.logoBlock}>
           <BrandLogo size="md" />
           <Text style={[styles.version, tabularNums]} testID="about-version">
@@ -28,39 +25,28 @@ export default function AboutScreen() {
           </Text>
         </View>
 
-        <SurfaceRaised style={styles.companyCard} testID="about-company-card">
-          <Text style={styles.companyLabel}>Empresa responsável</Text>
-          <Text style={styles.companyName}>{COMPANY_NAME}</Text>
-          <Text style={styles.companyDetail}>CNPJ {COMPANY_CNPJ}</Text>
-        </SurfaceRaised>
-
-        <View style={styles.menu}>
+        <PanelGroup>
           <ListRow
+            bare
+            icon={<Building2 size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+            label={COMPANY_NAME}
+            value={`Empresa responsável, CNPJ ${COMPANY_CNPJ}`}
+            valueLines={2}
+            testID="about-company-card"
+          />
+          <ListRow
+            bare
             icon={<FileText size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Termos de Uso e Política de Privacidade"
             onPress={() => router.push('/privacidade-e-termos')}
             testID="about-legal-row"
           />
-        </View>
-      </View>
-    </AppShell>
+        </PanelGroup>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['5'] },
-  logoBlock: { alignItems: 'center', gap: theme.spacing['2'] },
+  logoBlock: { alignItems: 'center', gap: theme.spacing['2'], paddingVertical: theme.spacing['4'] },
   version: { color: theme.role.textSecondary, ...textStyle('medium', 'small') },
-  companyCard: {
-    gap: theme.spacing['1'],
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['4'],
-  },
-  companyLabel: { color: theme.role.textMuted, ...textStyle('semibold', 'caption') },
-  companyName: { color: theme.role.textPrimary, ...textStyle('bold', 'body') },
-  companyDetail: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  menu: { gap: theme.spacing['2'] },
 });

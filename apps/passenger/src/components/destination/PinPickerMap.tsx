@@ -1,7 +1,8 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, MapView } from '@rnmapbox/maps';
 import { theme } from '@vuumbora/ui';
+import { VUUMBORA_MAP_STYLE_LABELED_JSON } from '../ride/mapStyle';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);
@@ -21,6 +22,8 @@ export interface PinPickerMapProps {
    * aplicar (setas, ou ponto inicial), para não entrar em loop com a `Camera` controlada abaixo.
    */
   readonly onUserPan: (center: PinPickerMapCenter) => void;
+  /** Quanto do pé do mapa fica atrás do painel: logo e créditos do Mapbox sobem isso, para nunca ficarem cobertos. */
+  readonly coveredBottom?: number;
   readonly testID?: string;
 }
 
@@ -32,7 +35,9 @@ export interface PinPickerMapProps {
  * o mapa (prop `center` controla a `Camera`, declarativa — reaplicar o mesmo centro depois de um
  * arrasto do usuário é um "snap" de distância zero, imperceptível).
  */
-export const PinPickerMap = memo(function PinPickerMap({ center, onUserPan, testID }: PinPickerMapProps) {
+export const PinPickerMap = memo(function PinPickerMap({ center, onUserPan, coveredBottom = 0, testID }: PinPickerMapProps) {
+  // Estilo da marca com nome de rua; se falhar ao carregar, volta ao de fábrica (mesma rede do `RideRouteMap`).
+  const [styleFallback, setStyleFallback] = useState(false);
   if (!token) {
     return (
       <View style={styles.fallback} testID={testID}>
@@ -53,7 +58,16 @@ export const PinPickerMap = memo(function PinPickerMap({ center, onUserPan, test
   }
 
   return (
-    <MapView style={styles.map} testID={testID} styleURL={Mapbox.StyleURL.Dark} scaleBarEnabled={false} onRegionDidChange={handleRegionDidChange}>
+    <MapView
+      style={styles.map}
+      testID={testID}
+      {...(styleFallback ? { styleURL: Mapbox.StyleURL.Dark } : { styleJSON: VUUMBORA_MAP_STYLE_LABELED_JSON })}
+      onMapLoadingError={() => setStyleFallback(true)}
+      scaleBarEnabled={false}
+      logoPosition={{ bottom: 8 + coveredBottom, left: 8 }}
+      attributionPosition={{ bottom: 8 + coveredBottom, right: 8 }}
+      onRegionDidChange={handleRegionDidChange}
+    >
       {center ? <Camera centerCoordinate={[center.longitude, center.latitude]} zoomLevel={DEFAULT_ZOOM} animationDuration={300} /> : null}
     </MapView>
   );

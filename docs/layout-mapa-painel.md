@@ -31,6 +31,19 @@ estado, decisões do dono) continuam valendo.
   escondida. "Ligar 190" e "Cancelar corrida" lado a lado, sem amarelo.
 - Avisos de demonstração (`MockBadge`, tarifa de teste) continuam obrigatórios.
 
+- **Telas sem mapa:** `PanelScreen` de `@vuumbora/ui`: voltar em disco, título 28 (na linha do voltar quando a janela tem menos de
+  700 de altura) e um painel que rola por dentro, com a ação principal no pé. Listas usam `PanelGroup` + `ListRow bare`; ação que
+  apaga usa `ListRow tone="danger"`. Formulário curto (entrar, código, senha) mantém o botão logo após os campos; formulário longo
+  (criar conta) usa o pé fixo.
+- **Escolher no mapa:** mesma moldura da corrida, com os nomes de rua ligados (`VUUMBORA_MAP_STYLE_LABELED`).
+
+## Movimento
+
+`Animated` do React Native, só `transform` e `opacity`, durações e curvas de `theme.motion`, sem quicar. O painel da corrida sobe na
+entrada e quando a fase muda; o conteúdo novo aparece em 200 ms (`FadeIn`); botões e linhas encolhem ao toque
+(`PressableScale`). Com "reduzir movimento" ligado, nada se desloca. Sem animação em troca de aba, digitação ou linha de lista
+virtualizada. Falta conferir em aparelho Android e iOS.
+
 ## Ordem
 
-Primeiro as telas de corrida do passageiro. Depois as demais telas dele e o app do motorista, com novo ok do dono.
+Passageiro: corrida, busca, histórico, conta, entrada e cadastro feitos. Depois, o app do motorista.

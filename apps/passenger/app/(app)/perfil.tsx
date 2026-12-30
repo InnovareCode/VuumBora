@@ -1,22 +1,21 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { HelpCircle, Info, LogOut, Settings, Shield, User } from 'lucide-react-native';
 import {
-  AppShell,
   Avatar,
   ConfirmDialog,
   DangerButton,
+  GlassIconButton,
   InlineAlert,
   ListRow,
   LoadingSkeleton,
   MockBadge,
-  ScreenHeader,
+  PanelGroup,
+  PanelScreen,
   SecondaryButton,
   theme,
   textStyle,
-  focusRingStyle,
-  useKeyboardFocusRing,
 } from '@vuumbora/ui';
 import { useAccountSummary } from '../../src/identity/useAccountSummary';
 import { useSession } from '../../src/session/SessionProvider';
@@ -53,80 +52,96 @@ export default function ProfileScreen() {
   }
 
   return (
-    <AppShell scroll glow testID="profile-screen">
-      <View style={styles.content}>
-        <ScreenHeader
-          title="Meu Perfil"
-          onBack={() => router.back()}
-          rightSlot={<SettingsButton onPress={() => router.push('/configuracoes')} />}
-          testID="profile-header"
-        />
-
+    <>
+    <PanelScreen
+      title="Meu perfil"
+      onBack={() => router.back()}
+      rightSlot={
+        <GlassIconButton onPress={() => router.push('/configuracoes')} accessibilityLabel="Abrir configurações" testID="profile-settings-button">
+          <Settings size={20} color={theme.role.textPrimary} strokeWidth={1.75} />
+        </GlassIconButton>
+      }
+      footer={
+        <>
+          {mode === 'mock' ? (
+            <View style={styles.signOutNotice}>
+              <MockBadge label="sessão simulada, sem autenticação real" />
+            </View>
+          ) : null}
+          <DangerButton
+            flat
+            label="Sair da conta"
+            icon={<LogOut size={18} color={theme.role.danger} strokeWidth={1.75} />}
+            onPress={() => setConfirmVisible(true)}
+            accessibilityLabel="Sair da conta"
+            testID="profile-sign-out-button"
+          />
+        </>
+      }
+      testID="profile-screen"
+    >
         {account.status === 'loading' ? (
           <View style={styles.identityBlock} testID="profile-identity-loading">
-            <LoadingSkeleton variant="circle" height={88} />
-            <LoadingSkeleton lines={2} width="60%" />
+            <LoadingSkeleton variant="circle" height={56} />
+            <View style={styles.identityText}>
+              <LoadingSkeleton lines={2} width="60%" />
+            </View>
           </View>
         ) : account.status === 'ready' ? (
           <View style={styles.identityBlock}>
-            <Avatar name={account.account.fullName} size="lg" />
+            <Avatar plain name={account.account.fullName} size={56} />
+            <View style={styles.identityText}>
             <Text style={styles.name} numberOfLines={2}>
               {account.account.fullName}
             </Text>
             {/* Uma linha só embaixo do nome (ficha P13 §2.1): telefone quando a pessoa informou no
                 cadastro (D-05, opcional), e-mail quando não. Nunca as duas — não há espaço na
                 prancha para isso, e "Meus dados" já mostra tudo. */}
-            <Text style={styles.contactLine} numberOfLines={1}>
+            <Text style={styles.contactLine} numberOfLines={2}>
               {account.account.phone ?? account.account.email}
             </Text>
+            </View>
           </View>
         ) : (
-          <View style={styles.identityBlock} testID="profile-identity-error">
+          <View style={styles.identityError} testID="profile-identity-error">
             <InlineAlert tone="danger" message="Não foi possível carregar seus dados." />
-            <SecondaryButton label="Tentar de novo" onPress={retry} testID="profile-identity-retry" />
+            <SecondaryButton flat label="Tentar de novo" onPress={retry} testID="profile-identity-retry" />
           </View>
         )}
 
-        <View style={styles.menu}>
+        <View style={styles.divider} />
+
+        <PanelGroup>
           <ListRow
+            bare
             icon={<User size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Meus dados"
             onPress={() => router.push('/perfil/dados')}
             testID="profile-menu-my-data"
           />
           <ListRow
+            bare
             icon={<Shield size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Privacidade e termos"
             onPress={() => router.push('/privacidade-e-termos')}
             testID="profile-menu-privacy"
           />
           <ListRow
+            bare
             icon={<HelpCircle size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Ajuda"
             onPress={() => router.push('/ajuda')}
             testID="profile-menu-help"
           />
           <ListRow
+            bare
             icon={<Info size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Sobre o VuumBora"
             onPress={() => router.push('/sobre')}
             testID="profile-menu-about"
           />
-        </View>
-
-        <DangerButton
-          label="Sair da conta"
-          icon={<LogOut size={18} color={theme.role.textPrimary} strokeWidth={2} />}
-          onPress={() => setConfirmVisible(true)}
-          accessibilityLabel="Sair da conta"
-          testID="profile-sign-out-button"
-        />
-        {mode === 'mock' ? (
-          <View style={styles.signOutNotice}>
-            <MockBadge label="sessão simulada, sem autenticação real" />
-          </View>
-        ) : null}
-      </View>
+        </PanelGroup>
+    </PanelScreen>
 
       <ConfirmDialog
         visible={confirmVisible}
@@ -140,49 +155,16 @@ export default function ProfileScreen() {
         onCancel={() => setConfirmVisible(false)}
         testID="profile-sign-out-dialog"
       />
-    </AppShell>
+    </>
   );
 }
-
-interface SettingsButtonProps {
-  readonly onPress: () => void;
-}
-
-/**
- * Abre Configurações, no `rightSlot` do `ScreenHeader`. Componente à parte (como o
- * "Voltar" do próprio `ScreenHeader`) porque o anel de foco de teclado exige o hook —
- * medido com a sonda da ferramenta de qualidade: sem ele o `outline` saía `auto` (padrão
- * do navegador, quase invisível sobre o fundo escuro, G-22).
- */
-function SettingsButton({ onPress }: SettingsButtonProps) {
-  const { focusVisible, focusProps } = useKeyboardFocusRing();
-  return (
-    <Pressable
-      {...focusProps}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel="Abrir configurações"
-      style={[styles.settingsButton, focusVisible && FOCUS_RING]}
-      testID="profile-settings-button"
-    >
-      <Settings size={22} color={theme.role.textPrimary} strokeWidth={1.75} />
-    </Pressable>
-  );
-}
-
-const FOCUS_RING = focusRingStyle('inside', theme.radius.md);
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['5'] },
-  settingsButton: {
-    width: theme.layout.touchTarget,
-    height: theme.layout.touchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  identityBlock: { alignItems: 'center', gap: theme.spacing['1'] },
-  name: { color: theme.role.textPrimary, ...textStyle('bold', 'title'), marginTop: theme.spacing['2'] },
+  identityBlock: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'], paddingTop: theme.spacing['2'] },
+  identityText: { flex: 1, gap: 2 },
+  identityError: { gap: theme.spacing['3'] },
+  name: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   contactLine: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  menu: { gap: theme.spacing['2'] },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: theme.role.border },
   signOutNotice: { alignItems: 'center' },
 });

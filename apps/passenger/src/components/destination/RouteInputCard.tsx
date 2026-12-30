@@ -61,13 +61,13 @@ export const RouteInputCard = memo(function RouteInputCard({ origin, destination
           hitSlop={8}
           style={[styles.swapButton, swapFocusVisible && FOCUS_RING]}
         >
-          <ArrowUpDown size={16} color={theme.role.textSecondary} strokeWidth={2} />
+          <ArrowUpDown size={16} color={theme.role.textSecondary} strokeWidth={1.75} />
         </Pressable>
       </View>
 
       <RouteFieldRow
         {...destination}
-        icon={<MapPin size={16} color={tokens.color.map.destination} strokeWidth={2} />}
+        icon={<MapPin size={16} color={tokens.color.map.destination} strokeWidth={1.75} />}
         accessibilityLabel="Destino"
         testID={testID ? `${testID}-destination` : undefined}
       />
@@ -108,7 +108,7 @@ function RouteFieldRow({
         <Text style={styles.lockedText} numberOfLines={1}>
           {value}
         </Text>
-        <ChevronRight size={18} color={theme.role.textMuted} strokeWidth={2} />
+        <ChevronRight size={18} color={theme.role.textMuted} strokeWidth={1.75} />
       </Pressable>
     );
   }
@@ -185,11 +185,9 @@ const FOCUS_RING = focusRingStyle('outside', theme.radius.md);
 const styles = StyleSheet.create({
   card: {
     backgroundColor: theme.role.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
+    borderRadius: theme.radius.xxl,
     paddingHorizontal: theme.spacing['3'],
+    paddingVertical: theme.spacing['1'],
   },
   row: {
     flexDirection: 'row',
@@ -210,9 +208,9 @@ const styles = StyleSheet.create({
     ...textStyle('regular', 'body'),
   },
   lockedText: { flex: 1, color: theme.role.textPrimary, ...textStyle('medium', 'body') },
-  connectorRow: { flexDirection: 'row', alignItems: 'center', height: theme.spacing['5'] },
+  connectorRow: { flexDirection: 'row', alignItems: 'center', height: theme.spacing['3'] },
   connectorColumn: { width: 24, alignItems: 'center', height: '100%' },
-  connectorLine: { width: 2, flex: 1, backgroundColor: theme.role.edgeBottom },
+  connectorLine: { width: 2, flex: 1, backgroundColor: theme.role.borderControl },
   swapButton: {
     marginLeft: 'auto',
     width: theme.layout.touchTarget,

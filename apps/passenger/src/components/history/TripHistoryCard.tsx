@@ -1,16 +1,8 @@
 import { memo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Car, ChevronRight } from 'lucide-react-native';
-import {
-  StatusBadge,
-  SurfaceRaised,
-  theme,
-  textStyle,
-  tabularNums,
-  focusRingStyle,
-  useKeyboardFocusRing,
-  type StatusBadgeVariant,
-} from '@vuumbora/ui';
+import { StyleSheet, Text, View } from 'react-native';
+import { Car } from 'lucide-react-native';
+import { PressableScale, focusRingStyle, tabularNums, textStyle, theme, useKeyboardFocusRing } from '@vuumbora/ui';
+
 /** Terminal da `PassengerTripHistoryEntry` (`TripStatus` inteiro é mais amplo; `history()` só devolve estes três). */
 export type TripHistoryCardStatus = 'completed' | 'cancelled' | 'failed';
 
@@ -23,23 +15,16 @@ export interface TripHistoryCardProps {
   readonly testID?: string;
 }
 
-const STATUS: Record<TripHistoryCardStatus, { readonly label: string; readonly variant: StatusBadgeVariant }> = {
-  completed: { label: 'Concluída', variant: 'success' },
-  cancelled: { label: 'Cancelada', variant: 'danger' },
-  /** Busca terminou sem motorista (`TripFailureReason: 'no_driver_found'`) — nunca aparecia no mock antigo. */
-  failed: { label: 'Sem motorista', variant: 'danger' },
+const STATUS_LABEL: Record<TripHistoryCardStatus, string> = {
+  completed: 'Concluída',
+  cancelled: 'Cancelada',
+  /** Busca terminou sem motorista (`TripFailureReason: 'no_driver_found'`). */
+  failed: 'Sem motorista',
 };
 
 /**
- * Linha de viagem do histórico (P11). O selo de situação fica em LINHA PRÓPRIA, abaixo
- * de data/valor — não ao lado como irmão de largura fixa: mesma causa raiz evitada em
- * bug_flex_fixo_espreme_texto_flex1_vizinho (memória da Lyra), aqui a soma
- * data+valor+selo não cabia numa linha só a 320pt sem espremer o destino.
- *
- * Ganhou anel de foco de teclado (`useKeyboardFocusRing`, G-22): media com a sonda da
- * ferramenta de qualidade e o `outline` saía `auto` (padrão do navegador, quase invisível
- * sobre o fundo escuro) — o `Pressable` nunca tinha o hook, igual ao padrão já corrigido em
- * `ListRow`/`SegmentedControl`.
+ * Linha de viagem do histórico (P11), dentro do painel (`docs/layout-mapa-painel.md`): destino e valor na 1ª linha, data e
+ * situação na 2ª. A situação só ganha cor quando a viagem NÃO aconteceu; "Concluída" é o esperado e fica neutra.
  */
 export const TripHistoryCard = memo(function TripHistoryCard({
   destinationLabel,
@@ -49,77 +34,61 @@ export const TripHistoryCard = memo(function TripHistoryCard({
   onPress,
   testID,
 }: TripHistoryCardProps) {
-  const statusInfo = STATUS[status];
   const { focusVisible, focusProps } = useKeyboardFocusRing();
+  const statusLabel = STATUS_LABEL[status];
 
   return (
-    <Pressable
+    <PressableScale
       {...focusProps}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Viagem para ${destinationLabel}, ${dateLabel}, ${amountLabel}, ${statusInfo.label}`}
-      style={focusVisible ? FOCUS_RING : undefined}
+      accessibilityLabel={`Viagem para ${destinationLabel}, ${dateLabel}, ${amountLabel}, ${statusLabel}`}
+      style={[styles.outer, focusVisible && FOCUS_RING]}
       testID={testID}
     >
       {({ pressed }) => (
-        <SurfaceRaised style={[styles.card, pressed && styles.cardPressed]}>
-          <View style={styles.row}>
-            <View style={styles.iconCircle}>
-              {/* D-30 (decidida): ícone de linha NUNCA amarelo — era `ctaBackground`, compete com o CTA. */}
-              <Car size={20} color={theme.role.textSecondary} strokeWidth={1.75} />
-            </View>
-            <View style={styles.content}>
-              <View style={styles.titleRow}>
-                <Text style={styles.destination} numberOfLines={1}>
-                  {destinationLabel}
-                </Text>
-                <ChevronRight size={18} color={theme.role.textMuted} strokeWidth={2} />
-              </View>
-              <View style={styles.detailRow}>
-                <Text style={styles.date} numberOfLines={1}>
-                  {dateLabel}
-                </Text>
-                <Text style={styles.amount} numberOfLines={1}>
-                  {amountLabel}
-                </Text>
-              </View>
-              <View style={styles.statusRow}>
-                <StatusBadge variant={statusInfo.variant} label={statusInfo.label} />
-              </View>
-            </View>
+        <View style={[styles.row, pressed && styles.pressed]}>
+          <View style={styles.disc}>
+            <Car size={20} color={theme.role.textSecondary} strokeWidth={1.75} />
           </View>
-        </SurfaceRaised>
+          <View style={styles.content}>
+            <View style={styles.line}>
+              <Text style={styles.destination} numberOfLines={2}>
+                {destinationLabel}
+              </Text>
+              <Text style={styles.amount}>{amountLabel}</Text>
+            </View>
+            <Text style={styles.date}>
+              {dateLabel}
+              {' · '}
+              <Text style={status === 'completed' ? undefined : styles.notCompleted}>{statusLabel}</Text>
+            </Text>
+          </View>
+        </View>
       )}
-    </Pressable>
+    </PressableScale>
   );
 });
 
-// Anel de foco de teclado em volta do cartão inteiro (é ele o alvo), FORA dele, com o raio do cartão.
 const FOCUS_RING = focusRingStyle('outside', theme.radius.lg);
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['4'],
-  },
-  cardPressed: { opacity: 0.85 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing['3'] },
-  iconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: theme.role.surfaceElevated,
+  outer: { marginHorizontal: -theme.spacing['2'] },
+  row: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: theme.spacing['3'],
+    minHeight: 72,
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: theme.spacing['2'],
+    paddingVertical: theme.spacing['3'],
   },
-  content: { flex: 1, gap: theme.spacing['1'] },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'] },
+  pressed: { backgroundColor: theme.role.surfaceElevated },
+  disc: { width: 40, height: 40, borderRadius: 20, backgroundColor: theme.role.surfaceElevated, alignItems: 'center', justifyContent: 'center' },
+  content: { flex: 1, gap: 2 },
+  line: { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing['3'] },
   destination: { flex: 1, color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
-  detailRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: theme.spacing['2'] },
-  date: { flex: 1, color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  amount: { color: theme.role.textPrimary, ...textStyle('bold', 'body'), ...tabularNums },
-  statusRow: { marginTop: 2, alignItems: 'flex-start' },
+  amount: { color: theme.role.textPrimary, ...textStyle('semibold', 'body'), ...tabularNums },
+  date: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  notCompleted: { color: theme.role.danger },
 });

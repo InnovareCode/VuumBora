@@ -1,7 +1,7 @@
 import { memo } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, StyleSheet, Text, View } from 'react-native';
 import { Car, HelpCircle, Settings, User, X } from 'lucide-react-native';
-import { ListRow, SurfaceRaised, theme, textStyle, withAlpha } from '@vuumbora/ui';
+import { GlassIconButton, ListRow, PanelGroup, theme, textStyle, tokens, withAlpha } from '@vuumbora/ui';
 
 export interface HomeMenuSheetProps {
   readonly visible: boolean;
@@ -44,42 +44,46 @@ export const HomeMenuSheet = memo(function HomeMenuSheet({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent testID={testID}>
       <View style={styles.scrim}>
         <View accessibilityViewIsModal style={styles.sheetWrapper}>
-          <SurfaceRaised style={styles.sheet}>
+          <View style={styles.sheet}>
             <View style={styles.header}>
               <Text style={styles.title} accessibilityRole="header">
                 Menu
               </Text>
-              <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar menu" hitSlop={8} style={styles.closeTarget}>
-                <X size={22} color={theme.role.textPrimary} strokeWidth={1.75} />
-              </Pressable>
+              <GlassIconButton onPress={onClose} accessibilityLabel="Fechar menu" testID="home-menu-close">
+                <X size={20} color={theme.role.textPrimary} strokeWidth={1.75} />
+              </GlassIconButton>
             </View>
-            <View style={styles.items}>
+            <PanelGroup>
               <ListRow
+                bare
                 icon={<Car size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
                 label="Viagens"
                 onPress={() => handlePress(onPressTrips)}
                 testID="home-menu-trips"
               />
               <ListRow
+                bare
                 icon={<User size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
                 label="Perfil"
                 onPress={() => handlePress(onPressProfile)}
                 testID="home-menu-profile"
               />
               <ListRow
+                bare
                 icon={<Settings size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
                 label="Configurações"
                 onPress={() => handlePress(onPressSettings)}
                 testID="home-menu-settings"
               />
               <ListRow
+                bare
                 icon={<HelpCircle size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
                 label="Ajuda"
                 onPress={() => handlePress(onPressHelp)}
                 testID="home-menu-help"
               />
-            </View>
-          </SurfaceRaised>
+            </PanelGroup>
+          </View>
         </View>
       </View>
     </Modal>
@@ -87,28 +91,10 @@ export const HomeMenuSheet = memo(function HomeMenuSheet({
 });
 
 const styles = StyleSheet.create({
-  scrim: {
-    flex: 1,
-    backgroundColor: withAlpha(theme.role.screen, theme.opacity.scrim),
-    padding: theme.layout.screenPadding,
-  },
-  sheetWrapper: { width: '100%', maxWidth: theme.layout.contentMaxWidth - theme.layout.screenPadding * 2, alignSelf: 'center' },
-  sheet: {
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['4'],
-    gap: theme.spacing['3'],
-  },
+  // Painel no pé da tela, como o da corrida (raio 36, a 8 das bordas): os itens ficam ao alcance do polegar.
+  scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: withAlpha(theme.role.screen, theme.opacity.scrim), padding: theme.spacing['2'] },
+  sheetWrapper: { width: '100%', maxWidth: theme.layout.contentMaxWidth, alignSelf: 'center' },
+  sheet: { borderRadius: tokens.radius.panel, backgroundColor: theme.role.surface, padding: theme.spacing['4'], gap: theme.spacing['2'] },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: theme.role.textPrimary, ...textStyle('bold', 'subtitle') },
-  closeTarget: {
-    width: theme.layout.touchTarget,
-    height: theme.layout.touchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: -theme.spacing['2'],
-  },
-  items: { gap: theme.spacing['2'] },
+  title: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), letterSpacing: -0.4 },
 });

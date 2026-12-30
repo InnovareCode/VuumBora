@@ -6,6 +6,7 @@ import { decodePolyline } from '@vuumbora/domain';
 import type { ApiError } from '@vuumbora/api-client';
 import { canRequestRide } from '@vuumbora/domain/passenger';
 import {
+  GlassIconButton,
   AppShell,
   InlineAlert,
   LinkButton,
@@ -21,7 +22,6 @@ import {
   tokens,
   useNetworkStatus,
 } from '@vuumbora/ui';
-import { GlassIconButton } from '../../src/components/ride/GlassIconButton';
 import { MapFrame } from '../../src/components/ride/MapFrame';
 import { RideRouteMap, type RideRouteLinePoint, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { RouteSummaryRow } from '../../src/components/confirmation/RouteSummaryRow';

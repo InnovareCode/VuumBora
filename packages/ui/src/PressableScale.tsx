@@ -15,9 +15,8 @@
  * componente que já o tem, como `ButtonCore`) precisa acrescentar o anel por fora, do mesmo
  * jeito que `ButtonCore` faz (`focusProps` espalhado + `style` condicional ao `focusVisible`).
  */
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useRef, type ReactNode } from 'react';
 import {
-  AccessibilityInfo,
   Animated,
   Easing,
   Platform,
@@ -28,6 +27,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { theme } from '@vuumbora/tokens';
+import { useReducedMotion } from './useReducedMotion';
 
 export interface PressableScaleRenderState {
   readonly pressed: boolean;
@@ -43,26 +43,6 @@ export interface PressableScaleProps extends Omit<PressableProps, 'style' | 'chi
 // Mesma regra de `LoadingSkeleton.tsx`: o driver nativo não existe no react-native-web.
 const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 const EASE_OUT = Easing.bezier(...theme.motion.easing.out);
-
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((value) => {
-        if (mounted) setReduced(value);
-      })
-      .catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (value: boolean) => {
-      setReduced(value);
-    });
-    return () => {
-      mounted = false;
-      subscription.remove();
-    };
-  }, []);
-  return reduced;
-}
 
 export const PressableScale = memo(function PressableScale({
   scaleTo = 0.97,

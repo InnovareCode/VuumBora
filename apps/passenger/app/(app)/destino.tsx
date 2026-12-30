@@ -5,16 +5,16 @@ import { Map as MapIcon, MapPin, SearchX } from 'lucide-react-native';
 import type { Place } from '@vuumbora/domain';
 import type { GeoSearchResult, LatLng } from '@vuumbora/api-client/passenger';
 import {
-  AppShell,
   EmptyState,
-  FooterActions,
+  FadeIn,
   InlineAlert,
   LinkButton,
   ListRow,
   LoadingSkeleton,
   NetworkBanner,
+  PanelGroup,
+  PanelScreen,
   PrimaryButton,
-  ScreenHeader,
   SectionHeader,
   theme,
   textStyle,
@@ -260,51 +260,52 @@ export default function DestinationScreen() {
   const lockedOriginText = currentPlace ? CURRENT_LOCATION_LABEL : 'Procurando sua localização…';
 
   return (
-    <AppShell
-      scroll
-      glow
+    <PanelScreen
+      title="Para onde vamos?"
+      onBack={() => router.back()}
+      compact={keyboardVisible}
+      top={
+        <>
+          <NetworkBanner testID="destination-network-banner" />
+          <RouteInputCard
+            testID="route-input-card"
+            origin={{
+              value: originMode === 'custom' ? originQuery : lockedOriginText,
+              placeholder: 'De onde você vai sair?',
+              onChangeText: handleChangeOriginQuery,
+              onFocus: () => setActiveField('origin'),
+              editable: originMode === 'custom',
+              onPressLocked: handlePressLockedOrigin,
+              inputRef: originInputRef,
+              maxLength: SEARCH_MAX_LENGTH,
+            }}
+            destination={{
+              value: destinationQuery,
+              placeholder: 'Para onde você vai?',
+              onChangeText: handleChangeDestinationQuery,
+              onFocus: () => setActiveField('destination'),
+              maxLength: SEARCH_MAX_LENGTH,
+            }}
+            onSwap={handleSwap}
+          />
+        </>
+      }
       footer={
         canConfirm && !keyboardVisible ? (
-          <FooterActions testID="destination-footer">
-            <PrimaryButton
-              label="Confirmar"
-              icon={<MapPin size={20} color={theme.role.ctaText} strokeWidth={2.25} />}
-              onPress={handleConfirm}
-              accessibilityLabel="Confirmar origem e destino"
-              testID="confirm-destination-button"
-            />
-          </FooterActions>
+          <PrimaryButton
+            flat
+            label="Confirmar"
+            onPress={handleConfirm}
+            accessibilityLabel="Confirmar origem e destino"
+            testID="confirm-destination-button"
+          />
         ) : undefined
       }
+      testID="destination-screen"
     >
-      <View style={styles.content}>
-        <ScreenHeader title="Para onde vamos?" onBack={() => router.back()} testID="destination-header" />
-        <NetworkBanner testID="destination-network-banner" />
-
-        <RouteInputCard
-          testID="route-input-card"
-          origin={{
-            value: originMode === 'custom' ? originQuery : lockedOriginText,
-            placeholder: 'De onde você vai sair?',
-            onChangeText: handleChangeOriginQuery,
-            onFocus: () => setActiveField('origin'),
-            editable: originMode === 'custom',
-            onPressLocked: handlePressLockedOrigin,
-            inputRef: originInputRef,
-            maxLength: SEARCH_MAX_LENGTH,
-          }}
-          destination={{
-            value: destinationQuery,
-            placeholder: 'Para onde você vai?',
-            onChangeText: handleChangeDestinationQuery,
-            onFocus: () => setActiveField('destination'),
-            maxLength: SEARCH_MAX_LENGTH,
-          }}
-          onSwap={handleSwap}
-        />
-
         {/* N6: o pino está SEMPRE disponível, inclusive quando a busca não acha ou falha. */}
         <ListRow
+          bare
           icon={<MapIcon size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
           label="Escolher no mapa"
           onPress={handleChooseOnMap}
@@ -336,13 +337,15 @@ export default function DestinationScreen() {
                 testID="destination-empty-state"
               />
             ) : (
-              <>
+              <FadeIn>
                 <Text style={styles.supportText} accessibilityLiveRegion="polite" testID="destination-results-count">
                   {search.results.length === 1 ? '1 resultado' : `${search.results.length} resultados`}
                 </Text>
+                <PanelGroup>
                 {search.results.map((result) => (
                   <ListRow
                     key={result.id}
+                    bare
                     icon={<MapPin size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
                     label={result.label}
                     value={result.sublabel}
@@ -352,7 +355,8 @@ export default function DestinationScreen() {
                     testID={`search-result-${result.id}`}
                   />
                 ))}
-              </>
+                </PanelGroup>
+              </FadeIn>
             )}
           </View>
         )}
@@ -363,30 +367,32 @@ export default function DestinationScreen() {
             {recentPlaces.length > 0 ? (
               <View style={styles.listSection}>
                 <SectionHeader title="Recentes" testID="recent-section-header" />
+                <PanelGroup>
                 {recentPlaces.map((place) => (
                   <PlaceRow key={`recent-${place.address}`} place={place} onPress={handlePickSaved} testID="recent-place-row" />
                 ))}
+                </PanelGroup>
               </View>
             ) : null}
 
             {savedToShow.length > 0 ? (
               <View style={styles.listSection}>
                 <SectionHeader title="Lugares salvos" mock mockLabel="endereços de exemplo" testID="saved-section-header" />
+                <PanelGroup>
                 {savedToShow.map((place) => (
                   <PlaceRow key={place.label} place={place} onPress={handlePickSaved} testID={`saved-place-${place.label}`} />
                 ))}
+                </PanelGroup>
               </View>
             ) : null}
           </>
         ) : null}
-      </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
-  listSection: { gap: theme.spacing['2'] },
+  listSection: { gap: theme.spacing['1'] },
   problem: { gap: theme.spacing['1'] },
-  supportText: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), padding: theme.spacing['1'] },
+  supportText: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
 });

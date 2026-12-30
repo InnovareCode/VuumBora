@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { ArrowRight, ChevronLeft, Circle, CreditCard, MapPinned } from 'lucide-react-native';
 import { isQuoteExpired } from '@vuumbora/domain';
 import {
+  GlassIconButton,
   AppShell,
   InlineAlert,
   ListRow,
@@ -20,7 +21,6 @@ import {
   tokens,
   useNetworkStatus,
 } from '@vuumbora/ui';
-import { GlassIconButton } from '../../src/components/ride/GlassIconButton';
 import { MapFrame } from '../../src/components/ride/MapFrame';
 import { RideRouteMap, type RideRouteLinePoint, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { RideCategoryCard } from '../../src/components/categoria/RideCategoryCard';
@@ -406,7 +406,8 @@ const styles = StyleSheet.create({
     borderColor: theme.role.border,
   },
   destinationText: { flex: 1, color: theme.role.textPrimary, ...textStyle('medium', 'small') },
-  priceRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
+  // Quebra: com letra de 200% o carro desce para a linha de baixo em vez de espremer o preço.
+  priceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing['3'] },
   priceIconBox: {
     width: 56,
     height: 56,
@@ -418,7 +419,7 @@ const styles = StyleSheet.create({
   // O PNG do carro tem fundo preto opaco: `screen` sobre um fundo da cor do painel apaga o preto sem precisar de imagem nova.
   vehicleStage: { backgroundColor: theme.role.surface, isolation: 'isolate' },
   vehicleImage: { mixBlendMode: 'screen' },
-  priceBlock: { flex: 1, gap: theme.spacing['1'] },
+  priceBlock: { flexGrow: 1, flexShrink: 1, flexBasis: 140, gap: theme.spacing['1'] },
   priceCategoryName: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing['4'], marginTop: theme.spacing['1'] },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['1'], maxWidth: '100%' },

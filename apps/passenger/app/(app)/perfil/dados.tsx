@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Hash, Mail, Phone, User } from 'lucide-react-native';
-import { AppShell, InlineAlert, ListRow, LoadingSkeleton, ScreenHeader, SecondaryButton, theme } from '@vuumbora/ui';
+import { InlineAlert, ListRow, LoadingSkeleton, PanelGroup, PanelScreen, SecondaryButton, theme } from '@vuumbora/ui';
 import { useAccountSummary } from '../../../src/identity/useAccountSummary';
 
 /**
@@ -15,21 +15,19 @@ export default function MyDataScreen() {
   const { state, retry } = useAccountSummary();
 
   return (
-    <AppShell scroll glow testID="my-data-screen">
-      <View style={styles.content}>
-        <ScreenHeader title="Meus dados" onBack={() => router.back()} testID="my-data-header" />
-
+    <PanelScreen title="Meus dados" onBack={() => router.back()} testID="my-data-screen">
         {state.status === 'loading' ? (
           <LoadingSkeleton variant="block" height={56} lines={2} testID="my-data-loading" />
         ) : state.status === 'error' ? (
           <View style={styles.errorBlock} testID="my-data-error">
             <InlineAlert tone="danger" message="Não foi possível carregar seus dados." />
-            <SecondaryButton label="Tentar de novo" onPress={retry} testID="my-data-retry" />
+            <SecondaryButton flat label="Tentar de novo" onPress={retry} testID="my-data-retry" />
           </View>
         ) : (
-          <View style={styles.list} testID="my-data-list">
-            <ListRow icon={<NameGlyph />} label="Nome completo" value={state.account.fullName} valueLines={2} testID="my-data-name" />
+          <PanelGroup testID="my-data-list">
+            <ListRow bare icon={<NameGlyph />} label="Nome completo" value={state.account.fullName} valueLines={2} testID="my-data-name" />
             <ListRow
+              bare
               icon={<MailGlyph />}
               label="E-mail"
               value={state.account.emailVerified ? `${state.account.email} • Verificado` : state.account.email}
@@ -38,12 +36,11 @@ export default function MyDataScreen() {
             />
             {/* Telefone é opcional (D-05): `phone === null` é estado legítimo, não erro — mostra
                 "Não informado" em vez de deixar a linha sem valor nenhum ou exibir "null". */}
-            <ListRow icon={<PhoneGlyph />} label="Telefone" value={state.account.phone ?? 'Não informado'} testID="my-data-phone" />
-            <ListRow icon={<IdGlyph />} label="ID público" value={state.account.publicId} testID="my-data-public-id" />
-          </View>
+            <ListRow bare icon={<PhoneGlyph />} label="Telefone" value={state.account.phone ?? 'Não informado'} testID="my-data-phone" />
+            <ListRow bare icon={<IdGlyph />} label="ID público" value={state.account.publicId} testID="my-data-public-id" />
+          </PanelGroup>
         )}
-      </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
@@ -62,7 +59,5 @@ function IdGlyph() {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
-  list: { gap: theme.spacing['2'] },
   errorBlock: { gap: theme.spacing['3'] },
 });

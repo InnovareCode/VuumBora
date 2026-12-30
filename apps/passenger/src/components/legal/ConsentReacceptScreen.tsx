@@ -2,17 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import type { PendingConsentDocument } from '@vuumbora/api-client/identity';
 import {
-  AppShell,
   ConsentCheckbox,
   MockBadge,
+  PanelScreen,
   PrimaryButton,
-  ScreenHeader,
   SecondaryButton,
   theme,
   textStyle,
 } from '@vuumbora/ui';
 import { AuthErrorAlert } from '../auth/AuthErrorAlert';
-import { AuthHeader } from '../auth/AuthHeader';
 import { LegalDocumentBody } from './LegalDocumentBody';
 import { describeAuthError, type AuthErrorView } from '../../identity/authErrors';
 import { identity } from '../../identity/identityClient';
@@ -133,27 +131,25 @@ export function ConsentReacceptScreen({ pending, onDone }: ConsentReacceptScreen
     const document = documents.find((item) => item.kind === reading);
     if (document !== undefined) {
       return (
-        <AppShell scroll testID="reaceite-texto-screen">
-          <View style={styles.content}>
-            <ScreenHeader title={document.shortTitle} onBack={() => setReading(null)} />
+        <PanelScreen title={document.shortTitle} onBack={() => setReading(null)} testID="reaceite-texto-screen">
+          {document.title !== document.shortTitle ? (
             <Text style={styles.title} accessibilityRole="header">
               {document.title}
             </Text>
-            <LegalDocumentBody document={document} testID="reaceite-texto" />
-            <SecondaryButton label="Voltar" onPress={() => setReading(null)} testID="reaceite-texto-back-button" />
-          </View>
-        </AppShell>
+          ) : null}
+          <LegalDocumentBody document={document} testID="reaceite-texto" />
+        </PanelScreen>
       );
     }
   }
 
   return (
-    <AppShell scroll testID="reaceite-screen">
+    <PanelScreen
+      title="Atualizamos nossos documentos"
+      testID="reaceite-screen"
+    >
       <View style={styles.content}>
-        <AuthHeader
-          title="Atualizamos nossos documentos"
-          subtitle={`Para continuar usando o VuumBora, leia e aceite ${describeDocuments(documents)}.`}
-        />
+        <Text style={styles.intro}>{`Para continuar usando o VuumBora, leia e aceite ${describeDocuments(documents)}.`}</Text>
 
         <View style={styles.consents}>
           {provisional ? <MockBadge label="textos legais provisórios" testID="reaceite-provisional" /> : null}
@@ -178,12 +174,14 @@ export function ConsentReacceptScreen({ pending, onDone }: ConsentReacceptScreen
         <View style={styles.actions}>
           {failure !== null ? <AuthErrorAlert key={failure.attempt} view={failure.view} testID="reaceite-alert" /> : null}
           <PrimaryButton
+            flat
             label="Aceitar e continuar"
             onPress={() => void submit()}
             loading={submitting}
             testID="reaceite-submit-button"
           />
           <SecondaryButton
+            flat
             label="Sair da conta"
             onPress={() => void signOut()}
             disabled={submitting}
@@ -191,13 +189,14 @@ export function ConsentReacceptScreen({ pending, onDone }: ConsentReacceptScreen
           />
         </View>
       </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
   content: { gap: theme.spacing['6'] },
-  title: { color: theme.role.textPrimary, ...textStyle('bold', 'title') },
+  intro: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
+  title: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   consents: { gap: theme.spacing['2'] },
   actions: { gap: theme.spacing['3'] },
 });

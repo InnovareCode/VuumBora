@@ -33,6 +33,7 @@ function iconFor(label: string) {
 export const PlaceRow = memo(function PlaceRow({ place, onPress, testID }: PlaceRowProps) {
   return (
     <ListRow
+      bare
       icon={iconFor(place.label)}
       label={place.label}
       value={place.address}

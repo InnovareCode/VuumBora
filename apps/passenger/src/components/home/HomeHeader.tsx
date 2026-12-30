@@ -1,8 +1,7 @@
 import { memo, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Bell, Menu } from 'lucide-react-native';
-import { theme } from '@vuumbora/ui';
-import { GlassIconButton } from '../ride/GlassIconButton';
+import { GlassIconButton, theme } from '@vuumbora/ui';
 
 export interface HomeHeaderProps {
   readonly notificationCount?: number;

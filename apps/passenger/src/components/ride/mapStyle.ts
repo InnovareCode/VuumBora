@@ -90,5 +90,34 @@ export const VUUMBORA_MAP_STYLE = {
   ],
 };
 
+/**
+ * O mesmo mapa com NOME DE RUA, só para escolher um ponto à mão (`PinPickerMap`): ali a pessoa precisa ler onde está.
+ * As telas de corrida continuam sem rótulo, como na proposta aprovada.
+ */
+export const VUUMBORA_MAP_STYLE_LABELED = {
+  ...VUUMBORA_MAP_STYLE,
+  glyphs: 'mapbox://fonts/mapbox/{fontstack}/{range}.pbf',
+  layers: [
+    ...VUUMBORA_MAP_STYLE.layers,
+    {
+      id: 'road-label',
+      type: 'symbol',
+      source: 'composite',
+      'source-layer': 'road',
+      filter: ['has', 'name'],
+      layout: {
+        'symbol-placement': 'line',
+        'text-field': ['get', 'name'],
+        'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'],
+        'text-size': 12,
+        'symbol-spacing': 320,
+      },
+      paint: { 'text-color': tokens.color.text.secondary, 'text-halo-color': tokens.color.map.land, 'text-halo-width': 1.5 },
+    },
+  ],
+};
+
+export const VUUMBORA_MAP_STYLE_LABELED_JSON = JSON.stringify(VUUMBORA_MAP_STYLE_LABELED);
+
 /** Pronto para `MapView.styleJSON` (nativo) — ver nota do módulo. */
 export const VUUMBORA_MAP_STYLE_JSON = JSON.stringify(VUUMBORA_MAP_STYLE);

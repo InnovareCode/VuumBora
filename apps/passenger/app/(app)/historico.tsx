@@ -3,15 +3,16 @@ import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Car } from 'lucide-react-native';
 import {
-  AppShell,
   EmptyState,
   ErrorState,
   LinkButton,
   LoadingSkeleton,
   MockBadge,
+  FadeIn,
   NetworkBanner,
+  PanelGroup,
+  PanelScreen,
   PrimaryButton,
-  ScreenHeader,
   SecondaryButton,
   SegmentedControl,
   textStyle,
@@ -59,19 +60,23 @@ export default function TripHistoryScreen() {
   );
 
   return (
-    <AppShell scroll glow testID="trip-history-screen">
-      <View style={styles.content}>
-        <ScreenHeader title="Histórico de viagens" onBack={() => router.back()} testID="trip-history-header" />
-
-        <NetworkBanner testID="trip-history-network-banner" />
-
-        <SegmentedControl
-          options={FILTERS}
-          value={filter}
-          onChange={(value) => setFilter(value as TripHistoryPeriodFilter)}
-          accessibilityLabel="Filtrar por período"
-          testID="trip-history-filter"
-        />
+    <PanelScreen
+      title="Histórico de viagens"
+      onBack={() => router.back()}
+      top={
+        <>
+          <NetworkBanner testID="trip-history-network-banner" />
+          <SegmentedControl
+            options={FILTERS}
+            value={filter}
+            onChange={(value) => setFilter(value as TripHistoryPeriodFilter)}
+            accessibilityLabel="Filtrar por período"
+            testID="trip-history-filter"
+          />
+        </>
+      }
+      testID="trip-history-screen"
+    >
         {status === 'ready' && fromMock ? <MockBadge label="histórico de exemplo" testID="trip-history-mock-badge" /> : null}
 
         {status === 'loading' ? (
@@ -91,19 +96,20 @@ export default function TripHistoryScreen() {
               title="Nenhuma viagem ainda"
               description="Suas corridas aparecem aqui depois da primeira viagem."
               icon={({ size, color }) => <Car size={size} color={color} strokeWidth={1.75} />}
-              action={<PrimaryButton label="Pedir uma corrida" onPress={() => router.push('/')} testID="trip-history-empty-cta" />}
+              action={<PrimaryButton flat label="Pedir uma corrida" onPress={() => router.push('/')} testID="trip-history-empty-cta" />}
               testID="trip-history-empty"
             />
           ) : (
             <EmptyState
               title={emptyCopy[filter].title}
               description={emptyCopy[filter].description}
-              action={<SecondaryButton label="Ver todas" onPress={() => setFilter('all')} testID="trip-history-empty-filter-cta" />}
+              action={<SecondaryButton flat label="Ver todas" onPress={() => setFilter('all')} testID="trip-history-empty-filter-cta" />}
               testID="trip-history-empty-filter"
             />
           )
         ) : (
-          <View style={styles.list} testID="trip-history-list">
+          <FadeIn key={filter} testID="trip-history-list">
+            <PanelGroup>
             {items.map((trip) => (
               <TripHistoryCard
                 key={trip.tripId}
@@ -115,6 +121,7 @@ export default function TripHistoryScreen() {
                 testID={`trip-history-card-${trip.tripId}`}
               />
             ))}
+            </PanelGroup>
             {nextCursor !== undefined ? (
               <View style={styles.loadMore} testID="trip-history-load-more">
                 {loadMoreError ? (
@@ -124,6 +131,7 @@ export default function TripHistoryScreen() {
                   </View>
                 ) : (
                   <SecondaryButton
+                    flat
                     label="Carregar mais"
                     onPress={loadMore}
                     loading={loadingMore}
@@ -133,15 +141,13 @@ export default function TripHistoryScreen() {
                 )}
               </View>
             ) : null}
-          </View>
+          </FadeIn>
         )}
-      </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
   list: { gap: theme.spacing['3'] },
   loadMore: { paddingTop: theme.spacing['1'] },
   loadMoreError: { alignItems: 'center', gap: theme.spacing['1'] },

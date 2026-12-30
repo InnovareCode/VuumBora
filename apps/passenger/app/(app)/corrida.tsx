@@ -205,6 +205,7 @@ export default function RideScreen() {
             />
           }
           onPanelHeightChange={setPanelHeight}
+          phaseKey={phase}
           testID="ride-outcome-frame"
         >
           <SearchingPanel
@@ -257,6 +258,7 @@ export default function RideScreen() {
               {!online ? <Text style={styles.offlineHint}>Sem conexão</Text> : null}
             </>
           }
+          phaseKey="searching"
           testID="ride-searching-frame"
         >
           <SearchingPanel
@@ -326,6 +328,7 @@ export default function RideScreen() {
           onPanelHeightChange={setPanelHeight}
           // D-33: o domínio não permite cancelar em `in_progress` — só "Ligar 190" sobra no rodapé.
           footer={<EmergencyCallRow tripId={tripId} compact testID="in-progress-emergency-row" />}
+          phaseKey="in_progress"
           testID="ride-in-progress-frame"
         >
           <InProgressPanel
@@ -410,6 +413,7 @@ export default function RideScreen() {
             {!online ? <Text style={styles.offlineHint}>Sem conexão</Text> : null}
           </>
         }
+        phaseKey={subphase === 'driver_arrived' ? 'arrived' : 'assigned'}
         testID="ride-assigned-frame"
       >
         <AssignedDriverPanel
@@ -444,7 +448,7 @@ export default function RideScreen() {
 
 const styles = StyleSheet.create({
   offlineHint: { color: theme.role.textMuted, ...textStyle('regular', 'caption'), textAlign: 'center' },
-  footerRow: { flexDirection: 'row', gap: theme.spacing['2'] },
+  footerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing['2'] },
   // Largura pelo rótulo, não metade a metade: em 320 "Cancelar corrida" não cabe em meia linha.
   footerHalf: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
 });

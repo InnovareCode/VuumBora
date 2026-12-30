@@ -31,9 +31,9 @@ export const TripDetailRow = memo(function TripDetailRow({ icon, label, value, t
 });
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing['3'] },
-  icon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'], paddingVertical: theme.spacing['3'] },
+  icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: theme.role.surfaceElevated, alignItems: 'center', justifyContent: 'center' },
   textBlock: { flex: 1 },
-  label: { color: theme.role.textMuted, ...textStyle('semibold', 'caption') },
+  label: { color: theme.role.textSecondary, ...textStyle('regular', 'caption') },
   value: { color: theme.role.textPrimary, ...textStyle('medium', 'body'), marginTop: 2 },
 });

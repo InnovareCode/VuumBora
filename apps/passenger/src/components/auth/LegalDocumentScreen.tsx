@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { AppShell, ErrorState, LoadingSkeleton, ScreenHeader, SecondaryButton, theme, textStyle } from '@vuumbora/ui';
+import { ErrorState, LoadingSkeleton, PanelScreen, theme, textStyle } from '@vuumbora/ui';
 import { LegalDocumentBody } from '../legal/LegalDocumentBody';
 import { LEGAL_LABELS, useLegalDocuments, type LegalKind } from '../../legal/legalDocuments';
 import { goBackOr } from '../../navigation/goBack';
@@ -20,13 +20,12 @@ export function LegalDocumentScreen({ kind, testID }: LegalDocumentScreenProps) 
   const labels = LEGAL_LABELS[kind];
 
   return (
-    <AppShell scroll testID={testID}>
-      <View style={styles.content}>
-        <ScreenHeader title={labels.shortTitle} onBack={() => goBackOr('/cadastro')} />
-
-        <Text style={styles.title} accessibilityRole="header">
-          {labels.title}
-        </Text>
+    <PanelScreen title={labels.shortTitle} onBack={() => goBackOr('/cadastro')} testID={testID}>
+        {labels.title !== labels.shortTitle ? (
+          <Text style={styles.title} accessibilityRole="header">
+            {labels.title}
+          </Text>
+        ) : null}
 
         {legal.status === 'ready' ? (
           <LegalDocumentBody document={legal.documents[kind]} testID={testID} />
@@ -46,16 +45,12 @@ export function LegalDocumentScreen({ kind, testID }: LegalDocumentScreenProps) 
             testID={`${testID}-error`}
           />
         )}
-
-        <SecondaryButton label="Voltar" onPress={() => goBackOr('/cadastro')} testID={`${testID}-back-button`} />
-      </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['5'] },
-  title: { color: theme.role.textPrimary, ...textStyle('bold', 'title') },
+  title: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   loading: { gap: theme.spacing['3'] },
   loadingText: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
 });

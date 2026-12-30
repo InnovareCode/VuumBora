@@ -5,11 +5,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { CalendarDays, Lock, Mail, Phone, User } from 'lucide-react-native';
 import {
-  AppShell,
   DateInput,
-  FooterActions,
   InlineAlert,
   LinkButton,
+  PanelScreen,
   PasswordInput,
   PhoneInput,
   PrimaryButton,
@@ -20,7 +19,6 @@ import {
   textStyle,
 } from '@vuumbora/ui';
 import { AuthErrorAlert } from '../../src/components/auth/AuthErrorAlert';
-import { AuthHeader } from '../../src/components/auth/AuthHeader';
 import { SocialSignInSection } from '../../src/components/auth/SocialSignInSection';
 import { LegalConsentFields } from '../../src/components/legal/LegalConsentFields';
 import { SOCIAL_SIGN_IN_ENABLED } from '../../src/config/featureFlags';
@@ -188,14 +186,15 @@ export default function CadastroScreen() {
   const showSummary = submitCount > 0 && invalidLabels.length > 0 && failure === null;
 
   return (
-    <AppShell
-      scroll
-      glow
+    <PanelScreen
+      title="Criar conta"
+      support="Informe seus dados para começar."
+      onBack={() => goBackOr('/boas-vindas')}
       testID="cadastro-screen"
       // Ficha P02b, §12: o CTA não pode depender de rolar o formulário inteiro em 320×568 — vai para o
-      // FooterActions (C-04), igual ao M02 do motorista, e fica sempre alcançável.
+      // pé fixo do painel, e fica sempre alcançável.
       footer={
-        <FooterActions testID="cadastro-footer">
+        <>
           {failure !== null ? (
             <AuthErrorAlert
               key={failure.attempt}
@@ -215,6 +214,7 @@ export default function CadastroScreen() {
             />
           ) : null}
           <PrimaryButton
+            flat
             label={locked ? `Aguarde ${formatWait(waitSeconds)}` : 'Criar conta'}
             onPress={() => void submit()}
             loading={submitting}
@@ -230,17 +230,10 @@ export default function CadastroScreen() {
             <Text style={styles.footerText}>Já tem uma conta?</Text>
             <LinkButton label="Entrar" onPress={() => router.push('/login')} testID="cadastro-go-to-login-link" />
           </View>
-        </FooterActions>
+        </>
       }
     >
       <View style={styles.content}>
-        <AuthHeader
-          title="Criar conta"
-          subtitle="Informe seus dados para começar."
-          onBack={() => goBackOr('/boas-vindas')}
-          showLogo={false}
-        />
-
         <View style={styles.form}>
           <Controller
             control={control}
@@ -355,7 +348,7 @@ export default function CadastroScreen() {
 
         <LegalConsentFields control={control} legal={legal} disabled={submitting} />
       </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 

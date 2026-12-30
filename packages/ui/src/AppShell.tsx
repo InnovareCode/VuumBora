@@ -1,11 +1,9 @@
-import { memo, useCallback, useRef, useState, type ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import {
-  Platform,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
-  type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -13,28 +11,13 @@ import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { theme } from '@vuumbora/tokens';
 import { gradientColors, gradientLocations } from './gradient';
-import { isFocusVisibleEvent, isOwnFocusEvent } from './linkKeyboard';
-import { focusRingLayerStyle, NO_BROWSER_OUTLINE } from './useFocusRing';
+import { SCROLL_FOCUS_RING, useScrollFocusRing, WEB_SCROLL_PADDING } from './scrollFocusRing';
+import { NO_BROWSER_OUTLINE } from './useFocusRing';
 
 const COMPACT_WIDTH_BREAKPOINT = 375;
 
 const EDGES_WITH_FOOTER: readonly Edge[] = ['top', 'left', 'right'];
 const EDGES_DEFAULT: readonly Edge[] = ['top', 'right', 'bottom', 'left'];
-
-// Anel do contêiner de rolagem focado por teclado: 2pt para DENTRO da área rolável (ela encosta nas bordas da tela, um anel
-// por fora sairia da janela), com o raio de um campo.
-const SCROLL_FOCUS_RING = focusRingLayerStyle('inside', theme.radius.md);
-
-// `scroll-padding` (só web): quando o Tab leva o foco a um alvo no pé (ou no topo) da área rolável, o navegador rola só o
-// bastante para a CAIXA do alvo aparecer — o anel, 4pt por fora dela, ficava cortado pela borda da rolagem (Íris: "Sair
-// da conta" da M13 e "Ajuda com esta corrida" da P10b a 320, base do anel 4pt além da borda).
-//  - Topo, 8pt: o anel (2 de vão + 2 de traço) e mais 4 de respiro.
-//  - Pé, 24pt: com 8 o anel cabia, mas ficava DENTRO da sombra do rodapé (`elevation.3`, 12pt para cima com desfoque de
-//    28) — medido rgb(169,135,0) na M13. A 24pt do rodapé a sombra quase sumiu (mesma família do R1 da camada da rolagem).
-// O tipo de estilo do RN não conhece a propriedade; o react-native-web a repassa ao CSS.
-const WEB_SCROLL_PADDING = (Platform.OS === 'web'
-  ? { scrollPaddingTop: theme.spacing['2'], scrollPaddingBottom: theme.spacing['6'] }
-  : {}) as ViewStyle;
 
 const SCREEN_GLOW_COLORS = gradientColors(theme.gradient.screen);
 const SCREEN_GLOW_LOCATIONS = gradientLocations(theme.gradient.screen);
@@ -145,45 +128,6 @@ export const AppShell = memo(function AppShell({
     </SafeAreaView>
   );
 });
-
-interface ScrollFrame {
-  readonly y: number;
-  readonly height: number;
-}
-
-const NO_SCROLL_PROPS = {};
-
-/**
- * Anel de foco do contêiner de rolagem (dívida da onda 4: P07, P07c, P08, M06). O Chromium torna focável por teclado o
- * contêiner rolável que não tem nenhum alvo focável dentro ("keyboard-focusable scrollers") — certo, é como quem usa
- * teclado rola com as setas. Mas o contorno dele é o `auto` do navegador, quase preto sobre o fundo escuro: o Tab
- * parava num lugar invisível.
- *
- * O anel NÃO é `outline` no próprio `ScrollView`: no react-native-web os filhos (mapa, cartões) são pintados por cima do
- * contorno do pai (mesma causa do anel do CTA, `focusRingLayerStyle`). Ele é uma camada irmã, DEPOIS da rolagem, na
- * posição e altura que o `onLayout` dela mediu — sem embrulhar a rolagem num `View` novo (o layout das telas não muda).
- * Só no web: fora dele não há foco de teclado de navegador e `scrollProps` fica vazio.
- */
-function useScrollFocusRing() {
-  const isWeb = Platform.OS === 'web';
-  const frameRef = useRef<ScrollFrame | null>(null);
-  const [ring, setRing] = useState<ScrollFrame | null>(null);
-
-  const onLayout = useCallback((event: LayoutChangeEvent) => {
-    const { y, height } = event.nativeEvent.layout;
-    frameRef.current = { y, height };
-    setRing((current) => (current ? { y, height } : current));
-  }, []);
-  const onFocus = useCallback((event: unknown) => {
-    if (isOwnFocusEvent(event) && isFocusVisibleEvent(event) && frameRef.current) setRing(frameRef.current);
-  }, []);
-  const onBlur = useCallback((event: unknown) => {
-    if (isOwnFocusEvent(event)) setRing(null);
-  }, []);
-
-  const scrollProps = isWeb ? { onLayout, onFocus, onBlur } : NO_SCROLL_PROPS;
-  return { ring: isWeb ? ring : null, scrollProps };
-}
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.role.screen },

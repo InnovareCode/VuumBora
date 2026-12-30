@@ -2,6 +2,7 @@ import { memo, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react-native';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from '@vuumbora/tokens';
+import { PressableScale } from './PressableScale';
 import { SurfaceRaised } from './SurfaceRaised';
 import { ToggleSwitch } from './ToggleSwitch';
 import { textStyle } from './typography';
@@ -28,6 +29,13 @@ export interface ListRowProps {
   readonly toggle?: ListRowToggleProps;
   /** Ação simples (ex.: navegar, "Limpar cache"). Ignorado quando `toggle` está presente. */
   readonly onPress?: () => void;
+  /**
+   * Opt-in: linha SEM cartão, para viver dentro de um painel (`PanelGroup`, `docs/layout-mapa-painel.md`): ícone em
+   * disco, sem borda nem seta, e o toque acende o fundo e encolhe a linha. Padrão (`false`): cartão de sempre.
+   */
+  readonly bare?: boolean;
+  /** `danger`: rótulo em vermelho, para ação que apaga ou encerra. */
+  readonly tone?: 'default' | 'danger';
   readonly accessibilityLabel?: string;
   readonly testID?: string;
 }
@@ -51,6 +59,8 @@ export const ListRow = memo(function ListRow({
   valueLines = 1,
   toggle,
   onPress,
+  bare = false,
+  tone = 'default',
   accessibilityLabel,
   testID,
 }: ListRowProps) {
@@ -65,7 +75,7 @@ export const ListRow = memo(function ListRow({
   }
 
   const interactive = Boolean(toggle || onPress);
-  const showChevron = interactive && !toggle;
+  const showChevron = interactive && !toggle && !bare;
 
   // No web, o Pressable só trata a tecla Espaço em role `button`/`menuitem` (react-native-web,
   // `PressResponder`): `role="switch"` (linha com `toggle`) só alternaria com Enter — mesma causa
@@ -87,13 +97,13 @@ export const ListRow = memo(function ListRow({
 
   const content = (
     <View style={styles.row}>
-      <View style={styles.iconBox}>{icon}</View>
+      <View style={bare ? styles.iconDisc : styles.iconBox}>{icon}</View>
       {/* `value` fica EMBAIXO do rótulo (bloco de texto flex:1), nunca como irmão de
           largura fixa na mesma linha — ver [[bug_flex_fixo_espreme_texto_flex1_vizinho]]
           na memória da Lyra: um rótulo longo dividindo linha com interruptor/chevron
           espremeria a 1 palavra em telas estreitas. */}
       <View style={styles.textBlock}>
-        <Text style={styles.label} numberOfLines={2}>
+        <Text style={[styles.label, tone === 'danger' && styles.labelDanger]} numberOfLines={2}>
           {label}
         </Text>
         {value ? (
@@ -107,6 +117,14 @@ export const ListRow = memo(function ListRow({
     </View>
   );
 
+  if (!interactive && bare) {
+    return (
+      <View style={[styles.bare, styles.bareOuter]} testID={testID}>
+        {content}
+      </View>
+    );
+  }
+
   if (!interactive) {
     return (
       <SurfaceRaised style={styles.card} testID={testID}>
@@ -115,20 +133,27 @@ export const ListRow = memo(function ListRow({
     );
   }
 
+  const Touchable = bare ? PressableScale : Pressable;
   return (
-    <Pressable
+    <Touchable
       {...spaceKeyProps}
       {...focusProps}
       onPress={handlePress}
-      style={focusVisible ? FOCUS_RING : undefined}
+      style={[bare && styles.bareOuter, focusVisible && FOCUS_RING]}
       accessibilityRole={toggle ? 'switch' : 'button'}
       // `aria-checked` direto (o `switch` exige): o react-native-web não traduz `accessibilityState` para `aria-*`.
       aria-checked={toggle ? toggle.value : undefined}
       accessibilityLabel={rowLabel}
       testID={testID}
     >
-      {({ pressed }) => <SurfaceRaised style={[styles.card, pressed && styles.cardPressed]}>{content}</SurfaceRaised>}
-    </Pressable>
+      {({ pressed }: { readonly pressed: boolean }) =>
+        bare ? (
+          <View style={[styles.bare, pressed && styles.barePressed]}>{content}</View>
+        ) : (
+          <SurfaceRaised style={[styles.card, pressed && styles.cardPressed]}>{content}</SurfaceRaised>
+        )
+      }
+    </Touchable>
   );
 });
 
@@ -147,9 +172,28 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing['3'],
   },
   cardPressed: { opacity: 0.85 },
+  // O fundo do toque passa 8 para cada lado do conteúdo, sem deslocar o texto do alinhamento do painel.
+  bare: {
+    minHeight: 64,
+    justifyContent: 'center',
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: theme.spacing['2'],
+    paddingVertical: theme.spacing['3'],
+  },
+  bareOuter: { marginHorizontal: -theme.spacing['2'] },
+  barePressed: { backgroundColor: theme.role.surfaceElevated },
+  iconDisc: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.role.surfaceElevated,
+  },
   row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
   iconBox: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   textBlock: { flex: 1, gap: 2 },
   label: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
+  labelDanger: { color: theme.role.danger },
   value: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
 });

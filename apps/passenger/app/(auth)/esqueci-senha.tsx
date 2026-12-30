@@ -2,11 +2,10 @@ import { useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { Mail } from 'lucide-react-native';
-import { AppShell, LinkButton, PrimaryButton, TextInput, formatWait, theme } from '@vuumbora/ui';
+import { LinkButton, PanelScreen, PrimaryButton, TextInput, formatWait, textStyle, theme } from '@vuumbora/ui';
 import { AuthErrorAlert } from '../../src/components/auth/AuthErrorAlert';
-import { AuthHeader } from '../../src/components/auth/AuthHeader';
 import { describeAuthError, type AuthErrorView } from '../../src/identity/authErrors';
 import { useAuthFlowStore } from '../../src/identity/authFlowStore';
 import { identity } from '../../src/identity/identityClient';
@@ -70,14 +69,13 @@ export default function EsqueciSenhaScreen() {
   const submit = handleSubmit(onSubmit);
 
   return (
-    <AppShell scroll glow testID="esqueci-senha-screen">
+    <PanelScreen
+      title="Esqueci a senha"
+      onBack={() => goBackOr('/login')}
+      testID="esqueci-senha-screen"
+    >
       <View style={styles.content}>
-        <AuthHeader
-          title="Esqueci a senha"
-          subtitle="Informe o e-mail da sua conta. Se ele estiver cadastrado e confirmado, enviaremos um código para você criar uma nova senha."
-          onBack={() => goBackOr('/login')}
-          showLogo={false}
-        />
+        <Text style={styles.intro}>Informe o e-mail da sua conta. Se ele estiver cadastrado e confirmado, enviaremos um código para você criar uma nova senha.</Text>
 
         <View style={styles.form}>
           <Controller
@@ -118,6 +116,7 @@ export default function EsqueciSenhaScreen() {
             />
           ) : null}
           <PrimaryButton
+            flat
             label={locked ? `Aguarde ${formatWait(waitSeconds)}` : 'Enviar código'}
             onPress={() => void submit()}
             loading={submitting}
@@ -128,11 +127,12 @@ export default function EsqueciSenhaScreen() {
           <LinkButton label="Voltar para entrar" onPress={() => goBackOr('/login')} testID="esqueci-back-link" />
         </View>
       </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  intro: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   content: { gap: theme.spacing['6'] },
   form: { gap: theme.spacing['4'] },
   actions: { gap: theme.spacing['3'] },

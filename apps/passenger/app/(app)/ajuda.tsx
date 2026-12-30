@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Headset, Mail, MessageCircle, Phone } from 'lucide-react-native';
-import { AppShell, InlineAlert, LinkButton, ListRow, ScreenHeader, SectionHeader, SurfaceRaised, Toast, theme, textStyle } from '@vuumbora/ui';
+import { Mail, MessageCircle, Phone } from 'lucide-react-native';
+import { InlineAlert, LinkButton, ListRow, PanelGroup, PanelScreen, SectionHeader, Toast, theme, textStyle } from '@vuumbora/ui';
 import { clipboardPort } from '../../src/support/clipboardPort';
 import {
   EMERGENCY_PHONE,
@@ -49,21 +49,14 @@ export default function HelpScreen() {
   }
 
   return (
-    <AppShell scroll glow testID="help-screen">
-      <View style={styles.content}>
-        <ScreenHeader title="Ajuda" onBack={() => router.back()} testID="help-header" />
-
-        <View style={styles.iconBlock}>
-          <View style={styles.iconCircle}>
-            <Headset size={32} color={theme.role.textSecondary} strokeWidth={1.75} />
-          </View>
-          <Text style={styles.question} accessibilityRole="header">
-            Como podemos ajudar?
-          </Text>
-        </View>
-
+    <PanelScreen
+      title="Como podemos ajudar?"
+      onBack={() => router.back()}
+      overlay={<Toast message="Número copiado" visible={copied} onDismiss={() => setCopied(false)} testID="help-whatsapp-copied-toast" />}
+      testID="help-screen"
+    >
         {tripDestino ? (
-          <SurfaceRaised style={styles.tripCard} testID="help-trip-card">
+          <View style={styles.tripCard} testID="help-trip-card">
             <View style={styles.tripText}>
               <Text style={styles.tripLabel}>Corrida em questão</Text>
               <Text style={styles.tripValue} numberOfLines={2}>
@@ -72,11 +65,12 @@ export default function HelpScreen() {
               </Text>
             </View>
             <LinkButton label="Trocar" onPress={() => router.push('/historico')} testID="help-trip-change" />
-          </SurfaceRaised>
+          </View>
         ) : null}
 
-        <View style={styles.menu}>
+        <PanelGroup>
           <ListRow
+            bare
             icon={<MessageCircle size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Falar no WhatsApp"
             value="Atendimento por pessoas de Natal"
@@ -86,6 +80,7 @@ export default function HelpScreen() {
             testID="help-whatsapp-row"
           />
           <ListRow
+            bare
             icon={<Mail size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Seus dados pessoais"
             value="Pedidos sobre os seus dados (LGPD)"
@@ -94,7 +89,7 @@ export default function HelpScreen() {
             accessibilityLabel="Seus dados pessoais, abre o e-mail"
             testID="help-privacy-request-row"
           />
-        </View>
+        </PanelGroup>
 
         {failure === 'whatsapp' ? (
           <InlineAlert tone="warning" title="Não foi possível abrir o WhatsApp" message={`Nosso número é ${WHATSAPP_DISPLAY}.`} testID="help-whatsapp-failure">
@@ -104,6 +99,7 @@ export default function HelpScreen() {
 
         <SectionHeader title="Segurança" testID="help-security-section" />
         <ListRow
+            bare
           icon={<Phone size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
           label={`Ligar ${EMERGENCY_PHONE}`}
           value="Polícia Militar, em emergência."
@@ -115,36 +111,20 @@ export default function HelpScreen() {
         {failure === 'phone' ? (
           <InlineAlert tone="warning" message="Este aparelho não faz ligações." testID="help-phone-failure" />
         ) : null}
-      </View>
-      <Toast message="Número copiado" visible={copied} onDismiss={() => setCopied(false)} testID="help-whatsapp-copied-toast" />
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
-  iconBlock: { alignItems: 'center', gap: theme.spacing['3'] },
-  iconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 999,
-    backgroundColor: theme.role.surfaceElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  question: { color: theme.role.textPrimary, ...textStyle('bold', 'title'), textAlign: 'center' },
   tripCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing['3'],
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
+    borderRadius: theme.radius.xxl,
+    backgroundColor: theme.role.surfaceElevated,
     padding: theme.spacing['4'],
   },
   tripText: { flex: 1, gap: 2 },
-  tripLabel: { color: theme.role.textMuted, ...textStyle('semibold', 'caption') },
+  tripLabel: { color: theme.role.textSecondary, ...textStyle('regular', 'caption') },
   tripValue: { color: theme.role.textPrimary, ...textStyle('medium', 'small') },
-  menu: { gap: theme.spacing['2'] },
 });

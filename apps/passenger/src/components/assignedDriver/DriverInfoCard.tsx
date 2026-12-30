@@ -59,8 +59,9 @@ const styles = StyleSheet.create({
   block: { gap: theme.spacing['1'] },
   support: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   supportCompact: { ...textStyle('regular', 'small') },
-  detailRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'] },
-  vehicleBlock: { flex: 1 },
+  detailRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing['2'] },
+  // Com letra de 200% a placa desce de linha em vez de cortar o modelo do carro.
+  vehicleBlock: { flexGrow: 1, flexShrink: 1, flexBasis: 120 },
   vehicle: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   vehicleCompact: { ...textStyle('semibold', 'small') },
   vehicleColor: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },

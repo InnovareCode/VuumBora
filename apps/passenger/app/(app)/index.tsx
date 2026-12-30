@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Briefcase, Home as HomeIcon, LocateFixed, Star } from 'lucide-react-native';
 import type { Place } from '@vuumbora/domain';
-import { AppShell, LinkButton, MockBadge, NetworkBanner, PrimaryButton, theme, textStyle, tokens } from '@vuumbora/ui';
+import { GlassIconButton, AppShell, LinkButton, MockBadge, NetworkBanner, PrimaryButton, theme, textStyle, tokens } from '@vuumbora/ui';
 import { HomeHeader } from '../../src/components/home/HomeHeader';
 import { HomeMenuSheet } from '../../src/components/home/HomeMenuSheet';
 import { GreetingRow } from '../../src/components/home/GreetingRow';
 import { DestinationSearchBar } from '../../src/components/home/DestinationSearchBar';
 import { LocationPermissionCard } from '../../src/components/home/LocationPermissionCard';
 import { QuickAccessGrid, type QuickAccessItem } from '../../src/components/home/QuickAccessGrid';
-import { MapFrame } from '../../src/components/ride/MapFrame';
-import { GlassIconButton } from '../../src/components/ride/GlassIconButton';
+import { CRAMPED_WINDOW_HEIGHT, MapFrame } from '../../src/components/ride/MapFrame';
 import { RideRouteMap, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { SAVED_PLACES } from '../../src/data/savedPlaces';
 import { useDevGeoParams } from '../../src/dev/devGeo';
@@ -61,6 +60,7 @@ export default function PassengerHomeScreen() {
 
   const [menuVisible, setMenuVisible] = useState(false);
   const [panelHeight, setPanelHeight] = useState(0);
+  const [topHeight, setTopHeight] = useState(0);
 
   useEffect(() => {
     ensureLocationStarted();
@@ -97,6 +97,7 @@ export default function PassengerHomeScreen() {
     router.push('/destino');
   }
 
+  const cramped = useWindowDimensions().height < CRAMPED_WINDOW_HEIGHT;
   const casaPlace = findSavedPlace('Casa');
   const trabalhoPlace = findSavedPlace('Trabalho');
 
@@ -131,6 +132,12 @@ export default function PassengerHomeScreen() {
     return [{ id: 'me', coordinate: { latitude: position.lat, longitude: position.lng }, color: tokens.color.map.userLocation }];
   }, [located, position]);
 
+  // O ponto da pessoa no centro do mapa VISÍVEL (entre os atalhos e o painel), não da tela: em 568 de altura o painel o cobria.
+  const fitPadding = useMemo(
+    () => ({ top: topHeight + theme.spacing['4'], bottom: panelHeight + theme.spacing['2'], left: 0, right: 0 }),
+    [topHeight, panelHeight],
+  );
+
   const mapDescription = located
     ? `Mapa. Você está em ${placeLabel ?? 'um ponto sem nome'}${inServiceArea === false ? ', fora da área atendida' : ''}.`
     : 'Mapa de Natal.';
@@ -150,8 +157,9 @@ export default function PassengerHomeScreen() {
     <AppShell padded={false} testID="home-screen">
       <MapFrame
         mapAccessibilityLabel={mapDescription}
-        mapBackground={pins.length > 0 ? <RideRouteMap points={pins} accessibilityLabel={mapDescription} testID="home-map-view" attributionOffsetBottom={panelHeight + 8} /> : null}
+        mapBackground={pins.length > 0 ? <RideRouteMap points={pins} accessibilityLabel={mapDescription} testID="home-map-view" attributionOffsetBottom={panelHeight + 8} fitPadding={fitPadding} /> : null}
         onPanelHeightChange={setPanelHeight}
+        onTopHeightChange={setTopHeight}
         mapFloatingControls={
           showLocate ? (
             <GlassIconButton onPress={relocate} accessibilityLabel="Centralizar no meu local" testID="home-locate-button">
@@ -164,15 +172,8 @@ export default function PassengerHomeScreen() {
             <HomeHeader onPressMenu={() => setMenuVisible(true)}>
               <DestinationSearchBar onPress={() => router.push('/destino')} destinationAddress={destination?.address} />
             </HomeHeader>
-            {SAVED_PLACES.length > 0 ? <QuickAccessGrid items={quickAccessItems} /> : null}
-            {needsPermission ? (
-              <LocationPermissionCard
-                variant={locationStatus === 'denied' ? 'blocked' : 'ask'}
-                onAllow={requestLocationPermission}
-                onTypeAddress={() => router.push('/destino')}
-                testID="location-permission-card"
-              />
-            ) : null}
+            {/* Com zoom de 200% os atalhos tomariam o lugar do painel; os mesmos lugares estão em "Para onde vamos?". */}
+            {SAVED_PLACES.length > 0 && !cramped ? <QuickAccessGrid items={quickAccessItems} /> : null}
           </>
         }
         footer={<PrimaryButton flat label="Escolher destino" onPress={() => router.push('/destino')} testID="home-choose-destination-button" />}
@@ -194,6 +195,14 @@ export default function PassengerHomeScreen() {
             </Text>
           ) : null}
         </View>
+        {needsPermission ? (
+          <LocationPermissionCard
+            variant={locationStatus === 'denied' ? 'blocked' : 'ask'}
+            onAllow={requestLocationPermission}
+            onTypeAddress={() => router.push('/destino')}
+            testID="location-permission-card"
+          />
+        ) : null}
       </MapFrame>
 
       <HomeMenuSheet

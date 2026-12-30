@@ -1,6 +1,5 @@
 import { router } from 'expo-router';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
   AppShell,
   BrandLogo,
@@ -8,16 +7,12 @@ import {
   OnboardingBackground,
   PrimaryButton,
   SecondaryButton,
-  gradientColors,
-  gradientLocations,
   theme,
   textStyle,
+  tokens,
 } from '@vuumbora/ui';
 import { LegalNotice } from '../../src/components/auth/LegalNotice';
 import { useSession } from '../../src/session/SessionProvider';
-
-const SCRIM_COLORS = gradientColors(theme.gradient.photoScrim);
-const SCRIM_LOCATIONS = gradientLocations(theme.gradient.photoScrim);
 
 /**
  * P01 — Boas-vindas (VuumBora_Claude_Design_System/referencias/premium/passageiro/
@@ -26,11 +21,8 @@ const SCRIM_LOCATIONS = gradientLocations(theme.gradient.photoScrim);
  * botões levam às telas de login/cadastro; sessão expirada ou saída sem confirmação do
  * servidor aparecem aqui como aviso (a guarda de `app/_layout.tsx` traz a pessoa para cá).
  *
- * Fundo noturno com scrim (direção de arte §7.1/§9 item 9, maquete
- * `tools/art-assets/onboarding-premium.html`): `OnboardingBackground` cobre a tela
- * inteira atrás do `AppShell` (por isso `transparent`); o bloco de texto/CTA no rodapé
- * fica sobre `gradient.photoScrim` — sem o scrim, o título cai sobre a parte mais clara
- * da foto e o contraste medido cai para 1,49:1 (com scrim: 16,8:1).
+ * Layout "mapa e painel" (`docs/layout-mapa-painel.md`): a foto faz o papel do mapa e o texto com os botões mora no
+ * painel (raio 36, a 8 das bordas). O fundo sólido do painel dispensa o scrim que o título precisava sobre a foto.
  */
 export default function WelcomeScreen() {
   const { height } = useWindowDimensions();
@@ -42,18 +34,17 @@ export default function WelcomeScreen() {
   return (
     <View style={styles.screen}>
       <OnboardingBackground />
-      <AppShell scroll transparent testID="welcome-screen">
+      <AppShell scroll transparent padded={false} testID="welcome-screen">
         <View style={styles.content}>
           <View style={[styles.brandBlock, compact && styles.brandBlockCompact]}>
-            <BrandLogo variant="lockup" size={compact ? 'md' : 'lg'} />
+            <BrandLogo variant="lockup" size={compact ? 'sm' : 'lg'} />
           </View>
 
           <View style={styles.spacer} />
 
-          <View style={styles.bottomBlock}>
-            <LinearGradient colors={SCRIM_COLORS} locations={SCRIM_LOCATIONS} style={styles.scrim} pointerEvents="none" />
-            <Text style={styles.headline} accessibilityRole="header">
-              Bem-vindo ao <Text style={styles.headlineAccent}>VuumBora!</Text>
+          <View style={[styles.panel, compact && styles.panelCompact]}>
+            <Text style={[styles.headline, compact && styles.headlineCompact]} accessibilityRole="header">
+              Bem-vindo ao VuumBora!
             </Text>
             <Text style={styles.promise}>Sua mobilidade urbana com mais praticidade, segurança e economia.</Text>
             {signedOutNotice === 'session_expired' ? (
@@ -71,14 +62,16 @@ export default function WelcomeScreen() {
                 testID="welcome-sign-out-unconfirmed"
               />
             ) : null}
-            <View style={styles.actions}>
+            <View style={[styles.actions, compact && styles.actionsCompact]}>
               <PrimaryButton
+                flat
                 label="Entrar"
                 onPress={() => router.push('/login')}
                 accessibilityLabel="Entrar"
                 testID="welcome-login-button"
               />
               <SecondaryButton
+                flat
                 label="Cadastrar"
                 onPress={() => router.push('/cadastro')}
                 accessibilityLabel="Cadastrar"
@@ -102,20 +95,20 @@ const styles = StyleSheet.create({
   // removido e reconferido nas 4 larguras (G-09/G-11/G-13).
   content: { flex: 1 },
   brandBlock: { alignItems: 'center', marginTop: theme.spacing['6'] },
-  brandBlockCompact: { marginTop: theme.spacing['4'] },
+  brandBlockCompact: { marginTop: theme.spacing['2'] },
   spacer: { flex: 1, minHeight: theme.spacing['4'] },
-  // O scrim (`gradient.photoScrim`) cobre uma faixa acima do bloco de texto (não só o
-  // bloco em si, `top` negativo) — mesmo recurso da maquete (`.bottom:before`,
-  // `top:-96px`), para a transição começar antes do título, não embaixo dele.
-  bottomBlock: { position: 'relative', gap: theme.spacing['3'], paddingTop: theme.spacing['6'] },
-  scrim: { position: 'absolute', top: -theme.spacing['10'], left: -theme.layout.screenPadding, right: -theme.layout.screenPadding, bottom: -theme.layout.screenPadding },
-  headline: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), textAlign: 'center' },
-  headlineAccent: { color: theme.role.ctaBackground },
-  promise: {
-    color: theme.role.textSecondary,
-    ...textStyle('regular', 'body'),
-    textAlign: 'center',
-    paddingHorizontal: theme.spacing['3'],
+  panel: {
+    gap: theme.spacing['3'],
+    margin: theme.spacing['2'],
+    padding: theme.spacing['4'],
+    paddingTop: theme.spacing['6'],
+    borderRadius: tokens.radius.panel,
+    backgroundColor: theme.role.surface,
   },
+  panelCompact: { gap: theme.spacing['2'], paddingTop: theme.spacing['4'] },
+  headline: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), letterSpacing: -0.4 },
+  headlineCompact: textStyle('bold', 'title'),
+  promise: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
+  actionsCompact: { gap: theme.spacing['2'], marginTop: theme.spacing['1'] },
   actions: { gap: theme.spacing['3'], marginTop: theme.spacing['3'] },
 });

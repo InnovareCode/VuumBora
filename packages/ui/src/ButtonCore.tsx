@@ -102,13 +102,13 @@ function getVisualState(variant: ButtonVariant, pressed: boolean, disabled: bool
   if (disabled) {
     return {
       text: theme.role.textMuted,
-      borderColor: hasOutline ? theme.role.borderControl : 'transparent',
-      borderTopColor: hasOutline ? theme.role.borderControl : 'transparent',
-      borderWidth: hasOutline ? 1.5 : 0,
+      borderColor: hasOutline && !flat ? theme.role.borderControl : 'transparent',
+      borderTopColor: hasOutline && !flat ? theme.role.borderControl : 'transparent',
+      borderWidth: hasOutline && !flat ? 1.5 : 0,
       // CTA desabilitado: gradient.surfaceOverlay, sem rim nem sombra (spec §4/§9 item 3).
       ctaGradient: false,
-      overlayGradient: variant === 'primary',
-      flatBackground: hasOutline ? theme.role.surfaceElevated : undefined,
+      overlayGradient: variant === 'primary' && !flat,
+      flatBackground: hasOutline || flat ? theme.role.surfaceElevated : undefined,
     };
   }
 
@@ -128,12 +128,13 @@ function getVisualState(variant: ButtonVariant, pressed: boolean, disabled: bool
     case 'secondary':
       return {
         text: theme.role.textPrimary,
-        borderColor: error ? theme.role.dangerFill : theme.role.edgeBottom,
-        borderTopColor: error ? theme.role.dangerFill : theme.role.edgeTop,
-        borderWidth: 1.5,
+        borderColor: error ? theme.role.dangerFill : flat ? 'transparent' : theme.role.edgeBottom,
+        borderTopColor: error ? theme.role.dangerFill : flat ? 'transparent' : theme.role.edgeTop,
+        borderWidth: flat && !error ? 0 : 1.5,
         ctaGradient: false,
-        overlayGradient: !pressed,
-        flatBackground: pressed ? theme.role.surface : undefined,
+        overlayGradient: !pressed && !flat,
+        // `flat` mora sobre o painel (`surface`): pressionado escurece para `screen`, senão sumiria no fundo.
+        flatBackground: flat ? (pressed ? theme.role.screen : theme.role.surfaceElevated) : pressed ? theme.role.surface : undefined,
       };
     case 'danger':
       // Direção de arte §3.1: cancelar não é a ação principal da tela — contorno

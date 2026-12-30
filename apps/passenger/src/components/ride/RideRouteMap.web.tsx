@@ -4,6 +4,7 @@ import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { theme, tokens } from '@vuumbora/ui';
 import type { RideRouteLinePoint, RideRouteMapProps } from './RideRouteMap';
+import { clampFitPadding } from './clampFitPadding';
 import { VUUMBORA_MAP_STYLE } from './mapStyle';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
@@ -109,6 +110,13 @@ function applyRouteState(
   // em 03/12/2026). Barato, sempre antes de posicionar a câmera.
   map.resize();
 
+  // Tipo local e estreito: o `tsconfig` do app não tem `lib: dom` (ver `attributionCorner` abaixo).
+  const container = map.getContainer() as unknown as { readonly clientWidth: number; readonly clientHeight: number };
+  const padding = clampFitPadding(fitPadding ?? { top: PADDING, bottom: PADDING, left: PADDING, right: PADDING }, {
+    width: container.clientWidth,
+    height: container.clientHeight,
+  });
+
   // `color` (não um `element` feito à mão com `document.createElement`): este app não tem a
   // lib DOM habilitada no `tsconfig` (canário deliberado contra código web colar em arquivo
   // nativo, ver `tsconfig.json`) — o pino padrão do Mapbox GL JS, só tingido pela cor do
@@ -124,7 +132,7 @@ function applyRouteState(
       new mapboxgl.LngLatBounds([allCoords[0]!.longitude, allCoords[0]!.latitude], [allCoords[0]!.longitude, allCoords[0]!.latitude]),
     );
     map.fitBounds(bounds, {
-      padding: fitPadding ? { ...fitPadding } : PADDING,
+      padding: { ...padding },
       duration: 0,
       // Teto do zoom (ficha, achado do dono em 30/12/2026): sem isso, 2 pontos coincidentes (ex.
       // "chegou") levam o `fitBounds` ao zoom MÁXIMO do mapa, com ladrilhos raramente em cache —
@@ -132,7 +140,7 @@ function applyRouteState(
       ...(maxZoomLevel !== undefined ? { maxZoom: maxZoomLevel } : {}),
     });
   } else if (points.length === 1) {
-    map.jumpTo({ center: [points[0]!.coordinate.longitude, points[0]!.coordinate.latitude], zoom: SINGLE_POINT_ZOOM });
+    map.jumpTo({ center: [points[0]!.coordinate.longitude, points[0]!.coordinate.latitude], zoom: SINGLE_POINT_ZOOM, ...(fitPadding ? { padding: { ...padding } } : {}) });
   }
 }
 

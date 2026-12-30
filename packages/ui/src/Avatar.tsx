@@ -20,6 +20,8 @@ export interface AvatarProps {
   readonly imageSource?: ImageSourcePropType;
   /** Diâmetro da escala das fichas (32, 40, 48, 56, 64, 88 — ver `avatarScale.ts`). Padrão: `'md'` (44, legado). */
   readonly size?: AvatarSize;
+  /** Opt-in: iniciais em `textPrimary`, sem o aro amarelo (`docs/layout-mapa-painel.md` §3: amarelo só em ação, seleção e rota). */
+  readonly plain?: boolean;
   readonly testID?: string;
 }
 
@@ -35,7 +37,7 @@ function initialsOf(name: string): string {
  * anel amarelo (direção de arte §4/§9 item 1: disco cheio de amarelo era um foco de
  * amarelo competindo com o CTA; o anel mantém o destaque de marca sem virar fundo).
  */
-export const Avatar = memo(function Avatar({ name, imageUri, imageSource, size = 'md', testID }: AvatarProps) {
+export const Avatar = memo(function Avatar({ name, imageUri, imageSource, size = 'md', plain = false, testID }: AvatarProps) {
   const dimension = avatarDiameter(size);
   const style = [styles.circle, { width: dimension, height: dimension, borderRadius: dimension / 2 }];
   const source = imageSource ?? (imageUri ? { uri: imageUri } : undefined);
@@ -47,8 +49,8 @@ export const Avatar = memo(function Avatar({ name, imageUri, imageSource, size =
   }
 
   return (
-    <View style={[style, styles.fallback]} accessibilityRole="image" accessibilityLabel={`Foto de perfil de ${name}`} testID={testID}>
-      <Text style={[styles.initials, textStyleForSize('bold', avatarInitialsFontSize(dimension))]}>{initialsOf(name)}</Text>
+    <View style={[style, styles.fallback, plain && styles.plain]} accessibilityRole="image" accessibilityLabel={`Foto de perfil de ${name}`} testID={testID}>
+      <Text style={[styles.initials, plain && styles.plainInitials, textStyleForSize('bold', avatarInitialsFontSize(dimension))]}>{initialsOf(name)}</Text>
     </View>
   );
 });
@@ -62,5 +64,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  plain: { borderWidth: 0 },
   initials: { color: theme.role.ctaBackground },
+  plainInitials: { color: theme.role.textPrimary },
 });

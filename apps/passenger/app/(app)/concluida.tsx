@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CheckCircle, Heart, LifeBuoy, Receipt, Star } from 'lucide-react-native';
+import { Check, Heart, LifeBuoy, Receipt, Star } from 'lucide-react-native';
 import {
   AppShell,
-  FooterActions,
+  FadeIn,
   LinkButton,
   ListRow,
   MockBadge,
   NetworkBanner,
+  PanelGroup,
+  PanelScreen,
   PrimaryButton,
   StarRating,
-  SurfaceRaised,
   TextInput,
   Toast,
   theme,
@@ -123,58 +124,52 @@ export default function TripCompletedScreen() {
   }
 
   return (
-    <AppShell
-      scroll
-      glow
+    <PanelScreen
+      title="Corrida concluída"
+      {...(destination ? { support: destination.address } : {})}
+      leading={
+        <FadeIn>
+          <View style={styles.successBadge} accessibilityElementsHidden importantForAccessibility="no">
+            <Check size={24} color={theme.role.success} strokeWidth={2} />
+          </View>
+        </FadeIn>
+      }
+      top={<NetworkBanner testID="trip-completed-network-banner" />}
       footer={
         // G-11: o CTA do estado visível sem rolar em 320×568 (ficha §2/§13).
-        <FooterActions testID="trip-completed-footer">
-          {ratingSubmitted ? (
-            <PrimaryButton label="Voltar ao início" onPress={handleBackHome} accessibilityLabel="Voltar para a tela inicial" testID="back-home-button" />
-          ) : (
-            <>
-              <PrimaryButton
-                label="Enviar avaliação"
-                onPress={() => void handleSubmitRating()}
-                disabled={stars === 0 || submitting}
-                accessibilityLabel={stars === 0 ? 'Enviar avaliação, indisponível: escolha de 1 a 5 estrelas' : 'Enviar avaliação da corrida'}
-                testID="submit-rating-button"
-              />
-              <LinkButton label="Agora não" onPress={handleBackHome} accessibilityLabel="Avaliar depois, voltar para a tela inicial" testID="skip-rating-link" />
-            </>
-          )}
-        </FooterActions>
-      }
-    >
-      <View style={styles.content}>
-        <View style={styles.fullWidth}>
-          <NetworkBanner testID="trip-completed-network-banner" />
-        </View>
-
-        <View style={styles.successBadge} accessibilityElementsHidden importantForAccessibility="no">
-          <CheckCircle size={32} color={theme.role.success} strokeWidth={1.75} />
-        </View>
-        <Text style={styles.title} accessibilityRole="header">
-          Corrida concluída
-        </Text>
-        {destination ? (
-          <Text style={styles.subtitle} numberOfLines={2}>
-            {destination.address}
-          </Text>
-        ) : null}
-
-        {receipt ? (
+        ratingSubmitted ? (
+          <PrimaryButton flat label="Voltar ao início" onPress={handleBackHome} accessibilityLabel="Voltar para a tela inicial" testID="back-home-button" />
+        ) : (
           <>
-            <SurfaceRaised style={styles.fareCard} testID="final-fare-card">
-              <Text style={styles.fareLabel}>Valor final</Text>
-              <Text style={styles.fareValue} numberOfLines={1}>
-                {formatMoneyBRL(receipt.total)}
-              </Text>
-              <Text style={styles.farePayment}>{simulated ? `Pago com ${paymentLabel}` : 'Corrida de teste: nada foi cobrado'}</Text>
-            </SurfaceRaised>
-            {simulated ? <MockBadge label="valor de demonstração" testID="fare-mock-badge" /> : null}
+            <PrimaryButton
+              flat
+              label="Enviar avaliação"
+              onPress={() => void handleSubmitRating()}
+              disabled={stars === 0 || submitting}
+              accessibilityLabel={stars === 0 ? 'Enviar avaliação, indisponível: escolha de 1 a 5 estrelas' : 'Enviar avaliação da corrida'}
+              testID="submit-rating-button"
+            />
+            <LinkButton label="Agora não" onPress={handleBackHome} accessibilityLabel="Avaliar depois, voltar para a tela inicial" testID="skip-rating-link" />
           </>
+        )
+      }
+      overlay={<Toast message={toastMessage} visible={toastVisible} onDismiss={() => setToastVisible(false)} testID="rating-sent-toast" />}
+      testID="trip-completed-screen"
+    >
+        {receipt ? (
+          <View style={styles.fare} testID="final-fare-card">
+            <Text style={styles.fareLabel}>Valor final</Text>
+            <Text style={styles.fareValue}>{formatMoneyBRL(receipt.total)}</Text>
+            <Text style={styles.fareLabel}>{simulated ? `Pago com ${paymentLabel}` : 'Corrida de teste: nada foi cobrado'}</Text>
+            {simulated ? (
+              <View style={styles.badgeRow}>
+                <MockBadge label="valor de demonstração" testID="fare-mock-badge" />
+              </View>
+            ) : null}
+          </View>
         ) : null}
+
+        <View style={styles.divider} />
 
         {ratingSubmitted && rating ? (
           <View style={styles.ratingDoneRow} testID="rating-submitted">
@@ -191,6 +186,7 @@ export default function TripCompletedScreen() {
               // tem `alignItems: 'center'` (pros textos) — sem isto o cartão do `ListRow` encolheria pro conteúdo.
               <View style={styles.fullWidth}>
                 <ListRow
+                  bare
                   icon={<Heart size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
                   label={`Favoritar ${driverFirstName}`}
                   toggle={{ value: favoriteChecked, onValueChange: setFavoriteChecked }}
@@ -217,17 +213,21 @@ export default function TripCompletedScreen() {
           </View>
         )}
 
-        <View style={styles.listSection}>
-          {receipt ? <ListRow
-            icon={<Receipt size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
-            label="Ver comprovante"
-            {...(receiptExpanded ? {} : { value: formatMoneyBRL(receipt.total) })}
-            onPress={() => setReceiptExpanded((prev) => !prev)}
-            accessibilityLabel={receiptExpanded ? 'Recolher comprovante' : `Ver comprovante, total ${formatMoneyBRL(receipt.total)}`}
-            testID="receipt-row"
-          /> : null}
+        <View style={styles.divider} />
+
+        <PanelGroup>
+          {receipt ? (
+            <ListRow
+              bare
+              icon={<Receipt size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+              label="Ver comprovante"
+              onPress={() => setReceiptExpanded((prev) => !prev)}
+              accessibilityLabel={receiptExpanded ? 'Recolher comprovante' : `Ver comprovante, total ${formatMoneyBRL(receipt.total)}`}
+              testID="receipt-row"
+            />
+          ) : null}
           {receipt && receiptExpanded ? (
-            <SurfaceRaised style={styles.receiptDetail} testID="receipt-detail">
+            <FadeIn style={styles.receiptDetail} testID="receipt-detail">
               <View style={styles.receiptLine}>
                 <Text style={styles.receiptLabel}>Total</Text>
                 <Text style={styles.receiptValue}>{formatMoneyBRL(receipt.total)}</Text>
@@ -237,64 +237,42 @@ export default function TripCompletedScreen() {
                 <Text style={styles.receiptValue}>{paymentLabel}</Text>
               </View>
               {simulated ? <MockBadge label="comprovante de demonstração" testID="receipt-mock-badge" /> : null}
-            </SurfaceRaised>
+            </FadeIn>
           ) : null}
-
           <ListRow
+            bare
             icon={<LifeBuoy size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Ajuda com esta corrida"
             onPress={() => router.push('/ajuda')}
             accessibilityLabel="Ajuda com esta corrida"
             testID="help-with-trip-row"
           />
-        </View>
-      </View>
-
-      <Toast message={toastMessage} visible={toastVisible} onDismiss={() => setToastVisible(false)} testID="rating-sent-toast" />
-    </AppShell>
+        </PanelGroup>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['3'], alignItems: 'center' },
   fullWidth: { width: '100%' },
   successBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: theme.layout.touchTarget,
+    height: theme.layout.touchTarget,
+    borderRadius: theme.layout.touchTarget / 2,
     backgroundColor: withAlpha(theme.role.success, 0.14),
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: { color: theme.role.textPrimary, ...textStyle('bold', 'title'), textAlign: 'center' },
-  subtitle: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), textAlign: 'center' },
-  fareCard: {
-    width: '100%',
-    alignItems: 'center',
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['4'],
-    gap: theme.spacing['1'],
-  },
+  fare: { gap: 2, paddingTop: theme.spacing['2'] },
   fareLabel: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  fareValue: { color: theme.role.textPrimary, ...textStyle('bold', 'display'), ...tabularNums },
-  farePayment: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  fareValue: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), ...tabularNums },
+  badgeRow: { flexDirection: 'row', marginTop: theme.spacing['2'] },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: theme.role.border },
   ratingSection: { width: '100%', alignItems: 'center', gap: theme.spacing['3'] },
-  sectionTitle: { color: theme.role.textPrimary, ...textStyle('bold', 'body'), textAlign: 'center' },
+  sectionTitle: { color: theme.role.textPrimary, ...textStyle('semibold', 'body'), textAlign: 'center' },
   commentCounter: { alignSelf: 'flex-end', color: theme.role.textMuted, ...textStyle('regular', 'caption'), ...tabularNums },
   ratingDoneRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'] },
   ratingDoneText: { color: theme.role.textSecondary, ...textStyle('medium', 'small') },
-  listSection: { width: '100%', gap: theme.spacing['2'] },
-  receiptDetail: {
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['4'],
-    gap: theme.spacing['2'],
-  },
+  receiptDetail: { gap: theme.spacing['2'], paddingVertical: theme.spacing['3'], paddingLeft: 52 },
   receiptLine: { flexDirection: 'row', justifyContent: 'space-between' },
   receiptLabel: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
   receiptValue: { color: theme.role.textPrimary, ...textStyle('semibold', 'small'), ...tabularNums },

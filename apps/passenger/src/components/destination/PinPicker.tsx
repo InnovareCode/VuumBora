@@ -1,24 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Circle, MapPin } from 'lucide-react-native';
+import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, Circle, MapPin } from 'lucide-react-native';
 import type { Place } from '@vuumbora/domain';
 import type { ApiError } from '@vuumbora/api-client';
 import type { LatLng, ReverseGeocodeResult } from '@vuumbora/api-client/passenger';
 import {
   AppShell,
-  FooterActions,
+  GlassIconButton,
   InlineAlert,
   LinkButton,
   NetworkBanner,
   PrimaryButton,
-  ScreenHeader,
-  focusRingStyle,
   theme,
   textStyle,
   tokens,
-  useKeyboardFocusRing,
   useNetworkStatus,
 } from '@vuumbora/ui';
+import { MapFrame } from '../ride/MapFrame';
 import { PinPickerMap } from './PinPickerMap';
 import { geoPort } from '../../geo/geoClient';
 import { offsetByMeters, placeFromConfirmedPin } from '../../geo/geoFormat';
@@ -28,10 +26,8 @@ import { describeGeoProblem } from '../../geo/geoProblems';
 const NUDGE_STEP_M = 50;
 /** Espera depois do último toque nas setas antes de perguntar o endereço ao servidor. */
 const REVERSE_DEBOUNCE_MS = 350;
-const MAP_HEIGHT_RATIO = 0.38;
-const MAP_MIN_HEIGHT = 200;
-const MAP_MAX_HEIGHT = 360;
-const NUDGE_FOCUS_RING = focusRingStyle('outside', theme.radius.md);
+/** O mapa passa por baixo dos cantos arredondados do painel; o pino fica no centro do que sobra visível. */
+const MAP_UNDER_PANEL = tokens.radius.panel;
 
 export interface PinPickerProps {
   readonly field: 'origin' | 'destination';
@@ -52,7 +48,7 @@ type Lookup =
 
 /**
  * Confirmação do PONTO no pino (N6 do `docs/plano-m3-m4.md`: pino com confirmação SEMPRE). Todo ponto vindo da busca, e o
- * "Escolher no mapa", passa por aqui: o pino fica no centro, o servidor diz o endereço daquele ponto (`geoPort.reverse`) e
+ * "Escolher no mapa", passa por aqui: o pino fica no centro do mapa visível, o endereço no painel, o servidor diz o endereço daquele ponto (`geoPort.reverse`) e
  * só esse endereço confirmado vira origem/destino — nunca só a coordenada, nunca o texto da busca sem conferir.
  *
  * Mapa real (Mapbox, A6, 03/12/2026) como fundo: arrastar o mapa move o ponto (`PinPickerMap`).
@@ -63,8 +59,7 @@ type Lookup =
  */
 export function PinPicker({ field, initialPoint, startPlace, onConfirm, onCancel, onSignIn }: PinPickerProps) {
   const online = useNetworkStatus();
-  const { height: windowHeight } = useWindowDimensions();
-  const mapHeight = Math.min(MAP_MAX_HEIGHT, Math.max(MAP_MIN_HEIGHT, Math.round(windowHeight * MAP_HEIGHT_RATIO)));
+  const [panelHeight, setPanelHeight] = useState(0);
 
   const [point, setPoint] = useState<LatLng | undefined>(initialPoint);
   const [areaError, setAreaError] = useState<ApiError | undefined>(undefined);
@@ -140,7 +135,7 @@ export function PinPicker({ field, initialPoint, startPlace, onConfirm, onCancel
   const canConfirm = online && ready !== undefined && ready.inServiceArea;
   const problem = lookup.status === 'error' ? describeGeoProblem(lookup.error, 'pin') : areaError ? describeGeoProblem(areaError, 'pin') : undefined;
 
-  const balloonText = !point
+  const addressText = !point
     ? areaError
       ? 'Não conseguimos abrir o mapa.'
       : 'Abrindo o mapa…'
@@ -173,61 +168,66 @@ export function PinPicker({ field, initialPoint, startPlace, onConfirm, onCancel
     else setLookupAttempt((value) => value + 1);
   }
 
+  const mapLabel = `Mapa com o ${field === 'origin' ? 'ponto de partida' : 'destino'} marcado no centro. ${addressText}`;
+
   return (
-    <AppShell
-      scroll
-      glow
-      footer={
-        <FooterActions testID="pin-footer">
+    <AppShell padded={false} testID="pin-screen">
+      <MapFrame
+        mapAccessibilityLabel={mapLabel}
+        mapBackground={
+          // O mapa termina onde o painel começa: assim o centro DELE (o ponto que o servidor lê) é o centro do que se vê.
+          <View style={[styles.map, { bottom: Math.max(0, panelHeight - MAP_UNDER_PANEL) }]} testID="pin-map">
+            <PinPickerMap
+              center={point ? { latitude: point.lat, longitude: point.lng } : undefined}
+              onUserPan={handleUserPan}
+              coveredBottom={MAP_UNDER_PANEL}
+              testID="pin-map-mapbox"
+            />
+            <View style={styles.markerLayer} pointerEvents="none">
+              {/* A ponta do pino fica no centro exato do mapa. */}
+              {field === 'destination' ? (
+                <View style={styles.destinationPin}>
+                  <MapPin size={40} color={theme.role.screen} fill={tokens.color.map.destination} strokeWidth={1.5} />
+                </View>
+              ) : (
+                <View style={styles.originPin}>
+                  <Circle size={24} color={theme.role.screen} fill={tokens.color.map.pickup} strokeWidth={2.5} />
+                </View>
+              )}
+            </View>
+          </View>
+        }
+        topContent={
+          <>
+            <View style={styles.bar}>
+              <GlassIconButton onPress={onCancel} accessibilityLabel="Voltar" testID="pin-back">
+                <ChevronLeft size={22} color={theme.role.textPrimary} strokeWidth={1.75} />
+              </GlassIconButton>
+            </View>
+            <NetworkBanner testID="pin-network-banner" />
+          </>
+        }
+        onPanelHeightChange={setPanelHeight}
+        footer={
           <PrimaryButton
+            flat
             label="Confirmar este local"
-            icon={<MapPin size={20} color={theme.role.ctaText} strokeWidth={2.25} />}
             onPress={handleConfirm}
             disabled={!canConfirm}
             accessibilityLabel={canConfirm ? `Confirmar este local: ${ready?.label ?? ''}` : `Confirmar este local, indisponível: ${disabledReason}`}
             testID="pin-confirm-button"
           />
-        </FooterActions>
-      }
-    >
-      <View style={styles.content}>
-        <ScreenHeader title="Confirme o local" onBack={onCancel} testID="pin-header" />
-        <NetworkBanner testID="pin-network-banner" />
-
-        <View
-          style={[styles.map, { height: mapHeight }]}
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={`Mapa com o ${field === 'origin' ? 'ponto de partida' : 'destino'} marcado no centro. ${balloonText}`}
-          testID="pin-map"
-        >
-          <View style={StyleSheet.absoluteFill}>
-            <PinPickerMap
-              center={point ? { latitude: point.lat, longitude: point.lng } : undefined}
-              onUserPan={handleUserPan}
-              testID="pin-map-mapbox"
-            />
-          </View>
-          <View style={styles.markerLayer} pointerEvents="none">
-            <View style={styles.balloon} accessibilityLiveRegion="polite">
-              <Text style={styles.balloonText} numberOfLines={2} testID="pin-address">
-                {balloonText}
-              </Text>
-            </View>
-            {/* A ponta do pino fica no centro exato do mapa. */}
-            {field === 'destination' ? (
-              <View style={styles.destinationPin}>
-                <MapPin size={36} color={tokens.color.map.destination} fill={tokens.color.map.destination} strokeWidth={1.5} />
-              </View>
-            ) : (
-              <View style={styles.originPin}>
-                <Circle size={20} color={theme.role.ctaText} fill={tokens.color.map.pickup} strokeWidth={2.5} />
-              </View>
-            )}
-          </View>
+        }
+        testID="pin-frame"
+      >
+        <View style={styles.heading}>
+          <Text style={styles.title} accessibilityRole="header">
+            {field === 'origin' ? 'Embarque aqui?' : 'O destino é aqui?'}
+          </Text>
+          <Text style={styles.address} accessibilityLiveRegion="polite" testID="pin-address">
+            {addressText}
+          </Text>
         </View>
-
-        <Text style={styles.hint}>Confira o endereço no balão. Se o ponto não estiver certo, ajuste com as setas.</Text>
 
         {outsideArea ? (
           <InlineAlert
@@ -245,16 +245,14 @@ export function PinPicker({ field, initialPoint, startPlace, onConfirm, onCancel
           </View>
         ) : null}
 
-        <View style={styles.nudgeSection}>
-          <Text style={styles.nudgeTitle}>Ajustar o ponto</Text>
-          <View style={styles.nudgeRow}>
-            <NudgeButton label="Mover o ponto para a esquerda" icon={ArrowLeft} onPress={() => nudge(0, -NUDGE_STEP_M)} disabled={!point} testID="pin-nudge-left" />
-            <NudgeButton label="Mover o ponto para cima" icon={ArrowUp} onPress={() => nudge(NUDGE_STEP_M, 0)} disabled={!point} testID="pin-nudge-up" />
-            <NudgeButton label="Mover o ponto para baixo" icon={ArrowDown} onPress={() => nudge(-NUDGE_STEP_M, 0)} disabled={!point} testID="pin-nudge-down" />
-            <NudgeButton label="Mover o ponto para a direita" icon={ArrowRight} onPress={() => nudge(0, NUDGE_STEP_M)} disabled={!point} testID="pin-nudge-right" />
-          </View>
+        <View style={styles.nudgeRow}>
+          <Text style={styles.hint}>Ajuste fino</Text>
+          <NudgeButton label="Mover o ponto para a esquerda" icon={ArrowLeft} onPress={() => nudge(0, -NUDGE_STEP_M)} disabled={!point} testID="pin-nudge-left" />
+          <NudgeButton label="Mover o ponto para cima" icon={ArrowUp} onPress={() => nudge(NUDGE_STEP_M, 0)} disabled={!point} testID="pin-nudge-up" />
+          <NudgeButton label="Mover o ponto para baixo" icon={ArrowDown} onPress={() => nudge(-NUDGE_STEP_M, 0)} disabled={!point} testID="pin-nudge-down" />
+          <NudgeButton label="Mover o ponto para a direita" icon={ArrowRight} onPress={() => nudge(0, NUDGE_STEP_M)} disabled={!point} testID="pin-nudge-right" />
         </View>
-      </View>
+      </MapFrame>
     </AppShell>
   );
 }
@@ -272,65 +270,23 @@ function NudgeButton({
   readonly disabled: boolean;
   readonly testID: string;
 }) {
-  const { focusVisible, focusProps } = useKeyboardFocusRing();
   return (
-    <Pressable
-      {...focusProps}
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      style={({ pressed }) => [styles.nudgeButton, pressed && styles.nudgeButtonPressed, disabled && styles.nudgeButtonDisabled, focusVisible && NUDGE_FOCUS_RING]}
-      testID={testID}
-    >
-      <Icon size={20} color={theme.role.textPrimary} strokeWidth={2} />
-    </Pressable>
+    <GlassIconButton onPress={onPress} accessibilityLabel={label} disabled={disabled} testID={testID}>
+      <Icon size={18} color={disabled ? theme.role.textMuted : theme.role.textPrimary} strokeWidth={1.75} />
+    </GlassIconButton>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
-  map: {
-    borderRadius: theme.radius.lg,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: theme.role.border,
-    backgroundColor: theme.role.surfaceElevated,
-  },
-  // Camada cheia: o balão fica logo acima do centro e o pino aponta para o centro exato.
+  map: { position: 'absolute', top: 0, left: 0, right: 0 },
   markerLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center' },
-  balloon: {
-    position: 'absolute',
-    bottom: '50%',
-    marginBottom: 44,
-    maxWidth: '86%',
-    backgroundColor: tokens.color.map.balloon,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderTopColor: tokens.color.map.balloonBorderTop,
-    borderColor: tokens.color.map.balloonBorderBase,
-    paddingHorizontal: theme.spacing['3'],
-    paddingVertical: theme.spacing['2'],
-  },
-  balloonText: { color: theme.role.textPrimary, ...textStyle('medium', 'small'), textAlign: 'center' },
-  destinationPin: { position: 'absolute', top: '50%', marginTop: -36 },
-  originPin: { position: 'absolute', top: '50%', marginTop: -10 },
-  hint: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  destinationPin: { position: 'absolute', top: '50%', marginTop: -37 },
+  originPin: { position: 'absolute', top: '50%', marginTop: -12 },
+  bar: { flexDirection: 'row' },
+  heading: { gap: theme.spacing['1'] },
+  title: { color: theme.role.textPrimary, ...textStyle('bold', 'heading') },
+  address: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   problem: { gap: theme.spacing['1'] },
-  nudgeSection: { gap: theme.spacing['2'] },
-  nudgeTitle: { color: theme.role.textPrimary, ...textStyle('semibold', 'small') },
-  nudgeRow: { flexDirection: 'row', gap: theme.spacing['2'] },
-  nudgeButton: {
-    width: theme.layout.touchTarget,
-    height: theme.layout.touchTarget,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.role.surfaceElevated,
-    borderWidth: 1,
-    borderColor: theme.role.borderControl,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  nudgeButtonPressed: { backgroundColor: theme.role.surface },
-  nudgeButtonDisabled: { opacity: 0.5 },
+  nudgeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing['1'] },
+  hint: { flex: 1, color: theme.role.textMuted, ...textStyle('regular', 'small') },
 });

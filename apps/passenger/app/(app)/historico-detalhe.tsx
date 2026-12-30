@@ -3,22 +3,22 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Car, Circle, Clock, HelpCircle, MapPin } from 'lucide-react-native';
 import type { PassengerTripHistoryEntry, TripDriverSummary } from '@vuumbora/api-client/passenger';
 import {
-  AppShell,
   ErrorState,
   ListRow,
   LoadingSkeleton,
   MockBadge,
-  MoneyText,
   NetworkBanner,
-  ScreenHeader,
+  PanelGroup,
+  PanelScreen,
   StatusBadge,
-  SurfaceRaised,
+  tabularNums,
   theme,
   textStyle,
   tokens,
   type StatusBadgeVariant,
 } from '@vuumbora/ui';
 import { formatDistanceM, formatDurationS } from '../../src/geo/geoFormat';
+import { formatMoneyBRL } from '../../src/utils/money';
 import { formatTripHistoryDate } from '../../src/utils/time';
 import { TripDetailRow } from '../../src/components/history/TripDetailRow';
 import { useDevHistorySeed, useDevSeedParam } from '../../src/dev/useDevHistorySeed';
@@ -94,15 +94,12 @@ export default function TripHistoryDetailScreen() {
   const status = stillSeeding ? 'loading' : receipt.status;
 
   return (
-    <AppShell scroll glow testID="trip-detail-screen">
-      <View style={styles.content}>
-        <ScreenHeader
-          title="Comprovante"
-          onBack={() => router.back()}
-          testID="trip-detail-header"
-          {...(status === 'ready' && receipt.entry ? { subtitle: formatTripHistoryDate(receipt.entry.requestedAt) } : {})}
-        />
-
+    <PanelScreen
+      title="Comprovante"
+      onBack={() => router.back()}
+      {...(status === 'ready' && receipt.entry ? { support: formatTripHistoryDate(receipt.entry.requestedAt) } : {})}
+      testID="trip-detail-screen"
+    >
         {/*
          * A sonda de rede (`tools/qualidade-tela`, sem-rede) pegou esta tela em 0 de 4 tamanhos
          * enquanto a lista (P11) avisava em 4 de 4 — falta anterior à C9b/C9c, não introduzida por
@@ -130,8 +127,7 @@ export default function TripHistoryDetailScreen() {
         ) : receipt.entry ? (
           <TripReceiptCard entry={receipt.entry} fromMock={receipt.fromMock} />
         ) : null}
-      </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
@@ -141,89 +137,68 @@ function TripReceiptCard({ entry: trip, fromMock }: { readonly entry: PassengerT
 
   return (
     <>
-      <SurfaceRaised style={styles.valueCard} testID="trip-detail-value-card">
-        {amount ? (
-          <MoneyText value={amount.amountCents / 100} label="Valor total" size="heading" testID="trip-detail-total" />
-        ) : (
-          <Text style={styles.noCharge}>Sem cobrança nesta viagem</Text>
-        )}
+      <View style={styles.total} testID="trip-detail-value-card">
+        <View style={styles.totalText}>
+          <Text style={styles.totalLabel}>Valor total</Text>
+          <Text style={styles.totalValue} testID="trip-detail-total">
+            {amount ? formatMoneyBRL(amount) : 'Sem cobrança'}
+          </Text>
+        </View>
         <StatusBadge variant={statusInfo.variant} label={statusInfo.label} />
-      </SurfaceRaised>
+      </View>
 
-      <SurfaceRaised style={styles.card}>
+      <PanelGroup>
         <TripDetailRow
           icon={<Circle size={14} color={tokens.color.map.pickup} fill={tokens.color.map.pickup} />}
           label="Origem"
           value={trip.origin.address}
           testID="trip-detail-origin"
         />
-        <View style={styles.divider} />
         <TripDetailRow
-          icon={<MapPin size={16} color={tokens.color.map.destination} fill={tokens.color.map.destination} strokeWidth={1.5} />}
+          icon={<MapPin size={18} color={tokens.color.map.destination} strokeWidth={1.75} />}
           label="Destino"
           value={trip.destination.address}
           testID="trip-detail-destination"
         />
-      </SurfaceRaised>
-
-      <SurfaceRaised style={styles.card}>
         {trip.driver ? (
-          <>
-            <TripDetailRow
-              icon={<Car size={18} color={theme.role.textSecondary} strokeWidth={1.75} />}
-              label="Motorista e veículo"
-              value={vehicleLabel(trip.driver)}
-              testID="trip-detail-driver"
-            />
-            <View style={styles.divider} />
-          </>
+          <TripDetailRow
+            icon={<Car size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+            label="Motorista e veículo"
+            value={vehicleLabel(trip.driver)}
+            testID="trip-detail-driver"
+          />
         ) : null}
         <TripDetailRow
-          icon={<Clock size={18} color={theme.role.textSecondary} strokeWidth={1.75} />}
+          icon={<Clock size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
           label="Distância e duração"
           value={`${formatDistanceM(trip.distanceM)} • ${formatDurationS(trip.durationS)}`}
           testID="trip-detail-duration"
         />
-      </SurfaceRaised>
+        <ListRow
+          bare
+          icon={<HelpCircle size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+          label="Ajuda com esta corrida"
+          onPress={() =>
+            router.push({ pathname: '/ajuda', params: { tripDestino: trip.destination.label, tripData: formatTripHistoryDate(trip.requestedAt) } })
+          }
+          testID="trip-detail-help-row"
+        />
+      </PanelGroup>
 
       {fromMock ? (
         <View style={styles.mockRow}>
           <MockBadge label="comprovante de exemplo" testID="trip-detail-mock-badge" />
         </View>
       ) : null}
-
-      <ListRow
-        icon={<HelpCircle size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
-        label="Ajuda com esta corrida"
-        onPress={() =>
-          router.push({ pathname: '/ajuda', params: { tripDestino: trip.destination.label, tripData: formatTripHistoryDate(trip.requestedAt) } })
-        }
-        testID="trip-detail-help-row"
-      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
-  valueCard: {
-    alignItems: 'center',
-    gap: theme.spacing['2'],
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['5'],
-  },
-  card: {
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['4'],
-    gap: theme.spacing['3'],
-  },
-  divider: { height: 1, backgroundColor: theme.role.border },
-  mockRow: { alignItems: 'center' },
-  noCharge: { color: theme.role.textSecondary, ...textStyle('medium', 'body') },
+  // O selo desce para a linha de baixo quando valor e selo não cabem juntos, em vez de espremer o valor.
+  total: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing['2'], paddingTop: theme.spacing['2'] },
+  totalText: { gap: 2 },
+  totalLabel: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  totalValue: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), ...tabularNums },
+  mockRow: { flexDirection: 'row' },
 });

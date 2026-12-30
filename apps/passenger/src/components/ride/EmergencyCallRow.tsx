@@ -52,6 +52,7 @@ export const EmergencyCallRow = memo(function EmergencyCallRow({ tripId, compact
     <>
       {compact ? (
         <SecondaryButton
+          flat
           label={`Ligar ${EMERGENCY_PHONE}`}
           icon={<Phone size={18} color={theme.role.textPrimary} strokeWidth={1.75} />}
           onPress={() => void handlePress()}

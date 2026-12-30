@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { AppShell, ErrorState, LoadingSkeleton, ScreenHeader, SectionHeader, theme, textStyle } from '@vuumbora/ui';
+import { Trash2 } from 'lucide-react-native';
+import { ErrorState, ListRow, LoadingSkeleton, PanelScreen, theme, textStyle } from '@vuumbora/ui';
 import { LegalDocumentBody } from '../../src/components/legal/LegalDocumentBody';
-import { DangerLinkButton } from '../../src/components/shared/DangerLinkButton';
 import { useLegalDocuments } from '../../src/legal/legalDocuments';
 
 /**
@@ -17,10 +17,7 @@ export default function PrivacyAndTermsScreen() {
   const legal = useLegalDocuments();
 
   return (
-    <AppShell scroll glow testID="privacy-terms-screen">
-      <View style={styles.content}>
-        <ScreenHeader title="Privacidade e termos" onBack={() => router.back()} testID="privacy-terms-header" />
-
+    <PanelScreen title="Privacidade e termos" onBack={() => router.back()} testID="privacy-terms-screen">
         {legal.status === 'loading' ? (
           <View style={styles.loading} testID="privacy-terms-loading">
             <Text style={styles.loadingText} accessibilityLiveRegion="polite">
@@ -54,22 +51,25 @@ export default function PrivacyAndTermsScreen() {
           </View>
         )}
 
-        <View style={styles.accountSection}>
-          <SectionHeader title="Conta" testID="privacy-terms-account-section" />
-          <DangerLinkButton label="Excluir conta" onPress={() => router.push('/excluir-conta')} testID="privacy-terms-delete-account" />
-        </View>
-      </View>
-    </AppShell>
+        <View style={styles.divider} />
+        <ListRow
+          bare
+          tone="danger"
+          icon={<Trash2 size={20} color={theme.role.danger} strokeWidth={1.75} />}
+          label="Excluir conta"
+          onPress={() => router.push('/excluir-conta')}
+          accessibilityLabel="Excluir conta, abre a explicação"
+          testID="privacy-terms-delete-account"
+        />
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['5'] },
   loading: { gap: theme.spacing['3'] },
   loadingText: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
   documents: { gap: theme.spacing['5'] },
   document: { gap: theme.spacing['3'] },
-  documentTitle: { color: theme.role.textPrimary, ...textStyle('bold', 'title') },
+  documentTitle: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   divider: { height: 1, backgroundColor: theme.role.border },
-  accountSection: { gap: theme.spacing['3'], alignItems: 'center' },
 });

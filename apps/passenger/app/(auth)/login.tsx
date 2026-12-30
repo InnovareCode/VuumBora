@@ -5,9 +5,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { Lock, User } from 'lucide-react-native';
 import {
-  AppShell,
   InlineAlert,
   LinkButton,
+  PanelScreen,
   PasswordInput,
   PrimaryButton,
   TextInput,
@@ -16,7 +16,6 @@ import {
   textStyle,
 } from '@vuumbora/ui';
 import { AuthErrorAlert } from '../../src/components/auth/AuthErrorAlert';
-import { AuthHeader } from '../../src/components/auth/AuthHeader';
 import { describeAuthError, type AuthErrorAction, type AuthErrorView } from '../../src/identity/authErrors';
 import { useAuthFlowStore } from '../../src/identity/authFlowStore';
 import { identity } from '../../src/identity/identityClient';
@@ -108,10 +107,13 @@ export default function LoginScreen() {
   const submit = handleSubmit(onSubmit);
 
   return (
-    <AppShell scroll glow testID="login-screen">
+    <PanelScreen
+      title="Entrar"
+      support="Acesse sua conta para continuar."
+      onBack={() => goBackOr('/boas-vindas')}
+      testID="login-screen"
+    >
       <View style={styles.content}>
-        <AuthHeader title="Entrar" subtitle="Acesse sua conta para continuar." onBack={() => goBackOr('/boas-vindas')} />
-
         {loginNotice !== null ? <InlineAlert tone="success" message={NOTICE_TEXT[loginNotice]} testID="login-notice" /> : null}
 
         <View style={styles.form}>
@@ -183,6 +185,7 @@ export default function LoginScreen() {
             />
           ) : null}
           <PrimaryButton
+            flat
             label={locked ? `Aguarde ${formatWait(waitSeconds)}` : 'Entrar'}
             onPress={() => void submit()}
             loading={submitting}
@@ -196,7 +199,7 @@ export default function LoginScreen() {
           </View>
         </View>
       </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 

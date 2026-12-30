@@ -1,8 +1,6 @@
-import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { Shield } from 'lucide-react-native';
-import { AppShell, ListRow, ScreenHeader, SectionHeader, theme } from '@vuumbora/ui';
-import { DangerLinkButton } from '../../src/components/shared/DangerLinkButton';
+import { Shield, Trash2 } from 'lucide-react-native';
+import { ListRow, PanelGroup, PanelScreen, theme } from '@vuumbora/ui';
 
 /**
  * P13b — Configurações (`docs/fichas-de-tela/P13-perfil-e-configuracoes.md` §2.2), onda 5 do
@@ -17,27 +15,25 @@ import { DangerLinkButton } from '../../src/components/shared/DangerLinkButton';
  */
 export default function SettingsScreen() {
   return (
-    <AppShell scroll glow testID="settings-screen">
-      <View style={styles.content}>
-        <ScreenHeader title="Configurações" onBack={() => router.back()} testID="settings-header" />
-
-        <SectionHeader title="Conta" testID="settings-account-section" />
+    <PanelScreen title="Configurações" onBack={() => router.back()} testID="settings-screen">
+      <PanelGroup>
         <ListRow
+          bare
           icon={<Shield size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
           label="Privacidade e termos"
           onPress={() => router.push('/privacidade-e-termos')}
           testID="settings-privacy"
         />
-
-        <View style={styles.deleteRow}>
-          <DangerLinkButton label="Excluir conta" onPress={() => router.push('/excluir-conta')} testID="settings-delete-account" />
-        </View>
-      </View>
-    </AppShell>
+        <ListRow
+          bare
+          tone="danger"
+          icon={<Trash2 size={20} color={theme.role.danger} strokeWidth={1.75} />}
+          label="Excluir conta"
+          onPress={() => router.push('/excluir-conta')}
+          accessibilityLabel="Excluir conta, abre a explicação"
+          testID="settings-delete-account"
+        />
+      </PanelGroup>
+    </PanelScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
-  deleteRow: { alignItems: 'center', marginTop: theme.spacing['3'] },
-});

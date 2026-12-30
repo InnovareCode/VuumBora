@@ -1,6 +1,6 @@
-import { memo, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
-import { theme, tokens } from '@vuumbora/ui';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { FadeIn, theme, tokens, useReducedMotion } from '@vuumbora/ui';
 
 /** Margem do painel até as bordas (já seguras, `AppShell padded={false}` dentro da `SafeAreaView`) — ficha §1. */
 const PANEL_EDGE = theme.spacing['2'];
@@ -14,6 +14,19 @@ const TOP_EDGE = theme.spacing['4'];
  * é cortada por este teto.
  */
 const PANEL_SCROLL_MAX_RATIO = 0.55;
+/** Menor área de rolagem do painel: com letra enorme em tela pequena, topo e painel não cabem juntos e ela ainda precisa existir. */
+const PANEL_SCROLL_MIN = 120;
+/** Janela tão baixa só existe com zoom ou letra de ~200%: aí o painel deixa uma faixa livre para os créditos e o botão do mapa. */
+export const CRAMPED_WINDOW_HEIGHT = 480;
+const MAP_STRIP_HEIGHT = theme.layout.touchTarget + theme.spacing['3'];
+/** Alça com as margens dela (`styles.handle`). */
+const HANDLE_HEIGHT = theme.layout.sheetHandleHeight + theme.spacing['3'] + theme.spacing['1'];
+/** Quanto o painel sobe na primeira vez que aparece. */
+const PANEL_ENTER_RISE = theme.spacing['6'];
+/** A medida nova chega logo depois da troca de fase; passado isso, a altura mudou por outro motivo. */
+const PHASE_LAYOUT_WINDOW_MS = 400;
+const PANEL_EASE = Easing.bezier(...theme.motion.easing.out);
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 export interface MapFrameProps {
   /** Descreve o que o mapa mostra de verdade — repassado para a camada do mapa (`accessibilityRole="image"`). */
@@ -35,6 +48,11 @@ export interface MapFrameProps {
   readonly onPanelHeightChange?: (height: number) => void;
   /** Altura REAL dos controles do topo — mesmo motivo acima, lado de cima do mapa. */
   readonly onTopHeightChange?: (height: number) => void;
+  /**
+   * Fase do conteúdo (ex.: buscando, a caminho). Quando muda, o conteúdo entra suave e, se o painel cresceu, a borda de
+   * cima SOBE do tamanho antigo para o novo em vez de saltar. O mapa não participa: nunca remonta.
+   */
+  readonly phaseKey?: string;
   readonly testID?: string;
 }
 
@@ -57,30 +75,73 @@ export const MapFrame = memo(function MapFrame({
   mapFloatingControls,
   onPanelHeightChange,
   onTopHeightChange,
+  phaseKey = 'panel',
   testID,
 }: MapFrameProps) {
   const { height: windowHeight } = useWindowDimensions();
-  const scrollMaxHeight = Math.round(windowHeight * PANEL_SCROLL_MAX_RATIO);
   const [panelHeight, setPanelHeight] = useState(0);
+  const [rootHeight, setRootHeight] = useState(0);
+  const [topHeight, setTopHeight] = useState(0);
+  const [footerHeight, setFooterHeight] = useState(0);
+
+  // O painel nunca passa por cima dos controles do topo: com zoom ou letra de 200% o teto proporcional sozinho os cobria.
+  const mapStrip = windowHeight < CRAMPED_WINDOW_HEIGHT ? MAP_STRIP_HEIGHT : theme.spacing['2'];
+  const freeHeight =
+    (rootHeight || windowHeight) - (topHeight > 0 ? TOP_EDGE + topHeight : 0) - mapStrip - PANEL_EDGE - HANDLE_HEIGHT - footerHeight;
+  const scrollMaxHeight = Math.min(Math.round(windowHeight * PANEL_SCROLL_MAX_RATIO), Math.max(freeHeight, PANEL_SCROLL_MIN));
+
+  const reducedMotion = useReducedMotion();
+  const panelShift = useRef(new Animated.Value(PANEL_ENTER_RISE)).current;
+  const lastHeight = useRef(0);
+  const phaseChangedAt = useRef(0);
+
+  function settlePanel() {
+    Animated.timing(panelShift, {
+      toValue: 0,
+      duration: theme.motion.duration.panel,
+      easing: PANEL_EASE,
+      useNativeDriver: USE_NATIVE_DRIVER,
+    }).start();
+  }
+
+  useEffect(() => {
+    phaseChangedAt.current = Date.now();
+  }, [phaseKey]);
+
+  useEffect(() => {
+    if (reducedMotion) panelShift.setValue(0);
+  }, [reducedMotion, panelShift]);
 
   function handlePanelLayout(event: LayoutChangeEvent) {
     const height = Math.round(event.nativeEvent.layout.height);
+    // Só a fase move o painel: um aviso que aparece no meio do conteúdo (rede caiu) não pode balançar a tela. Encolher
+    // também não anima — deslocar para cima deixaria um vão embaixo do painel.
+    const grew = height - lastHeight.current;
+    if (lastHeight.current === 0) {
+      settlePanel();
+    } else if (grew > 0 && !reducedMotion && Date.now() - phaseChangedAt.current < PHASE_LAYOUT_WINDOW_MS) {
+      panelShift.setValue(grew);
+      settlePanel();
+    }
+    lastHeight.current = height;
     setPanelHeight(height);
     onPanelHeightChange?.(height);
   }
 
   function handleTopLayout(event: LayoutChangeEvent) {
-    onTopHeightChange?.(Math.round(event.nativeEvent.layout.height));
+    const height = Math.round(event.nativeEvent.layout.height);
+    setTopHeight(height);
+    onTopHeightChange?.(height);
   }
 
   return (
-    <View style={styles.root} testID={testID}>
+    <View style={styles.root} testID={testID} onLayout={(event) => setRootHeight(Math.round(event.nativeEvent.layout.height))}>
       <View style={StyleSheet.absoluteFill} accessibilityRole="image" accessibilityLabel={mapAccessibilityLabel}>
         {mapBackground}
       </View>
 
       {topContent ? (
-        <View style={styles.topLayer} pointerEvents="box-none" onLayout={onTopHeightChange ? handleTopLayout : undefined}>
+        <View style={styles.topLayer} pointerEvents="box-none" onLayout={handleTopLayout}>
           {topContent}
         </View>
       ) : null}
@@ -91,23 +152,34 @@ export const MapFrame = memo(function MapFrame({
         </View>
       ) : null}
 
-      <View style={styles.panel} onLayout={handlePanelLayout} testID={testID ? `${testID}-panel` : undefined}>
+      <Animated.View
+        style={[styles.panel, { transform: [{ translateY: panelShift }] }]}
+        onLayout={handlePanelLayout}
+        testID={testID ? `${testID}-panel` : undefined}
+      >
         <View style={styles.handle} accessibilityElementsHidden importantForAccessibility="no" />
         <ScrollView
           style={{ maxHeight: scrollMaxHeight }}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {children}
+          <FadeIn key={phaseKey} rise={0} style={styles.phase}>
+            {children}
+          </FadeIn>
         </ScrollView>
-        {footer ? <View style={styles.footer}>{footer}</View> : null}
-      </View>
+        {footer ? (
+          <View style={styles.footer} onLayout={(event) => setFooterHeight(Math.round(event.nativeEvent.layout.height))}>
+            {footer}
+          </View>
+        ) : null}
+      </Animated.View>
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  // O painel entra vindo de baixo: sem isto a parte ainda fora da tela criaria rolagem no navegador.
+  root: { flex: 1, overflow: 'hidden', backgroundColor: tokens.color.map.land },
   topLayer: {
     position: 'absolute',
     top: TOP_EDGE,
@@ -144,8 +216,8 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: theme.spacing['4'],
     paddingBottom: theme.spacing['4'],
-    gap: theme.spacing['4'],
   },
+  phase: { gap: theme.spacing['4'] },
   footer: {
     paddingHorizontal: theme.spacing['4'],
     paddingTop: theme.spacing['3'],

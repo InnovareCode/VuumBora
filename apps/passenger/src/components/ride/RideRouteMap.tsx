@@ -2,6 +2,7 @@ import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, LineLayer, MapView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
 import { theme, tokens } from '@vuumbora/ui';
+import { clampFitPadding, type FitPadding } from './clampFitPadding';
 import { VUUMBORA_MAP_STYLE_JSON } from './mapStyle';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
@@ -52,7 +53,7 @@ export interface RideRouteMapProps {
    * senão o enquadramento usa a caixa inteira e os pontos das pontas nascem EMBAIXO dos balões:
    * medido na P05 em 03/12/2026, origem e destino invisíveis com a rota aparecendo entre eles.
    */
-  readonly fitPadding?: { readonly top: number; readonly bottom: number; readonly left: number; readonly right: number } | undefined;
+  readonly fitPadding?: FitPadding | undefined;
   /**
    * Teto do zoom ao enquadrar `points`/`routeLine` (padrão: sem teto). Sem isso, 2 pontos
    * coincidentes (ex. "chegou": veículo e embarque no mesmo lugar) fazem o enquadramento ir ao
@@ -63,17 +64,17 @@ export interface RideRouteMapProps {
   readonly testID?: string;
 }
 
-function boundsFor(points: readonly RideRoutePoint[], line: readonly RideRouteLinePoint[], padding: RideRouteMapProps['fitPadding']) {
+function boundsFor(points: readonly RideRoutePoint[], line: readonly RideRouteLinePoint[], padding: FitPadding) {
   const coords = [...points.map((point) => point.coordinate), ...line];
   const lats = coords.map((coord) => coord.latitude);
   const lngs = coords.map((coord) => coord.longitude);
   return {
     ne: [Math.max(...lngs), Math.max(...lats)] as [number, number],
     sw: [Math.min(...lngs), Math.min(...lats)] as [number, number],
-    paddingLeft: padding?.left ?? PADDING,
-    paddingRight: padding?.right ?? PADDING,
-    paddingTop: padding?.top ?? PADDING,
-    paddingBottom: padding?.bottom ?? PADDING,
+    paddingLeft: padding.left,
+    paddingRight: padding.right,
+    paddingTop: padding.top,
+    paddingBottom: padding.bottom,
   };
 }
 
@@ -111,6 +112,7 @@ export const RideRouteMap = memo(function RideRouteMap({
   // (`onMapLoadingError`, `type: 'style'`), cai para o `dark-v11` de fábrica — NÃO pôde ser
   // observado rodando de verdade (sem device/emulador neste ambiente).
   const [styleFallback, setStyleFallback] = useState(false);
+  const [size, setSize] = useState({ width: 0, height: 0 });
 
   if (!token) {
     return (
@@ -124,6 +126,7 @@ export const RideRouteMap = memo(function RideRouteMap({
   // `devSeed`/trajeto real montar) — mostra o mapa mesmo assim, sem `Camera` até haver algo pra
   // enquadrar (mesmo padrão do `PinPickerMap`: nunca um centro inventado).
   const first = points[0];
+  const padding = clampFitPadding(fitPadding ?? { top: PADDING, bottom: PADDING, left: PADDING, right: PADDING }, size);
   const hasLine = (routeLine?.length ?? 0) > 1;
 
   // `MapLoadingErrorPayload` não é reexportado pelo pacote (só pelo arquivo interno do componente)
@@ -133,7 +136,13 @@ export const RideRouteMap = memo(function RideRouteMap({
   }
 
   return (
-    <View style={styles.root} accessibilityRole="image" accessibilityLabel={accessibilityLabel} testID={testID}>
+    <View
+      style={styles.root}
+      accessibilityRole="image"
+      accessibilityLabel={accessibilityLabel}
+      testID={testID}
+      onLayout={(event) => setSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
+    >
       <MapView
         style={styles.map}
         {...(styleFallback ? { styleURL: Mapbox.StyleURL.Dark } : { styleJSON: VUUMBORA_MAP_STYLE_JSON })}
@@ -148,12 +157,16 @@ export const RideRouteMap = memo(function RideRouteMap({
       >
         {points.length > 1 || hasLine ? (
           <Camera
-            bounds={boundsFor(points, hasLine ? routeLine! : [], fitPadding)}
+            bounds={boundsFor(points, hasLine ? routeLine! : [], padding)}
             {...(maxZoomLevel !== undefined ? { maxZoomLevel } : {})}
             animationDuration={0}
           />
         ) : first ? (
-          <Camera centerCoordinate={[first.coordinate.longitude, first.coordinate.latitude]} zoomLevel={SINGLE_POINT_ZOOM} animationDuration={0} />
+          <Camera centerCoordinate={[first.coordinate.longitude, first.coordinate.latitude]} zoomLevel={SINGLE_POINT_ZOOM} animationDuration={0}
+            {...(fitPadding
+              ? { padding: { paddingTop: padding.top, paddingBottom: padding.bottom, paddingLeft: padding.left, paddingRight: padding.right } }
+              : {})}
+          />
         ) : null}
         {hasLine ? (
           <ShapeSource id={ROUTE_LINE_SOURCE_ID} shape={lineStringFrom(routeLine!)}>
