@@ -32,7 +32,7 @@ function interpolate(a: MapPoint, b: MapPoint, t: number): MapPoint {
   return { latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t };
 }
 
-/** O carro na posição real do motorista. `fit`: entra no enquadramento (a caminho do embarque). */
+/** O carro na posição real do motorista. `fit`: entra no enquadramento. */
 function vehiclePoint(coordinate: MapPoint, fit: boolean): RideRoutePoint {
   return { id: 'vehicle', coordinate, color: tokens.color.map.route, kind: 'driver', fit };
 }
@@ -320,16 +320,17 @@ export default function RideScreen() {
           mapBackground={
             <RideRouteMap
               points={[
-                ...buildPoints(originPoint, destinationPoint),
+                // Com o carro na tela, o embarque já ficou para trás: o mapa mostra dele até o destino.
+                ...buildPoints(driverPoint ? undefined : originPoint, destinationPoint),
                 ...(simulated && originPoint && destinationPoint
                   ? [
                       vehiclePoint(interpolate(originPoint, destinationPoint, Math.min(1, Math.max(0, (tripProgressPercent ?? 0) / 100))), true),
                     ]
                   : []),
-                // Real: segue o motorista sem mover o enquadramento, que é o da viagem inteira.
-                ...(!simulated && driverPoint ? [vehiclePoint(driverPoint, false)] : []),
+                ...(!simulated && driverPoint ? [vehiclePoint(driverPoint, true)] : []),
               ]}
               routeLine={liveLine ?? quoteLine}
+              follow
               accessibilityLabel={`Rota até ${destination?.address ?? 'o destino'}${simulated ? ' (posição do veículo simulada)' : ''}`}
               attributionOffsetBottom={panelHeight + 8}
               fitPadding={fitPadding}
@@ -382,6 +383,7 @@ export default function RideScreen() {
             ]}
             // O caminho por onde o motorista vem; some na chegada.
             routeLine={subphase === 'driver_arrived' ? undefined : liveLine}
+            follow={subphase !== 'driver_arrived'}
             accessibilityLabel={
               subphase === 'driver_arrived'
                 ? `Mapa: motorista no local de embarque${simulated ? ' (posição simulada)' : ''}`

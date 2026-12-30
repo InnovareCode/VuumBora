@@ -45,12 +45,14 @@ test('destino: sem rota, ou longe dela, cai para a linha reta', () => {
   assert.deepEqual(tripEstimate(at(-5.84, -35.25), at(-5.84), ROUTE), tripEstimate(at(-5.84, -35.25), at(-5.84)));
 });
 
-test('destino: o traço é a rota inteira; fora dela ele fica e o app pede outra', () => {
-  const on = tripEstimate(at(-5.815), at(-5.84), ROUTE);
-  assert.equal(on.line, ROUTE.points);
-  assert.equal(on.needsRoute, false);
-  const off = tripEstimate(at(-5.815, -35.202), at(-5.84), ROUTE);
-  assert.equal(off.line, ROUTE.points);
-  assert.equal(off.needsRoute, true);
+test('destino: o traço sai do carro e encurta conforme ele anda; fora da rota o app pede outra', () => {
+  const start = tripEstimate(at(-5.805), at(-5.84), ROUTE);
+  const later = tripEstimate(at(-5.825), at(-5.84), ROUTE);
+  assert.deepEqual(start.line[0], at(-5.805), 'começa no carro');
+  assert.deepEqual(later.line[0], at(-5.825));
+  assert.deepEqual(later.line.slice(2), ROUTE.points.slice(3), 'o que ficou para trás some');
+  assert.ok(later.line.length < start.line.length && later.minutes < start.minutes);
+  assert.equal(later.needsRoute, false);
+  assert.equal(tripEstimate(at(-5.815, -35.202), at(-5.84), ROUTE).needsRoute, true);
   assert.equal(tripEstimate(at(-5.815), at(-5.84)).needsRoute, true, 'app reaberto: sem rota nenhuma, pede');
 });

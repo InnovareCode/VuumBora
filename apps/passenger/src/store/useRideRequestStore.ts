@@ -104,7 +104,7 @@ export interface RideRequestState {
   readonly pickupDistanceM?: number | undefined;
   /** Caminho do motorista na fase atual, do servidor (só em memória: não pode ser guardado, termos do Mapbox). */
   readonly liveRoute?: KnownRoute | undefined;
-  /** O traço do mapa: até o embarque, só o que falta; na viagem, a rota inteira. */
+  /** O traço do mapa: do carro até o alvo da fase (embarque ou destino), só o que falta. */
   readonly routeLine?: readonly GeoPoint[] | undefined;
   /** Minutos estimados até o DESTINO (P09): fabricado no mock; em `http`, da posição do motorista (`tripEta.ts`). */
   readonly tripEtaMinutes?: number | undefined;

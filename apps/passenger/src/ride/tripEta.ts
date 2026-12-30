@@ -89,7 +89,7 @@ export function pickupEstimate(driver: GeoPoint, pickup: GeoPoint, route?: Known
 
 export interface TripEstimate {
   readonly minutes: number;
-  /** A rota INTEIRA, não só o que falta: encolher o traço a cada posição mexeria no enquadramento da viagem. */
+  /** Traço do carro até o destino: encurta conforme ele anda (pedido do dono, 30/12/2026). */
   readonly line?: readonly GeoPoint[];
   readonly needsRoute: boolean;
 }
@@ -97,9 +97,9 @@ export interface TripEstimate {
 /** Quanto falta até o destino: a parte que resta da rota, ou a linha reta quando ela não serve. */
 export function tripEstimate(driver: GeoPoint, destination: GeoPoint, route?: KnownRoute): TripEstimate {
   if (route && route.points.length > 1) {
-    const { offM, remainingM, totalM } = routeProgress(driver, route.points);
+    const { offM, remainingM, totalM, ahead } = routeProgress(driver, route.points);
     if (offM <= OFF_ROUTE_M && totalM > 0) {
-      return { minutes: toMinutes((route.durationS * remainingM) / totalM), line: route.points, needsRoute: offM > OFF_ROUTE_REFRESH_M };
+      return { minutes: toMinutes((route.durationS * remainingM) / totalM), line: [driver, ...ahead], needsRoute: offM > OFF_ROUTE_REFRESH_M };
     }
   }
   return { minutes: toMinutes(straightLineSeconds(driver, destination)), needsRoute: true };
