@@ -11,7 +11,7 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 - FT-05 aprovada pela Íris (navegador, API e banco reais). Período e ordem do histórico usam o FIM da corrida.
 - Painel: histórico de Tarifa e Comissão voltava "versões diferentes" na última página; corrigido (`c649eef`).
-- **Falta publicar** a API e o painel com estas duas mudanças.
+- **Publicados** em 30/12 à noite, com ok do dono: API e painel em `06db5e0`; conferidos no ar.
 
 ## Estado em 30/12/2026: a oferta mostra o bairro de verdade
 
