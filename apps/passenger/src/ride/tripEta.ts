@@ -1,6 +1,7 @@
 /**
  * Previsões da corrida real (modo `http`), calculadas no aparelho a partir da posição do motorista (`trip.location`). Puro,
- * testado em `test/tripEta.test.mjs`. Nenhuma chamada ao Mapbox: a rota é a que a cotação já trouxe.
+ * testado em `test/tripEta.test.mjs`. Nenhuma chamada ao Mapbox: a rota da viagem é a da
+ * cotação, e a do embarque vem do servidor (`pickupRoute`).
  *
  * Sem a rota (app reaberto no meio da corrida), vale a mesma estimativa do despacho (`apps/api/src/dispatch/matrix.ts`):
  * linha reta × 1,4 a 25 km/h.
@@ -10,8 +11,10 @@ import type { GeoPoint } from '@vuumbora/domain';
 const DETOUR_FACTOR = 1.4;
 const SPEED_MPS = 25_000 / 3600;
 const EARTH_RADIUS_M = 6_371_000;
-/** Mais longe que isto da rota, o motorista tomou outro caminho: a fração da rota não diz mais nada. */
+/** Mais longe que isto da rota cotada, o motorista tomou outro caminho: a fração da rota não diz mais nada. */
 const OFF_ROUTE_M = 1500;
+/** Até o embarque a folga é curta (erro do GPS + largura da via): passou disso, o app pede o caminho novo. */
+const OFF_PICKUP_ROUTE_M = 120;
 
 export interface KnownRoute {
   readonly points: readonly GeoPoint[];
@@ -32,9 +35,56 @@ function straightLineSeconds(from: GeoPoint, to: GeoPoint): number {
   return (distanceM(from, to) * DETOUR_FACTOR) / SPEED_MPS;
 }
 
-/** Minutos até o embarque; 0 = menos de meio minuto. */
-export function pickupMinutes(driver: GeoPoint, pickup: GeoPoint): number {
-  return toMinutes(straightLineSeconds(driver, pickup));
+interface RouteProgress {
+  /** Distância do motorista à rota. */
+  readonly offM: number;
+  readonly remainingM: number;
+  readonly totalM: number;
+  /** O que falta: o ponto da rota onde ele está e os seguintes. */
+  readonly ahead: readonly GeoPoint[];
+}
+
+/** Onde o motorista está na rota (o ponto mais próximo de qualquer trecho, não só dos vértices). */
+function routeProgress(driver: GeoPoint, points: readonly GeoPoint[]): RouteProgress {
+  let best = { offM: Number.POSITIVE_INFINITY, leg: 1, at: points[0]! };
+  let totalM = 0;
+  const scale = Math.cos((driver.latitude * Math.PI) / 180);
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    totalM += distanceM(a, b);
+    const dx = (b.longitude - a.longitude) * scale;
+    const dy = b.latitude - a.latitude;
+    const length2 = dx * dx + dy * dy;
+    const raw = length2 === 0 ? 0 : (((driver.longitude - a.longitude) * scale) * dx + (driver.latitude - a.latitude) * dy) / length2;
+    const t = Math.min(1, Math.max(0, raw));
+    const at = { latitude: a.latitude + dy * t, longitude: a.longitude + (b.longitude - a.longitude) * t };
+    const offM = distanceM(driver, at);
+    if (offM < best.offM) best = { offM, leg: i, at };
+  }
+  const ahead = [best.at, ...points.slice(best.leg)];
+  const remainingM = ahead.slice(1).reduce((sum, point, i) => sum + distanceM(ahead[i]!, point), 0);
+  return { offM: best.offM, remainingM, totalM, ahead };
+}
+
+export interface PickupEstimate {
+  readonly minutes: number;
+  readonly distanceM: number;
+  /** Traço do motorista até o embarque; ausente sem rota que sirva. */
+  readonly line?: readonly GeoPoint[];
+  /** Não há rota, ou o motorista saiu dela: hora de pedir outra. */
+  readonly needsRoute: boolean;
+}
+
+/** Quanto falta até o embarque: pela rota do servidor, ou pela linha reta enquanto ela não serve. `minutes` 0 = menos de meio minuto. */
+export function pickupEstimate(driver: GeoPoint, pickup: GeoPoint, route?: KnownRoute): PickupEstimate {
+  if (route && route.points.length > 1) {
+    const { offM, remainingM, totalM, ahead } = routeProgress(driver, route.points);
+    if (offM <= OFF_PICKUP_ROUTE_M && totalM > 0) {
+      return { minutes: toMinutes((route.durationS * remainingM) / totalM), distanceM: remainingM, line: [driver, ...ahead], needsRoute: false };
+    }
+  }
+  return { minutes: toMinutes(straightLineSeconds(driver, pickup)), distanceM: distanceM(driver, pickup) * DETOUR_FACTOR, needsRoute: true };
 }
 
 /** Minutos até o destino: a parte que falta da rota cotada, ou a linha reta quando a rota não serve. */
@@ -42,23 +92,7 @@ export function destinationMinutes(driver: GeoPoint, destination: GeoPoint, rout
   const fallback = straightLineSeconds(driver, destination);
   if (!route || route.points.length < 2) return toMinutes(fallback);
 
-  let nearest = 0;
-  let nearestM = Number.POSITIVE_INFINITY;
-  route.points.forEach((point, index) => {
-    const d = distanceM(driver, point);
-    if (d < nearestM) {
-      nearestM = d;
-      nearest = index;
-    }
-  });
-  if (nearestM > OFF_ROUTE_M) return toMinutes(fallback);
-
-  let total = 0;
-  let remaining = 0;
-  for (let i = 1; i < route.points.length; i += 1) {
-    const leg = distanceM(route.points[i - 1]!, route.points[i]!);
-    total += leg;
-    if (i > nearest) remaining += leg;
-  }
-  return toMinutes(total > 0 ? (route.durationS * remaining) / total : fallback);
+  const { offM, remainingM, totalM } = routeProgress(driver, route.points);
+  if (offM > OFF_ROUTE_M || totalM === 0) return toMinutes(fallback);
+  return toMinutes((route.durationS * remainingM) / totalM);
 }

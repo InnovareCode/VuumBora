@@ -13,6 +13,7 @@
  * - **B3**: `cancel` recebe `reason?` e devolve `{ status, cancellationFee? }`, não `void`.
  * - **B4**: o snapshot do passageiro (`PassengerTripSnapshot`) é o dele — não é o do motorista.
  */
+import type { QuoteRoute } from './geo-types';
 import type { Money, Place, TripId, TripStatus } from '@vuumbora/domain';
 import type { FareEstimate } from '@vuumbora/domain/passenger';
 import type { Result } from '../index';
@@ -204,6 +205,12 @@ export interface PassengerRidePort extends TripRealtimePort, TripSharePort {
    * `400 validation` em `from`/`to` inválidos ou `from` depois de `to`.
    */
   history(input: PassengerTripHistoryInput): Promise<Result<TripHistoryPage<PassengerTripHistoryEntry>>>;
+  /**
+   * `GET /v1/trips/:id/pickup-route` — caminho do motorista até o embarque, calculado na hora. `null`: nada a mostrar agora
+   * (fora de `driver_assigned`/`driver_en_route`, ou motorista ainda sem posição). Só peça de novo quando ele sair do
+   * caminho: gasta a cota de rotas da cotação. `503 route_unavailable`: siga com a estimativa em linha reta.
+   */
+  pickupRoute(tripId: TripId): Promise<Result<QuoteRoute | null>>;
   /**
    * `GET /v1/trips/:id/receipt` — comprovante de UMA corrida já terminada, no MESMO formato de um
    * item de `history()` (`PassengerTripHistoryEntry`). Rota SEPARADA de `status()` de propósito:

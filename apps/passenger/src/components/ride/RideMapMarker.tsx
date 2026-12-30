@@ -12,51 +12,56 @@ const VEHICLE = { width: 76, height: 66 };
 const INNER = SIZE - 4;
 
 /** Ponta do alfinete dentro do recorte: é ela que marca a posição, não o meio da imagem. */
-export const VEHICLE_ANCHOR = { x: 0.61, y: 0.9 };
+const VEHICLE_ANCHOR = { x: 0.61, y: 0.9 };
+const FLAG = { width: 44, height: 48 };
+
+export const MARKER_ANCHOR: Record<RideMarkerKind, { readonly x: number; readonly y: number }> = {
+  passenger: { x: 0.5, y: 0.5 },
+  destination: { x: 6 / FLAG.width, y: 45 / FLAG.height },
+  driver: VEHICLE_ANCHOR,
+};
 
 /**
  * Marcadores da corrida sobre o mapa, nas cores da marca (pedido do dono, 30/12/2026): avatar do passageiro na origem,
- * bandeira de chegada no destino e o próprio símbolo da VuumBora, sem disco, na posição do motorista. Decorativos para o
+ * bandeira de chegada no destino e o próprio símbolo da VuumBora na posição do motorista (os dois sem disco). Decorativos para o
  * leitor de tela: a fase, os endereços e a previsão estão no painel. Quem ancora no mapa é o `RideRouteMap`.
  */
 export const RideMapMarker = memo(function RideMapMarker({ kind }: { readonly kind: RideMarkerKind }) {
   if (kind === 'driver') return <Image source={vehicleSource} style={VEHICLE} accessible={false} importantForAccessibility="no" />;
+  if (kind === 'destination') return <FinishFlag />;
   const ink = theme.role.screen;
   return (
-    <View
-      style={[styles.disc, kind === 'destination' ? styles.destination : styles.passenger]}
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-    >
-      {kind === 'destination' ? (
-        <FinishFlag />
-      ) : (
-        <Svg width={INNER} height={INNER} viewBox="0 0 36 36">
-          <Circle cx={18} cy={14.5} r={6} fill={ink} />
-          <Path d="M5.5 36 C5.5 27.5 11 23 18 23 C25 23 30.5 27.5 30.5 36 Z" fill={ink} />
-        </Svg>
-      )}
+    <View style={styles.passenger} accessible={false} importantForAccessibility="no-hide-descendants">
+      <Svg width={INNER} height={INNER} viewBox="0 0 36 36">
+        <Circle cx={18} cy={14.5} r={6} fill={ink} />
+        <Path d="M5.5 36 C5.5 27.5 11 23 18 23 C25 23 30.5 27.5 30.5 36 Z" fill={ink} />
+      </Svg>
     </View>
   );
 });
 
-/** Bandeira quadriculada: 4 x 3 casas, claras e escuras alternadas, num mastro. */
+/** Bandeira quadriculada solta no mapa: o contorno escuro a separa das ruas, e o pé do mastro marca o destino. */
 function FinishFlag() {
+  const ink = theme.role.screen;
   return (
-    <Svg width={INNER} height={INNER} viewBox="0 0 36 36">
-      <Rect x={9} y={8} width={2.6} height={21} rx={1.3} fill={tokens.color.map.route} />
-      <Rect x={11.6} y={8} width={16} height={12} fill={theme.role.textPrimary} />
-      {[0, 1, 2].flatMap((row) =>
-        [0, 1, 2, 3].filter((col) => (row + col) % 2 === 0).map((col) => (
-          <Rect key={`${row}-${col}`} x={11.6 + col * 4} y={8 + row * 4} width={4} height={4} fill={theme.role.screen} />
-        )),
-      )}
-    </Svg>
+    <View accessible={false} importantForAccessibility="no-hide-descendants">
+      <Svg width={FLAG.width} height={FLAG.height} viewBox="0 0 44 48">
+        <Rect x={2} y={1} width={8} height={46} rx={4} fill={ink} />
+        <Rect x={4} y={3} width={39} height={28} rx={3} fill={ink} />
+        <Rect x={4} y={3} width={4} height={42} rx={2} fill={tokens.color.map.route} />
+        <Rect x={9} y={5} width={32} height={24} fill={theme.role.textPrimary} />
+        {[0, 1, 2].flatMap((row) =>
+          [0, 1, 2, 3].filter((col) => (row + col) % 2 === 0).map((col) => (
+            <Rect key={`${row}-${col}`} x={9 + col * 8} y={5 + row * 8} width={8} height={8} fill={ink} />
+          )),
+        )}
+      </Svg>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  disc: {
+  passenger: {
     width: SIZE,
     height: SIZE,
     borderRadius: SIZE / 2,
@@ -64,7 +69,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    backgroundColor: tokens.color.map.route,
+    borderColor: theme.role.screen,
   },
-  passenger: { backgroundColor: tokens.color.map.route, borderColor: theme.role.screen },
-  destination: { backgroundColor: theme.role.screen, borderColor: tokens.color.map.route },
 });

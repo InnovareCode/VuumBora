@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { MockBadge, SurfaceRaised, theme, textStyle, tabularNums } from '@vuumbora/ui';
 import { DriverInfoCard } from '../assignedDriver/DriverInfoCard';
 import type { AssignedDriverInfo } from '../../data/mockDriverAssignment';
+import { formatDistanceM } from '../../geo/geoFormat';
 import { formatElapsedClock } from '../../utils/time';
 
 export type AssignedDriverSubphase = 'driver_assigned' | 'driver_en_route' | 'driver_arrived';
@@ -11,6 +12,8 @@ export interface AssignedDriverPanelProps {
   readonly subphase: AssignedDriverSubphase;
   readonly driver: AssignedDriverInfo;
   readonly pickupEtaMinutes?: number | undefined;
+  /** Metros que faltam até o embarque (posição real); ausente = não aparece. */
+  readonly pickupDistanceM?: number | undefined;
   readonly waitingSeconds: number;
   /** `passengerRide.mode === 'mock'` (M5/C9) — só então o motorista é de demonstração; em `http` é real. */
   readonly simulated: boolean;
@@ -39,8 +42,8 @@ function headline(subphase: AssignedDriverSubphase, driver: AssignedDriverInfo, 
 /**
  * Painel da P08 (ficha §2/§3/§5) — motorista atribuído, nas 3 subfases (atribuído → a caminho →
  * chegou) num layout só, que só muda a linha de cima e o N2 (ficha: "Três subfases, um
- * layout"). Sem faixa de distância/pagamento (PP-12: o contrato não tem a distância até o
- * embarque — nunca fabricada aqui).
+ * layout"). A distância até o embarque vem da posição real do
+ * motorista (`tripEta.ts`); sem ela, não aparece — nunca fabricada aqui.
  *
  * Ligar/Mensagem pro MOTORISTA continuam fora (decisão 11, canal de contato mascarado, ainda
  * sem data): um botão sem ação real é pior que nenhum (G-19).
@@ -57,6 +60,7 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
   subphase,
   driver,
   pickupEtaMinutes,
+  pickupDistanceM,
   waitingSeconds,
   embarkCode,
   simulated,
@@ -64,7 +68,10 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
 }: AssignedDriverPanelProps) {
   return (
     <View style={styles.content} testID={testID}>
-      <Text style={styles.subphase}>{SUBPHASE_LABEL[subphase]}</Text>
+      <Text style={styles.subphase}>
+        {SUBPHASE_LABEL[subphase]}
+        {subphase !== 'driver_arrived' && pickupDistanceM !== undefined ? ` · a ${formatDistanceM(pickupDistanceM)} de você` : ''}
+      </Text>
       <Text style={styles.headline} accessibilityRole="header">
         {headline(subphase, driver, pickupEtaMinutes)}
       </Text>

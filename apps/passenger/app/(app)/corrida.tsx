@@ -13,6 +13,7 @@ import { useDevRidePhaseOverride, isDevRidePhaseParam } from '../../src/dev/useD
 import { passengerRide } from '../../src/ride/passengerRideClient';
 import { describeRequestProblem } from '../../src/ride/requestProblems';
 import { useRideConnectionWarning } from '../../src/ride/useRideConnectionWarning';
+import { useScreenAwake } from '../../src/utils/useScreenAwake';
 import { useElapsedSeconds } from '../../src/utils/useElapsedSeconds';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
 
@@ -72,6 +73,8 @@ export default function RideScreen() {
   const assignedDriver = useRideRequestStore((state) => state.assignedDriver);
   const pickupCode = useRideRequestStore((state) => state.pickupCode);
   const pickupEtaMinutes = useRideRequestStore((state) => state.pickupEtaMinutes);
+  const pickupDistanceM = useRideRequestStore((state) => state.pickupDistanceM);
+  const pickupLine = useRideRequestStore((state) => state.pickupLine);
   const tripEtaMinutes = useRideRequestStore((state) => state.tripEtaMinutes);
   const tripProgressPercent = useRideRequestStore((state) => state.tripProgressPercent);
   const driverPoint = useRideRequestStore((state) => state.driverPoint);
@@ -117,6 +120,7 @@ export default function RideScreen() {
   const elapsedSearchSeconds = useElapsedSeconds(searching);
   const arrived = phase === 'driver_arrived';
   const waitingSeconds = useElapsedSeconds(arrived);
+  useScreenAwake(searching || arrived || phase === 'driver_assigned' || phase === 'driver_en_route' || phase === 'in_progress');
 
   // Android: minimiza o app em vez de navegar pra tela anterior da pilha (D-32) — nunca
   // registrado no web (react-native-web não suporta `BackHandler`, ver
@@ -374,6 +378,8 @@ export default function RideScreen() {
                 : []),
               ...(!simulated && driverPoint && subphase !== 'driver_arrived' ? [vehiclePoint(driverPoint, true)] : []),
             ]}
+            // O caminho por onde o motorista vem; some na chegada.
+            routeLine={subphase === 'driver_arrived' ? undefined : pickupLine}
             accessibilityLabel={
               subphase === 'driver_arrived'
                 ? `Mapa: motorista no local de embarque${simulated ? ' (posição simulada)' : ''}`
@@ -423,6 +429,7 @@ export default function RideScreen() {
           subphase={subphase}
           driver={assignedDriver}
           pickupEtaMinutes={pickupEtaMinutes}
+          pickupDistanceM={pickupDistanceM}
           embarkCode={pickupCode}
           waitingSeconds={waitingSeconds}
           simulated={simulated}

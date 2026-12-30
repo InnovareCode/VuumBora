@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, LineLayer, MapView, MarkerView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
-import { RideMapMarker, VEHICLE_ANCHOR, type RideMarkerKind } from './RideMapMarker';
+import { RideMapMarker, MARKER_ANCHOR, type RideMarkerKind } from './RideMapMarker';
 import { theme, tokens, fitCamera, type FitPadding, VUUMBORA_MAP_STYLE_JSON } from '@vuumbora/ui';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
@@ -173,9 +173,7 @@ export const RideRouteMap = memo(function RideRouteMap({
         ) : null}
         {points.map((point) =>
           point.kind ? (
-            <MarkerView key={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]} allowOverlap
-              {...(point.kind === 'driver' ? { anchor: VEHICLE_ANCHOR } : {})}
-            >
+            <MarkerView key={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]} allowOverlap anchor={MARKER_ANCHOR[point.kind]}>
               <RideMapMarker kind={point.kind} />
             </MarkerView>
           ) : (

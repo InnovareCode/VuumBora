@@ -111,6 +111,7 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'POST /v1/trips': { kind: 'account-gated' },
   'GET /v1/trips/:id': { kind: 'account-exempt', reason: 'leitura da própria corrida: não cria compromisso' },
   'GET /v1/trips/:id/receipt': { kind: 'account-exempt', reason: 'leitura do comprovante da própria corrida: não cria compromisso' },
+  'GET /v1/trips/:id/pickup-route': { kind: 'account-exempt', reason: 'leitura do caminho do motorista na própria corrida: não cria compromisso' },
   'GET /v1/trips/current': { kind: 'account-exempt', reason: 'leitura da própria corrida: não cria compromisso' },
   'GET /v1/trips': { kind: 'account-exempt', reason: 'histórico: leitura, não cria compromisso' },
   'POST /v1/trips/:id/cancel': { kind: 'account-exempt', reason: 'cancelar é o oposto de um compromisso novo' },

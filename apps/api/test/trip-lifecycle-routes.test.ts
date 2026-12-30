@@ -21,6 +21,8 @@ import { after, before, describe, test } from 'node:test';
 import pg from 'pg';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
+import { GeoProviderError, type GeoProvider } from '../src/lib/mapbox.js';
+import type { GeoSetup } from '../src/routes/geo-route.js';
 import type { AdminRole } from '../src/domain/admin.js';
 import { setAvailabilityPersisted } from '../src/dispatch/availability-service.js';
 import { createDispatchJobHandler, type DispatchJobDeps } from '../src/dispatch/dispatch-job.js';
@@ -30,6 +32,7 @@ import { startAdminSession } from '../src/services/admin-auth-service.js';
 import { pool as apiPool, shutdown } from './helpers/harness.js';
 import { FakeMailbox, makeClient, randomIp, uniqueEmail } from './helpers/identity-kit.js';
 import { ensureBaseline } from './helpers/legal-kit.js';
+import { testGeoConfig } from './helpers/mapbox-replay.js';
 import { OWNER_DATABASE_URL } from './helpers/runtime-role-env.js';
 
 const owner = new pg.Pool({ connectionString: OWNER_DATABASE_URL, max: 8 });
@@ -172,11 +175,11 @@ interface BuiltApp {
   logs(): string;
 }
 
-async function build(allowUnbilledTrips: boolean): Promise<BuiltApp> {
+async function build(allowUnbilledTrips: boolean, geo?: GeoSetup): Promise<BuiltApp> {
   process.env['ALLOW_UNBILLED_TRIPS'] = allowUnbilledTrips ? 'true' : 'false';
   let buffer = '';
   const logStream = new Writable({ write(chunk, _enc, cb) { buffer += chunk.toString(); cb(); } });
-  const app = await buildApp({ logStream, mail: mailbox });
+  const app = await buildApp({ logStream, mail: mailbox, ...(geo ? { geo } : {}) });
   await app.ready();
   return { app, logs: () => buffer };
 }
@@ -227,6 +230,90 @@ describe('N17: corrida sem cobrança só em homologação', () => {
     const res = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId: randomUUID(), paymentMethodId: 'test' } });
     assert.equal(res.status, 503);
     assert.equal(res.body.error.code, 'trips_not_available');
+  });
+});
+
+describe('GET /v1/trips/:id/pickup-route: o caminho do motorista até o embarque', () => {
+  const ROUTE = { distanceM: 1234.6, durationS: 321.4, polyline: '_p~iF~ps|U_ulLnnqC' };
+  const asked: { origin: unknown; destination: unknown }[] = [];
+  let failure: GeoProviderError | null = null;
+  const provider: GeoProvider = {
+    forward: async () => [],
+    reverse: async () => ({ label: null }),
+    directions: async (origin, destination) => {
+      asked.push({ origin, destination });
+      if (failure) throw failure;
+      return ROUTE;
+    },
+  };
+
+  async function tripWith(app: FastifyInstance) {
+    const actors = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(actors.passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: actors.passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    return { ...actors, tripId: requested.body.data.tripId as string };
+  }
+  const addPoint = (tripId: string, driverId: string, lat: number) =>
+    owner.query(`INSERT INTO trip_location_points (trip_id, driver_id, lat, lng, at) VALUES ($1, $2, $3, -35.2, now())`, [tripId, driverId, lat]);
+
+  test('só o dono da corrida, só a caminho, com a última posição; falha do Mapbox não vira 500 e nada vai para o log', async () => {
+    const { app, logs } = await build(true, { config: testGeoConfig(), provider });
+    opened.push(app);
+    const { passenger, driver, vehicleId, tripId } = await tripWith(app);
+    const url = `/v1/trips/${tripId}/pickup-route`;
+    const get = (bearer?: string) => call(app, 'GET', url, bearer ? { bearer } : {});
+
+    const searching = await get(passenger.accessToken);
+    assert.equal(searching.status, 200);
+    assert.equal(searching.body.data, null, 'ainda sem motorista');
+
+    await advanceTo(tripId, ['driver_assigned', 'driver_en_route'], driver.account.id, vehicleId);
+    assert.equal((await get(passenger.accessToken)).body.data, null, 'motorista ainda sem posição');
+    assert.equal(asked.length, 0, 'nenhuma chamada paga antes de haver o que calcular');
+
+    await addPoint(tripId, driver.account.id, -5.8301234);
+    const route = await get(passenger.accessToken);
+    assert.equal(route.status, 200, JSON.stringify(route.body));
+    assert.deepEqual(route.body.data, { distanceM: 1235, durationS: 321, polyline: ROUTE.polyline });
+    assert.deepEqual(asked, [{ origin: { lat: -5.8301234, lng: -35.2 }, destination: ORIGIN }], 'do motorista ao embarque, nesta ordem');
+
+    const stranger = (await newPassengerAndDriver(app)).passenger;
+    assert.equal((await get(stranger.accessToken)).status, 404, 'outro passageiro não vê nem que a corrida existe');
+    assert.equal((await get(driver.accessToken)).status, 403);
+    assert.equal((await get()).status, 401);
+    assert.equal(asked.length, 1, 'recusa não gasta chamada');
+
+    failure = new GeoProviderError('timeout');
+    const failed = await get(passenger.accessToken);
+    failure = null;
+    assert.equal(failed.body.error.code, 'route_unavailable');
+
+    await advanceTo(tripId, ['driver_arrived']);
+    assert.equal((await get(passenger.accessToken)).body.data, null, 'chegou: não há mais caminho');
+    assert.ok(!logs().includes('5.8301234') && !logs().includes(ROUTE.polyline), 'posição e rota fora do log');
+  });
+
+  test('limite por conta: a sétima chamada no mesmo minuto recebe 429', async () => {
+    const { app } = await build(true, { config: testGeoConfig(), provider });
+    opened.push(app);
+    const { passenger, tripId } = await tripWith(app);
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i += 1) statuses.push((await call(app, 'GET', `/v1/trips/${tripId}/pickup-route`, { bearer: passenger.accessToken })).status);
+    assert.deepEqual(statuses, [200, 200, 200, 200, 200, 200, 429]);
+  });
+
+  test('reserva da cotação: com 80% do teto diário gasto, o caminho para e a cota restante fica', async () => {
+    const base = testGeoConfig();
+    const { app } = await build(true, { config: { ...base, dailyBudget: { ...base.dailyBudget, directions: 2 } }, provider });
+    opened.push(app);
+    const { passenger, driver, vehicleId, tripId } = await tripWith(app);
+    await advanceTo(tripId, ['driver_assigned', 'driver_en_route'], driver.account.id, vehicleId);
+    await addPoint(tripId, driver.account.id, -5.83);
+    const before = asked.length;
+    const statuses: number[] = [];
+    for (let i = 0; i < 3; i += 1) statuses.push((await call(app, 'GET', `/v1/trips/${tripId}/pickup-route`, { bearer: passenger.accessToken })).status);
+    assert.deepEqual(statuses, [200, 200, 503]);
+    assert.equal(asked.length - before, 2);
   });
 });
 

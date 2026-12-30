@@ -21,6 +21,7 @@ import { createAuthedRequester, type AuthedHttpOptions } from '../http/authed-re
 import type { ApiError, Result } from '../index';
 import { fieldsOfCatalog } from '../server-error';
 import { createPassengerGeoHttpAdapter, type PassengerGeoHttpOptions } from './geo-http-adapter';
+import type { QuoteRoute } from './geo-types';
 import { createTripRealtimeSubscriber } from '../trip/realtime-subscription';
 import { failWith } from '../trip/result';
 import type { RealtimeConnection, TripHistoryPage, TripShareLink } from '../trip/types';
@@ -108,6 +109,11 @@ function parsePassengerSnapshot(value: unknown): PassengerTripSnapshot | null {
     ...(origin ? { origin } : {}),
     ...(destination ? { destination } : {}),
   };
+}
+
+function parseRoute(value: unknown): QuoteRoute | null {
+  if (!isRecord(value) || !isFiniteNumber(value['distanceM']) || !isFiniteNumber(value['durationS']) || !isText(value['polyline'])) return null;
+  return { distanceM: value['distanceM'], durationS: value['durationS'], polyline: value['polyline'] };
 }
 
 function parseRequestOutcome(value: unknown): { readonly tripId: TripId; readonly status: TripStatus } | null {
@@ -222,6 +228,9 @@ export function createPassengerRideHttpAdapter(options: PassengerRideHttpOptions
 
     receipt: (tripId: TripId) =>
       request<PassengerTripHistoryEntry>({ method: 'GET', path: `/v1/trips/${encodeURIComponent(tripId)}/receipt`, fields: FIELDS, parse: parseHistoryEntry }),
+
+    pickupRoute: (tripId: TripId) =>
+      request<QuoteRoute | null>({ method: 'GET', path: `/v1/trips/${encodeURIComponent(tripId)}/pickup-route`, fields: FIELDS, parse: parseRoute, nullable: true }),
 
     history(input: PassengerTripHistoryInput) {
       const params = new URLSearchParams();

@@ -13,7 +13,7 @@ import { geoProblemKey } from '../geo/geoProblems';
 import { selectCategoryAfterQuote } from './quoteSelection';
 import { canResumeActiveTrip } from './resumeGuard';
 import { passengerRide } from '../ride/passengerRideClient';
-import { destinationMinutes, pickupMinutes } from '../ride/tripEta';
+import { destinationMinutes, pickupEstimate, type KnownRoute } from '../ride/tripEta';
 import { cancelActiveRide, resumeRideSubscription, startRideSimulation, stopRideSimulation } from '../sim/rideSimulator';
 import { uuid } from 'expo';
 
@@ -100,6 +100,12 @@ export interface RideRequestState {
   readonly driverPoint?: GeoPoint | undefined;
   /** Minutos estimados até o EMBARQUE (P08): fabricado no mock; em `http`, da posição do motorista (`tripEta.ts`). */
   readonly pickupEtaMinutes?: number | undefined;
+  /** Metros que faltam até o embarque; ausente sem posição real. */
+  readonly pickupDistanceM?: number | undefined;
+  /** Caminho do motorista até o embarque, do servidor (só em memória: não pode ser guardado, termos do Mapbox). */
+  readonly pickupRoute?: KnownRoute | undefined;
+  /** Parte desse caminho que ainda falta: é o traço do mapa. */
+  readonly pickupLine?: readonly GeoPoint[] | undefined;
   /** Minutos estimados até o DESTINO (P09): fabricado no mock; em `http`, da posição do motorista (`tripEta.ts`). */
   readonly tripEtaMinutes?: number | undefined;
   /** `undefined` = sem progresso conhecido (modo `http`: nenhum sinal real de posição/distância percorrida ainda). */
@@ -184,7 +190,9 @@ export function selectedFareQuote(state: Pick<RideRequestState, 'fareQuotes' | '
   return state.fareQuotes.find((quote) => quote.categorySlug === state.categoryId);
 }
 
-type EtaState = Pick<RideRequestState, 'phase' | 'origin' | 'destination' | 'quoteRoute' | 'driverPoint'>;
+type EtaState = Pick<RideRequestState, 'phase' | 'origin' | 'destination' | 'quoteRoute' | 'driverPoint' | 'pickupRoute'>;
+
+const NO_PICKUP = { driverPoint: undefined, pickupEtaMinutes: undefined, pickupDistanceM: undefined, pickupRoute: undefined, pickupLine: undefined } as const;
 
 /** Posição nova do motorista: guarda o ponto e refaz a previsão da fase atual. */
 function driverLocationUpdate(state: EtaState, point: GeoPoint): Partial<RideRequestState> {
@@ -193,13 +201,36 @@ function driverLocationUpdate(state: EtaState, point: GeoPoint): Partial<RideReq
     const route = state.quoteRoute ? { points: decodePolyline(state.quoteRoute.polyline), durationS: state.quoteRoute.durationS } : undefined;
     return { driverPoint: point, tripEtaMinutes: destinationMinutes(point, state.destination.point, route) };
   }
-  return { driverPoint: point, ...(state.origin ? { pickupEtaMinutes: pickupMinutes(point, state.origin.point) } : {}) };
+  if (!state.origin) return { driverPoint: point };
+  const estimate = pickupEstimate(point, state.origin.point, state.pickupRoute);
+  return { driverPoint: point, pickupEtaMinutes: estimate.minutes, pickupDistanceM: estimate.distanceM, pickupLine: estimate.line };
 }
 
 /** Mudança de fase: a previsão passa a ser a da fase nova já com o último ponto; de volta à busca, nada do motorista antigo sobra. */
 function phaseUpdate(state: EtaState, phase: PassengerTripPhase): Partial<RideRequestState> {
-  if (phase === 'searching_driver') return { phase, driverPoint: undefined, pickupEtaMinutes: undefined };
+  if (phase === 'searching_driver') return { phase, ...NO_PICKUP };
   return { ...(state.driverPoint ? driverLocationUpdate({ ...state, phase }, state.driverPoint) : {}), phase };
+}
+
+const PICKUP_ROUTE_INTERVAL_MS = 20_000;
+let pickupRouteAskedAt = 0;
+
+/**
+ * Pede ao servidor o caminho até o embarque quando não há um, ou quando o motorista saiu dele. Falhou: fica a estimativa em
+ * linha reta e a próxima posição tenta de novo, no máximo a cada `PICKUP_ROUTE_INTERVAL_MS`.
+ */
+async function refreshPickupRoute(): Promise<void> {
+  const { phase, tripId, origin, driverPoint, pickupRoute } = useRideRequestStore.getState();
+  if ((phase !== 'driver_assigned' && phase !== 'driver_en_route') || !tripId || !origin || !driverPoint) return;
+  if (!pickupEstimate(driverPoint, origin.point, pickupRoute).needsRoute) return;
+  if (Date.now() - pickupRouteAskedAt < PICKUP_ROUTE_INTERVAL_MS) return;
+  pickupRouteAskedAt = Date.now();
+  const result = await passengerRide.port.pickupRoute(tripId).catch(() => undefined);
+  if (!result?.ok || !result.data) return;
+  const state = useRideRequestStore.getState();
+  if (state.tripId !== tripId || !state.driverPoint || (state.phase !== 'driver_assigned' && state.phase !== 'driver_en_route')) return;
+  const route: KnownRoute = { points: decodePolyline(result.data.polyline), durationS: result.data.durationS };
+  useRideRequestStore.setState({ pickupRoute: route, ...driverLocationUpdate({ ...state, pickupRoute: route }, state.driverPoint) });
 }
 
 export const useRideRequestStore = create<RideRequestState>((set, get) => ({
@@ -309,6 +340,7 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
 
     // A entrada em `searching_driver` fica síncrona e local (não espera o mock): a tela de busca navega pra lá no mesmo
     // toque e checa a fase no primeiro render (`/corrida`) — ver o cabeçalho de `rideSimulator.ts`.
+    pickupRouteAskedAt = 0;
     set({
       phase: toSearching.state,
       requestedQuote: selectedQuote,
@@ -316,10 +348,9 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       priceUpdated: false,
       tripId: undefined,
       assignedDriver: undefined,
-      driverPoint: undefined,
+      ...NO_PICKUP,
       pickupCode: undefined,
       failureReason: undefined,
-      pickupEtaMinutes: undefined,
       tripEtaMinutes: undefined,
       tripProgressPercent: undefined,
       receipt: undefined,
@@ -333,7 +364,10 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       { categorySlug: selectedQuote.categorySlug, origin, destination, paymentMethodId, quoteId: selectedQuote.quoteId },
       {
         onStatus: (status) => set(phaseUpdate(get(), status)),
-        onDriverLocation: (point) => set(driverLocationUpdate(get(), point)),
+        onDriverLocation: (point) => {
+          set(driverLocationUpdate(get(), point));
+          void refreshPickupRoute();
+        },
         onRequestFailed: (error) => {
           // `port.request` recusou — vai pra `failed` (transição válida a partir de `searching_driver`) em vez de ficar
           // preso numa busca que nunca vai avançar. Sem `tripId` (a corrida não chegou a existir no mock), não há
@@ -369,10 +403,9 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       phase: 'draft',
       tripId: undefined,
       assignedDriver: undefined,
-      driverPoint: undefined,
+      ...NO_PICKUP,
       pickupCode: undefined,
       failureReason: undefined,
-      pickupEtaMinutes: undefined,
       tripEtaMinutes: undefined,
       tripProgressPercent: undefined,
       receipt: undefined,
@@ -408,10 +441,9 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       phase: 'draft',
       tripId: undefined,
       assignedDriver: undefined,
-      driverPoint: undefined,
+      ...NO_PICKUP,
       pickupCode: undefined,
       failureReason: undefined,
-      pickupEtaMinutes: undefined,
       tripEtaMinutes: undefined,
       tripProgressPercent: undefined,
       receipt: undefined,
@@ -441,7 +473,10 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
     });
     resumeRideSubscription(snapshot.tripId, {
       onStatus: (status) => set(phaseUpdate(get(), status)),
-      onDriverLocation: (point) => set(driverLocationUpdate(get(), point)),
+      onDriverLocation: (point) => {
+          set(driverLocationUpdate(get(), point));
+          void refreshPickupRoute();
+        },
       onFailed: (reason) => set({ failureReason: reason }),
       // A corrida reaberta pode continuar avançando (despacho real, ou `control` de um atalho de
       // captura) — "fechar e abrir não pode perder a corrida" (C9) vale também para motorista/código

@@ -4,6 +4,8 @@
  *
  *   node scripts/homologacao/motorista-simulado.mjs <pasta-de-trabalho> [lat] [lng]
  *
+ * Com `MAPBOX_TOKEN` no ambiente ele segue as ruas; sem ele, linha reta.
+ *
  * A pasta (fora do repositório) guarda `motorista.json` ({ email, password }) e recebe `codigo.txt`, onde se escreve
  * o código de 4 números que o passageiro vê. Parar: Ctrl+C, ou criar `parar.txt` na pasta (fica offline ao sair).
  */
@@ -60,20 +62,47 @@ function metersBetween(a, b) {
   return Math.hypot(x, (b.latitude - a.latitude) * rad) * 6_371_000;
 }
 
-/** Anda em linha reta até o alvo; devolve true quando chega. */
-function moveTowards(target) {
-  const distance = metersBetween(position, target);
-  const step = (SPEED_MPS * TICK_MS) / 1000;
-  if (distance <= step) {
-    position = { latitude: target.latitude, longitude: target.longitude };
-    return true;
+/** Caminho pelas ruas até o alvo. Sem `MAPBOX_TOKEN` no ambiente (token público do app), ou se falhar, vai em linha reta. */
+async function planPath(target) {
+  const token = process.env.MAPBOX_TOKEN;
+  if (token) {
+    const pair = (p) => `${p.longitude},${p.latitude}`;
+    const url = `https://api.mapbox.com/directions/v5/mapbox/driving/${pair(position)};${pair(target)}?geometries=geojson&overview=full&access_token=${token}`;
+    const body = await fetch(url, { signal: AbortSignal.timeout(10_000) }).then((res) => res.json()).catch(() => null);
+    const line = body?.routes?.[0]?.geometry?.coordinates;
+    if (line) return [...line.map(([longitude, latitude]) => ({ latitude, longitude })), target];
+    log('AVISO sem rota, indo em linha reta');
   }
-  const f = step / distance;
-  position = {
-    latitude: position.latitude + (target.latitude - position.latitude) * f,
-    longitude: position.longitude + (target.longitude - position.longitude) * f,
-  };
-  return false;
+  return [target];
+}
+
+let path = [];
+let pathTarget = '';
+/** Anda um passo pelo caminho até o alvo; devolve true quando chega. */
+async function moveTowards(target) {
+  const key = `${target.latitude},${target.longitude}`;
+  if (key !== pathTarget) {
+    path = await planPath(target);
+    pathTarget = key;
+  }
+  let step = (SPEED_MPS * TICK_MS) / 1000;
+  while (path.length > 0) {
+    const next = path[0];
+    const distance = metersBetween(position, next);
+    if (distance > step) {
+      const f = step / distance;
+      position = {
+        latitude: position.latitude + (next.latitude - position.latitude) * f,
+        longitude: position.longitude + (next.longitude - position.longitude) * f,
+      };
+      return false;
+    }
+    step -= distance;
+    position = { ...next };
+    path.shift();
+  }
+  pathTarget = '';
+  return true;
 }
 
 const codeFile = join(dir, 'codigo.txt');
@@ -116,11 +145,11 @@ async function tick() {
     if (trip.status === 'driver_arrived') newCode();
   }
   const act = (action, body = {}) => call('POST', `/v1/driver/trips/${trip.tripId}/${action}`, body, randomUUID());
-  if (trip.status === 'driver_en_route' && moveTowards(trip.pickup.point)) await act('arrived');
+  if (trip.status === 'driver_en_route' && (await moveTowards(trip.pickup.point))) await act('arrived');
   else if (trip.status === 'driver_arrived') {
     const pickupCode = newCode();
     if (pickupCode) await act('start', { pickupCode });
-  } else if (trip.status === 'in_progress' && moveTowards(trip.destination.point)) await act('complete');
+  } else if (trip.status === 'in_progress' && (await moveTowards(trip.destination.point))) await act('complete');
 }
 
 let stop = false;

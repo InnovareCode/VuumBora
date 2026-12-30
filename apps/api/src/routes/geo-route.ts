@@ -35,6 +35,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db.js';
 import { parseReverseQuery, parseSearchQuery } from '../domain/geo-search.js';
+import { isUuid } from '../domain/driver-onboarding.js';
 import { isQuoteId, parseQuoteBody } from '../domain/quote-input.js';
 import { makeRequireAccount } from '../hooks/require-account.js';
 import { requirePassengerAccount } from '../hooks/require-passenger-account.js';
@@ -45,11 +46,14 @@ import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
 import type { GeoConfig } from '../lib/geo-config.js';
 import type { GeoRuntime } from '../lib/geo-runtime.js';
 import { rateLimitKey } from '../lib/ip-bucket.js';
-import type { GeoProvider } from '../lib/mapbox.js';
+import { GeoProviderError, type GeoProvider } from '../lib/mapbox.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import { UPSTREAM_FAILURE_STATUS } from '../lib/upstream-failure.js';
 import { createGeoService, type GeoService } from '../services/geo-service.js';
 import { createQuoteService, type QuoteService } from '../services/quote-service.js';
+import { getLatestTripLocation } from '../realtime/location-query.js';
+import { isTripVisibleTo } from '../realtime/visibility.js';
+import { getTripById } from '../trips/repository.js';
 
 /** Código → (status, mensagem pt-BR). As mesmas mensagens de `GEO_QUOTE_ERRORS` (o teste confere status e código). */
 const ERRORS = {
@@ -81,6 +85,12 @@ export const GEO_ROUTE_ERRORS: Readonly<Record<GeoErrorCode, { readonly status: 
  */
 const GEO_NOT_CONFIGURED_STATUS = 503;
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Rota até o embarque: o app só repete quando o motorista sai do caminho, então isto é folga, não ritmo. */
+const PICKUP_ROUTE_PER_MINUTE = 6;
+const PICKUP_ROUTE_PER_DAY = 200;
+/** Daqui para cima, o que resta do teto diário de rotas fica para a cotação: sem ela ninguém pede corrida. */
+const PICKUP_ROUTE_BUDGET_SHARE = 0.8;
 
 interface Failure { readonly ok: false; readonly error: { readonly code: string; readonly message: string } }
 interface Success<T> { readonly ok: true; readonly data: T }
@@ -126,6 +136,9 @@ interface GeoBundle {
   readonly searchLimiters: readonly AccountRateLimiter[];
   readonly reverseLimiters: readonly AccountRateLimiter[];
   readonly quoteLimiters: readonly AccountRateLimiter[];
+  readonly pickupRouteLimiters: readonly AccountRateLimiter[];
+  /** Ainda há teto diário para rota até o embarque, sem mexer na reserva da cotação. */
+  readonly pickupRouteAllowed: () => boolean;
 }
 
 const PRIVATE_PATHS = ['/v1/geo/', '/v1/quotes'];
@@ -153,6 +166,8 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
       searchLimiters: windows(config.searchPerMinute, config.searchPerDay),
       reverseLimiters: windows(config.reversePerMinute, config.reversePerDay),
       quoteLimiters: [...windows(config.quotesPerMinute, config.quotesPerDay), new AccountRateLimiter(config.quoteSupplyProbePerMinute, 60_000, clock)],
+      pickupRouteLimiters: windows(PICKUP_ROUTE_PER_MINUTE, PICKUP_ROUTE_PER_DAY),
+      pickupRouteAllowed: () => budget.usage().directions < config.dailyBudget.directions * PICKUP_ROUTE_BUDGET_SHARE,
     };
   }
 
@@ -187,7 +202,7 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
       reply.code(503);
       return { ok: false, error: { code: 'unavailable', message: ERRORS.unavailable[1] } };
     };
-    for (const url of ['/v1/geo/search', '/v1/geo/reverse', '/v1/service-area', '/v1/categories', '/v1/quotes/:id']) app.get(url, limit(), down);
+    for (const url of ['/v1/geo/search', '/v1/geo/reverse', '/v1/service-area', '/v1/categories', '/v1/quotes/:id', '/v1/trips/:id/pickup-route']) app.get(url, limit(), down);
     app.post('/v1/quotes', limit(), down);
     return;
   }
@@ -302,6 +317,35 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
       return ok(reply, outcome.quote);
     } catch (err) {
       return internalFailure(request, reply, err, 'quote_read_failed_internal');
+    }
+  });
+
+  /**
+   * Caminho do motorista até o embarque, para o passageiro acompanhar. Mora aqui (e não em `trips/`) porque gasta o MESMO
+   * teto diário da cotação. Calculado na hora e nunca guardado nem registrado em log (termos do Mapbox). `data: null` =
+   * nada a mostrar agora: fora das fases a caminho, ou o motorista ainda não mandou posição.
+   */
+  app.get<{ Params: { id: string } }>('/v1/trips/:id/pickup-route', { ...limit(), ...passengerOnly }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!isUuid(request.params.id)) return refuse(request, reply, 'pickup_route_refused', 'not_found');
+    const { provider, pickupRouteLimiters, pickupRouteAllowed } = await currentBundle();
+    const limited = overLimit(request, reply, pickupRouteLimiters, 'pickup_route_refused');
+    if (limited) return limited;
+    try {
+      const trip = await getTripById(db, request.params.id);
+      if (!trip || !isTripVisibleTo(trip, 'passenger', request.authAccount!.accountId)) return refuse(request, reply, 'pickup_route_refused', 'not_found');
+      if (trip.status !== 'driver_assigned' && trip.status !== 'driver_en_route') return ok(reply, null);
+      const driver = await getLatestTripLocation(db, trip.id);
+      if (!driver) return ok(reply, null);
+      if (!provider || !pickupRouteAllowed()) return refuse(request, reply, 'pickup_route_refused', 'route_unavailable', GEO_NOT_CONFIGURED_STATUS);
+      const route = await provider.directions({ lat: driver.lat, lng: driver.lng }, { lat: trip.origin.lat, lng: trip.origin.lng });
+      return ok(reply, { distanceM: Math.round(route.distanceM), durationS: Math.round(route.durationS), polyline: route.polyline });
+    } catch (err) {
+      if (err instanceof GeoProviderError) {
+        request.log.warn({ event: 'geo_provider_failed', engine: 'directions', reason: err.reason });
+        return refuse(request, reply, 'pickup_route_refused', 'route_unavailable', err.reason === 'budget_exhausted' ? GEO_NOT_CONFIGURED_STATUS : ERRORS.route_unavailable[0]);
+      }
+      return internalFailure(request, reply, err, 'pickup_route_failed_internal');
     }
   });
 }

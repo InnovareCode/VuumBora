@@ -25,6 +25,7 @@
  * `in_progress` NÃO confere código: `control` é o simulador (faz o papel do motorista e do
  * servidor), e quem confere é o `start` do motorista.
  */
+import type { QuoteRoute } from './geo-types';
 import { cancelTrip, isPickupCodeVisible, RATING_WINDOW_DAYS, TRIP_TRANSITIONS, transitionTrip } from '@vuumbora/domain';
 import type { GeoPoint, Money, Place, TripId, TripStatus, TripTransitionResult } from '@vuumbora/domain';
 import { createIdempotencyCache, fingerprint } from '../trip/idempotency';
@@ -515,6 +516,11 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
     return failWith(receiptConflict('not_completed'));
   }
 
+  /** O mock não tem posição de motorista: nunca há caminho a mostrar. */
+  async function pickupRoute(tripId: TripId): Promise<Result<QuoteRoute | null>> {
+    return store.get(tripId) ? succeed(null) : failWith(notFound());
+  }
+
   function subscribe(tripId: TripId, onEvent: (event: TripEvent) => void): () => void {
     return store.subscribe(tripId, onEvent);
   }
@@ -636,7 +642,7 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
   const { connection: realtimeConnection } = createMockRealtimeConnection({ clock, store, accountType: 'passenger' });
 
   return {
-    port: { quote, request, status, current, cancel, subscribe, history, rate, share, receipt },
+    port: { quote, request, status, current, cancel, subscribe, history, rate, share, receipt, pickupRoute },
     favoritePort,
     safetyPort,
     publicSharePort,
