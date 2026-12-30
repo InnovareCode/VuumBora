@@ -46,7 +46,7 @@ export const ErrorState = memo(function ErrorState({
       {description ? <Text style={styles.description}>{description}</Text> : null}
       {onRetry ? (
         <View style={styles.action}>
-          <SecondaryButton label={retryLabel} onPress={onRetry} />
+          <SecondaryButton flat label={retryLabel} onPress={onRetry} />
         </View>
       ) : null}
     </View>

@@ -1,5 +1,4 @@
-import { StyleSheet, View } from 'react-native';
-import { AppShell, ScreenHeader, theme } from '@vuumbora/ui';
+import { PanelScreen } from '@vuumbora/ui';
 import { goBackOr } from '../../navigation/goBack';
 import { useSummaryAction } from '../../onboarding/useSummaryAction';
 import { notStartedSummary, type NotStartedReason } from '../../onboarding/verificationModel';
@@ -13,20 +12,13 @@ import { VerificationStatusCard } from './VerificationStatusCard';
 export function CadastroNotOpenScreen({ title, reason, testID }: { readonly title: string; readonly reason: NotStartedReason; readonly testID: string }) {
   const summaryAction = useSummaryAction();
   return (
-    <AppShell scroll glow testID={testID}>
-      <View style={styles.content}>
-        <ScreenHeader title={title} onBack={() => goBackOr('/')} />
+    <PanelScreen title={title} onBack={() => goBackOr('/')} testID={testID}>
         <VerificationStatusCard
           summary={notStartedSummary(reason)}
           onAction={summaryAction.run}
           actionLoading={summaryAction.busy}
           testID={`${testID}-nao-aberto`}
         />
-      </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { gap: theme.spacing['5'] },
-});

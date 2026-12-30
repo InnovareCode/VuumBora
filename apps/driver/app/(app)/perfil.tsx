@@ -3,7 +3,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { ClipboardList, HelpCircle, LogOut, Shield, User } from 'lucide-react-native';
 import {
-  AppShell,
   Avatar,
   BottomTabBar,
   ConfirmDialog,
@@ -14,7 +13,8 @@ import {
   LoadingSkeleton,
   MockBadge,
   NetworkBanner,
-  ScreenHeader,
+  PanelGroup,
+  PanelScreen,
   theme,
   textStyle,
 } from '@vuumbora/ui';
@@ -76,28 +76,34 @@ export default function DriverProfileScreen() {
   const tabs = buildDriverTabs('perfil');
 
   return (
-    <AppShell scroll glow footer={<BottomTabBar items={tabs} activeKey="perfil" testID="driver-tab-bar" />} testID="perfil-screen">
-      <View style={styles.content}>
+    <>
+    <PanelScreen
+      title="Meu perfil"
+      tabBar={<BottomTabBar flat items={tabs} activeKey="perfil" testID="driver-tab-bar" />}
+      testID="perfil-screen"
+    >
         {/* O estado do cadastro nesta tela vem do servidor: sem rede, o aviso diz por que ele pode estar velho. */}
         <NetworkBanner testID="perfil-network-banner" />
-        <ScreenHeader title="Meu Perfil" testID="perfil-header" />
 
         {loading ? (
-          <View style={styles.headerCarregando} testID="perfil-carregando">
-            <LoadingSkeleton variant="circle" height={64} />
-            <LoadingSkeleton variant="line" width={160} />
-            <LoadingSkeleton variant="block" height={56} />
+          <View style={styles.identityBlock} testID="perfil-carregando">
+            <LoadingSkeleton variant="circle" height={56} />
+            <View style={styles.identityText}>
+              <LoadingSkeleton lines={2} width="60%" />
+            </View>
           </View>
         ) : (
           <>
-            <View style={styles.headerBlock}>
-              <Avatar name={erro ? 'Motorista' : (driverName ?? 'Motorista')} size="lg" testID="perfil-avatar" />
+            <View style={styles.identityBlock}>
+              <Avatar plain name={erro ? 'Motorista' : (driverName ?? 'Motorista')} size={56} testID="perfil-avatar" />
+              <View style={styles.identityText}>
               <Text style={styles.name} numberOfLines={2}>
                 {erro ? 'Motorista' : (driverName ?? 'Motorista')}
               </Text>
               <Text style={styles.rating} testID="perfil-rating">
                 {approved ? '★ 4,9 · 436 avaliações' : 'Sem avaliações ainda'}
               </Text>
+              </View>
             </View>
 
             {erro ? (
@@ -134,9 +140,12 @@ export default function DriverProfileScreen() {
           </>
         )}
 
-        <View style={styles.rows}>
+        <View style={styles.divider} />
+
+        <PanelGroup>
           {onboarding.status === 'ready' || onboarding.status === 'error' ? (
             <ListRow
+            bare
               icon={<ClipboardList size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
               label="Cadastro e documentos"
               {...(onboarding.status === 'ready' ? { value: shortStatusLabel(onboarding.verification) } : {})}
@@ -145,27 +154,31 @@ export default function DriverProfileScreen() {
             />
           ) : null}
           <ListRow
+            bare
             icon={<User size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Dados pessoais"
             onPress={() => router.push('/perfil/dados')}
             testID="perfil-row-dados"
           />
           <ListRow
+            bare
             icon={<Shield size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Privacidade e termos"
             onPress={() => router.push('/privacidade-e-termos')}
             testID="perfil-row-privacidade"
           />
           <ListRow
+            bare
             icon={<HelpCircle size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
             label="Ajuda e suporte"
             onPress={() => router.push('/suporte')}
             testID="perfil-row-suporte"
           />
-        </View>
+        </PanelGroup>
 
         <View style={styles.signOutBlock}>
           <DangerButton
+            flat
             label="Sair da conta"
             icon={<LogOut size={20} color={theme.role.danger} strokeWidth={1.75} />}
             onPress={() => setConfirmVisible(true)}
@@ -173,7 +186,7 @@ export default function DriverProfileScreen() {
           />
           {sessionMode === 'mock' ? <MockBadge label="dados de exemplo" testID="perfil-mock-badge" /> : null}
         </View>
-      </View>
+    </PanelScreen>
 
       <ConfirmDialog
         visible={confirmVisible}
@@ -187,16 +200,16 @@ export default function DriverProfileScreen() {
         onCancel={() => setConfirmVisible(false)}
         testID="perfil-sign-out-dialog"
       />
-    </AppShell>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['5'] },
-  headerCarregando: { alignItems: 'center', gap: theme.spacing['3'] },
-  headerBlock: { alignItems: 'center', gap: theme.spacing['1'] },
-  name: { color: theme.role.textPrimary, ...textStyle('bold', 'title'), textAlign: 'center' },
-  rating: { color: theme.role.textSecondary, ...textStyle('medium', 'small') },
-  rows: { gap: theme.spacing['2'] },
-  signOutBlock: { gap: theme.spacing['2'] },
+  identityBlock: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'], paddingTop: theme.spacing['2'] },
+  identityText: { flex: 1, gap: 2 },
+  name: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
+  rating: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: theme.role.border },
+  // Sair fica no fim do painel, não junto das linhas (e longe da barra de abas).
+  signOutBlock: { marginTop: 'auto', gap: theme.spacing['3'], alignItems: 'stretch' },
 });

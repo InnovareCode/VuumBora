@@ -15,8 +15,8 @@ import {
   textStyle,
   tokens,
   useNetworkStatus,
+  MapFrame,
 } from '@vuumbora/ui';
-import { MapFrame } from '../ride/MapFrame';
 import { PinPickerMap } from './PinPickerMap';
 import { geoPort } from '../../geo/geoClient';
 import { offsetByMeters, placeFromConfirmedPin } from '../../geo/geoFormat';

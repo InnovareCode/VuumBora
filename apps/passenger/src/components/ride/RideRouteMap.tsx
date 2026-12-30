@@ -1,15 +1,14 @@
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, LineLayer, MapView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
-import { theme, tokens } from '@vuumbora/ui';
-import { clampFitPadding, type FitPadding } from './clampFitPadding';
-import { VUUMBORA_MAP_STYLE_JSON } from './mapStyle';
+import { theme, tokens, clampFitPadding, type FitPadding, VUUMBORA_MAP_STYLE_JSON } from '@vuumbora/ui';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);
 
 const PADDING = 56;
 const SINGLE_POINT_ZOOM = 15;
+const EMPTY_CENTER_ZOOM = 12;
 const DOT_SIZE = 16;
 const ROUTE_LINE_SOURCE_ID = 'ride-route-line';
 
@@ -61,6 +60,8 @@ export interface RideRouteMapProps {
    * por um instante (achado do dono, 30/12/2026, estado "chegou" em `/corrida`).
    */
   readonly maxZoomLevel?: number | undefined;
+  /** Onde a câmera fica enquanto não há ponto nenhum (sem posição ainda): a cidade, sem pino inventado. */
+  readonly emptyCenter?: { readonly latitude: number; readonly longitude: number } | undefined;
   readonly testID?: string;
 }
 
@@ -104,6 +105,7 @@ export const RideRouteMap = memo(function RideRouteMap({
   attributionOffsetBottom = 0,
   fitPadding,
   maxZoomLevel,
+  emptyCenter,
   testID,
 }: RideRouteMapProps) {
   // Rede de segurança (ficha, "camada ausente não pode derrubar o mapa"): `@rnmapbox/maps` não dá
@@ -167,6 +169,8 @@ export const RideRouteMap = memo(function RideRouteMap({
               ? { padding: { paddingTop: padding.top, paddingBottom: padding.bottom, paddingLeft: padding.left, paddingRight: padding.right } }
               : {})}
           />
+        ) : emptyCenter ? (
+          <Camera centerCoordinate={[emptyCenter.longitude, emptyCenter.latitude]} zoomLevel={EMPTY_CENTER_ZOOM} animationDuration={0} />
         ) : null}
         {hasLine ? (
           <ShapeSource id={ROUTE_LINE_SOURCE_ID} shape={lineStringFrom(routeLine!)}>

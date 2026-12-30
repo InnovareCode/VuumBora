@@ -5,9 +5,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { Lock, User } from 'lucide-react-native';
 import {
-  AppShell,
+  BrandLogo,
   InlineAlert,
   LinkButton,
+  PanelScreen,
   PasswordInput,
   PrimaryButton,
   TextInput,
@@ -16,7 +17,6 @@ import {
   textStyle,
 } from '@vuumbora/ui';
 import { AuthErrorAlert } from '../../src/components/auth/AuthErrorAlert';
-import { AuthHeader } from '../../src/components/auth/AuthHeader';
 import { describeAuthError, type AuthErrorAction, type AuthErrorView } from '../../src/identity/authErrors';
 import { useAuthFlowStore } from '../../src/identity/authFlowStore';
 import { identity } from '../../src/identity/identityClient';
@@ -115,10 +115,14 @@ export default function EntrarScreen() {
   const submit = handleSubmit(onSubmit);
 
   return (
-    <AppShell scroll glow testID="entrar-screen">
+    // Primeira tela do app: sem para onde voltar, a marca ocupa o lugar do voltar.
+    <PanelScreen
+      title="Acesse sua conta"
+      support="Entre para continuar."
+      leading={<BrandLogo variant="selo" size="sm" />}
+      testID="entrar-screen"
+    >
       <View style={styles.content}>
-        <AuthHeader title="Acesse sua conta" titleAlign="left" />
-
         {signedOutNotice === 'session_expired' ? (
           <InlineAlert
             tone="warning"
@@ -184,6 +188,13 @@ export default function EntrarScreen() {
               />
             )}
           />
+
+          <LinkButton
+            label="Esqueci minha senha"
+            onPress={() => router.push('/esqueci-senha')}
+            align="flex-end"
+            testID="entrar-forgot-link"
+          />
         </View>
 
         <View style={styles.actions}>
@@ -198,6 +209,7 @@ export default function EntrarScreen() {
             />
           ) : null}
           <PrimaryButton
+            flat
             label={locked ? `Aguarde ${formatWait(waitSeconds)}` : 'Entrar'}
             onPress={() => void submit()}
             loading={submitting}
@@ -205,18 +217,13 @@ export default function EntrarScreen() {
             accessibilityLabel={locked ? `Entrar, disponível em ${formatWait(waitSeconds)}` : 'Entrar'}
             testID="entrar-submit-button"
           />
-          <LinkButton
-            label="Esqueci minha senha"
-            onPress={() => router.push('/esqueci-senha')}
-            testID="entrar-forgot-link"
-          />
           <View style={styles.footerRow}>
             <Text style={styles.footerText}>Ainda não tem conta?</Text>
             <LinkButton label="Criar conta" onPress={() => router.push('/criar-conta')} testID="entrar-go-to-criar-conta-link" />
           </View>
         </View>
       </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 

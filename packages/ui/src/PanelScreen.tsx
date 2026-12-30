@@ -10,6 +10,8 @@ import { NO_BROWSER_OUTLINE } from './useFocusRing';
 
 /** Abaixo desta altura o título vai para a linha do voltar: em 568 de altura ele tomaria o lugar da lista. */
 const SHORT_WINDOW_HEIGHT = 700;
+/** Com abas, a margem segura de baixo é da própria barra. */
+const TAB_EDGES = ['top', 'left', 'right'] as const;
 
 export interface PanelScreenProps {
   readonly title: string;
@@ -29,6 +31,8 @@ export interface PanelScreenProps {
   readonly footer?: ReactNode;
   /** Aviso curto por cima do painel, logo acima do pé (`Toast`). */
   readonly overlay?: ReactNode;
+  /** Barra de abas (`BottomTabBar flat`), fora do painel e de borda a borda. */
+  readonly tabBar?: ReactNode;
   readonly testID?: string;
 }
 
@@ -48,6 +52,7 @@ export const PanelScreen = memo(function PanelScreen({
   children,
   footer,
   overlay,
+  tabBar,
   testID,
 }: PanelScreenProps) {
   const { height } = useWindowDimensions();
@@ -55,7 +60,7 @@ export const PanelScreen = memo(function PanelScreen({
   const inline = compact || height < SHORT_WINDOW_HEIGHT;
 
   return (
-    <SafeAreaView style={styles.root} testID={testID}>
+    <SafeAreaView style={styles.root} {...(tabBar ? { edges: TAB_EDGES } : {})} testID={testID}>
       <View style={styles.column}>
         <View style={styles.header}>
           {inline || onBack || leading || rightSlot ? (
@@ -68,7 +73,7 @@ export const PanelScreen = memo(function PanelScreen({
                 leading
               )}
               {inline ? (
-                <Text style={styles.titleInline} accessibilityRole="header" numberOfLines={1}>
+                <Text style={styles.titleInline} accessibilityRole="header" numberOfLines={2}>
                   {title}
                 </Text>
               ) : (
@@ -112,6 +117,7 @@ export const PanelScreen = memo(function PanelScreen({
           ) : null}
         </View>
       </View>
+      {tabBar}
     </SafeAreaView>
   );
 });

@@ -1,4 +1,4 @@
-import { tokens } from '@vuumbora/ui';
+import { tokens } from '@vuumbora/tokens';
 
 /**
  * Estilo próprio do mapa, na paleta da marca (`docs/layout-mapa-painel.md` §8, aprovado pelo dono

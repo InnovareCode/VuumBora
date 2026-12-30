@@ -19,16 +19,18 @@ export interface BottomTabBarItem {
 export interface BottomTabBarProps {
   readonly items: readonly BottomTabBarItem[];
   readonly activeKey: string;
+  /** Layout "mapa e painel": sem borda nem sombra, a barra é parte do fundo da tela. */
+  readonly flat?: boolean;
   readonly testID?: string;
 }
 
 /** Navegação inferior fixa de 4 abas (ou menos). Ícone é injetado pelo app consumidor. */
-export const BottomTabBar = memo(function BottomTabBar({ items, activeKey, testID }: BottomTabBarProps) {
+export const BottomTabBar = memo(function BottomTabBar({ items, activeKey, flat = false, testID }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   // `tablist` em volta das abas: `role="tab"` sem dono não é uma aba para o leitor de tela (ARIA exige o pai).
   return (
     <View
-      style={[styles.root, { paddingBottom: Math.max(insets.bottom, theme.spacing['2']) }]}
+      style={[styles.root, flat && styles.flat, { paddingBottom: Math.max(insets.bottom, theme.spacing['2']) }]}
       testID={testID}
       accessibilityRole="tablist"
     >
@@ -109,6 +111,7 @@ const styles = StyleSheet.create({
     boxShadow: theme.elevation['3'],
     paddingTop: theme.spacing['2'],
   },
+  flat: { borderTopWidth: 0, backgroundColor: 'transparent', boxShadow: 'none', paddingTop: 0 },
   tab: {
     flex: 1,
     minHeight: theme.layout.touchTarget,

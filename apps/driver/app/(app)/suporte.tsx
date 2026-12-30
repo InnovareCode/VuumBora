@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Linking } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
-import { Headset, Mail, MessageCircle, Phone } from 'lucide-react-native';
-import { AppShell, InlineAlert, ListRow, ScreenHeader, SurfaceRaised, theme, textStyle } from '@vuumbora/ui';
+import { Mail, MessageCircle, Phone } from 'lucide-react-native';
+import { InlineAlert, ListRow, PanelGroup, PanelScreen, theme, textStyle } from '@vuumbora/ui';
 import { buildSupportMessage, openEmergencyCall, openWhatsAppSupport } from '../../src/support/openSupportChannel';
 
 const PRIVACY_EMAIL = 'contato@vuumbora.com.br';
@@ -50,7 +50,9 @@ export default function DriverSupportScreen() {
 
   const channelRows = (
     <View style={styles.rows}>
+      <PanelGroup>
       <ListRow
+        bare
         icon={<MessageCircle size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
         label="Falar no WhatsApp"
         value="Atendimento por pessoas de Natal"
@@ -60,6 +62,7 @@ export default function DriverSupportScreen() {
         testID="suporte-row-whatsapp"
       />
       <ListRow
+        bare
         icon={<Mail size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
         label="Seus dados pessoais"
         value="Pedidos sobre os seus dados (LGPD)"
@@ -67,6 +70,7 @@ export default function DriverSupportScreen() {
         onPress={() => void Linking.openURL(`mailto:${PRIVACY_EMAIL}`)}
         testID="suporte-row-dados-pessoais"
       />
+      </PanelGroup>
       {failure === 'whatsapp' ? (
         <InlineAlert tone="warning" message="Não encontramos o WhatsApp instalado neste aparelho." testID="suporte-sem-whatsapp" />
       ) : null}
@@ -79,6 +83,7 @@ export default function DriverSupportScreen() {
         Segurança
       </Text>
       <ListRow
+        bare
         icon={<Phone size={20} color={theme.role.danger} strokeWidth={1.75} />}
         label="Ligar 190"
         value="Polícia Militar, em emergência."
@@ -93,26 +98,14 @@ export default function DriverSupportScreen() {
   );
 
   return (
-    <AppShell scroll glow testID="suporte-screen">
-      <View style={styles.content}>
-        <ScreenHeader title="Suporte" onBack={() => router.back()} testID="suporte-header" />
-
-        <View style={styles.heroBlock}>
-          <View style={styles.heroIcon}>
-            <Headset size={32} color={theme.role.textSecondary} strokeWidth={1.75} />
-          </View>
-          <Text style={styles.heroTitle} accessibilityRole="header">
-            Como podemos ajudar?
-          </Text>
-        </View>
-
+    <PanelScreen title="Como podemos ajudar?" onBack={() => router.back()} testID="suporte-screen">
         {hasTrip ? (
-          <SurfaceRaised style={styles.tripCard} testID="suporte-trip-card">
+          <View style={styles.tripCard} testID="suporte-trip-card">
             <Text style={styles.tripLabel}>Corrida em questão</Text>
-            <Text style={styles.tripRoute} numberOfLines={1}>
+            <Text style={styles.tripRoute}>
               {tripRoute} · {tripDate}
             </Text>
-          </SurfaceRaised>
+          </View>
         ) : null}
 
         {emCorrida ? (
@@ -126,34 +119,15 @@ export default function DriverSupportScreen() {
             {safetySection}
           </>
         )}
-      </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
-  heroBlock: { alignItems: 'center', gap: theme.spacing['2'] },
-  heroIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: theme.role.surfaceElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroTitle: { color: theme.role.textPrimary, ...textStyle('bold', 'title'), textAlign: 'center' },
-  tripCard: {
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['3'],
-    gap: 2,
-  },
+  tripCard: { borderRadius: theme.radius.lg, backgroundColor: theme.role.surfaceElevated, padding: theme.spacing['4'], gap: 2 },
   tripLabel: { color: theme.role.textSecondary, ...textStyle('medium', 'caption') },
   tripRoute: { color: theme.role.textPrimary, ...textStyle('semibold', 'small') },
   rows: { gap: theme.spacing['2'] },
   section: { gap: theme.spacing['2'] },
-  sectionTitle: { color: theme.role.textPrimary, ...textStyle('bold', 'body') },
+  sectionTitle: { color: theme.role.textSecondary, ...textStyle('medium', 'small') },
 });

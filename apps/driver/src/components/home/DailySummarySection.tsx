@@ -1,7 +1,6 @@
 import { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Car, Clock, Star, Wallet } from 'lucide-react-native';
-import { MetricCard, theme } from '@vuumbora/ui';
+import { StyleSheet, Text, View } from 'react-native';
+import { tabularNums, textStyle, theme } from '@vuumbora/ui';
 
 export interface DailySummarySectionProps {
   /** "1h 20min"/"0 min" — fato real (D-17), nunca indisponível: ver `useOnlineDurationSeconds`. */
@@ -9,8 +8,6 @@ export interface DailySummarySectionProps {
 }
 
 const PLACEHOLDER = '—';
-
-const ICON_SIZE = 20;
 
 /**
  * Grade 2×2 de métricas do dia (ganhos, corridas, avaliação, tempo online).
@@ -43,48 +40,35 @@ const ICON_SIZE = 20;
 export const DailySummarySection = memo(function DailySummarySection({ onlineTimeLabel }: DailySummarySectionProps) {
   return (
     <View style={styles.grid}>
-      <View style={styles.row}>
-        <View style={styles.cell}>
-          <MetricCard
-            icon={<Wallet size={ICON_SIZE} color={theme.role.textSecondary} strokeWidth={1.75} />}
-            label="Ganhos hoje"
-            value={PLACEHOLDER}
-            testID="metric-earnings"
-          />
-        </View>
-        <View style={styles.cell}>
-          <MetricCard
-            icon={<Car size={ICON_SIZE} color={theme.role.textSecondary} strokeWidth={1.75} />}
-            label="Corridas hoje"
-            value={PLACEHOLDER}
-            testID="metric-rides"
-          />
-        </View>
-      </View>
-      <View style={styles.row}>
-        <View style={styles.cell}>
-          <MetricCard
-            icon={<Star size={ICON_SIZE} color={theme.role.ctaBackground} strokeWidth={1.75} fill={theme.role.ctaBackground} />}
-            label="Avaliação"
-            value={PLACEHOLDER}
-            testID="metric-rating"
-          />
-        </View>
-        <View style={styles.cell}>
-          <MetricCard
-            icon={<Clock size={ICON_SIZE} color={theme.role.textSecondary} strokeWidth={1.75} />}
-            label="Tempo online hoje"
-            value={onlineTimeLabel}
-            testID="metric-online-time"
-          />
-        </View>
-      </View>
+      <Metric label="Ganhos hoje" value={PLACEHOLDER} testID="metric-earnings" />
+      <Metric label="Corridas hoje" value={PLACEHOLDER} testID="metric-rides" />
+      <Metric label="Avaliação" value={PLACEHOLDER} testID="metric-rating" />
+      <Metric label="Tempo online hoje" value={onlineTimeLabel} testID="metric-online-time" />
     </View>
   );
 });
 
+function Metric({ label, value, testID }: { readonly label: string; readonly value: string; readonly testID: string }) {
+  return (
+    <View style={styles.cell} testID={testID} accessible accessibilityLabel={`${label}: ${value === PLACEHOLDER ? 'sem dados' : value}`}>
+      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.value}>{value}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  grid: { gap: theme.spacing['2'] },
-  row: { flexDirection: 'row', gap: theme.spacing['2'] },
-  cell: { flex: 1 },
+  // Duas colunas que viram uma quando a letra cresce (base de 120), sem cartão por número.
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: theme.spacing['4'],
+    rowGap: theme.spacing['3'],
+    paddingTop: theme.spacing['4'],
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: theme.role.border,
+  },
+  cell: { flexGrow: 1, flexBasis: 120, gap: 2 },
+  label: { color: theme.role.textSecondary, ...textStyle('regular', 'caption') },
+  value: { color: theme.role.textPrimary, ...textStyle('semibold', 'body'), ...tabularNums },
 });

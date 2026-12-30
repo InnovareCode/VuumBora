@@ -21,8 +21,8 @@ import {
   textStyle,
   tokens,
   useNetworkStatus,
+  MapFrame,
 } from '@vuumbora/ui';
-import { MapFrame } from '../../src/components/ride/MapFrame';
 import { RideRouteMap, type RideRouteLinePoint, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { RouteSummaryRow } from '../../src/components/confirmation/RouteSummaryRow';
 import { PaymentMethodOption } from '../../src/components/confirmation/PaymentMethodOption';

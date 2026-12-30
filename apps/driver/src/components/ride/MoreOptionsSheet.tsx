@@ -1,7 +1,7 @@
-import { memo, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronRight, CircleX, Headphones, Siren } from 'lucide-react-native';
-import { theme, textStyle, withAlpha, focusRingStyle, useKeyboardFocusRing } from '@vuumbora/ui';
+import { memo } from 'react';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { CircleX, Headphones, Siren } from 'lucide-react-native';
+import { ListRow, PanelGroup, SecondaryButton, theme, tokens, withAlpha } from '@vuumbora/ui';
 
 export interface MoreOptionsSheetProps {
   readonly visible: boolean;
@@ -32,81 +32,38 @@ export const MoreOptionsSheet = memo(function MoreOptionsSheet({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent testID={testID}>
       <View style={styles.scrim}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} tabIndex={-1} />
         <View style={styles.sheet} accessibilityViewIsModal>
-          <View style={styles.handle} accessibilityElementsHidden importantForAccessibility="no" />
-          {onCancelRide ? (
-            <Row icon={<CircleX size={20} color={theme.role.danger} strokeWidth={1.75} />} label="Cancelar corrida" onPress={onCancelRide} danger />
-          ) : null}
-          {onEmergencyCall ? (
-            <Row icon={<Siren size={20} color={theme.role.danger} strokeWidth={1.75} />} label="Ligar 190" onPress={onEmergencyCall} danger />
-          ) : null}
-          <Row icon={<Headphones size={20} color={theme.role.textSecondary} strokeWidth={1.75} />} label="Suporte" onPress={onSupport} />
+          <PanelGroup>
+            {onEmergencyCall ? (
+              <ListRow bare tone="danger" icon={<Siren size={20} color={theme.role.danger} strokeWidth={1.75} />} label="Ligar 190" onPress={onEmergencyCall} />
+            ) : null}
+            <ListRow bare icon={<Headphones size={20} color={theme.role.textSecondary} strokeWidth={1.75} />} label="Suporte" onPress={onSupport} />
+            {onCancelRide ? (
+              <ListRow bare tone="danger" icon={<CircleX size={20} color={theme.role.danger} strokeWidth={1.75} />} label="Cancelar corrida" onPress={onCancelRide} />
+            ) : null}
+          </PanelGroup>
+          <SecondaryButton flat label="Fechar" onPress={onClose} {...(testID ? { testID: `${testID}-fechar` } : {})} />
         </View>
       </View>
     </Modal>
   );
 });
 
-const Row = memo(function Row({
-  icon,
-  label,
-  onPress,
-  danger = false,
-}: {
-  readonly icon: ReactNode;
-  readonly label: string;
-  readonly onPress: () => void;
-  readonly danger?: boolean;
-}) {
-  const { focusVisible, focusProps } = useKeyboardFocusRing();
-  return (
-    <Pressable
-      {...focusProps}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={[styles.row, focusVisible && FOCUS_RING]}
-    >
-      <View style={styles.rowIcon}>{icon}</View>
-      <Text style={[styles.rowLabel, danger && { color: theme.role.danger }]}>{label}</Text>
-      <ChevronRight size={18} color={theme.role.textMuted} strokeWidth={2} />
-    </Pressable>
-  );
-});
-
-const FOCUS_RING = focusRingStyle('inside', theme.radius.md);
-
 const styles = StyleSheet.create({
   scrim: {
     flex: 1,
     backgroundColor: withAlpha(theme.role.screen, theme.opacity.scrim),
     justifyContent: 'flex-end',
+    alignItems: 'center',
+    padding: theme.spacing['2'],
   },
   sheet: {
+    width: '100%',
+    maxWidth: theme.layout.contentMaxWidth,
     backgroundColor: theme.role.surface,
-    borderTopLeftRadius: theme.radius.xxl,
-    borderTopRightRadius: theme.radius.xxl,
-    boxShadow: theme.elevation['3'],
-    paddingTop: theme.spacing['3'],
-    paddingBottom: theme.spacing['6'],
-    paddingHorizontal: theme.layout.screenPadding,
-    gap: theme.spacing['1'],
-  },
-  handle: {
-    alignSelf: 'center',
-    width: theme.layout.sheetHandleWidth,
-    height: theme.layout.sheetHandleHeight,
-    borderRadius: theme.radius.pill,
-    backgroundColor: theme.role.borderControl,
-    marginBottom: theme.spacing['2'],
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    borderRadius: tokens.radius.panel,
+    padding: theme.spacing['4'],
     gap: theme.spacing['3'],
-    minHeight: theme.layout.touchTarget,
-    paddingVertical: theme.spacing['2'],
   },
-  rowIcon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  rowLabel: { flex: 1, color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
 });

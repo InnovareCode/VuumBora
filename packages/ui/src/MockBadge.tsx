@@ -40,7 +40,7 @@ export const MockBadge = memo(function MockBadge({ label = 'demonstração', onL
     >
       {/* Glifo (!): fonte do sistema de propósito — ver nota em typography.ts. */}
       <Text style={[styles.glyph, { color }]}>!</Text>
-      <Text style={[styles.label, { color }]} numberOfLines={1}>
+      <Text style={[styles.label, { color }]}>
         {label}
       </Text>
     </View>
@@ -59,7 +59,8 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     backgroundColor: 'transparent',
     alignSelf: 'flex-start',
+    maxWidth: '100%',
   },
   glyph: glyphStyle(theme.typography.weight.bold, 'caption'),
-  label: textStyle('medium', 'caption'),
+  label: { flexShrink: 1, ...textStyle('medium', 'caption') },
 });

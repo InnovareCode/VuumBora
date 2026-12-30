@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { PrimaryButton, SecondaryButton, SurfaceRaised, focusRingStyle, theme, textStyle, useKeyboardFocusRing } from '@vuumbora/ui';
+import { PrimaryButton, SecondaryButton, focusRingStyle, theme, textStyle, useKeyboardFocusRing } from '@vuumbora/ui';
 
 export interface OnlineToggleProps {
   readonly online: boolean;
@@ -52,10 +52,11 @@ export const OnlineToggle = memo(function OnlineToggle({ online, loading = false
       : {};
 
   return (
-    <SurfaceRaised style={styles.card} testID="online-toggle-card">
-      <Text style={styles.statusLabel}>Você está</Text>
+    <View style={styles.root} testID="online-toggle-card">
       <View style={styles.titleRow}>
-        <Text style={styles.statusTitle}>{checked ? 'Online' : 'Offline'}</Text>
+        <Text style={styles.statusTitle} accessibilityRole="header">
+          {checked ? 'Você está online' : 'Você está offline'}
+        </Text>
         <Pressable
           {...spaceKeyProps}
           {...focusProps}
@@ -73,46 +74,23 @@ export const OnlineToggle = memo(function OnlineToggle({ online, loading = false
           <View style={[styles.thumb, checked && styles.thumbOn]} />
         </Pressable>
       </View>
-      {checked ? (
-        <Text style={styles.apoio} numberOfLines={1}>
-          Procurando corridas perto de você
-        </Text>
-      ) : null}
-      {checked ? (
-        <SecondaryButton
-          label="Ficar offline"
-          onPress={() => onToggle(false)}
-          loading={loading}
-          accessibilityLabel="Ficar offline"
-          testID="online-toggle-cta"
-        />
-      ) : (
-        <PrimaryButton
-          label="Ficar online"
-          onPress={() => onToggle(true)}
-          loading={loading}
-          accessibilityLabel="Ficar online"
-          testID="online-toggle-cta"
-        />
-      )}
-    </SurfaceRaised>
+      <Text style={styles.apoio}>{checked ? 'Procurando corridas perto de você' : 'Fique online para receber corridas.'}</Text>
+    </View>
   );
 });
 
+/** Botão principal do pé do painel: o mesmo gesto da chave, com rótulo por extenso. */
+export const OnlineToggleButton = memo(function OnlineToggleButton({ online, loading = false, onToggle }: OnlineToggleProps) {
+  const label = online ? 'Ficar offline' : 'Ficar online';
+  const Button = online ? SecondaryButton : PrimaryButton;
+  return <Button flat label={label} onPress={() => onToggle(!online)} loading={loading} accessibilityLabel={label} testID="online-toggle-cta" />;
+});
+
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: theme.radius.lg,
-    // Borda iluminada de cima (direção de arte §4/§9 item 2).
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    borderWidth: 1,
-    padding: theme.spacing['4'],
-    gap: theme.spacing['2'],
-  },
-  statusLabel: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing['2'] },
-  statusTitle: { color: theme.role.textPrimary, ...textStyle('bold', 'title') },
-  apoio: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  root: { gap: theme.spacing['1'] },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing['3'] },
+  statusTitle: { flex: 1, color: theme.role.textPrimary, ...textStyle('bold', 'heading'), letterSpacing: -0.4 },
+  apoio: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   switchPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -123,8 +101,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   switchOn: { backgroundColor: theme.role.ctaBackground, borderColor: theme.role.ctaBackground },
-  switchOff: { backgroundColor: theme.role.surfaceElevated, borderColor: theme.role.borderControl },
-  switchDot: { width: 8, height: 8, borderRadius: 4, marginLeft: 6 },
-  thumb: { width: 24, height: 24, borderRadius: 12, backgroundColor: theme.role.surface },
+  // A bolinha muda de lado com o estado: desligada à esquerda, ligada à direita.
+  switchOff: { flexDirection: 'row-reverse', backgroundColor: theme.role.surfaceElevated, borderColor: theme.role.borderControl },
+  switchDot: { width: 8, height: 8, borderRadius: 4, marginHorizontal: 5 },
+  thumb: { width: 24, height: 24, borderRadius: 12, backgroundColor: theme.role.textSecondary },
   thumbOn: { backgroundColor: theme.role.ctaText },
 });

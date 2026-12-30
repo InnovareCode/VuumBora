@@ -4,21 +4,19 @@ import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  AppShell,
   ConsentCheckbox,
   DateInput,
-  FooterActions,
   InlineAlert,
   LinkButton,
   MockBadge,
   NetworkBanner,
+  PanelScreen,
   PrimaryButton,
-  ScreenHeader,
   SectionHeader,
   TextInput,
   brazilianDateToIso,
-  theme,
   textStyle,
+  theme,
 } from '@vuumbora/ui';
 import type { DriverOnboardingErrorCode } from '@vuumbora/api-client/driver';
 import { CadastroNotOpenScreen } from '../../../src/components/onboarding/CadastroNotOpenScreen';
@@ -206,12 +204,12 @@ export default function CadastroDadosScreen() {
   if (view.status === 'not_started') return <CadastroNotOpenScreen title="Seus dados" reason={view.reason} testID="cadastro-dados-screen" />;
 
   return (
-    <AppShell
-      scroll
-      glow
+    <PanelScreen
+      title="Seus dados"
+      onBack={() => goBackOr('/cadastro')}
       testID="cadastro-dados-screen"
       footer={
-        <FooterActions testID="cadastro-dados-footer">
+        <View style={styles.footer} testID="cadastro-dados-footer">
           {failure ? (
             <InlineAlert
               key={failure.attempt}
@@ -239,13 +237,12 @@ export default function CadastroDadosScreen() {
               testID="cadastro-dados-resumo"
             />
           ) : null}
-          <PrimaryButton label="Salvar e continuar" onPress={() => void submit()} loading={submitting} testID="cadastro-dados-salvar" />
-        </FooterActions>
+          <PrimaryButton flat label="Salvar e continuar" onPress={() => void submit()} loading={submitting} testID="cadastro-dados-salvar" />
+        </View>
       }
     >
       <View style={styles.content}>
         <NetworkBanner testID="cadastro-dados-network-banner" />
-        <ScreenHeader title="Seus dados" onBack={() => goBackOr('/cadastro')} testID="cadastro-dados-header" />
         <Text style={styles.intro}>Estes dados vão para a análise do seu cadastro de motorista. Confira com a sua CNH em mãos.</Text>
 
         {alreadySent ? (
@@ -519,12 +516,13 @@ export default function CadastroDadosScreen() {
 
         {sessionMode === 'mock' ? <MockBadge label="cadastro simulado, nada é enviado de verdade" testID="cadastro-dados-mock-badge" /> : null}
       </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
   content: { gap: theme.spacing['6'] },
+  footer: { gap: theme.spacing['3'] },
   intro: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   section: { gap: theme.spacing['4'] },
 });

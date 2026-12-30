@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { ApiError } from '@vuumbora/api-client';
-import { AppShell, ConfirmDialog, DangerButton, InlineAlert, PasswordInput, ScreenHeader, theme, textStyle, type TextInputHandle } from '@vuumbora/ui';
+import { ConfirmDialog, DangerButton, InlineAlert, PanelScreen, PasswordInput, theme, textStyle, type TextInputHandle } from '@vuumbora/ui';
 import { identity } from '../../src/identity/identityClient';
 import { safeCall } from '../../src/identity/safeCall';
 import { useFocusAfterRender } from '../../src/lib/focusAfterRender';
@@ -74,10 +74,21 @@ export default function DriverDeleteAccountScreen() {
   const canSubmit = password.length > 0 && !submitting;
 
   return (
-    <AppShell scroll glow testID="delete-account-screen">
-      <View style={styles.content}>
-        <ScreenHeader title="Excluir conta" onBack={() => router.back()} testID="delete-account-header" />
-
+    <>
+    <PanelScreen
+      title="Excluir conta"
+      onBack={() => router.back()}
+      footer={
+        <DangerButton
+          flat
+          label="Excluir conta"
+          onPress={() => setConfirmVisible(true)}
+          disabled={!canSubmit}
+          testID="delete-account-button"
+        />
+      }
+      testID="delete-account-screen"
+    >
         <Text style={styles.explanation}>
           Isso é definitivo. Ao confirmar, sua conta é anonimizada e todas as sessões em todos os aparelhos são encerradas
           imediatamente — inclusive esta. Você perde o acesso às suas corridas e aos dados salvos no app.
@@ -100,14 +111,7 @@ export default function DriverDeleteAccountScreen() {
           inputRef={passwordRef}
           testID="delete-account-password-input"
         />
-
-        <DangerButton
-          label="Excluir conta"
-          onPress={() => setConfirmVisible(true)}
-          disabled={!canSubmit}
-          testID="delete-account-button"
-        />
-      </View>
+    </PanelScreen>
 
       <ConfirmDialog
         visible={confirmVisible}
@@ -121,11 +125,10 @@ export default function DriverDeleteAccountScreen() {
         onCancel={() => setConfirmVisible(false)}
         testID="delete-account-dialog"
       />
-    </AppShell>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
-  explanation: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  explanation: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
 });

@@ -2,14 +2,13 @@ import { memo, useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import { theme, tokens } from '@vuumbora/ui';
+import { theme, tokens, clampFitPadding, VUUMBORA_MAP_STYLE } from '@vuumbora/ui';
 import type { RideRouteLinePoint, RideRouteMapProps } from './RideRouteMap';
-import { clampFitPadding } from './clampFitPadding';
-import { VUUMBORA_MAP_STYLE } from './mapStyle';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 const PADDING = 56;
 const SINGLE_POINT_ZOOM = 15;
+const EMPTY_CENTER_ZOOM = 12;
 const ROUTE_LINE_SOURCE_ID = 'ride-route-line';
 const POINTS_SOURCE_ID = 'ride-points';
 /** Mesmo diâmetro do ponto do mapa nativo (`DOT_SIZE`/2) e mesma borda da cor da tela. */
@@ -153,6 +152,7 @@ export const RideRouteMap = memo(function RideRouteMap({
   attributionOffsetBottom = 0,
   fitPadding,
   maxZoomLevel,
+  emptyCenter,
   testID,
 }: RideRouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -179,8 +179,8 @@ export const RideRouteMap = memo(function RideRouteMap({
       // Estilo próprio, na paleta da marca (`mapStyle.ts`) — rede de segurança abaixo
       // (`map.on('error', …)`) troca para o `dark-v11` de fábrica da Mapbox se ele falhar.
       style: VUUMBORA_MAP_STYLE as unknown as mapboxgl.Style,
-      center: first ? [first.coordinate.longitude, first.coordinate.latitude] : [0, 0],
-      zoom: SINGLE_POINT_ZOOM,
+      center: first ? [first.coordinate.longitude, first.coordinate.latitude] : emptyCenter ? [emptyCenter.longitude, emptyCenter.latitude] : [0, 0],
+      zoom: !first && emptyCenter ? EMPTY_CENTER_ZOOM : SINGLE_POINT_ZOOM,
       // Atribuição compacta no mesmo canto do logo (ver `attributionCorner`, mesma ideia do nativo
       // acima): canto padrão livre na maioria das telas; `'top-right'` quando o rodapé do mapa já
       // tem conteúdo de ponta a ponta (achado real medindo P03/P05, 03/12/2026 — o "i" nascia

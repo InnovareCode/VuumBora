@@ -3,14 +3,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Car } from 'lucide-react-native';
 import {
-  AppShell,
   BottomTabBar,
   EmptyState,
   ErrorState,
+  FadeIn,
   LoadingSkeleton,
   MockBadge,
   NetworkBanner,
-  ScreenHeader,
+  PanelGroup,
+  PanelScreen,
   SecondaryButton,
   SectionHeader,
   SegmentedControl,
@@ -88,19 +89,23 @@ export default function DriverTripHistoryScreen() {
   const tabs = buildDriverTabs('historico');
 
   return (
-    <AppShell scroll glow footer={<BottomTabBar items={tabs} activeKey="historico" testID="driver-tab-bar" />} testID="historico-screen">
-      <View style={styles.content}>
-        <NetworkBanner testID="historico-network-banner" />
-        <ScreenHeader title="Histórico de corridas" testID="historico-header" />
-
-        <SegmentedControl
-          options={PERIOD_OPTIONS.map((option) => ({ value: option.value, label: compact ? option.compactLabel : option.label }))}
-          value={period}
-          onChange={(value) => setPeriod(value as TripHistoryPeriod)}
-          accessibilityLabel="Filtrar histórico por período"
-          testID="historico-period-filter"
-        />
-
+    <PanelScreen
+      title="Histórico de corridas"
+      top={
+        <>
+          <NetworkBanner testID="historico-network-banner" />
+          <SegmentedControl
+            options={PERIOD_OPTIONS.map((option) => ({ value: option.value, label: compact ? option.compactLabel : option.label }))}
+            value={period}
+            onChange={(value) => setPeriod(value as TripHistoryPeriod)}
+            accessibilityLabel="Filtrar histórico por período"
+            testID="historico-period-filter"
+          />
+        </>
+      }
+      tabBar={<BottomTabBar flat items={tabs} activeKey="historico" testID="driver-tab-bar" />}
+      testID="historico-screen"
+    >
         {loading ? (
           <View style={styles.loading} testID="historico-loading">
             <LoadingSkeleton variant="line" width={120} />
@@ -128,16 +133,16 @@ export default function DriverTripHistoryScreen() {
             title={EMPTY_PERIOD_LABEL[period]}
             description={period === 'todos' ? 'Suas corridas aparecem aqui depois da primeira.' : 'Veja todas as suas corridas.'}
             {...(period !== 'todos'
-              ? { action: <SecondaryButton label="Ver todas" onPress={() => setPeriod('todos')} testID="historico-ver-todas" /> }
+              ? { action: <SecondaryButton flat label="Ver todas" onPress={() => setPeriod('todos')} testID="historico-ver-todas" /> }
               : {})}
             testID="historico-vazio"
           />
         ) : (
-          <View style={styles.groups}>
+          <FadeIn key={period} style={styles.groups}>
             {groups.map((group) => (
               <View key={group.key} style={styles.group}>
                 <SectionHeader title={`${group.label} · ${group.entries.length} corrida${group.entries.length > 1 ? 's' : ''}`} />
-                <View style={styles.rows}>
+                <PanelGroup>
                   {group.entries.map((entry) => (
                     <DriverTripRow
                       key={entry.tripId}
@@ -151,22 +156,19 @@ export default function DriverTripHistoryScreen() {
                       testID={`historico-row-${entry.tripId}`}
                     />
                   ))}
-                </View>
+                </PanelGroup>
               </View>
             ))}
-          </View>
+          </FadeIn>
         )}
 
         {approved && !loading && !erro ? <MockBadge label="corridas de exemplo" testID="historico-mock-badge" /> : null}
-      </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
   loading: { gap: theme.spacing['3'] },
   groups: { gap: theme.spacing['5'] },
   group: { gap: theme.spacing['2'] },
-  rows: { gap: theme.spacing['2'] },
 });

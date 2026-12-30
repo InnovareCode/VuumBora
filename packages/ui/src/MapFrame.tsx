@@ -1,6 +1,8 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
-import { FadeIn, theme, tokens, useReducedMotion } from '@vuumbora/ui';
+import { theme, tokens } from '@vuumbora/tokens';
+import { FadeIn } from './FadeIn';
+import { useReducedMotion } from './useReducedMotion';
 
 /** Margem do painel até as bordas (já seguras, `AppShell padded={false}` dentro da `SafeAreaView`) — ficha §1. */
 const PANEL_EDGE = theme.spacing['2'];
@@ -57,11 +59,11 @@ export interface MapFrameProps {
 }
 
 /**
- * Moldura única do passageiro para telas com mapa (`docs/layout-mapa-painel.md`, aprovado pelo
+ * Moldura única dos apps para telas com mapa (`docs/layout-mapa-painel.md`, aprovado pelo
  * dono em 30/12/2026): mapa em tela cheia atrás de tudo, controles flutuantes no topo, painel único
  * flutuante embaixo (8 das bordas, raio 36, alça 36×4). Substitui `RideMapLayout` (corrida),
- * `RouteMapBanner` (categoria/confirmação) e `HomeMapPreview` (início) — uma moldura só para as 4
- * telas de corrida do passageiro, cada uma decidindo o PRÓPRIO conteúdo do topo/painel.
+ * `RouteMapBanner` (categoria/confirmação) e `HomeMapPreview` (início) — uma moldura só para as
+ * telas de corrida dos dois apps, cada uma decidindo o PRÓPRIO conteúdo do topo/painel.
  *
  * Não decide hierarquia de conteúdo (título/subtítulo/botão amarelo, ficha §2): isso é de quem
  * monta `children`/`footer`. Só resolve a CHAPA: tamanho, vidro, raio, rolagem.

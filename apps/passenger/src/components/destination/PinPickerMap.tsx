@@ -1,8 +1,7 @@
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, MapView } from '@rnmapbox/maps';
-import { theme } from '@vuumbora/ui';
-import { VUUMBORA_MAP_STYLE_LABELED_JSON } from '../ride/mapStyle';
+import { theme, VUUMBORA_MAP_STYLE_LABELED_JSON } from '@vuumbora/ui';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);

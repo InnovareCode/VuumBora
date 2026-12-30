@@ -1,19 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { BackHandler, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Car, MapPin } from 'lucide-react-native';
+import { MapPin } from 'lucide-react-native';
 import {
-  AppShell,
-  FooterActions,
+  FadeIn,
   InlineAlert,
   LoadingSkeleton,
   MockBadge,
-  MoneyText,
   NetworkBanner,
+  PanelScreen,
   PrimaryButton,
-  ScreenHeader,
   SecondaryButton,
-  SurfaceRaised,
+  formatBRL,
   tabularNums,
   textStyle,
   theme,
@@ -145,15 +143,6 @@ export default function RideOfferScreen() {
     forcedState === 'cancelada' ? 'cancelled' : undefined,
   );
 
-  // Achado da Íris (2º ciclo, mesma M06): o aperto do `compactHeight` sozinho resolvia o bairro
-  // longo, mas não o RODAPÉ ficando mais alto — `acceptNetworkError` insere o `InlineAlert` DENTRO
-  // do `FooterActions` (não é um atalho só de dev: é o caminho real de "aceitar falhou por rede
-  // instável", o momento em que o motorista MAIS precisa ver o ganho antes de decidir de novo).
-  // `tallFooter` reage à CAUSA (a presença do alerta no rodapé), não a uma altura medida — hoje é a
-  // única coisa que engorda o rodapé nesta tela; se isso mudar no futuro, a sonda nova
-  // (`probes/ofertaValorAcimaDoRodape.mjs`) pega antes de virar reprovação de novo.
-  const tallFooter = compactHeight && acceptNetworkError;
-
   // Corrige `expiresAt` pelo desvio medido do relógio do servidor — o MESMO instante que o mock (ou,
   // em http, a conexão de tempo real de verdade) usa para decidir expiração por baixo
   // (`getServerClockOffsetMs`, `driverRideClient.ts`), nunca o `Date.now()` puro do aparelho.
@@ -258,34 +247,34 @@ export default function RideOfferScreen() {
   // verdadeiro (a oferta já existe desde o 1º render).
   if (!offer) {
     return (
-      <AppShell scroll testID="oferta-screen">
-        <View style={styles.content}>
-          <NetworkBanner testID="oferta-network-banner" />
-          <ScreenHeader title="Nova corrida" testID="oferta-header" />
-          <View style={styles.cardsBlock} testID="oferta-carregando">
-            <LoadingSkeleton variant="block" height={88} />
-            <LoadingSkeleton variant="block" height={88} />
-            <LoadingSkeleton variant="block" height={56} />
-          </View>
+      <PanelScreen compact title="Nova corrida" testID="oferta-screen">
+        <NetworkBanner testID="oferta-network-banner" />
+        <View style={styles.body} testID="oferta-carregando">
+          <LoadingSkeleton variant="block" height={88} />
+          <LoadingSkeleton variant="block" height={88} />
+          <LoadingSkeleton variant="block" height={56} />
         </View>
-      </AppShell>
+      </PanelScreen>
     );
   }
 
   return (
-    <AppShell
-      scroll
+    <PanelScreen
+      compact
+      title="Nova corrida"
+      rightSlot={<OfferCountdown expiresAt={adjustedExpiresAt} totalSeconds={OFFER_TTL_S} testID="oferta-countdown" />}
       footer={
         revokedReason ? (
           // Saída visível nos 2 s antes do fechamento automático (ver efeito acima) — sem isto, a
           // única forma de sair era esperar o `setTimeout`, sem nenhum controle na tela.
-          <FooterActions elevated={false} testID="oferta-revogada-footer">
-            <PrimaryButton label="Voltar ao painel" onPress={goBackToPanel} testID="back-to-panel-button" />
-          </FooterActions>
+          <View testID="oferta-revogada-footer">
+            <PrimaryButton flat label="Voltar ao painel" onPress={goBackToPanel} testID="back-to-panel-button" />
+          </View>
         ) : (
-          <FooterActions elevated={false} testID="oferta-footer">
+          <View style={styles.actions} testID="oferta-footer">
             {acceptNetworkError ? <InlineAlert tone="warning" message="Sem conexão. Toque em aceitar de novo." testID="oferta-erro-rede" /> : null}
             <PrimaryButton
+              flat
               label="Aceitar corrida"
               onPress={handleAccept}
               loading={accepting}
@@ -294,6 +283,7 @@ export default function RideOfferScreen() {
               testID="accept-ride-button"
             />
             <SecondaryButton
+              flat
               label="Recusar"
               onPress={handleDecline}
               loading={declining}
@@ -301,134 +291,73 @@ export default function RideOfferScreen() {
               size="prominent"
               testID="decline-ride-button"
             />
-          </FooterActions>
+          </View>
         )
       }
       testID="oferta-screen"
     >
-      <View style={styles.content}>
-        <NetworkBanner testID="oferta-network-banner" />
-        <ScreenHeader
-          title="Nova corrida"
-          rightSlot={<OfferCountdown expiresAt={adjustedExpiresAt} totalSeconds={OFFER_TTL_S} testID="oferta-countdown" />}
-          testID="oferta-header"
-        />
+      <NetworkBanner testID="oferta-network-banner" />
+      {revokedReason ? <InlineAlert tone="info" message={REVOKED_MESSAGE[revokedReason]} testID="oferta-revogada" /> : null}
 
-        <View
-          style={[
-            styles.cardsBlock,
-            compactHeight && styles.cardsBlockCompact,
-            tallFooter && styles.cardsBlockTallFooter,
-            revokedReason && styles.cardsFaded,
-          ]}
-        >
-          <SurfaceRaised style={[styles.card, tallFooter && styles.cardTallFooter]} testID="oferta-card-eta">
-            <View style={styles.etaRow}>
-              <View style={styles.vehicleIcon}>
-                <Car size={24} color={theme.role.textSecondary} strokeWidth={1.75} />
-              </View>
-              <View style={styles.etaTextBlock}>
-                <Text style={styles.etaTitle} numberOfLines={2}>
-                  {formatPickupEta(offer.pickupEtaS)} · {formatPickupDistance(offer.pickupDistanceM)} até o embarque
-                </Text>
-                <Text style={styles.etaSubtitle}>VuumBora</Text>
-              </View>
-            </View>
-          </SurfaceRaised>
-
-          <SurfaceRaised style={[styles.card, tallFooter && styles.cardTallFooter]} testID="oferta-card-rota">
-            <View style={styles.routeRow}>
-              <View style={[styles.dot, { backgroundColor: tokens.color.map.pickup }]} />
-              <View style={styles.routeTextBlock}>
-                <Text style={styles.routeLabel}>Embarque</Text>
-                <Text style={styles.routeValue} numberOfLines={2}>
-                  {offer.pickup.neighborhood}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.routeRow}>
-              <MapPin size={16} color={tokens.color.map.destination} strokeWidth={2} />
-              <View style={styles.routeTextBlock}>
-                <Text style={styles.routeLabel}>Destino</Text>
-                <Text style={styles.routeValue} numberOfLines={2}>
-                  {offer.destination.neighborhood}
-                </Text>
-              </View>
-            </View>
-            <Text style={styles.tripRange} numberOfLines={1}>
-              Viagem de {formatTripDistanceRange(offer.tripDistanceM)} · {formatTripDurationRange(offer.tripDurationS)}
-            </Text>
-          </SurfaceRaised>
-
-          <SurfaceRaised
-            style={[styles.card, styles.valueCard, compactHeight && styles.valueCardCompact, tallFooter && styles.valueCardTallFooter]}
-            testID="oferta-card-valor"
-          >
-            <MoneyText
-              value={offer.estimatedPayout.amountCents / 100}
-              label="Ganho estimado"
-              size={tallFooter ? 'subtitle' : compactHeight ? 'title' : 'display'}
-              testID="oferta-valor"
-            />
-          </SurfaceRaised>
+      <FadeIn style={[styles.body, compactHeight && styles.bodyCompact, revokedReason && styles.faded]}>
+        {/* O ganho vem primeiro: é o que decide o aceite, e em tela baixa nunca pode cair atrás do pé. */}
+        <View testID="oferta-card-valor">
+          <Text style={styles.support}>Ganho estimado</Text>
+          <Text style={[styles.amount, compactHeight && styles.amountCompact]} testID="oferta-valor">
+            {formatBRL(offer.estimatedPayout.amountCents / 100)}
+          </Text>
         </View>
 
-        {revokedReason ? <InlineAlert tone="info" message={REVOKED_MESSAGE[revokedReason]} testID="oferta-revogada" /> : null}
+        <View style={styles.divider} />
 
-        {rideMode === 'mock' ? <MockBadge label="oferta de demonstração" testID="oferta-mock-badge" /> : null}
-      </View>
-    </AppShell>
+        <View style={styles.point} testID="oferta-card-eta">
+          <View style={styles.marker}>
+            <View style={[styles.dot, { backgroundColor: tokens.color.map.pickup }]} />
+          </View>
+          <View style={styles.pointText}>
+            <Text style={styles.support}>Embarque</Text>
+            <Text style={styles.place} numberOfLines={2}>
+              {offer.pickup.neighborhood}
+            </Text>
+            <Text style={styles.support}>
+              {formatPickupEta(offer.pickupEtaS)} · {formatPickupDistance(offer.pickupDistanceM)} até o embarque
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.point} testID="oferta-card-rota">
+          <View style={styles.marker}>
+            <MapPin size={18} color={tokens.color.map.destination} strokeWidth={1.75} />
+          </View>
+          <View style={styles.pointText}>
+            <Text style={styles.support}>Destino</Text>
+            <Text style={styles.place} numberOfLines={2}>
+              {offer.destination.neighborhood}
+            </Text>
+            <Text style={styles.support}>
+              Viagem de {formatTripDistanceRange(offer.tripDistanceM)} · {formatTripDurationRange(offer.tripDurationS)}
+            </Text>
+          </View>
+        </View>
+      </FadeIn>
+
+      {rideMode === 'mock' ? <MockBadge label="oferta de demonstração" testID="oferta-mock-badge" /> : null}
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
-  cardsBlock: { gap: theme.spacing['2'] },
-  // Achado da Íris (M06, 320×568 com bairro longo): o cartão "Ganho estimado" ficava
-  // atrás do rodapé fixo em repouso — 37px de sobreposição, medidos. `compactHeight`
-  // (altura < 640, só bate em 320×568 na matriz de dispositivos) aperta o vão entre os
-  // 3 cartões para sobrar altura antes do rodapé; o padding/tamanho do PRÓPRIO cartão
-  // de valor aperta ainda mais (ver `valueCardCompact`), sem tocar nos cartões de
-  // ETA/rota (não fazem parte do defeito, e têm o próprio texto a 2 linhas para caber).
-  cardsBlockCompact: { gap: theme.spacing['1'] },
-  // 2º achado da Íris: o `compactHeight` sozinho não bastava quando o RODAPÉ também cresce
-  // (`InlineAlert` de erro de rede dentro do `FooterActions`, ver `tallFooter`) — aperta mais um
-  // degrau: zero vão entre os 3 cartões, e o padding vertical dos 3 (não só o de valor) também cede,
-  // já que o vão do `cardsBlockCompact` sozinho não sobra o bastante pra compensar o rodapé maior.
-  cardsBlockTallFooter: { gap: 0 },
-  cardsFaded: { opacity: 0.4 },
-  card: {
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['4'],
-    gap: theme.spacing['2'],
-  },
-  cardTallFooter: { paddingTop: theme.spacing['2'], paddingBottom: theme.spacing['2'] },
-  etaRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
-  vehicleIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.role.surfaceElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  etaTextBlock: { flex: 1, gap: 2 },
-  etaTitle: { color: theme.role.textPrimary, ...textStyle('bold', 'subtitle'), ...tabularNums },
-  etaSubtitle: { color: theme.role.textSecondary, ...textStyle('regular', 'caption') },
-  routeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing['2'] },
-  dot: { width: 10, height: 10, borderRadius: 5, marginTop: 5 },
-  routeTextBlock: { flex: 1, gap: 2 },
-  routeLabel: { color: theme.role.textMuted, ...textStyle('medium', 'caption') },
-  routeValue: { color: theme.role.textPrimary, ...textStyle('semibold', 'subtitle') },
-  tripRange: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), marginTop: theme.spacing['1'] },
-  valueCard: { alignItems: 'center' },
-  // Padding vertical menor (só neste cartão — `card` continua igual para ETA/rota) +
-  // `MoneyText size="title"` (ver JSX) é o que fecha a conta de altura em 320×568.
-  valueCardCompact: { paddingTop: theme.spacing['1'], paddingBottom: theme.spacing['1'], marginTop: -theme.spacing['1'] },
-  // `tallFooter`: zero padding vertical (o `cardTallFooter` acima já reduziu, este some de vez só
-  // no cartão de valor) + sem o `marginTop` da compacta normal (o vão já é 0 por `cardsBlockTallFooter`).
-  valueCardTallFooter: { paddingTop: 0, paddingBottom: 0, marginTop: 0 },
+  body: { gap: theme.spacing['4'] },
+  bodyCompact: { gap: theme.spacing['3'] },
+  faded: { opacity: 0.4 },
+  actions: { gap: theme.spacing['3'] },
+  support: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), ...tabularNums },
+  amount: { color: theme.role.textPrimary, ...textStyle('bold', 'display'), ...tabularNums },
+  amountCompact: { ...textStyle('bold', 'heading') },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: theme.role.border },
+  point: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing['3'] },
+  marker: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 12, height: 12, borderRadius: 6 },
+  pointText: { flex: 1, gap: 2 },
+  place: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
 });

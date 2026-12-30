@@ -4,17 +4,15 @@ import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  AppShell,
-  FooterActions,
   InlineAlert,
   LinkButton,
   MockBadge,
   NetworkBanner,
+  PanelScreen,
   PrimaryButton,
-  ScreenHeader,
   TextInput,
-  theme,
   textStyle,
+  theme,
 } from '@vuumbora/ui';
 import type { DriverOnboardingErrorCode } from '@vuumbora/api-client/driver';
 import { CadastroNotOpenScreen } from '../../../src/components/onboarding/CadastroNotOpenScreen';
@@ -137,12 +135,12 @@ export default function CadastroVeiculoScreen() {
   if (view.status === 'not_started') return <CadastroNotOpenScreen title="Seu veículo" reason={view.reason} testID="cadastro-veiculo-screen" />;
 
   return (
-    <AppShell
-      scroll
-      glow
+    <PanelScreen
+      title="Seu veículo"
+      onBack={() => goBackOr('/cadastro')}
       testID="cadastro-veiculo-screen"
       footer={
-        <FooterActions testID="cadastro-veiculo-footer">
+        <View style={styles.footer} testID="cadastro-veiculo-footer">
           {failure ? (
             <InlineAlert
               key={failure.attempt}
@@ -170,13 +168,12 @@ export default function CadastroVeiculoScreen() {
               testID="cadastro-veiculo-resumo"
             />
           ) : null}
-          <PrimaryButton label="Salvar veículo" onPress={() => void submit()} loading={submitting} testID="cadastro-veiculo-salvar" />
-        </FooterActions>
+          <PrimaryButton flat label="Salvar veículo" onPress={() => void submit()} loading={submitting} testID="cadastro-veiculo-salvar" />
+        </View>
       }
     >
       <View style={styles.content}>
         <NetworkBanner testID="cadastro-veiculo-network-banner" />
-        <ScreenHeader title="Seu veículo" onBack={() => goBackOr('/cadastro')} testID="cadastro-veiculo-header" />
         <Text style={styles.intro}>O carro que você vai usar nas corridas. Os dados precisam bater com o documento do veículo.</Text>
 
         {alreadySent ? (
@@ -294,12 +291,13 @@ export default function CadastroVeiculoScreen() {
 
         {sessionMode === 'mock' ? <MockBadge label="cadastro simulado, nada é enviado de verdade" testID="cadastro-veiculo-mock-badge" /> : null}
       </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
   content: { gap: theme.spacing['6'] },
+  footer: { gap: theme.spacing['3'] },
   intro: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   form: { gap: theme.spacing['4'] },
 });

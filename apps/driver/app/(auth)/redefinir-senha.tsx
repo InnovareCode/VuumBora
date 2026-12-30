@@ -2,23 +2,23 @@ import { useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { Lock, Mail } from 'lucide-react-native';
 import {
-  AppShell,
   CodeInput,
   InlineAlert,
   LinkButton,
   MockBadge,
+  PanelScreen,
   PasswordInput,
   PrimaryButton,
   SecondaryButton,
   formatWait,
+  textStyle,
   theme,
   useSecondsUntil,
 } from '@vuumbora/ui';
 import { AuthErrorAlert } from '../../src/components/auth/AuthErrorAlert';
-import { AuthHeader } from '../../src/components/auth/AuthHeader';
 import { describeAuthError, type AuthErrorAction, type AuthErrorView } from '../../src/identity/authErrors';
 import { useAuthFlowStore, type PendingReset } from '../../src/identity/authFlowStore';
 import { identity } from '../../src/identity/identityClient';
@@ -142,13 +142,9 @@ function ResetForm({ pending }: { readonly pending: PendingReset }) {
   const requestLabel = `Pedir novo código${waitSuffix}`;
 
   return (
-    <AppShell scroll testID="redefinir-senha-screen">
+    <PanelScreen title="Nova senha" onBack={() => goBackOr('/esqueci-senha')} testID="redefinir-senha-screen">
       <View style={styles.content}>
-        <AuthHeader
-          title="Nova senha"
-          subtitle={`Se ${email} tiver conta confirmada, enviamos um código de 6 dígitos para esse e-mail. Digite o código e escolha a nova senha.`}
-          onBack={() => goBackOr('/esqueci-senha')}
-        />
+        <Text style={styles.intro}>{`Se ${email} tiver conta confirmada, enviamos um código de 6 dígitos para esse e-mail. Digite o código e escolha a nova senha.`}</Text>
 
         {identity.mode === 'mock' ? <MockBadge label={MOCK_CODE_HINT} testID="redefinir-mock-hint" /> : null}
 
@@ -216,6 +212,7 @@ function ResetForm({ pending }: { readonly pending: PendingReset }) {
             />
           ) : null}
           <PrimaryButton
+            flat
             label={resetWait > 0 ? `Aguarde ${formatWait(resetWait)}` : 'Salvar nova senha'}
             onPress={() => void submit()}
             loading={submitting}
@@ -224,6 +221,7 @@ function ResetForm({ pending }: { readonly pending: PendingReset }) {
             testID="redefinir-submit-button"
           />
           <SecondaryButton
+            flat
             label={resendLabel}
             onPress={() => void onResend()}
             disabled={resendBlocked && !resending}
@@ -233,11 +231,12 @@ function ResetForm({ pending }: { readonly pending: PendingReset }) {
           <LinkButton label="Usar outro e-mail" onPress={() => router.dismissTo('/esqueci-senha')} testID="redefinir-restart-link" />
         </View>
       </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  intro: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   content: { gap: theme.spacing['6'] },
   form: { gap: theme.spacing['4'] },
   actions: { gap: theme.spacing['3'] },

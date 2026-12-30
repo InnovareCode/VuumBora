@@ -2,23 +2,23 @@ import { useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { Lock, Mail } from 'lucide-react-native';
 import {
-  AppShell,
   CodeInput,
   InlineAlert,
   LinkButton,
   MockBadge,
+  PanelScreen,
   PasswordInput,
   PrimaryButton,
   SecondaryButton,
   formatWait,
+  textStyle,
   theme,
   useSecondsUntil,
 } from '@vuumbora/ui';
 import { AuthErrorAlert } from '../../src/components/auth/AuthErrorAlert';
-import { AuthHeader } from '../../src/components/auth/AuthHeader';
 import { describeAuthError, type AuthErrorAction, type AuthErrorView } from '../../src/identity/authErrors';
 import { useAuthFlowStore, type PendingVerification } from '../../src/identity/authFlowStore';
 import { identity } from '../../src/identity/identityClient';
@@ -141,13 +141,9 @@ function VerifyForm({ verification }: { readonly verification: PendingVerificati
   const requestLabel = `Pedir novo código${waitSuffix}`;
 
   return (
-    <AppShell scroll testID="codigo-screen">
+    <PanelScreen title="Confirme seu e-mail" onBack={() => goBackOr('/entrar')} testID="codigo-screen">
       <View style={styles.content}>
-        <AuthHeader
-          title="Confirme seu e-mail"
-          subtitle={`Enviamos um código de 6 dígitos para ${target}. Digite o código e a senha que você escolheu ao criar a conta.`}
-          onBack={() => goBackOr('/entrar')}
-        />
+        <Text style={styles.intro}>{`Enviamos um código de 6 dígitos para ${target}. Digite o código e a senha que você escolheu ao criar a conta.`}</Text>
 
         {verification.origin === 'login' ? (
           <InlineAlert
@@ -232,6 +228,7 @@ function VerifyForm({ verification }: { readonly verification: PendingVerificati
             />
           ) : null}
           <PrimaryButton
+            flat
             label={verifyLocked ? `Aguarde ${formatWait(verifyWait)}` : 'Confirmar e entrar'}
             onPress={() => void submit()}
             loading={submitting}
@@ -240,6 +237,7 @@ function VerifyForm({ verification }: { readonly verification: PendingVerificati
             testID="codigo-submit-button"
           />
           <SecondaryButton
+            flat
             label={resendLabel}
             onPress={() => void onResend()}
             disabled={resendBlocked && !resending}
@@ -249,11 +247,12 @@ function VerifyForm({ verification }: { readonly verification: PendingVerificati
           <LinkButton label="Usar outro e-mail" onPress={() => router.dismissTo('/criar-conta')} testID="codigo-restart-link" />
         </View>
       </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  intro: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   content: { gap: theme.spacing['6'] },
   form: { gap: theme.spacing['4'] },
   actions: { gap: theme.spacing['3'] },

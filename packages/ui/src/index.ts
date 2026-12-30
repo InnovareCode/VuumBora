@@ -188,3 +188,6 @@ export { PanelGroup } from './PanelGroup';
 export type { PanelGroupProps } from './PanelGroup';
 export { PanelScreen } from './PanelScreen';
 export type { PanelScreenProps } from './PanelScreen';
+export { MapFrame, CRAMPED_WINDOW_HEIGHT, type MapFrameProps } from './MapFrame';
+export { clampFitPadding, type FitPadding } from './clampFitPadding';
+export { VUUMBORA_MAP_STYLE, VUUMBORA_MAP_STYLE_JSON, VUUMBORA_MAP_STYLE_LABELED, VUUMBORA_MAP_STYLE_LABELED_JSON } from './mapStyle';

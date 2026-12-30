@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { CalendarDays, Hash, Mail, User } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
-import { AppShell, InlineAlert, ListRow, LoadingSkeleton, NetworkBanner, ScreenHeader, SecondaryButton, theme } from '@vuumbora/ui';
+import { InlineAlert, ListRow, LoadingSkeleton, NetworkBanner, PanelGroup, PanelScreen, SecondaryButton, theme } from '@vuumbora/ui';
 import { formatCalendarDate } from '../../../src/onboarding/verificationModel';
 import { useAccountSummary } from '../../../src/identity/useAccountSummary';
 
@@ -18,45 +18,42 @@ export default function DriverPersonalDataScreen() {
   const { state, retry } = useAccountSummary();
 
   return (
-    <AppShell scroll testID="perfil-dados-screen">
-      <View style={styles.content}>
+    <PanelScreen title="Dados pessoais" onBack={() => router.back()} testID="perfil-dados-screen">
         {/* O dado vem do servidor: sem rede, o aviso diz por que pode estar velho. */}
         <NetworkBanner testID="perfil-dados-network-banner" />
-        <ScreenHeader title="Dados pessoais" onBack={() => router.back()} testID="perfil-dados-header" />
 
         {state.status === 'loading' ? (
           <LoadingSkeleton variant="block" height={56} lines={4} testID="perfil-dados-loading" />
         ) : state.status === 'error' ? (
           <View style={styles.errorBlock} testID="perfil-dados-error">
             <InlineAlert tone="danger" message="Não foi possível carregar seus dados." />
-            <SecondaryButton label="Tentar de novo" onPress={retry} testID="perfil-dados-retry" />
+            <SecondaryButton flat label="Tentar de novo" onPress={retry} testID="perfil-dados-retry" />
           </View>
         ) : (
-          <View style={styles.rows} testID="perfil-dados-rows">
-            <ListRow icon={<User size={20} color={theme.role.textSecondary} strokeWidth={1.75} />} label="Nome" value={state.account.fullName} valueLines={2} testID="perfil-dados-nome" />
+          <PanelGroup testID="perfil-dados-rows">
+            <ListRow bare icon={<User size={20} color={theme.role.textSecondary} strokeWidth={1.75} />} label="Nome" value={state.account.fullName} valueLines={2} testID="perfil-dados-nome" />
             <ListRow
+              bare
               icon={<Mail size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
               label="E-mail"
               value={state.account.emailVerified ? `${state.account.email} • Verificado` : state.account.email}
               valueLines={2}
               testID="perfil-dados-email"
             />
-            <ListRow icon={<Hash size={20} color={theme.role.textSecondary} strokeWidth={1.75} />} label="ID público" value={state.account.publicId} testID="perfil-dados-id" />
+            <ListRow bare icon={<Hash size={20} color={theme.role.textSecondary} strokeWidth={1.75} />} label="ID público" value={state.account.publicId} testID="perfil-dados-id" />
             <ListRow
+              bare
               icon={<CalendarDays size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
               label="Data de nascimento"
               value={state.account.birthDate ? formatCalendarDate(state.account.birthDate) : 'Não informado'}
               testID="perfil-dados-nascimento"
             />
-          </View>
+          </PanelGroup>
         )}
-      </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
-  rows: { gap: theme.spacing['2'] },
   errorBlock: { gap: theme.spacing['3'] },
 });

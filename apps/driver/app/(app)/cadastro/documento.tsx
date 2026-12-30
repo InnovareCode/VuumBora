@@ -3,21 +3,18 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Image, StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { FileText, ImageIcon } from 'lucide-react-native';
 import {
-  AppShell,
   ErrorState,
-  FooterActions,
   InlineAlert,
   LinkButton,
   LoadingSkeleton,
   MockBadge,
   NetworkBanner,
+  PanelScreen,
   PrimaryButton,
-  ScreenHeader,
   SecondaryButton,
-  SurfaceRaised,
-  theme,
-  textStyle,
   tabularNums,
+  textStyle,
+  theme,
   useNetworkStatus,
 } from '@vuumbora/ui';
 import type { ApiError } from '@vuumbora/api-client';
@@ -244,34 +241,36 @@ function DocumentUploadView({ typeCode }: { readonly typeCode: string }) {
   if (view.status === 'ready' && item) {
     if (phase.kind === 'done') {
       footer = (
-        <FooterActions testID="documento-footer">
+        <View style={styles.footer} testID="documento-footer">
           {nextAfterDone && nextAfterDone.kind === 'document' ? (
             <PrimaryButton
+              flat
               label="Enviar próximo documento"
               onPress={() => router.replace({ pathname: '/cadastro/documento', params: { tipo: nextAfterDone.typeCode } })}
               testID="documento-proximo"
             />
           ) : nextAfterDone ? null : (
-            <PrimaryButton label="Acompanhar a análise" onPress={() => router.replace('/cadastro/analise')} testID="documento-ver-analise" />
+            <PrimaryButton flat label="Acompanhar a análise" onPress={() => router.replace('/cadastro/analise')} testID="documento-ver-analise" />
           )}
           <LinkButton label="Ver meus documentos" role="button" onPress={() => goBackOr('/cadastro')} testID="documento-voltar-lista" />
-        </FooterActions>
+        </View>
       );
     } else if (!canSend) {
       footer = (
-        <FooterActions testID="documento-footer">
-          <SecondaryButton label="Voltar aos documentos" onPress={() => goBackOr('/cadastro')} testID="documento-voltar-lista" />
-        </FooterActions>
+        <View style={styles.footer} testID="documento-footer">
+          <SecondaryButton flat label="Voltar aos documentos" onPress={() => goBackOr('/cadastro')} testID="documento-voltar-lista" />
+        </View>
       );
     } else if (file) {
       footer = (
-        <FooterActions testID="documento-footer">
+        <View style={styles.footer} testID="documento-footer">
           {!online ? (
             <Text style={styles.offlineHint} testID="documento-sem-rede">
               Sem conexão: o envio fica disponível quando a internet voltar.
             </Text>
           ) : null}
           <PrimaryButton
+            flat
             label="Enviar documento"
             onPress={() => void send(file)}
             loading={sending}
@@ -289,12 +288,13 @@ function DocumentUploadView({ typeCode }: { readonly typeCode: string }) {
             }}
             testID="documento-trocar"
           />
-        </FooterActions>
+        </View>
       );
     } else {
       footer = (
-        <FooterActions testID="documento-footer">
+        <View style={styles.footer} testID="documento-footer">
           <PrimaryButton
+            flat
             label="Tirar foto"
             onPress={() => void choose('camera')}
             disabled={!documentPickerSupport.camera || phase.kind === 'reading'}
@@ -302,12 +302,13 @@ function DocumentUploadView({ typeCode }: { readonly typeCode: string }) {
             testID="documento-tirar-foto"
           />
           <SecondaryButton
+            flat
             label="Escolher arquivo"
             onPress={() => void choose('file')}
             disabled={!documentPickerSupport.file || phase.kind === 'reading'}
             testID="documento-escolher-arquivo"
           />
-        </FooterActions>
+        </View>
       );
     }
   }
@@ -315,10 +316,14 @@ function DocumentUploadView({ typeCode }: { readonly typeCode: string }) {
   if (view.status === 'not_started') return <CadastroNotOpenScreen title="Documento" reason={view.reason} testID="cadastro-documento-screen" />;
 
   return (
-    <AppShell scroll glow footer={footer} testID="cadastro-documento-screen">
-      <View style={styles.content}>
+    <PanelScreen
+      title={item?.label ?? 'Documento'}
+      {...(item ? { support: item.required ? 'Obrigatório' : 'Opcional' } : {})}
+      onBack={() => goBackOr('/cadastro')}
+      footer={footer}
+      testID="cadastro-documento-screen"
+    >
         <NetworkBanner testID="documento-network-banner" />
-        <ScreenHeader title="Documento" onBack={() => goBackOr('/cadastro')} testID="documento-header" />
 
         {view.status === 'idle' || view.status === 'loading' ? (
           <View style={styles.block} testID="documento-carregando">
@@ -344,13 +349,6 @@ function DocumentUploadView({ typeCode }: { readonly typeCode: string }) {
           />
         ) : (
           <>
-            <View style={styles.block}>
-              <Text style={styles.title} accessibilityRole="header" testID="documento-titulo">
-                {item.label}
-              </Text>
-              <Text style={styles.caption}>{item.required ? 'Obrigatório' : 'Opcional'}</Text>
-            </View>
-
             {phase.kind === 'done' ? (
               <InlineAlert
                 tone="success"
@@ -407,7 +405,7 @@ function DocumentUploadView({ typeCode }: { readonly typeCode: string }) {
                   <InlineAlert tone="info" message={PICK_FAILURE_MESSAGE.unavailable} announce={false} testID="documento-sem-seletor" />
                 ) : null}
 
-                <SurfaceRaised style={styles.frame} testID="documento-arquivo">
+                <View style={styles.frame} testID="documento-arquivo">
                   {file ? (
                     <View style={styles.fileBlock}>
                       {file.contentType !== 'application/pdf' ? (
@@ -436,11 +434,11 @@ function DocumentUploadView({ typeCode }: { readonly typeCode: string }) {
                     </View>
                   ) : (
                     <View style={styles.empty}>
-                      <FileText size={28} color={theme.role.textMuted} strokeWidth={1.5} />
+                      <FileText size={28} color={theme.role.textMuted} strokeWidth={1.75} />
                       <Text style={styles.emptyText}>Nenhum arquivo escolhido</Text>
                     </View>
                   )}
-                </SurfaceRaised>
+                </View>
 
                 {pickMessage ? <InlineAlert tone="danger" message={pickMessage} testID="documento-erro-arquivo" /> : null}
 
@@ -483,16 +481,13 @@ function DocumentUploadView({ typeCode }: { readonly typeCode: string }) {
         )}
 
         {sessionMode === 'mock' ? <MockBadge label="cadastro simulado, nada é enviado de verdade" testID="documento-mock-badge" /> : null}
-      </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['5'] },
+  footer: { gap: theme.spacing['3'] },
   block: { gap: theme.spacing['2'] },
-  title: { color: theme.role.textPrimary, ...textStyle('bold', 'title') },
-  caption: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
   instructions: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   frame: {
     borderRadius: theme.radius.lg,

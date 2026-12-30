@@ -20,8 +20,8 @@ import {
   textStyle,
   tokens,
   useNetworkStatus,
+  MapFrame,
 } from '@vuumbora/ui';
-import { MapFrame } from '../../src/components/ride/MapFrame';
 import { RideRouteMap, type RideRouteLinePoint, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { RideCategoryCard } from '../../src/components/categoria/RideCategoryCard';
 import { categoryVisual } from '../../src/components/categoria/categoryVisuals';

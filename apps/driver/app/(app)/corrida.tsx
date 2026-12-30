@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Check, MapPin, MoreHorizontal, Navigation } from 'lucide-react-native';
+import { BackHandler, Linking, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Check, Circle, MapPin, Navigation } from 'lucide-react-native';
 import { DESTINATION_PROXIMITY_METERS, PASSENGER_NO_SHOW_WAIT_SECONDS, PICKUP_PROXIMITY_METERS } from '@vuumbora/domain';
 import {
   AppShell,
@@ -10,25 +10,25 @@ import {
   ConfirmDialog,
   EmptyState,
   ErrorState,
-  FooterActions,
   InlineAlert,
   LoadingSkeleton,
+  MapFrame,
   MockBadge,
   NetworkBanner,
+  PanelGroup,
+  PanelScreen,
   PrimaryButton,
-  ScreenHeader,
   SecondaryButton,
-  SurfaceRaised,
-  focusRingStyle,
   tabularNums,
   textStyle,
   theme,
   tokens,
-  useKeyboardFocusRing,
   type TextInputHandle,
   useNetworkStatus,
 } from '@vuumbora/ui';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
+import { TripPointRow } from '../../src/components/history/TripPointRow';
+import { MoreOptionsButton, RideAddress, RideTopBar } from '../../src/components/ride/RideTopBar';
 import { MoreOptionsSheet } from '../../src/components/ride/MoreOptionsSheet';
 import { useElapsedSeconds } from '../../src/components/ride/useElapsedSeconds';
 import { openEmergencyCall } from '../../src/support/openSupportChannel';
@@ -39,7 +39,6 @@ import { straightLineMeters, type RidePhase } from '../../src/ride/rideTripModel
 import { useActiveTrip } from '../../src/ride/useActiveTrip';
 import { formatDistanceKm, formatElapsedClock, formatPickupDistance, formatPickupEta } from '../../src/utils/offerFormat';
 
-const COMPACT_WIDTH_BREAKPOINT = 375;
 /** Código deliberadamente ERRADO (≠ do que `driverRideClient` configura), só para as simulações de dev abaixo. */
 const DEV_WRONG_PICKUP_CODE = '1111';
 
@@ -84,10 +83,19 @@ export default function RideInProgressScreen() {
   const params = useLocalSearchParams<{ devFase?: string; devEstado?: string; devPerto?: string }>();
   const forcedPhase = __DEV__ && isPhase(params.devFase) ? params.devFase : undefined;
   const devEstado = __DEV__ ? params.devEstado : undefined;
-  const { width, height } = useWindowDimensions();
-  const compact = width < COMPACT_WIDTH_BREAKPOINT;
-  const narrowAddress = width < 360;
-  const panelPadding = compact ? theme.layout.screenPaddingCompact : theme.layout.screenPadding;
+  const { height } = useWindowDimensions();
+  const [panelHeight, setPanelHeight] = useState(0);
+  const [topHeight, setTopHeight] = useState(0);
+  // Estável entre leituras do GPS: folga nova a cada render faria o mapa reenquadrar e desfazer o arraste do motorista.
+  const fitPadding = useMemo(
+    () => ({
+      top: topHeight + theme.spacing['7'],
+      bottom: panelHeight + theme.spacing['7'],
+      left: theme.spacing['7'],
+      right: theme.spacing['7'],
+    }),
+    [topHeight, panelHeight],
+  );
   const online = useNetworkStatus();
   const offline = devEstado === 'sem-rede' || !online;
 
@@ -327,33 +335,29 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
         ? 'A corrida foi cancelada.'
         : 'Esta corrida não está mais com você.';
     return (
-      <AppShell scroll glow testID="corrida-screen">
-        <View style={styles.content}>
-          <EmptyState
-            title={title}
-            action={<PrimaryButton label="Voltar ao painel" onPress={() => router.replace('/')} testID="back-to-panel-button" />}
-            testID="corrida-passageiro-cancelou"
-          />
-        </View>
-      </AppShell>
+      <PanelScreen title="Corrida encerrada" testID="corrida-screen">
+        <EmptyState
+          title={title}
+          action={<PrimaryButton flat label="Voltar ao painel" onPress={() => router.replace('/')} testID="back-to-panel-button" />}
+          testID="corrida-passageiro-cancelou"
+        />
+      </PanelScreen>
     );
   }
 
   if (trip === null || phase === null) {
     return (
-      <AppShell scroll testID="corrida-screen">
-        <View style={styles.content}>
-          <NetworkBanner testID="corrida-network-banner" />
-          {loadFailed ? (
-            <ErrorState title="Não foi possível carregar a corrida agora." onRetry={reload} retryLabel="Tentar de novo" testID="corrida-erro" />
-          ) : (
-            <View style={styles.cardLoading} testID="corrida-carregando">
-              <LoadingSkeleton variant="block" height={88} />
-              <LoadingSkeleton variant="block" height={88} />
-            </View>
-          )}
-        </View>
-      </AppShell>
+      <PanelScreen title="Corrida" testID="corrida-screen">
+        <NetworkBanner testID="corrida-network-banner" />
+        {loadFailed ? (
+          <ErrorState title="Não foi possível carregar a corrida agora." onRetry={reload} retryLabel="Tentar de novo" testID="corrida-erro" />
+        ) : (
+          <View style={styles.loading} testID="corrida-carregando">
+            <LoadingSkeleton variant="block" height={88} />
+            <LoadingSkeleton variant="block" height={88} />
+          </View>
+        )}
+      </PanelScreen>
     );
   }
 
@@ -376,118 +380,108 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
     />
   );
 
-  if (phase === 'en_route') {
-    return (
-      <AppShell padded={false} scroll testID="corrida-screen">
-        <View style={styles.enRouteContent}>
-          <NetworkBanner testID="corrida-network-banner" />
-          <View style={styles.mapBlock}>
-            {/* A6/bloco 3 (03/12/2026): mapa real — só o embarque (a M07 é "a caminho do
-                embarque", o destino nem entrou no mock ainda nesta fase). 1 ponto só: câmera
-                centrada, sem `fitBounds` (a ressalva de altura do cartão do topo só importa
-                quando há 2+ pontos a enquadrar). */}
-            <View style={styles.mapFill} testID="corrida-mapa">
-              <RideRouteMap
-                points={enRoutePoints}
-                accessibilityLabel={`Mapa até o embarque em ${pickupAddress}`}
-                testID="corrida-mapa-mapbox"
-              />
-            </View>
-            <View style={styles.topCard} testID="corrida-topo">
-              <Text style={styles.topCardLabel}>Embarque</Text>
-              <View style={styles.topCardRow}>
-                {/* Só 320×568 (ficha §2, ao pé da letra: "endereço em 1 linha + bairro"; o corte de
-                    375 usado no resto da tela é largo demais aqui — medido: a 360px o texto
-                    COMBINADO ("endereço · bairro") já cabe em 2 linhas sem cortar, só 320 não cabe,
-                    nem combinado nem só o endereço sozinho). 1 linha + reticências em 320 é o que a
-                    própria ficha pede (mesma classe do corte aceito no M12: endereço real pode ser
-                    mais longo que a largura, "1 linha" já assume isso). */}
-                <View style={styles.topCardTextBlock}>
-                  <Text style={styles.topCardAddress} numberOfLines={narrowAddress ? 1 : 2}>
-                    {narrowAddress ? pickupAddress : pickupFull}
-                  </Text>
-                  {narrowAddress && pickupNeighborhood ? (
-                    <Text style={styles.topCardNeighborhood} numberOfLines={1}>
-                      {pickupNeighborhood}
-                    </Text>
-                  ) : null}
-                </View>
-                <MoreOptionsButton onPress={handleMoreOptions} />
-              </View>
-            </View>
-          </View>
+  const navAlert = (address: string) =>
+    navError ? (
+      <InlineAlert tone="info" title="Não encontramos um app de navegação." message={address} testID="corrida-sem-app-navegacao" />
+    ) : null;
+  const mockBadge = isMock ? <MockBadge label="corrida de demonstração" testID="corrida-mock-badge" /> : null;
+  const passengerRow = (
+    <View style={styles.passengerRow}>
+      <Avatar plain name={passengerName} size={40} />
+      <Text style={styles.passengerName} numberOfLines={2}>
+        {passengerName}
+      </Text>
+    </View>
+  );
 
-          <View style={[styles.panel, { paddingHorizontal: panelPadding }]}>
-            <View style={styles.handle} accessibilityElementsHidden importantForAccessibility="no" />
-            {loading ? (
-              <View style={styles.panelLoading} testID="corrida-carregando">
-                <LoadingSkeleton variant="line" width={160} />
-                <LoadingSkeleton variant="block" height={44} />
-              </View>
-            ) : (
+  if (phase === 'en_route') {
+    const navigateButton = nearPickup ? (
+      <SecondaryButton flat label="Navegar até o embarque" onPress={() => void handleNavigateToPickup()} size="prominent" testID="navigate-pickup-button" />
+    ) : (
+      <PrimaryButton
+        flat
+        label="Navegar até o embarque"
+        icon={<Navigation size={20} color={theme.role.ctaText} strokeWidth={1.75} />}
+        onPress={() => void handleNavigateToPickup()}
+        testID="navigate-pickup-button"
+      />
+    );
+    const ArrivedButton = nearPickup ? PrimaryButton : SecondaryButton;
+    const arrivedButton = (
+      <ArrivedButton
+        flat
+        label="Cheguei ao embarque"
+        onPress={() => void handleArrived()}
+        loading={arrivingLoading}
+        disabled={offline}
+        {...(nearPickup ? {} : { size: 'prominent' as const })}
+        accessibilityLabel={offline ? 'Cheguei ao embarque, indisponível: sem conexão' : 'Cheguei ao embarque'}
+        testID="arrived-button"
+      />
+    );
+    const mapLabel = `Mapa até o embarque em ${pickupAddress}`;
+    return (
+      <AppShell padded={false} testID="corrida-screen">
+        <MapFrame
+          mapAccessibilityLabel={mapLabel}
+          mapBackground={
+            <RideRouteMap
+              points={enRoutePoints}
+              accessibilityLabel={mapLabel}
+              attributionOffsetBottom={panelHeight + 8}
+              fitPadding={fitPadding}
+              testID="corrida-mapa-mapbox"
+            />
+          }
+          topContent={
+            <>
+              <NetworkBanner testID="corrida-network-banner" />
+              <RideTopBar label="Embarque" address={pickupAddress} neighborhood={pickupNeighborhood} onMore={handleMoreOptions} testID="corrida-topo" />
+            </>
+          }
+          onPanelHeightChange={setPanelHeight}
+          onTopHeightChange={setTopHeight}
+          phaseKey="en_route"
+          footer={
+            loading ? undefined : (
+              // A ação da vez em cima: longe, navegar; perto do embarque, avisar que chegou.
               <>
-                <Text style={styles.panelTitle} testID="corrida-eta">
-                  {isMock
-                    ? `${formatPickupEta(MOCK_PICKUP_ETA_S)} · ${formatDistanceKm(pickupDistanceM ?? 0)}`
-                    : pickupDistanceM === null
-                      ? 'Buscando a sua posição…'
-                      : `${formatStraightLine(pickupDistanceM)} em linha reta`}
-                </Text>
-                <View style={styles.passengerRow}>
-                  <Avatar name={passengerName} size="md" />
-                  <Text style={styles.passengerName} numberOfLines={1}>
-                    {passengerName}
-                  </Text>
-                </View>
-                {devEstado === 'sem-permissao' ? (
-                  <InlineAlert
-                    tone="warning"
-                    message="Ative a localização em segundo plano para receber corridas."
-                    testID="corrida-sem-permissao"
-                  />
-                ) : null}
-                {navError ? (
-                  <InlineAlert tone="info" title="Não encontramos um app de navegação." message={pickupAddress} testID="corrida-sem-app-navegacao" />
-                ) : null}
-                {isMock ? <MockBadge label="corrida de demonstração" testID="corrida-mock-badge" /> : null}
-                {actionAlert}
-                <View style={styles.actionsColumn}>
-                  {nearPickup ? (
-                    <>
-                      <PrimaryButton
-                        label="Cheguei ao embarque"
-                        onPress={() => void handleArrived()}
-                        loading={arrivingLoading}
-                        disabled={offline}
-                        accessibilityLabel={offline ? 'Cheguei ao embarque, indisponível: sem conexão' : 'Cheguei ao embarque'}
-                        testID="arrived-button"
-                      />
-                      <SecondaryButton label="Navegar até o embarque" onPress={() => void handleNavigateToPickup()} size="prominent" testID="navigate-pickup-button" />
-                    </>
-                  ) : (
-                    <>
-                      <PrimaryButton
-                        label="Navegar até o embarque"
-                        icon={<Navigation size={20} color={theme.role.ctaText} strokeWidth={2.25} />}
-                        onPress={() => void handleNavigateToPickup()}
-                        testID="navigate-pickup-button"
-                      />
-                      <SecondaryButton
-                        label="Cheguei ao embarque"
-                        onPress={() => void handleArrived()}
-                        loading={arrivingLoading}
-                        disabled={offline}
-                        size="prominent"
-                        accessibilityLabel={offline ? 'Cheguei ao embarque, indisponível: sem conexão' : 'Cheguei ao embarque'}
-                        testID="arrived-button"
-                      />
-                    </>
-                  )}
-                </View>
+                {nearPickup ? arrivedButton : navigateButton}
+                {nearPickup ? navigateButton : arrivedButton}
               </>
-            )}
-          </View>
-        </View>
+            )
+          }
+          testID="corrida-frame"
+        >
+          {loading ? (
+            <View style={styles.loading} testID="corrida-carregando">
+              <LoadingSkeleton variant="line" width={160} />
+              <LoadingSkeleton variant="block" height={44} />
+            </View>
+          ) : (
+            <>
+              <Text style={styles.title} accessibilityRole="header" testID="corrida-eta">
+                {isMock
+                  ? `${formatPickupEta(MOCK_PICKUP_ETA_S)} · ${formatDistanceKm(pickupDistanceM ?? 0)}`
+                  : pickupDistanceM === null
+                    ? 'Buscando a sua posição…'
+                    : `${formatStraightLine(pickupDistanceM)} em linha reta`}
+              </Text>
+              <RideAddress label="Embarque" address={pickupAddress} neighborhood={pickupNeighborhood} />
+              {passengerRow}
+              {devEstado === 'sem-permissao' ? (
+                <InlineAlert
+                  tone="warning"
+                  message="Ative a localização em segundo plano para receber corridas."
+                  testID="corrida-sem-permissao"
+                />
+              ) : null}
+              {navAlert(pickupAddress)}
+              {actionAlert}
+              {mockBadge}
+            </>
+          )}
+        </MapFrame>
 
         <MoreOptionsSheet
           visible={moreOptionsVisible}
@@ -502,85 +496,51 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
   }
 
   if (phase === 'arrived') {
-    const compactHeight = height < 640;
     return (
-      <AppShell
-        scroll
-        glow
-        footer={
-          <FooterActions testID="corrida-footer">
-            <PrimaryButton
-              label="Iniciar corrida"
-              onPress={handleStart}
-              loading={startLoading}
-              disabled={rateLimited || code.length < 4 || offline}
-              accessibilityLabel={offline ? 'Iniciar corrida, indisponível: sem conexão' : 'Iniciar corrida'}
-              testID="start-ride-button"
-            />
-            {showNoShow ? (
-              <SecondaryButton
-                label="Passageiro não apareceu"
-                onPress={handleOpenNoShowDialog}
-                {...(compactHeight ? {} : { size: 'prominent' as const })}
-                testID="no-show-button"
+      <>
+        <PanelScreen
+          title="Embarque"
+          {...(loading ? {} : { support: `Aguardando há ${formatElapsedClock(elapsedSinceArrival)}` })}
+          rightSlot={<MoreOptionsButton onPress={handleMoreOptions} />}
+          footer={
+            <View style={styles.footer} testID="corrida-footer">
+              <PrimaryButton
+                flat
+                label="Iniciar corrida"
+                onPress={handleStart}
+                loading={startLoading}
+                disabled={rateLimited || code.length < 4 || offline}
+                accessibilityLabel={offline ? 'Iniciar corrida, indisponível: sem conexão' : 'Iniciar corrida'}
+                testID="start-ride-button"
               />
-            ) : null}
-          </FooterActions>
-        }
-        testID="corrida-screen"
-      >
-        <View style={styles.content}>
+              {showNoShow ? (
+                <SecondaryButton
+                  flat
+                  label="Passageiro não apareceu"
+                  onPress={handleOpenNoShowDialog}
+                  {...(height < 640 ? {} : { size: 'prominent' as const })}
+                  testID="no-show-button"
+                />
+              ) : null}
+            </View>
+          }
+          testID="corrida-screen"
+        >
           <NetworkBanner testID="corrida-network-banner" />
-          <ScreenHeader title="Embarque" rightSlot={<MoreOptionsButton onPress={handleMoreOptions} />} testID="corrida-header" />
-
           {loading ? (
-            <View style={styles.cardLoading} testID="corrida-carregando">
-              <LoadingSkeleton variant="circle" height={56} />
+            <View style={styles.loading} testID="corrida-carregando">
               <LoadingSkeleton variant="line" width={160} />
               <LoadingSkeleton variant="block" height={88} />
             </View>
           ) : (
             <>
-              <SurfaceRaised style={styles.card} testID="corrida-cartao-passageira">
-                <View style={styles.passengerHeaderRow}>
-                  <Avatar name={passengerName} size="lg" />
-                  <View style={styles.passengerHeaderText}>
-                    <Text style={styles.passengerNameLarge} numberOfLines={2}>
-                      {passengerName}
-                    </Text>
-                    <Text style={styles.waitingText} testID="corrida-tempo-espera">
-                      Aguardando há {formatElapsedClock(elapsedSinceArrival)}
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.cardDivider} />
-                <View style={styles.routeRow}>
-                  <View style={[styles.dot, { backgroundColor: tokens.color.map.pickup }]} />
-                  <View style={styles.routeTextBlock}>
-                    <Text style={styles.routeLabel}>Embarque</Text>
-                    <Text style={styles.routeValue} numberOfLines={2}>
-                      {pickupFull}
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.routeRow}>
-                  <MapPin size={16} color={tokens.color.map.destination} strokeWidth={2} />
-                  <View style={styles.routeTextBlock}>
-                    <Text style={styles.routeLabel}>Destino</Text>
-                    <Text style={styles.routeValue} numberOfLines={2}>
-                      {destinationLabel}
-                    </Text>
-                  </View>
-                </View>
-              </SurfaceRaised>
+              {passengerRow}
 
-              {/* D-12: o PIN de embarque aparece SEMPRE no estado "chegou" (ficha M08 §2/§5) — nunca só
-                  num estado de dev. `inputRef` é pra onde o foco vai quando o mock responde "código
-                  incorreto" (campo limpo + foco, igual a um formulário real). `placeholder` próprio
-                  (não o padrão do `CodeInput`, "0000" = `'0'.repeat(length)`): o código simulado
-                  TAMBÉM é "0000" (`driverRideClient.ts`), e o campo vazio "sugerindo" a resposta
-                  certa era um achado real da Íris. */}
-              <View style={styles.codeBlock} testID="corrida-codigo-embarque">
+              {/* D-12: o PIN de embarque aparece SEMPRE no estado "chegou" (ficha M08 §2/§5), e antes dos endereços: é o que
+                  falta para a corrida começar. `inputRef` é pra onde o foco vai quando a resposta é "código incorreto".
+                  `placeholder` próprio (não o padrão "0000" do `CodeInput`): o código simulado TAMBÉM é "0000", e o campo
+                  vazio "sugerindo" a resposta certa era um achado real da Íris. */}
+              <View testID="corrida-codigo-embarque">
                 <CodeInput
                   label="Código de embarque"
                   length={4}
@@ -600,14 +560,26 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
               {actionAlert}
               {rateLimited ? (
                 <InlineAlert tone="danger" message="Muitas tentativas. Fale com o suporte." testID="corrida-bloqueado">
-                  <PrimaryButton label="Ir para o suporte" onPress={handleSupport} testID="corrida-bloqueado-suporte" />
+                  <SecondaryButton flat label="Ir para o suporte" onPress={handleSupport} testID="corrida-bloqueado-suporte" />
                 </InlineAlert>
               ) : null}
 
-              {isMock ? <MockBadge label="corrida de demonstração" testID="corrida-mock-badge" /> : null}
+              <PanelGroup testID="corrida-cartao-passageira">
+                <TripPointRow
+                  icon={<Circle size={14} color={tokens.color.map.pickup} fill={tokens.color.map.pickup} />}
+                  label="Embarque"
+                  value={pickupFull}
+                />
+                <TripPointRow
+                  icon={<MapPin size={18} color={tokens.color.map.destination} strokeWidth={1.75} />}
+                  label="Destino"
+                  value={destinationLabel}
+                />
+              </PanelGroup>
+              {mockBadge}
             </>
           )}
-        </View>
+        </PanelScreen>
 
         <MoreOptionsSheet
           visible={moreOptionsVisible}
@@ -617,110 +589,86 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           testID="corrida-mais-opcoes"
         />
         {cancelDialogElement}
-      </AppShell>
+      </>
     );
   }
 
+  const tripMapLabel = `Mapa do embarque até ${destinationLabel}`;
   return (
-    <AppShell
-      scroll
-      glow
-      footer={
-        <FooterActions testID="corrida-footer">
-          <PrimaryButton
-            label="Navegar até o destino"
-            icon={<Navigation size={20} color={theme.role.ctaText} strokeWidth={2.25} />}
-            onPress={() => void handleNavigateToDestination()}
-            testID="navigate-destination-button"
+    <AppShell padded={false} testID="corrida-screen">
+      <MapFrame
+        mapAccessibilityLabel={tripMapLabel}
+        mapBackground={
+          <RideRouteMap
+            points={inProgressPoints}
+            accessibilityLabel={tripMapLabel}
+            attributionOffsetBottom={panelHeight + 8}
+            fitPadding={fitPadding}
+            testID="corrida-mapa-mapbox"
           />
-          <SecondaryButton
-            label="Finalizar corrida"
-            icon={<Check size={20} color={theme.role.textPrimary} strokeWidth={2.25} />}
-            onPress={() => setFinishDialogVisible(true)}
-            disabled={offline}
-            size="prominent"
-            accessibilityLabel={offline ? 'Finalizar corrida, indisponível: sem conexão' : 'Finalizar corrida'}
-            testID="finish-ride-button"
-          />
-        </FooterActions>
-      }
-      testID="corrida-screen"
-    >
-      <View style={styles.content}>
-        <NetworkBanner testID="corrida-network-banner" />
-        <ScreenHeader title="Corrida em andamento" rightSlot={<MoreOptionsButton onPress={handleMoreOptions} />} testID="corrida-header" />
-
-        {/* A6 (03/12/2026): mapa real — a fase "em andamento" não tinha NENHUM mapa antes (só o
-            cartão de texto abaixo). Embarque e destino vêm do MESMO par mock do resto da tela
-            (o snapshot da corrida). */}
-        {!loading ? (
-          <View style={styles.inProgressMapBlock} testID="corrida-mapa">
-            <RideRouteMap
-              points={inProgressPoints}
-              accessibilityLabel={`Mapa do embarque até ${destinationLabel}`}
-              testID="corrida-mapa-mapbox"
+        }
+        topContent={
+          <>
+            <NetworkBanner testID="corrida-network-banner" />
+            <RideTopBar label="Destino" address={destinationLabel} onMore={handleMoreOptions} testID="corrida-topo" />
+          </>
+        }
+        onPanelHeightChange={setPanelHeight}
+        onTopHeightChange={setTopHeight}
+        phaseKey="in_progress"
+        footer={
+          <>
+            <PrimaryButton
+              flat
+              label="Navegar até o destino"
+              icon={<Navigation size={20} color={theme.role.ctaText} strokeWidth={1.75} />}
+              onPress={() => void handleNavigateToDestination()}
+              testID="navigate-destination-button"
             />
-          </View>
-        ) : null}
-
-        {devEstado === 'sem-permissao' ? (
-          <InlineAlert tone="warning" message="Sem a sua localização, o passageiro não acompanha a corrida." testID="corrida-sem-permissao">
-            <SecondaryButton label="Abrir ajustes" onPress={handleOpenSettings} testID="corrida-abrir-ajustes" />
-          </InlineAlert>
-        ) : null}
-
+            <SecondaryButton
+              flat
+              label="Finalizar corrida"
+              icon={<Check size={20} color={theme.role.textPrimary} strokeWidth={1.75} />}
+              onPress={() => setFinishDialogVisible(true)}
+              disabled={offline}
+              size="prominent"
+              accessibilityLabel={offline ? 'Finalizar corrida, indisponível: sem conexão' : 'Finalizar corrida'}
+              testID="finish-ride-button"
+            />
+          </>
+        }
+        testID="corrida-frame"
+      >
         {loading ? (
-          <View style={styles.cardLoading} testID="corrida-carregando">
-            <LoadingSkeleton variant="circle" height={48} />
-            <LoadingSkeleton variant="block" height={88} />
-            <LoadingSkeleton variant="block" height={56} />
+          <View style={styles.loading} testID="corrida-carregando">
+            <LoadingSkeleton variant="line" width={160} />
+            <LoadingSkeleton variant="block" height={44} />
           </View>
         ) : (
           <>
-            <SurfaceRaised style={styles.card} testID="corrida-cartao-destino">
-              <View style={styles.passengerHeaderRow}>
-                <Avatar name={passengerName} size="md" />
-                <Text style={styles.passengerName} numberOfLines={1}>
-                  {passengerName}
-                </Text>
-              </View>
-              <View style={styles.cardDivider} />
-              <View style={styles.routeRow}>
-                <View style={[styles.dot, { backgroundColor: tokens.color.map.pickup, opacity: 0.5 }]} />
-                <Text style={styles.routeMuted} numberOfLines={1}>
-                  Embarque: {pickupNeighborhood ?? pickupAddress}
-                </Text>
-              </View>
-              <View style={styles.routeRow}>
-                <MapPin size={16} color={tokens.color.map.destination} strokeWidth={2} />
-                <Text style={styles.routeValue} numberOfLines={2}>
-                  {destinationLabel}
-                </Text>
-              </View>
-              <View style={styles.cardDivider} />
-              {isMock ? (
-                <View style={styles.valueRow}>
-                  <Text style={styles.valueLabel}>Tempo estimado</Text>
-                  <Text style={styles.valueAmount}>{formatPickupEta(MOCK_TRIP_DURATION_S)}</Text>
-                </View>
-              ) : null}
-              <View style={styles.valueRow}>
-                <Text style={styles.valueLabel}>{isMock ? 'Distância' : 'Até o destino, em linha reta'}</Text>
-                <Text style={styles.valueAmount} testID="corrida-distancia-destino">
-                  {isMock ? formatDistanceKm(MOCK_TRIP_DISTANCE_M) : destinationDistanceM === null ? '—' : formatStraightLine(destinationDistanceM)}
-                </Text>
-              </View>
-            </SurfaceRaised>
-
-            {actionAlert}
-            {navError ? (
-              <InlineAlert tone="info" title="Não encontramos um app de navegação." message={destinationLabel} testID="corrida-sem-app-navegacao" />
+            <View style={styles.headline}>
+              <Text style={styles.support}>{isMock ? 'Corrida em andamento' : 'Até o destino, em linha reta'}</Text>
+              <Text style={styles.title} accessibilityRole="header" testID="corrida-distancia-destino">
+                {isMock
+                  ? `${formatPickupEta(MOCK_TRIP_DURATION_S)} · ${formatDistanceKm(MOCK_TRIP_DISTANCE_M)}`
+                  : destinationDistanceM === null
+                    ? 'Buscando a sua posição…'
+                    : formatStraightLine(destinationDistanceM)}
+              </Text>
+            </View>
+            <RideAddress label="Destino" address={destinationLabel} />
+            {passengerRow}
+            {devEstado === 'sem-permissao' ? (
+              <InlineAlert tone="warning" message="Sem a sua localização, o passageiro não acompanha a corrida." testID="corrida-sem-permissao">
+                <SecondaryButton flat label="Abrir ajustes" onPress={handleOpenSettings} testID="corrida-abrir-ajustes" />
+              </InlineAlert>
             ) : null}
-
-            {isMock ? <MockBadge label="corrida de demonstração" testID="corrida-mock-badge" /> : null}
+            {actionAlert}
+            {navAlert(destinationLabel)}
+            {mockBadge}
           </>
         )}
-      </View>
+      </MapFrame>
 
       <MoreOptionsSheet
         visible={moreOptionsVisible}
@@ -758,94 +706,12 @@ function actionErrorMessage(kind: string): string {
   return kind === 'network' ? 'Sem conexão. Tente de novo.' : 'Não foi possível concluir agora. Tente de novo.';
 }
 
-const FOCUS_RING = focusRingStyle('inside', theme.radius.md);
-
-const MoreOptionsButton = memo(function MoreOptionsButton({ onPress }: { readonly onPress: () => void }) {
-  const { focusVisible, focusProps } = useKeyboardFocusRing();
-  return (
-    <Pressable
-      {...focusProps}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel="Mais opções"
-      hitSlop={8}
-      style={[styles.moreButton, focusVisible && FOCUS_RING]}
-    >
-      <MoreHorizontal size={24} color={theme.role.textPrimary} strokeWidth={1.75} />
-    </Pressable>
-  );
-});
-
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
-  enRouteContent: { flex: 1 },
-  mapBlock: { flex: 1, position: 'relative', overflow: 'hidden' },
-  mapFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  topCard: {
-    position: 'absolute',
-    top: theme.spacing['4'],
-    left: theme.layout.screenPadding,
-    right: theme.layout.screenPadding,
-    backgroundColor: theme.role.glassOnMap,
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: tokens.color.map.balloonBorderTop,
-    borderColor: tokens.color.map.balloonBorderBase,
-    boxShadow: theme.elevation['2'],
-    padding: theme.spacing['3'],
-    gap: 2,
-  },
-  topCardLabel: { color: theme.role.textMuted, ...textStyle('medium', 'caption') },
-  topCardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing['2'] },
-  topCardTextBlock: { flex: 1, gap: 2 },
-  topCardAddress: { color: theme.role.textPrimary, ...textStyle('semibold', 'subtitle') },
-  topCardNeighborhood: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  moreButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  panel: {
-    backgroundColor: theme.role.surface,
-    borderTopLeftRadius: theme.radius.xxl,
-    borderTopRightRadius: theme.radius.xxl,
-    boxShadow: theme.elevation['3'],
-    paddingTop: theme.spacing['3'],
-    paddingBottom: theme.spacing['5'],
-    gap: theme.spacing['3'],
-  },
-  handle: {
-    alignSelf: 'center',
-    width: theme.layout.sheetHandleWidth,
-    height: theme.layout.sheetHandleHeight,
-    borderRadius: theme.radius.pill,
-    backgroundColor: theme.role.borderControl,
-    marginBottom: theme.spacing['1'],
-  },
-  panelLoading: { gap: theme.spacing['3'] },
-  panelTitle: { color: theme.role.textPrimary, ...textStyle('bold', 'title'), ...tabularNums },
+  loading: { gap: theme.spacing['3'] },
+  footer: { gap: theme.spacing['3'] },
+  headline: { gap: 2 },
+  support: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  title: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), ...tabularNums, letterSpacing: -0.4 },
   passengerRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
   passengerName: { flex: 1, color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
-  actionsColumn: { gap: theme.spacing['3'] },
-  inProgressMapBlock: { height: 200, borderRadius: theme.radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: theme.role.border },
-  cardLoading: { gap: theme.spacing['3'] },
-  card: {
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['4'],
-    gap: theme.spacing['3'],
-  },
-  cardDivider: { height: 1, backgroundColor: theme.role.edgeBottom },
-  passengerHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
-  passengerHeaderText: { flex: 1, gap: 2 },
-  passengerNameLarge: { color: theme.role.textPrimary, ...textStyle('bold', 'subtitle') },
-  waitingText: { color: theme.role.textSecondary, ...textStyle('medium', 'caption'), ...tabularNums },
-  routeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing['2'] },
-  dot: { width: 10, height: 10, borderRadius: 5, marginTop: 5 },
-  routeTextBlock: { flex: 1, gap: 2 },
-  routeLabel: { color: theme.role.textMuted, ...textStyle('medium', 'caption') },
-  routeValue: { flex: 1, color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
-  routeMuted: { flex: 1, color: theme.role.textMuted, ...textStyle('regular', 'small') },
-  codeBlock: { gap: theme.spacing['2'] },
-  valueRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  valueLabel: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  valueAmount: { color: theme.role.textPrimary, ...textStyle('bold', 'body'), ...tabularNums },
 });

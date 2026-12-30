@@ -22,7 +22,7 @@ export default function NotFoundScreen() {
           </Text>
         </View>
         <View style={styles.action}>
-          <PrimaryButton label="Ir para o início" onPress={() => router.replace('/')} testID="not-found-home-button" />
+          <PrimaryButton flat label="Ir para o início" onPress={() => router.replace('/')} testID="not-found-home-button" />
         </View>
       </View>
     </AppShell>

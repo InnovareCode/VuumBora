@@ -5,11 +5,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { CalendarDays, Lock, Mail, Phone, User } from 'lucide-react-native';
 import {
-  AppShell,
   DateInput,
-  FooterActions,
   InlineAlert,
   LinkButton,
+  PanelScreen,
   PasswordInput,
   PhoneInput,
   PrimaryButton,
@@ -20,7 +19,6 @@ import {
   textStyle,
 } from '@vuumbora/ui';
 import { AuthErrorAlert } from '../../src/components/auth/AuthErrorAlert';
-import { AuthHeader } from '../../src/components/auth/AuthHeader';
 import { RegistrationNotice } from '../../src/components/auth/RegistrationNotice';
 import { LegalConsentFields } from '../../src/components/legal/LegalConsentFields';
 import {
@@ -192,14 +190,15 @@ export default function CriarContaScreen() {
   const showSummary = submitCount > 0 && invalidLabels.length > 0 && failure === null;
 
   return (
-    <AppShell
-      scroll
-      glow
+    <PanelScreen
+      title="Criar sua conta"
+      support="Informe seus dados para criar a sua conta de motorista."
+      onBack={() => goBackOr('/entrar')}
       testID="criar-conta-screen"
       footer={
-        // Ficha M02, §2: "320×568: o formulário rola; o CTA vai para o FooterActions (C-04) depois dos aceites" —
+        // Ficha M02, §2: "320×568: o formulário rola; o CTA vai para o pé fixo do painel" —
         // o CTA (e os avisos que dependem dele) ficam sempre alcançáveis, mesmo com o formulário de 5 campos rolando.
-        <FooterActions testID="conta-footer">
+        <>
           {failure !== null ? (
             <AuthErrorAlert
               key={failure.attempt}
@@ -219,6 +218,7 @@ export default function CriarContaScreen() {
             />
           ) : null}
           <PrimaryButton
+            flat
             label={locked ? `Aguarde ${formatWait(waitSeconds)}` : 'Criar conta'}
             onPress={() => void submit()}
             loading={submitting}
@@ -231,17 +231,10 @@ export default function CriarContaScreen() {
             <Text style={styles.footerText}>Já tem uma conta?</Text>
             <LinkButton label="Entrar" onPress={() => router.dismissTo('/entrar')} testID="conta-go-to-entrar-link" />
           </View>
-        </FooterActions>
+        </>
       }
     >
       <View style={styles.content}>
-        <AuthHeader
-          title="Criar sua conta"
-          subtitle="Informe seus dados para criar a sua conta de motorista."
-          onBack={() => goBackOr('/entrar')}
-          logoVariant="selo"
-        />
-
         <RegistrationNotice context="create_account" testID="conta-registration-notice" />
 
         <View style={styles.form}>
@@ -358,7 +351,7 @@ export default function CriarContaScreen() {
 
         <LegalConsentFields control={control} legal={legal} disabled={submitting} />
       </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 

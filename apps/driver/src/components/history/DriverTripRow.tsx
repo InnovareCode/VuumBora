@@ -1,7 +1,7 @@
 import { memo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Car } from 'lucide-react-native';
-import { SurfaceRaised, theme, textStyle, tabularNums, focusRingStyle, useKeyboardFocusRing } from '@vuumbora/ui';
+import { PressableScale, theme, textStyle, tabularNums, focusRingStyle, useKeyboardFocusRing } from '@vuumbora/ui';
 
 export interface DriverTripRowProps {
   readonly timeLabel: string;
@@ -30,17 +30,16 @@ export const DriverTripRow = memo(function DriverTripRow({
 }: DriverTripRowProps) {
   const { focusVisible, focusProps } = useKeyboardFocusRing();
   return (
-    <Pressable
+    <PressableScale
       {...focusProps}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      style={focusVisible ? FOCUS_RING : undefined}
+      style={[styles.outer, focusVisible && FOCUS_RING]}
       testID={testID}
     >
       {({ pressed }) => (
-        <SurfaceRaised style={[styles.card, pressed && styles.cardPressed]}>
-          <View style={styles.row}>
+        <View style={[styles.row, pressed && styles.pressed]}>
             <View style={styles.iconBox}>
               <Car size={20} color={theme.role.textSecondary} strokeWidth={1.75} />
             </View>
@@ -53,42 +52,34 @@ export const DriverTripRow = memo(function DriverTripRow({
                   {amountLabel}
                 </Text>
               </View>
-              <Text style={styles.route} numberOfLines={1}>
+              <Text style={styles.route} numberOfLines={2}>
                 {routeLabel}
               </Text>
             </View>
-          </View>
-        </SurfaceRaised>
+        </View>
       )}
-    </Pressable>
+    </PressableScale>
   );
 });
 
 const FOCUS_RING = focusRingStyle('outside', theme.radius.lg);
 
 const styles = StyleSheet.create({
-  card: {
+  outer: { marginHorizontal: -theme.spacing['2'] },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing['3'],
     minHeight: 64,
     borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    paddingHorizontal: theme.spacing['3'],
+    paddingHorizontal: theme.spacing['2'],
     paddingVertical: theme.spacing['3'],
   },
-  cardPressed: { opacity: 0.85 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
-  iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.role.surfaceElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  pressed: { backgroundColor: theme.role.surfaceElevated },
+  iconBox: { width: 40, height: 40, borderRadius: 20, backgroundColor: theme.role.surfaceElevated, alignItems: 'center', justifyContent: 'center' },
   content: { flex: 1, gap: 2 },
   topRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: theme.spacing['2'] },
   time: { flex: 1, color: theme.role.textSecondary, ...textStyle('medium', 'small'), ...tabularNums },
-  amount: { color: theme.role.textPrimary, ...textStyle('bold', 'body'), ...tabularNums },
+  amount: { color: theme.role.textPrimary, ...textStyle('semibold', 'body'), ...tabularNums },
   route: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
 });

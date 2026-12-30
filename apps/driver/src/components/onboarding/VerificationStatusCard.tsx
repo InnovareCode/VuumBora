@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { BadgeCheck, CircleAlert, ClipboardList, Hourglass, Info, ShieldAlert, TriangleAlert } from 'lucide-react-native';
-import { LoadingSkeleton, SecondaryButton, SurfaceRaised, theme, textStyle, withAlpha } from '@vuumbora/ui';
+import { LoadingSkeleton, SecondaryButton, theme, textStyle, withAlpha } from '@vuumbora/ui';
 import type { SummaryTarget, SummaryTone, VerificationSummary } from '../../onboarding/verificationModel';
 
 const TONE_COLOR: Record<SummaryTone, string> = {
@@ -45,7 +45,7 @@ export const VerificationStatusCard = memo(function VerificationStatusCard({
   const Icon = iconFor(summary.key);
   const action = summary.action;
   return (
-    <SurfaceRaised style={styles.card} testID={testID}>
+    <View style={styles.card} testID={testID}>
       <View style={styles.header}>
         <View style={[styles.iconBox, { backgroundColor: withAlpha(color, 0.14) }]}>
           <Icon size={24} color={color} strokeWidth={1.75} />
@@ -59,40 +59,34 @@ export const VerificationStatusCard = memo(function VerificationStatusCard({
       </Text>
       {action && onAction ? (
         <SecondaryButton
+          flat
           label={action.label}
           onPress={() => onAction(action.target)}
           loading={actionLoading}
           {...(testID ? { testID: `${testID}-action` } : {})}
         />
       ) : null}
-    </SurfaceRaised>
+    </View>
   );
 });
 
 /** Esqueleto do cartão (ficha M05 §5: "nunca mostrar 'Offline' antes de saber"). */
 export function VerificationStatusCardSkeleton({ testID }: { readonly testID?: string }) {
   return (
-    <SurfaceRaised style={styles.card} testID={testID} accessibilityLabel="Carregando o estado do seu cadastro">
+    <View style={styles.card} testID={testID} accessibilityLabel="Carregando o estado do seu cadastro">
       <View style={styles.header}>
         <LoadingSkeleton variant="block" width={44} height={44} />
         <LoadingSkeleton variant="line" width={180} />
       </View>
       <LoadingSkeleton variant="line" lines={2} />
-    </SurfaceRaised>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: theme.radius.lg,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    borderWidth: 1,
-    padding: theme.spacing['4'],
-    gap: theme.spacing['3'],
-  },
+  card: { gap: theme.spacing['3'] },
   header: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
-  iconBox: { width: 44, height: 44, borderRadius: theme.radius.md, alignItems: 'center', justifyContent: 'center' },
+  iconBox: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, minWidth: 0, color: theme.role.textPrimary, ...textStyle('bold', 'subtitle') },
   message: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
 });

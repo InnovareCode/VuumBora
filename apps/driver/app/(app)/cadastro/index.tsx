@@ -1,18 +1,17 @@
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import {
-  AppShell,
   ErrorState,
-  FooterActions,
   LoadingSkeleton,
   MockBadge,
   NetworkBanner,
+  PanelGroup,
+  PanelScreen,
   PrimaryButton,
-  ScreenHeader,
   SecondaryButton,
-  theme,
-  textStyle,
   tabularNums,
+  textStyle,
+  theme,
 } from '@vuumbora/ui';
 import { ChecklistItemCard } from '../../../src/components/onboarding/ChecklistItemCard';
 import { ProgressBar } from '../../../src/components/onboarding/ProgressBar';
@@ -68,20 +67,18 @@ export default function CadastroScreen() {
 
   const footer =
     view.status !== 'ready' ? undefined : next ? (
-      <FooterActions testID="cadastro-footer">
-        <PrimaryButton label={ctaLabel(next)} onPress={() => openItem(next)} testID="cadastro-proximo" />
-      </FooterActions>
+      <View testID="cadastro-footer">
+        <PrimaryButton flat label={ctaLabel(next)} onPress={() => openItem(next)} testID="cadastro-proximo" />
+      </View>
     ) : (
-      <FooterActions testID="cadastro-footer">
-        <SecondaryButton label="Acompanhar a análise" onPress={() => router.push('/cadastro/analise')} testID="cadastro-ver-analise" />
-      </FooterActions>
+      <View testID="cadastro-footer">
+        <SecondaryButton flat label="Acompanhar a análise" onPress={() => router.push('/cadastro/analise')} testID="cadastro-ver-analise" />
+      </View>
     );
 
   return (
-    <AppShell scroll glow footer={footer} testID="cadastro-screen">
-      <View style={styles.content}>
+    <PanelScreen title="Meus documentos" onBack={() => goBackOr('/')} footer={footer} testID="cadastro-screen">
         <NetworkBanner testID="cadastro-network-banner" />
-        <ScreenHeader title="Meus documentos" onBack={() => goBackOr('/')} testID="cadastro-header" />
 
         {view.status === 'idle' || view.status === 'loading' ? (
           <View style={styles.list} testID="cadastro-carregando" accessibilityLabel="Carregando seus documentos">
@@ -131,23 +128,21 @@ export default function CadastroScreen() {
               />
             </View>
 
-            <View style={styles.list}>
+            <PanelGroup>
               {items.map((item) => (
                 <ChecklistItemCard key={item.key} item={item} onPress={openItem} />
               ))}
-            </View>
+            </PanelGroup>
           </>
         )}
 
         {sessionMode === 'mock' ? <MockBadge label="cadastro simulado, nada é enviado de verdade" testID="cadastro-mock-badge" /> : null}
-      </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['4'] },
   progressBlock: { gap: theme.spacing['2'] },
-  progressText: { color: theme.role.textPrimary, ...textStyle('semibold', 'subtitle'), ...tabularNums },
+  progressText: { color: theme.role.textPrimary, ...textStyle('semibold', 'body'), ...tabularNums },
   list: { gap: theme.spacing['3'] },
 });

@@ -210,7 +210,7 @@ export const ButtonCore = memo(function ButtonCore({
           ) : (
             <View style={styles.content}>
               {icon ? <View style={styles.icon}>{icon}</View> : null}
-              <Text style={[styles.label, { color: v.text }]} numberOfLines={2}>
+              <Text style={[styles.label, { color: v.text }]} numberOfLines={3}>
                 {label}
               </Text>
             </View>

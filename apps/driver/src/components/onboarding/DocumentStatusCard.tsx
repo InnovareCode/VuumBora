@@ -1,12 +1,12 @@
 import { memo, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import {
+  PressableScale,
   StatusBadge,
-  SurfaceRaised,
   focusRingStyle,
-  theme,
   textStyle,
+  theme,
   useKeyboardFocusRing,
   type StatusBadgeVariant,
 } from '@vuumbora/ui';
@@ -42,17 +42,16 @@ export const DocumentStatusCard = memo(function DocumentStatusCard({
 }: DocumentStatusCardProps) {
   const { focusVisible, focusProps } = useKeyboardFocusRing();
   return (
-    <Pressable
+    <PressableScale
       {...focusProps}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      style={focusVisible ? FOCUS_RING : undefined}
+      style={[styles.outer, focusVisible && FOCUS_RING]}
       testID={testID}
     >
       {({ pressed }) => (
-        <SurfaceRaised style={[styles.card, pressed && styles.cardPressed]}>
-          <View style={styles.row}>
+        <View style={[styles.row, pressed && styles.pressed]}>
             <View style={styles.iconBox}>{icon}</View>
             <View style={styles.content}>
               {/* Sem limite de linhas: o nome é dado do servidor (N1) e cortar nome de documento esconde o que pedir. */}
@@ -63,35 +62,27 @@ export const DocumentStatusCard = memo(function DocumentStatusCard({
               </View>
             </View>
             <ChevronRight size={20} color={theme.role.textMuted} strokeWidth={1.75} />
-          </View>
-        </SurfaceRaised>
+        </View>
       )}
-    </Pressable>
+    </PressableScale>
   );
 });
 
 const FOCUS_RING = focusRingStyle('outside', theme.radius.lg);
 
 const styles = StyleSheet.create({
-  card: {
+  outer: { marginHorizontal: -theme.spacing['2'] },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing['3'],
     minHeight: 64,
     borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    paddingHorizontal: theme.spacing['3'],
+    paddingHorizontal: theme.spacing['2'],
     paddingVertical: theme.spacing['3'],
   },
-  cardPressed: { opacity: 0.85 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
-  iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.role.surfaceElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  pressed: { backgroundColor: theme.role.surfaceElevated },
+  iconBox: { width: 40, height: 40, borderRadius: 20, backgroundColor: theme.role.surfaceElevated, alignItems: 'center', justifyContent: 'center' },
   content: { flex: 1, minWidth: 0, gap: 2 },
   title: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   caption: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },

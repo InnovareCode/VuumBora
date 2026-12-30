@@ -37,6 +37,18 @@ estado, decisões do dono) continuam valendo.
   (criar conta) usa o pé fixo.
 - **Escolher no mapa:** mesma moldura da corrida, com os nomes de rua ligados (`VUUMBORA_MAP_STYLE_LABELED`).
 
+## Por tela do motorista
+
+`MapFrame` e o estilo do mapa moram em `@vuumbora/ui`: os dois apps usam a mesma moldura. Tela de aba sem mapa usa `PanelScreen` com `tabBar`.
+
+- **Início:** mapa real sempre. Online, mostra a posição do motorista; sem posição, mostra Natal sem pino (nunca um pino inventado).
+  A chave e o botão do pé fazem o mesmo gesto. Sem cadastro aprovado, o estado do cadastro ocupa o lugar da chave.
+- **Oferta:** sem mapa, porque ela só traz o bairro. O ganho vem primeiro e nunca pode cair atrás do pé, nem em 320x568.
+- **A caminho e em corrida:** endereço da vez em vidro no topo, em até duas linhas (o número da rua não pode sumir). Perto do
+  embarque, "Cheguei ao embarque" vira o botão principal.
+- **Embarque:** sem mapa. O código vem antes dos endereços.
+- **Cadastro:** uma linha por etapa, com o estado por extenso; o botão do pé leva à próxima pendência.
+
 ## Movimento
 
 `Animated` do React Native, só `transform` e `opacity`, durações e curvas de `theme.motion`, sem quicar. O painel da corrida sobe na
@@ -46,4 +58,4 @@ virtualizada. Falta conferir em aparelho Android e iOS.
 
 ## Ordem
 
-Passageiro: corrida, busca, histórico, conta, entrada e cadastro feitos. Depois, o app do motorista.
+Passageiro e motorista feitos por inteiro.

@@ -1,6 +1,16 @@
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
-import { AppShell, ErrorState, LoadingSkeleton, MockBadge, NetworkBanner, ScreenHeader, SectionHeader, theme, textStyle } from '@vuumbora/ui';
+import {
+  ErrorState,
+  LoadingSkeleton,
+  MockBadge,
+  NetworkBanner,
+  PanelGroup,
+  PanelScreen,
+  SectionHeader,
+  textStyle,
+  theme,
+} from '@vuumbora/ui';
 import { ChecklistItemCard } from '../../../src/components/onboarding/ChecklistItemCard';
 import { VerificationStatusCard } from '../../../src/components/onboarding/VerificationStatusCard';
 import { goBackOr } from '../../../src/navigation/goBack';
@@ -55,10 +65,8 @@ export default function CadastroAnaliseScreen() {
   const nextStep = summary ? NEXT_STEP[summary.key] : undefined;
 
   return (
-    <AppShell scroll glow testID="cadastro-analise-screen">
-      <View style={styles.content}>
+    <PanelScreen title="Seu cadastro" onBack={() => goBackOr('/')} testID="cadastro-analise-screen">
         <NetworkBanner testID="analise-network-banner" />
-        <ScreenHeader title="Seu cadastro" onBack={() => goBackOr('/')} testID="analise-header" />
 
         {view.status === 'idle' || view.status === 'loading' ? (
           <View style={styles.list} testID="analise-carregando">
@@ -81,22 +89,22 @@ export default function CadastroAnaliseScreen() {
             {items.length > 0 ? (
               <View style={styles.list}>
                 <SectionHeader title="Etapas e documentos" />
-                {items.map((item) => (
-                  <ChecklistItemCard key={item.key} item={item} onPress={openItem} />
-                ))}
+                <PanelGroup>
+                  {items.map((item) => (
+                    <ChecklistItemCard key={item.key} item={item} onPress={openItem} />
+                  ))}
+                </PanelGroup>
               </View>
             ) : null}
           </>
         ) : null}
 
         {sessionMode === 'mock' ? <MockBadge label="cadastro simulado, nada é enviado de verdade" testID="analise-mock-badge" /> : null}
-      </View>
-    </AppShell>
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['5'] },
   nextStep: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   list: { gap: theme.spacing['3'] },
 });

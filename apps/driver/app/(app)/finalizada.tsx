@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
-import { AlertTriangle, CheckCircle } from 'lucide-react-native';
+import { AlertTriangle, Check } from 'lucide-react-native';
 import {
-  AppShell,
   ErrorState,
-  FooterActions,
+  FadeIn,
   ListRow,
   LoadingSkeleton,
   MockBadge,
-  MoneyText,
   NetworkBanner,
+  PanelScreen,
   PrimaryButton,
-  SurfaceRaised,
+  formatBRL,
   tabularNums,
   textStyle,
   theme,
@@ -102,108 +101,90 @@ export default function RideCompletedScreen() {
   }
 
   return (
-    <AppShell
-      scroll
-      glow
+    <PanelScreen
+      title="Corrida finalizada"
+      {...(loading
+        ? {}
+        : {
+            support:
+              erro && !showExamples
+                ? 'O servidor registrou o fim da corrida.'
+                : `${pickupLabel} → ${destinationLabel}${showExamples ? ` · ${MOCK_ENDED_AT_LABEL}` : ''}`,
+          })}
+      leading={
+        <FadeIn>
+          <View style={styles.successBadge} accessibilityElementsHidden importantForAccessibility="no">
+            <Check size={22} color={theme.role.success} strokeWidth={2} />
+          </View>
+        </FadeIn>
+      }
       footer={
-        <FooterActions testID="finalizada-footer">
-          {/* PP-13: continua online — nenhuma chamada aqui, só navegação. */}
-          <PrimaryButton label="Voltar ao painel" onPress={() => router.replace('/')} testID="back-to-panel-button" />
-        </FooterActions>
+        // PP-13: continua online — nenhuma chamada aqui, só navegação.
+        <PrimaryButton flat label="Voltar ao painel" onPress={() => router.replace('/')} testID="back-to-panel-button" />
       }
       testID="finalizada-screen"
     >
-      <View style={styles.content}>
-        <NetworkBanner testID="finalizada-network-banner" />
+      <NetworkBanner testID="finalizada-network-banner" />
 
-        {loading ? (
-          <View style={styles.headerLoading} testID="finalizada-carregando">
-            <LoadingSkeleton variant="circle" height={56} />
-            <LoadingSkeleton variant="line" width={160} />
-          </View>
-        ) : (
-          <View style={styles.header}>
-            <View style={styles.successBadge}>
-              <CheckCircle size={32} color={theme.role.success} strokeWidth={1.75} />
-            </View>
-            <Text style={styles.title} accessibilityRole="header">
-              Corrida finalizada
+      {loading ? (
+        <View style={styles.value} testID="finalizada-carregando">
+          <LoadingSkeleton variant="line" width={120} />
+          <LoadingSkeleton variant="line" width={160} />
+        </View>
+      ) : erro ? (
+        <ErrorState
+          title="Não foi possível carregar o resumo agora."
+          onRetry={handleRetry}
+          retryLabel="Tentar de novo"
+          testID="finalizada-erro"
+        />
+      ) : (
+        <FadeIn style={styles.value} testID="finalizada-cartao-valor">
+          <Text style={styles.valueLabel}>Ganho estimado</Text>
+          {valuePending ? (
+            <>
+              <LoadingSkeleton variant="line" width={120} />
+              <Text style={styles.valueLabel}>O valor aparece no histórico em instantes.</Text>
+            </>
+          ) : (
+            <Text style={styles.valueAmount} testID="finalizada-valor">
+              {formatBRL(estimatedPayoutCents / 100)}
             </Text>
-            <Text style={styles.subtitle} numberOfLines={2}>
-              {erro && !showExamples ? 'O servidor registrou o fim da corrida.' : `${pickupLabel} → ${destinationLabel}${showExamples ? ` · ${MOCK_ENDED_AT_LABEL}` : ''}`}
+          )}
+          {showExamples ? (
+            <Text style={styles.detailText}>
+              {formatDistanceKm(MOCK_TRIP_DISTANCE_M)} · {formatPickupEta(MOCK_TRIP_DURATION_S)} · VuumBora
             </Text>
-          </View>
-        )}
+          ) : null}
+        </FadeIn>
+      )}
 
-        {erro ? (
-          <ErrorState
-            title="Não foi possível carregar o resumo agora."
-            onRetry={handleRetry}
-            retryLabel="Tentar de novo"
-            testID="finalizada-erro"
-          />
-        ) : !loading ? (
-          <SurfaceRaised style={styles.valueCard} testID="finalizada-cartao-valor">
-            {valuePending ? (
-              <View style={styles.pendingBlock}>
-                <LoadingSkeleton variant="line" width={120} />
-                <Text style={styles.pendingText}>O valor aparece no histórico em instantes.</Text>
-              </View>
-            ) : (
-              <MoneyText value={estimatedPayoutCents / 100} label="Ganho estimado" size="display" testID="finalizada-valor" />
-            )}
-            {showExamples ? (
-              <>
-                <View style={styles.valueDivider} />
-                <Text style={styles.detailText} numberOfLines={2}>
-                  {formatDistanceKm(MOCK_TRIP_DISTANCE_M)} · {formatPickupEta(MOCK_TRIP_DURATION_S)} · VuumBora
-                </Text>
-              </>
-            ) : null}
-          </SurfaceRaised>
-        ) : null}
+      {showExamples && !loading && !erro ? <MockBadge label="valor de demonstração" testID="finalizada-mock-badge" /> : null}
 
-        {showExamples && !loading && !erro ? <MockBadge label="valor de demonstração" testID="finalizada-mock-badge" /> : null}
-
-        {!loading && !erro ? (
-          <ListRow
-            icon={<AlertTriangle size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
-            label="Relatar um problema"
-            onPress={handleReportProblem}
-            testID="finalizada-relatar-problema"
-          />
-        ) : null}
-      </View>
-    </AppShell>
+      {!loading && !erro ? (
+        <ListRow
+          bare
+          icon={<AlertTriangle size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+          label="Relatar um problema"
+          onPress={handleReportProblem}
+          testID="finalizada-relatar-problema"
+        />
+      ) : null}
+    </PanelScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['5'] },
-  headerLoading: { alignItems: 'center', gap: theme.spacing['2'] },
-  header: { alignItems: 'center', gap: theme.spacing['1'] },
   successBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: theme.layout.touchTarget,
+    height: theme.layout.touchTarget,
+    borderRadius: theme.layout.touchTarget / 2,
     backgroundColor: withAlpha(theme.role.success, 0.14),
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: theme.spacing['1'],
   },
-  title: { color: theme.role.textPrimary, ...textStyle('bold', 'title'), textAlign: 'center' },
-  subtitle: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), textAlign: 'center' },
-  valueCard: {
-    alignItems: 'center',
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['5'],
-    gap: theme.spacing['3'],
-  },
-  pendingBlock: { alignItems: 'center', gap: theme.spacing['2'] },
-  pendingText: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), textAlign: 'center' },
-  valueDivider: { height: 1, width: '100%', backgroundColor: theme.role.edgeBottom },
-  detailText: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), ...tabularNums, textAlign: 'center' },
+  value: { gap: theme.spacing['1'], paddingTop: theme.spacing['2'] },
+  valueLabel: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  valueAmount: { color: theme.role.textPrimary, ...textStyle('bold', 'display'), ...tabularNums },
+  detailText: { color: theme.role.textSecondary, ...textStyle('regular', 'body'), ...tabularNums },
 });

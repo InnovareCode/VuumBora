@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clampFitPadding } from '../src/components/ride/clampFitPadding.ts';
+import { clampFitPadding } from '../src/clampFitPadding';
 
 test('folga que cabe no mapa passa igual', () => {
   const padding = { top: 100, bottom: 400, left: 32, right: 32 };

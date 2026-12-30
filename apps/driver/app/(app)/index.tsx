@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
-import { AppShell, BottomTabBar, InlineAlert, MockBadge, NetworkBanner, SecondaryButton, theme } from '@vuumbora/ui';
+import { useEffect, useMemo, useState } from 'react';
+import { Linking } from 'react-native';
+import { AppShell, BottomTabBar, InlineAlert, MapFrame, MockBadge, NetworkBanner, SecondaryButton, theme, tokens } from '@vuumbora/ui';
 import { buildDriverTabs } from '../../src/navigation/driverTabs';
 import { DriverHeader } from '../../src/components/home/DriverHeader';
-import { OnlineToggle } from '../../src/components/home/OnlineToggle';
+import { OnlineToggle, OnlineToggleButton } from '../../src/components/home/OnlineToggle';
 import { onlineToggleErrorMessage, type OnlineToggleErrorInfo } from '../../src/components/home/onlineToggleError';
-import { DriverMapPreview } from '../../src/components/home/DriverMapPreview';
+import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import { DailySummarySection } from '../../src/components/home/DailySummarySection';
 import { formatOnlineDuration, useOnlineDurationSeconds } from '../../src/components/home/useOnlineDuration';
 import { VerificationStatusCard, VerificationStatusCardSkeleton } from '../../src/components/onboarding/VerificationStatusCard';
@@ -15,7 +15,12 @@ import { canGoOnline, loadErrorSummary, notStartedSummary, summarizeVerification
 import { useDriverName } from '../../src/identity/useDriverName';
 import { useSession } from '../../src/session/SessionProvider';
 import { onDriverTrackingFailure, setDriverAvailability } from '../../src/ride/driverRideClient';
+import { useDriverPosition } from '../../src/ride/activeRideStore';
 import { useDriverOnlineStatus } from '../../src/ride/driverOnlineStore';
+
+/** Cidade onde o app opera: é o que o mapa mostra enquanto não há posição (offline, sem permissão), sem pino nenhum. */
+const NATAL = { latitude: -5.8127, longitude: -35.2107 };
+const NO_POINTS: [] = [];
 
 /**
  * M05 — Painel do motorista (Home), com o cartão de status do cadastro (M04) da fatia D6.
@@ -63,6 +68,24 @@ export default function DriverHomeScreen() {
   const mayGoOnline = view.status === 'ready' && canGoOnline(view.verification);
   const isOnline = mayGoOnline && onlineStatus === 'online';
   const onlineSeconds = useOnlineDurationSeconds(isOnline);
+
+  const position = useDriverPosition();
+  const latitude = isOnline ? position?.latitude : undefined;
+  const longitude = isOnline ? position?.longitude : undefined;
+  const mapPoints = useMemo(
+    () =>
+      latitude !== undefined && longitude !== undefined
+        ? [{ id: 'driver', coordinate: { latitude, longitude }, color: tokens.color.map.userLocation }]
+        : NO_POINTS,
+    [latitude, longitude],
+  );
+  const [panelHeight, setPanelHeight] = useState(0);
+  const [topHeight, setTopHeight] = useState(0);
+  const fitPadding = useMemo(
+    () => ({ top: topHeight + theme.spacing['4'], bottom: panelHeight + theme.spacing['2'], left: 0, right: 0 }),
+    [topHeight, panelHeight],
+  );
+  const mapDescription = mapPoints.length > 0 ? 'Mapa com a sua posição' : 'Mapa de Natal';
 
   // A captura pode falhar SOZINHA, no meio de uma corrida (rodada 2, achado 2) — fora do clique do botão.
   // `driverRideClient` já desliga tudo no servidor; aqui só mostra o aviso, do mesmo jeito que o clique.
@@ -133,33 +156,46 @@ export default function DriverHomeScreen() {
   const tabs = buildDriverTabs('inicio');
 
   return (
-    // `glow` só sem mapa (§4 do padrão: "nunca sobre mapa ou foto"); com o motorista online a
-    // faixa de mapa some com o brilho.
-    <AppShell scroll glow={!isOnline} footer={<BottomTabBar items={tabs} activeKey="inicio" testID="driver-tab-bar" />}>
-      <View style={styles.content}>
-        <NetworkBanner testID="home-network-banner" />
-        <DriverHeader driverName={driverName} notificationCount={sessionMode === 'mock' ? 3 : 0} />
-        {sessionMode === 'mock' ? (
-          <MockBadge label="acesso simulado, sem autenticação real" testID="simulated-access-badge" />
-        ) : null}
+    <AppShell padded={false} footer={<BottomTabBar flat items={tabs} activeKey="inicio" testID="driver-tab-bar" />}>
+      <MapFrame
+        mapAccessibilityLabel={mapDescription}
+        mapBackground={
+          <RideRouteMap
+            points={mapPoints}
+            emptyCenter={NATAL}
+            accessibilityLabel={mapDescription}
+            attributionOffsetBottom={panelHeight + 8}
+            fitPadding={fitPadding}
+            testID="home-map-view"
+          />
+        }
+        topContent={
+          <>
+            <NetworkBanner testID="home-network-banner" />
+            <DriverHeader driverName={driverName} notificationCount={sessionMode === 'mock' ? 3 : 0} />
+          </>
+        }
+        onPanelHeightChange={setPanelHeight}
+        onTopHeightChange={setTopHeight}
+        phaseKey={mayGoOnline ? (isOnline ? 'online' : 'offline') : view.status}
+        {...(mayGoOnline ? { footer: <OnlineToggleButton online={isOnline} loading={togglingOnline} onToggle={handleToggleOnline} /> } : {})}
+        testID="home-frame"
+      >
         {renderStatus()}
         {mayGoOnline && toggleError ? (
           <InlineAlert key={toggleErrorAttempt} tone="warning" message={toggleError.message} testID="online-toggle-error">
             {toggleError.openSettings ? (
-              <SecondaryButton label="Abrir configurações" onPress={() => void Linking.openSettings?.()} testID="online-toggle-open-settings" />
+              <SecondaryButton flat label="Abrir configurações" onPress={() => void Linking.openSettings?.()} testID="online-toggle-open-settings" />
             ) : (
-              <SecondaryButton label="Tentar de novo" onPress={() => handleToggleOnline(lastToggleIntent)} testID="online-toggle-retry" />
+              <SecondaryButton flat label="Tentar de novo" onPress={() => handleToggleOnline(lastToggleIntent)} testID="online-toggle-retry" />
             )}
           </InlineAlert>
         ) : null}
-        {isOnline ? <DriverMapPreview /> : null}
-
         <DailySummarySection onlineTimeLabel={formatOnlineDuration(onlineSeconds)} />
-      </View>
+        {sessionMode === 'mock' ? (
+          <MockBadge label="acesso simulado, sem autenticação real" testID="simulated-access-badge" />
+        ) : null}
+      </MapFrame>
     </AppShell>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { gap: theme.spacing['5'] },
-});

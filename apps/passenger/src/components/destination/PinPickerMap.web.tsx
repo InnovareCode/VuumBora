@@ -2,8 +2,7 @@ import { memo, useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import { theme } from '@vuumbora/ui';
-import { VUUMBORA_MAP_STYLE_LABELED } from '../ride/mapStyle';
+import { theme, VUUMBORA_MAP_STYLE_LABELED } from '@vuumbora/ui';
 import type { PinPickerMapCenter, PinPickerMapProps } from './PinPickerMap';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
