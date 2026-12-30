@@ -5,7 +5,7 @@
  *
  * Resiliência: tempo máximo por chamada (`timeoutMs`); UMA repetição, com espera curta e sorteada, só para falha de rede,
  * tempo esgotado e 5xx — nunca para 4xx nem 429 (repetir 429 só piora a cota). Falha vira `GeoProviderError` com o motivo
- * (`reason`) e o status, para o log; a rota traduz para `502 geo_unavailable`/`route_unavailable`.
+ * (`reason`) e o status, para o log; a rota traduz para `503 geo_unavailable`/`route_unavailable`.
  *
  * Segredo e dado pessoal: o token vai SÓ na URL da chamada e a URL nunca é logada nem devolvida (nem no erro). O texto
  * buscado e as coordenadas também não vão para log nenhum.

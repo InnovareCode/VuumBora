@@ -41,7 +41,7 @@ describe('apiErrorFromServerReply: kind pelo status, code intacto', () => {
       retryable: true,
       code: 'fare_not_configured',
     });
-    assert.deepEqual(apiErrorFromServerReply(reply(502, 'route_unavailable')), { kind: 'unavailable', retryable: true, code: 'route_unavailable' });
+    assert.deepEqual(apiErrorFromServerReply(reply(503, 'route_unavailable')), { kind: 'unavailable', retryable: true, code: 'route_unavailable' });
   });
 
   test('401, 403, 404 e 429 (com Retry-After de reserva)', () => {
@@ -113,7 +113,7 @@ describe('catálogos: cada código vira o ApiError do seu status', () => {
       [DOCUMENT_REVIEW_ERRORS, 'unknown_reason', 422],
       [GEO_QUOTE_ERRORS, 'outside_service_area', 422],
       [GEO_QUOTE_ERRORS, 'route_too_short', 422],
-      [GEO_QUOTE_ERRORS, 'route_unavailable', 502],
+      [GEO_QUOTE_ERRORS, 'route_unavailable', 503],
       [GEO_QUOTE_ERRORS, 'fare_not_configured', 503],
       [GEO_QUOTE_ERRORS, 'quote_expired', 409],
     ];

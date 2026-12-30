@@ -33,7 +33,7 @@ interface ErrorEnvelope {
       readonly family?: string;
       readonly provider?: string;
       readonly missing?: readonly string[];
-      /** `422/502` do teste de conexão do gateway de pagamento: motivo seguro (`failure`), nunca o corpo do fornecedor. */
+      /** `422/503` do teste de conexão do gateway de pagamento: motivo seguro (`failure`), nunca o corpo do fornecedor. */
       readonly failure?: string;
     };
   };
@@ -135,18 +135,20 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   if (status === 422 && err?.code === 'payment_gateway_credential_invalid') return { kind: 'payment_test_failed', credential: true, reason: err.details?.failure ?? 'invalid_credential' };
   // Mapa (Mapbox, G3): cache travado em 0 pela licença — nunca aceito, com ou sem step-up (ver `result.ts`).
   if (status === 422 && err?.code === 'geo_cache_locked') return { kind: 'geo_cache_locked' };
-  // Teste de conexão (F3): credencial recusada (422) ou falha de rede/serviço do fornecedor (502) — o `reason`
+  // Teste de conexão (F3): credencial recusada (422) ou falha de rede/serviço do fornecedor (503) — o `reason`
   // seguro vem em `details.reason` (ver comentário acrescentado ao tipo `details` acima).
   if (status === 422 && err?.code === 'geo_token_invalid') return { kind: 'settings_test_failed', scope: 'geo', credential: true, reason: err.details?.reason ?? 'invalid_token' };
   if (status === 422 && err?.code === 'document_storage_access_denied') {
     return { kind: 'settings_test_failed', scope: 'document_storage', credential: true, reason: err.details?.reason ?? 'access_denied' };
   }
-  if (status === 502 && err?.code === 'geo_connection_failed') return { kind: 'settings_test_failed', scope: 'geo', credential: false, reason: err.details?.reason ?? 'connection_failed' };
-  if (status === 502 && err?.code === 'document_storage_connection_failed') {
+  // 503 hoje; 502 é o código antigo, que o proxy da hospedagem trocava por uma página própria. Vêm ANTES do 503 genérico.
+  const upstreamFailure = status === 503 || status === 502;
+  if (upstreamFailure && err?.code === 'geo_connection_failed') return { kind: 'settings_test_failed', scope: 'geo', credential: false, reason: err.details?.reason ?? 'connection_failed' };
+  if (upstreamFailure && err?.code === 'document_storage_connection_failed') {
     return { kind: 'settings_test_failed', scope: 'document_storage', credential: false, reason: err.details?.reason ?? 'connection_failed' };
   }
-  if (status === 502 && err?.code === 'payment_gateway_connection_failed') return { kind: 'payment_test_failed', credential: false, reason: err.details?.failure ?? 'unknown' };
-  if (status === 502 && err?.code === 'smtp_delivery_failed') {
+  if (upstreamFailure && err?.code === 'payment_gateway_connection_failed') return { kind: 'payment_test_failed', credential: false, reason: err.details?.failure ?? 'unknown' };
+  if (upstreamFailure && err?.code === 'smtp_delivery_failed') {
     const d = err.details;
     return {
       kind: 'smtp_delivery_failed',

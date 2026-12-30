@@ -88,7 +88,7 @@ describe('GET /v1/geo/search', () => {
     expectError(await geoPort.search({ q: 'midway', kind: 'rua' as never }), 'validation', 'invalid_body');
   });
 
-  test('429 rate_limited e 502 geo_unavailable (forçados)', async () => {
+  test('429 rate_limited e 503 geo_unavailable (forçados)', async () => {
     const { geoPort, control } = setup();
     control.failNext('rate_limited');
     expectError(await geoPort.search({ q: 'midway' }), 'rate_limited', 'rate_limited');
@@ -200,7 +200,7 @@ describe('POST /v1/quotes', () => {
     expectError(await quotePort.createQuotes({ origin: MIDWAY, destination: nearby }), 'validation', 'route_too_short');
   });
 
-  test('502 route_unavailable (forçado: Directions fora)', async () => {
+  test('503 route_unavailable (forçado: Directions fora)', async () => {
     const { quotePort, control } = setup();
     control.failNext('route_unavailable');
     expectError(await quotePort.createQuotes({ origin: MIDWAY, destination: PONTA_NEGRA }), 'unavailable', 'route_unavailable');

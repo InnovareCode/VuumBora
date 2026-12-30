@@ -549,7 +549,7 @@ describe('e-mail de teste', () => {
     const s = await session();
     await save(s, { host: '127.0.0.1', port: PANEL_PORT, user: 'u@exemplo.com.br', from: 'a@exemplo.com.br', password: SECRET });
     const reply = await post(s, '/settings/email/test');
-    assert.equal(reply.status, 502);
+    assert.equal(reply.status, 503);
     assert.equal(reply.body.error.code, 'smtp_delivery_failed');
     assert.match(reply.body.error.details.serverMessage, /Credenciais recusadas pelo servidor falso/);
     assert.equal(reply.body.error.details.smtpCode, 'EAUTH');
@@ -560,7 +560,7 @@ describe('e-mail de teste', () => {
     await smtp.close();
     smtp = await startFakeSmtp({ port: PANEL_PORT, user: 'u@exemplo.com.br', pass: 'senha-certa', rejectRecipientsWith: 'Relay negado: destinatário fora do domínio' });
     const rejected = await post(s, '/settings/email/test', { to: 'fora@outro.com' });
-    assert.equal(rejected.status, 502);
+    assert.equal(rejected.status, 503);
     assert.match(rejected.body.error.details.serverMessage, /Relay negado: destinatário fora do domínio/);
     assert.equal(rejected.body.error.details.responseCode, 550);
   });

@@ -16,6 +16,7 @@ import { env } from '../env.js';
 import { requireAdminRole, requireCsrfToken } from '../hooks/require-admin.js';
 import { adminRouteRateLimit } from '../lib/admin-rate-limit.js';
 import { twoFactorConfig } from '../lib/two-factor-config.js';
+import { UPSTREAM_FAILURE_STATUS } from '../lib/upstream-failure.js';
 import {
   getPaymentSettingsForAdmin,
   removeProviderCredentials,
@@ -123,7 +124,7 @@ export function registerAdminPaymentSettingsRoutes(app: FastifyInstance): void {
         return sendEncryptionUnavailable(reply);
       case 'failed': {
         const credential = outcome.reason === 'invalid_credential' || outcome.reason === 'credential_unreadable';
-        const status = credential ? 422 : 502;
+        const status = credential ? 422 : UPSTREAM_FAILURE_STATUS;
         const code = credential ? 'payment_gateway_credential_invalid' : 'payment_gateway_connection_failed';
         return reply.code(status).send({ ok: false, error: { code, message: 'O teste de conexão falhou.', details: { failure: outcome.reason } } });
       }

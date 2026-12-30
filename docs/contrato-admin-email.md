@@ -103,7 +103,7 @@ efetiva **salva** (salve antes de testar). Limite: **5 por hora por admin** (fal
 | enviado | 200 | `data: { delivered: true, to }` |
 | faltam campos | 409 | `error.code: "email_not_configured"`, `error.missing: [...]` |
 | host bloqueado | 422 | `error.code: "smtp_host_blocked"` |
-| servidor recusou / não conectou | 502 | `error.code: "smtp_delivery_failed"`, `error.details: { kind, serverMessage, smtpCode?, responseCode?, command? }` |
+| servidor recusou / não conectou | 503 | `error.code: "smtp_delivery_failed"`, `error.details: { kind, serverMessage, smtpCode?, responseCode?, command? }` |
 | limite | 429 | `error.code: "test_email_rate_limited"`, `error.retryAfterSeconds`, cabeçalho `Retry-After` |
 
 `details.serverMessage` é o texto exato do servidor (ex.: `Invalid login: 535 5.7.8 ...`) — mostre como está.

@@ -691,10 +691,10 @@ describe('POST /settings/geo/test', () => {
     fetchBehavior = 'ok';
   });
 
-  test('falha de rede: 502 geo_connection_failed', async () => {
+  test('falha de rede: 503 geo_connection_failed', async () => {
     fetchBehavior = 'network';
     const reply = await testPost(await session('dono'), '/settings/geo/test');
-    assert.equal(reply.status, 502, JSON.stringify(reply.body));
+    assert.equal(reply.status, 503, JSON.stringify(reply.body));
     assert.equal(reply.body.error.code, 'geo_connection_failed');
     fetchBehavior = 'ok';
   });

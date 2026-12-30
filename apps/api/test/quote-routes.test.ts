@@ -334,7 +334,7 @@ describe('cotação', () => {
     assert.equal(await quoteCount(passenger.accountId), before);
   });
 
-  test('Directions: falha passageira repete uma vez e cota; falha persistente → 502 route_unavailable', async () => {
+  test('Directions: falha passageira repete uma vez e cota; falha persistente → 503 route_unavailable', async () => {
     const t = await startQuoteApp();
     const p = await sessionOn(t.app);
     t.replay.failNext('/directions/', 'network');
@@ -347,7 +347,7 @@ describe('cotação', () => {
     assert.match(t.logs(), /"event":"geo_provider_failed","engine":"directions","reason":"http_status","status":401/);
   });
 
-  test('Directions sem rota (NoRoute) → 502 route_unavailable', async () => {
+  test('Directions sem rota (NoRoute) → 503 route_unavailable', async () => {
     const t = await startQuoteApp({ provider: (_replay, inner) => ({ ...inner, directions: async () => parseDirections({ code: 'NoRoute', routes: [] }) }) });
     const p = await sessionOn(t.app);
     assertRefused(await quote(t.app, p.token, { origin: MIDWAY, destination: PRAIA_SHOPPING }), 'route_unavailable');

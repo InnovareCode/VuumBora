@@ -15,7 +15,7 @@
  * mapa); cotar e ler cotação, só passageiro (`403 not_passenger_account`).
  *
  * Sem `MAPBOX_SERVER_TOKEN`: busca, pino e cotação respondem `503 geo_unavailable` (área, categorias e leitura de cotação
- * seguem). Falha do Mapbox com token: `502 geo_unavailable` (busca, pino) ou `502 route_unavailable` (cotação). As duas
+ * seguem). Falha do Mapbox com token: `503 geo_unavailable` (busca, pino) ou `503 route_unavailable` (cotação). As duas
  * famílias são `unavailable` no app.
  *
  * Limites: por IP em cada rota (`GEO_ROUTES_RATE_LIMIT_MAX`/min, antes da autenticação, que consulta o banco) e POR CONTA
@@ -47,6 +47,7 @@ import type { GeoRuntime } from '../lib/geo-runtime.js';
 import { rateLimitKey } from '../lib/ip-bucket.js';
 import type { GeoProvider } from '../lib/mapbox.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
+import { UPSTREAM_FAILURE_STATUS } from '../lib/upstream-failure.js';
 import { createGeoService, type GeoService } from '../services/geo-service.js';
 import { createQuoteService, type QuoteService } from '../services/quote-service.js';
 
@@ -61,8 +62,8 @@ const ERRORS = {
   outside_service_area: [422, 'Ainda não atendemos este trajeto.'],
   route_too_short: [422, 'O destino está muito perto da origem.'],
   rate_limited: [429, 'Muitas buscas seguidas. Aguarde um pouco.'],
-  route_unavailable: [502, 'Não conseguimos calcular a rota agora.'],
-  geo_unavailable: [502, 'Não conseguimos buscar endereços agora.'],
+  route_unavailable: [UPSTREAM_FAILURE_STATUS, 'Não conseguimos calcular a rota agora.'],
+  geo_unavailable: [UPSTREAM_FAILURE_STATUS, 'Não conseguimos buscar endereços agora.'],
   fare_not_configured: [503, 'As corridas ainda não estão disponíveis.'],
   unavailable: [503, 'Serviço indisponível no momento.'],
 } as const satisfies Record<string, readonly [number, string]>;
@@ -75,8 +76,8 @@ export const GEO_ROUTE_ERRORS: Readonly<Record<GeoErrorCode, { readonly status: 
 ) as Record<GeoErrorCode, { readonly status: number; readonly message: string }>;
 
 /**
- * `geo_unavailable` sem token configurado ou com o teto diário esgotado: a recusa é da casa (503), não falha do Mapbox (502).
- * O `code` é o mesmo.
+ * `geo_unavailable` sem token configurado ou com o teto diário esgotado: a recusa é da casa, não falha do Mapbox.
+ * Status e `code` são os mesmos (ver `lib/upstream-failure.ts`); quem separa os dois casos é o log.
  */
 const GEO_NOT_CONFIGURED_STATUS = 503;
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -232,8 +232,8 @@ describe('http: traduções específicas desta área', () => {
     assert.deepEqual(result, { ok: false, error: { kind: 'payment_test_failed', credential: true, reason: 'invalid_credential' } });
   });
 
-  test('POST providers/:provider/test → 502 payment_gateway_connection_failed: falha de REDE, não credencial', async () => {
-    reply = () => ({ status: 502, body: { ok: false, error: { code: 'payment_gateway_connection_failed', message: 'falhou', details: { failure: 'timeout' } } } });
+  test('POST providers/:provider/test → 503 payment_gateway_connection_failed: falha de REDE, não credencial', async () => {
+    reply = () => ({ status: 503, body: { ok: false, error: { code: 'payment_gateway_connection_failed', message: 'falhou', details: { failure: 'timeout' } } } });
     const port = createHttpPaymentAdapter(BASE);
     const result = await port.testProvider('FAKE');
     assert.deepEqual(result, { ok: false, error: { kind: 'payment_test_failed', credential: false, reason: 'timeout' } });

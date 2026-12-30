@@ -17,7 +17,7 @@
  *   400 (a rota) → 403 `account_under_review` (A3: contenção `no_new_trips` vigente, `risk_holds`) → 503
  *   `fare_not_configured` (sem tarifa vigente, ou só a de TESTE com `ALLOW_TEST_FARES` desligada, N8)
  *   → 503 `geo_unavailable` (sem token do Mapbox) → 422 `outside_service_area` (origem ou destino, polígono da área ativa)
- *   → 503 `geo_unavailable` (teto diário da Directions, `lib/geo-budget.ts`) → 502 `route_unavailable` (Directions falhou ou
+ *   → 503 `geo_unavailable` (teto diário da Directions, `lib/geo-budget.ts`) → 503 `route_unavailable` (Directions falhou ou
  *   não achou rota) → 422 `route_too_short` (< 300 m).
  *
  * `account_under_review` (A3, §A3.5) é checado aqui (camada de SERVIÇO) e TAMBÉM no gatilho

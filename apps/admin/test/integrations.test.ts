@@ -170,8 +170,8 @@ describe('http: traduções específicas desta área', () => {
     assert.deepEqual(result, { ok: false, error: { kind: 'settings_test_failed', scope: 'geo', credential: true, reason: 'invalid_token' } });
   });
 
-  test('POST /settings/geo/test → 502 geo_connection_failed: falha de REDE, não credencial', async () => {
-    reply = () => ({ status: 502, body: { ok: false, error: { code: 'geo_connection_failed', message: 'falhou', details: { reason: 'timeout' } } } });
+  test('POST /settings/geo/test → 503 geo_connection_failed: falha de REDE, não credencial', async () => {
+    reply = () => ({ status: 503, body: { ok: false, error: { code: 'geo_connection_failed', message: 'falhou', details: { reason: 'timeout' } } } });
     const port = createHttpIntegrationsAdapter(BASE);
     const result = await port.testGeo();
     assert.deepEqual(result, { ok: false, error: { kind: 'settings_test_failed', scope: 'geo', credential: false, reason: 'timeout' } });

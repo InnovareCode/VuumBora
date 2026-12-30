@@ -92,7 +92,7 @@ export type ApiError =
    */
   | { readonly kind: 'settings_not_configured'; readonly scope: 'geo' | 'document_storage'; readonly missing: readonly string[] }
   /**
-   * 422/502 do teste de conexão (`POST .../test`): credencial recusada (422) ou falha de rede/serviço (502).
+   * 422/503 do teste de conexão (`POST .../test`): credencial recusada (422) ou falha de rede/serviço (503).
    * `reason` é o motivo seguro mandado pelo servidor (nunca URL assinada nem token) — ver
    * `testGeoConnection`/`testDocumentStorageConnection` em `admin-operations-settings-service.ts` para o
    * que o teste PROVA e o que NÃO prova.
@@ -100,7 +100,7 @@ export type ApiError =
   | { readonly kind: 'settings_test_failed'; readonly scope: 'geo' | 'document_storage'; readonly credential: boolean; readonly reason: string }
   /** 409 `email_not_configured`: faltam campos para enviar (`host`, `port`, `from`, `password`). */
   | { readonly kind: 'email_not_configured'; readonly missing: readonly string[] }
-  /** 502 `smtp_delivery_failed`: o servidor recusou ou não conectou; `serverMessage` é o texto EXATO dele. */
+  /** 503 `smtp_delivery_failed`: o servidor recusou ou não conectou; `serverMessage` é o texto EXATO dele. */
   | { readonly kind: 'smtp_delivery_failed'; readonly details: SmtpFailureDetails }
   /** 403 `two_factor_required_for_role`: dono/financeiro tentando desligar. */
   | { readonly kind: 'two_factor_required_for_role' }
@@ -110,7 +110,7 @@ export type ApiError =
   | { readonly kind: 'payment_production_not_allowed' }
   /** 409 `payment_gateway_not_configured` (`POST .../test`): falta credencial salva para testar — `missing` nomeia o CAMPO, nunca o valor. */
   | { readonly kind: 'payment_not_configured'; readonly missing: readonly string[] }
-  /** 422/502 do teste de conexão do gateway: credencial recusada (422) ou falha de rede/serviço (502). `reason` é o motivo seguro do servidor. */
+  /** 422/503 do teste de conexão do gateway: credencial recusada (422) ou falha de rede/serviço (503). `reason` é o motivo seguro do servidor. */
   | { readonly kind: 'payment_test_failed'; readonly credential: boolean; readonly reason: string }
   /** 409 `provider_not_ready` (roteamento): o provedor escolhido para a família não está pronto para cobrar. */
   | { readonly kind: 'payment_provider_not_ready'; readonly family: 'pix' | 'card'; readonly provider: string; readonly missing: readonly string[] }

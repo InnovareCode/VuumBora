@@ -287,7 +287,7 @@ describe('busca', () => {
     assert.deepEqual(reply.body.data.results, []);
   });
 
-  test('uma fonte falha: devolve a outra; as duas falham sem ponto próprio: 502 geo_unavailable', async () => {
+  test('uma fonte falha: devolve a outra; as duas falham sem ponto próprio: 503 geo_unavailable', async () => {
     const t = await startGeoApp();
     const token = await sessionOn(t.app);
     t.replay.failNext('/searchbox/v1/forward', { status: 503 });
@@ -302,7 +302,7 @@ describe('busca', () => {
     t.replay.failNext('/searchbox/v1/forward', { status: 500 });
     t.replay.failNext('/searchbox/v1/forward', { status: 500 });
     const down = await get(t.app, search({ q: 'Rua Jundiaí, 150, Petrópolis, Natal, RN', kind: 'any' }), token);
-    assertRefused(down, 'geo_unavailable', 502);
+    assertRefused(down, 'geo_unavailable', 503);
   });
 
   test('as duas fontes falham mas um ponto próprio casou: devolve só ele (200)', async () => {
@@ -421,12 +421,12 @@ describe('pino (reverso)', () => {
     assert.equal((await get(t.app, search({ q: 'Rua Potengi 300', near: '-5.812345678901234,-35.209876543210987' }), token)).status, 200);
   });
 
-  test('Mapbox fora: 502 geo_unavailable', async () => {
+  test('Mapbox fora: 503 geo_unavailable', async () => {
     const t = await startGeoApp();
     const token = await sessionOn(t.app);
     t.replay.failNext('/geocode/v6/reverse', { status: 500 });
     t.replay.failNext('/geocode/v6/reverse', { status: 500 });
-    assertRefused(await get(t.app, '/v1/geo/reverse?lat=-5.811&lng=-35.2065', token), 'geo_unavailable', 502);
+    assertRefused(await get(t.app, '/v1/geo/reverse?lat=-5.811&lng=-35.2065', token), 'geo_unavailable', 503);
   });
 });
 

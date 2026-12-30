@@ -526,7 +526,7 @@ ação por `error.code`, nunca pela mensagem.
 |---|---|---|
 | 400, 413, 422 | `validation` | `fields[campo]` = mensagem; o campo vem do catálogo (`cpf`, `cnh.ear`, `year`, `typeCode`, `sizeBytes`, `expiresOn`, `reasonCode`, `reason`) ou `form` |
 | 409 | `conflict` | `reason` = `code` |
-| 502, 503 | `unavailable` | inclui `route_unavailable`, `geo_unavailable` e `fare_not_configured` (este NÃO é "tente de novo": é "ainda não operamos") |
+| 503 | `unavailable` | inclui `route_unavailable`, `geo_unavailable` e `fare_not_configured` (este NÃO é "tente de novo": é "ainda não operamos") |
 
 **Motorista** (`@vuumbora/api-client/driver`, só `apps/driver`): `createMockDriverOnboarding()` →
 `{ port: DriverOnboardingPort, uploader: DocumentUploadPort, control, store }`.

@@ -72,11 +72,11 @@ export interface RideCategory {
 
 export interface GeoPort {
   /**
-   * Pontos próprios primeiro, até 8 resultados. `400 invalid_body` · `429 rate_limited` · `502 geo_unavailable` (acréscimo ao §3;
+   * Pontos próprios primeiro, até 8 resultados. `400 invalid_body` · `429 rate_limited` · `503 geo_unavailable` (acréscimo ao §3;
    * `503 geo_unavailable` quando o servidor está sem o token do Mapbox — mesmo `code`, mesmo `kind: unavailable`).
    */
   search(input: GeoSearchInput): Promise<Result<{ readonly results: readonly GeoSearchResult[] }>>;
-  /** `400 invalid_body` (coordenada fora do intervalo) · `429 rate_limited` · `502 geo_unavailable`. Fora da área NÃO é erro: `inServiceArea: false`. */
+  /** `400 invalid_body` (coordenada fora do intervalo) · `429 rate_limited` · `503 geo_unavailable`. Fora da área NÃO é erro: `inServiceArea: false`. */
   reverse(point: LatLng): Promise<Result<ReverseGeocodeResult>>;
   /** A área vigente (polígono GeoJSON `[lng, lat]` + `bbox`). Regra do ponto: `isPointInServiceArea`, `@vuumbora/domain`. */
   serviceArea(): Promise<Result<ServiceArea>>;
@@ -138,7 +138,7 @@ export interface FareQuoteResult {
 export interface FareQuotePort {
   /**
    * Ordem: `400 invalid_body` → `503 fare_not_configured` (produção só com tarifa de teste, N8) →
-   * `422 outside_service_area` (origem ou destino) → `502 route_unavailable` (Directions falhou) →
+   * `422 outside_service_area` (origem ou destino) → `503 route_unavailable` (Directions falhou) →
    * `422 route_too_short`. Mais `429 rate_limited`.
    */
   createQuotes(input: FareQuoteInput): Promise<Result<FareQuoteResult>>;
@@ -152,7 +152,8 @@ export interface FareQuotePort {
  * `403 not_passenger_account` (conta de motorista cotando), `403 account_under_review` (A3 do antifraude: contenção
  * `no_new_trips` vigente — texto do servidor "Sua conta está em análise. Fale com contato@vuumbora.com.br", nunca diz
  * qual regra disparou, §A6) e `503 unavailable` (falha interna, como em toda rota).
- * `geo_unavailable` vem 502 (o Mapbox falhou) ou 503 (servidor sem token): o `kind` é `unavailable` nos dois.
+ * `geo_unavailable` vem 503 tanto se o Mapbox falhou quanto se o servidor está sem token: nunca 502, que o proxy da hospedagem
+ * troca por uma página própria (`apps/api/src/lib/upstream-failure.ts`).
  */
 export const GEO_QUOTE_ERRORS = {
   invalid_body: { status: 400, message: 'Dados inválidos.' },
@@ -162,8 +163,8 @@ export const GEO_QUOTE_ERRORS = {
   outside_service_area: { status: 422, message: 'Ainda não atendemos este trajeto.' },
   route_too_short: { status: 422, message: 'O destino está muito perto da origem.' },
   rate_limited: { status: 429, message: 'Muitas buscas seguidas. Aguarde um pouco.' },
-  route_unavailable: { status: 502, message: 'Não conseguimos calcular a rota agora.' },
-  geo_unavailable: { status: 502, message: 'Não conseguimos buscar endereços agora.' },
+  route_unavailable: { status: 503, message: 'Não conseguimos calcular a rota agora.' },
+  geo_unavailable: { status: 503, message: 'Não conseguimos buscar endereços agora.' },
   fare_not_configured: { status: 503, message: 'As corridas ainda não estão disponíveis.' },
 } as const satisfies ErrorCatalog;
 

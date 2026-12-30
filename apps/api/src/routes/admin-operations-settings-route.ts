@@ -18,6 +18,7 @@ import { requireAdmin, requireAdminRole, requireCsrfToken } from '../hooks/requi
 import { refuseAndStop } from '../lib/early-reply.js';
 import { adminRouteRateLimit } from '../lib/admin-rate-limit.js';
 import { twoFactorConfig } from '../lib/two-factor-config.js';
+import { UPSTREAM_FAILURE_STATUS } from '../lib/upstream-failure.js';
 import {
   getAggregatedSettingsForAdmin,
   getDispatchSettingsForAdmin,
@@ -110,7 +111,7 @@ function sendTestOutcome(
       return;
     case 'failed': {
       const credential = codes.credentialReasons.includes(outcome.reason);
-      const status = credential ? 422 : 502;
+      const status = credential ? 422 : UPSTREAM_FAILURE_STATUS;
       const code = credential ? codes.credentialFailed : codes.connectionFailed;
       reply.code(status).send({ ok: false, error: { code, message: 'O teste de conexão falhou.', details: { reason: outcome.reason, ...(outcome.status !== undefined ? { status: outcome.status } : {}) } } });
       return;

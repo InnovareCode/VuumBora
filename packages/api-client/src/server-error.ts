@@ -10,7 +10,7 @@
  * Regras (as mesmas de `identity/errors.ts`, mais 413 e 422, que a identidade não usa):
  * - o `kind` sai do STATUS (estável, a tela ramifica nele) e o `code` vai junto, intacto;
  * - 400, 413 e 422 → `validation`, com a mensagem no campo do `code` (ou em `form`);
- * - 409 → `conflict` com `reason = code`; 5xx → `unavailable` (inclui `502 route_unavailable` e
+ * - 409 → `conflict` com `reason = code`; 5xx → `unavailable` (inclui `503 route_unavailable` e
  *   `503 fare_not_configured`: a tela decide pelo `code` se oferece "tentar de novo").
  *
  * A tela decide texto e ação pelo `code`, nunca pela `message`.

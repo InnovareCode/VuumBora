@@ -7,7 +7,7 @@
  *    temporário); ligado por configuração, guarda por (fonte, texto, proximidade, caixa). Área, categorias e pontos próprios
  *    (dado nosso, do banco) ficam 60 s. Erro nunca fica guardado;
  *  - uma fonte do Mapbox falhou e a outra respondeu: devolve o que veio (com log). As duas falharam: só os pontos próprios,
- *    se algum casou; senão, `geo_unavailable` (com `budgetExhausted` quando foi o teto diário: a rota responde 503, não 502);
+ *    se algum casou; senão, `geo_unavailable` (com `budgetExhausted` quando foi o teto diário: a rota responde 503);
  *  - a posição do passageiro (`near`) e o pino só vão ao Mapbox perto da área (`isNearBox`, caixa + margem): fora disso a
  *    posição é ignorada e o pino recebe o rótulo genérico, sem chamada nenhuma (não gasta o teto com coordenada qualquer);
  *  - nada de texto buscado, coordenada ou rótulo em log: só contagens, fonte e motivo da falha.
@@ -47,7 +47,7 @@ export type SearchOutcome =
   | { readonly kind: 'ok'; readonly results: readonly GeoSearchResult[]; readonly cacheHits: number; readonly failedEngines: readonly ForwardEngine[] }
   | GeoUnavailable;
 
-/** `budgetExhausted`: o teto diário do motor (`lib/geo-budget.ts`) parou a chamada — 503, não 502. */
+/** `budgetExhausted`: o teto diário do motor (`lib/geo-budget.ts`) parou a chamada — 503. */
 export interface GeoUnavailable {
   readonly kind: 'geo_unavailable';
   readonly budgetExhausted: boolean;

@@ -12,6 +12,7 @@ import { pool } from '../db.js';
 import { requireAdminRole, requireCsrfToken } from '../hooks/require-admin.js';
 import { adminRouteRateLimit } from '../lib/admin-rate-limit.js';
 import { twoFactorConfig } from '../lib/two-factor-config.js';
+import { UPSTREAM_FAILURE_STATUS } from '../lib/upstream-failure.js';
 import {
   getEmailSettings,
   removeSavedPassword,
@@ -88,7 +89,7 @@ export function registerAdminEmailSettingsRoutes(app: FastifyInstance): void {
       case 'not_configured':
         return reply.code(409).send({ ok: false, error: { code: 'email_not_configured', message: 'Configure servidor, porta e remetente antes de testar.', missing: outcome.missing } });
       case 'failed': {
-        const status = outcome.error.kind === 'blocked_host' ? 422 : 502;
+        const status = outcome.error.kind === 'blocked_host' ? 422 : UPSTREAM_FAILURE_STATUS;
         const code = outcome.error.kind === 'blocked_host' ? 'smtp_host_blocked' : 'smtp_delivery_failed';
         return reply.code(status).send({
           ok: false,
