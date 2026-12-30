@@ -7,6 +7,20 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 29/12/2026, fim do dia: a corrida do motorista fala com o servidor
+
+**Entregue (só app, sem Deploy):** `/corrida` e `/finalizada` leem e mudam a corrida no servidor
+(`apps/driver/src/ride/useActiveTrip.ts`): chegar, iniciar com o código, finalizar, cancelar e "passageiro não
+apareceu". A tela só muda depois da resposta. Com corrida ativa, a Home leva para `/corrida`.
+
+- **Resposta perdida não vira erro:** a mesma ação repete com a mesma chave de idempotência; aceite sem resposta
+  pergunta ao servidor se a corrida ficou com o motorista. Antes ele lia "outro motorista aceitou".
+- **Sem número inventado:** a distância é em linha reta, do GPS; o tempo estimado saiu, porque o servidor não o dá.
+- **O mapa voltava sozinho ao ser arrastado:** a lista de pontos nascia de novo a cada segundo. Agora é estável.
+
+**Achado aberto:** a cotação não guarda bairro, então a oferta real mostra sempre "Bairro não informado"
+(`docs/PLANO.md`). **Não provado:** Android real.
+
 ## Estado em 29/12/2026, à noite: o motorista fica online de verdade
 
 **Entregue (código na `main`, sem Deploy: só muda o app):** GPS real (`expo-location` + serviço em primeiro
@@ -20,8 +34,7 @@ tenta de novo em 5 s. Sair da conta zera fila, corrida, oferta e estado online.
 **Provado:** 8 cenários pela tela web com API, worker e Postgres reais (GPS simulado). **Não provado:** Android
 real, com tela apagada, notificação fixa, economia de bateria e processo morto.
 
-**Falta logo depois:** a corrida do motorista ainda não fala com o servidor (`corrida.tsx` e `finalizada.tsx`
-usam dados de exemplo; "Finalizar" e "Cancelar" só mudam a tela). Nome e notificações da Home também são exemplo.
+**Faltava logo depois:** ligar a corrida ao servidor, feito no mesmo dia (seção acima).
 
 ## Estado em 29/12/2026: a fase L7 fechou (art. 20 da LGPD)
 

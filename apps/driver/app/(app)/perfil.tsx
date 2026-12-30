@@ -22,9 +22,8 @@ import { buildDriverTabs } from '../../src/navigation/driverTabs';
 import { useOnboarding } from '../../src/onboarding/useOnboarding';
 import { useSummaryAction } from '../../src/onboarding/useSummaryAction';
 import { notStartedSummary, shortStatusLabel } from '../../src/onboarding/verificationModel';
+import { useDriverName } from '../../src/identity/useDriverName';
 import { useSession } from '../../src/session/SessionProvider';
-
-const DRIVER_NAME = 'Carlos Santos';
 
 type DevState = 'carregando' | 'erro' | 'aprovado';
 
@@ -52,6 +51,7 @@ function isDevState(value: string | undefined): value is DevState {
  */
 export default function DriverProfileScreen() {
   const { signOut, mode: sessionMode } = useSession();
+  const driverName = useDriverName();
   const { view: onboarding } = useOnboarding();
   const summaryAction = useSummaryAction();
   const notStarted = onboarding.status === 'not_started' ? notStartedSummary(onboarding.reason) : undefined;
@@ -91,9 +91,9 @@ export default function DriverProfileScreen() {
         ) : (
           <>
             <View style={styles.headerBlock}>
-              <Avatar name={erro ? 'Motorista' : DRIVER_NAME} size="lg" testID="perfil-avatar" />
+              <Avatar name={erro ? 'Motorista' : (driverName ?? 'Motorista')} size="lg" testID="perfil-avatar" />
               <Text style={styles.name} numberOfLines={2}>
-                {erro ? 'Motorista' : DRIVER_NAME}
+                {erro ? 'Motorista' : (driverName ?? 'Motorista')}
               </Text>
               <Text style={styles.rating} testID="perfil-rating">
                 {approved ? '★ 4,9 · 436 avaliações' : 'Sem avaliações ainda'}

@@ -12,6 +12,7 @@ import { VerificationStatusCard, VerificationStatusCardSkeleton } from '../../sr
 import { useOnboarding } from '../../src/onboarding/useOnboarding';
 import { useSummaryAction } from '../../src/onboarding/useSummaryAction';
 import { canGoOnline, loadErrorSummary, notStartedSummary, summarizeVerification } from '../../src/onboarding/verificationModel';
+import { useDriverName } from '../../src/identity/useDriverName';
 import { useSession } from '../../src/session/SessionProvider';
 import { onDriverTrackingFailure, setDriverAvailability } from '../../src/ride/driverRideClient';
 import { useDriverOnlineStatus } from '../../src/ride/driverOnlineStore';
@@ -28,7 +29,8 @@ import { useDriverOnlineStatus } from '../../src/ride/driverOnlineStore';
  * Isto resolve o Q5 (`docs/veredito-iris-s1-passada-5.md`): a Home não afirma mais "o cadastro só abre depois..." ao
  * lado de um "Online" ou de um "Cadastro em análise" fixos — cada frase só aparece no estado em que é verdade.
  *
- * Ainda de DEMONSTRAÇÃO: só nome e notificações do cabeçalho — a regra de quem PODE ficar online é real
+ * Nome da conta de verdade em http (`useDriverName`); o sino só aparece no simulado, porque não há notificações para
+ * abrir. A regra de quem PODE ficar online é real
  * (`canGoOnline`, a mesma do servidor) e, em http, `PUT /v1/driver/availability` (F06) manda a posição
  * REAL do GPS (`driverLocationPort`, `../src/location/`); falha (permissão, GPS desligado, sem sinal,
  * recusa do servidor) vira aviso com ação na tela (`onlineToggleError.ts`), nunca `console.warn`.
@@ -45,6 +47,7 @@ import { useDriverOnlineStatus } from '../../src/ride/driverOnlineStore';
  */
 export default function DriverHomeScreen() {
   const { mode: sessionMode } = useSession();
+  const driverName = useDriverName();
   const { view } = useOnboarding();
   const summaryAction = useSummaryAction();
   // Compartilhado (rodada 2 do F06): sobrevive a remontar esta tela/reabrir o app (`driverOnlineStore.ts`,
@@ -135,7 +138,7 @@ export default function DriverHomeScreen() {
     <AppShell scroll glow={!isOnline} footer={<BottomTabBar items={tabs} activeKey="inicio" testID="driver-tab-bar" />}>
       <View style={styles.content}>
         <NetworkBanner testID="home-network-banner" />
-        <DriverHeader driverName="Carlos Santos" notificationCount={3} />
+        <DriverHeader driverName={driverName} notificationCount={sessionMode === 'mock' ? 3 : 0} />
         {sessionMode === 'mock' ? (
           <MockBadge label="acesso simulado, sem autenticação real" testID="simulated-access-badge" />
         ) : null}

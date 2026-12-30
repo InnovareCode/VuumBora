@@ -200,7 +200,8 @@ o que ela **não** mediu.
 | As 2 rotas de dívida do portão | `GET /v1/admin/driver-applications/summary` e `.../:id` continuam sem teste de integração; o portão impede a lista crescer, não conserta estas |
 | O limite do portão de rota | Prova que a rota foi alcançada por HTTP real, **não** que o estado anterior veio pela porta da frente |
 | **Motorista online no app real** | ✅ código pronto em 29/12: GPS real, envio de posição e oferta que abre sozinha, provados pela tela web com servidor real. **Falta provar em Android** (tela apagada, notificação fixa, bateria) |
-| **Corrida do motorista no servidor** | "Finalizar" e "Cancelar" só mudam a tela, e os endereços são de exemplo. É a próxima frente |
+| **Corrida do motorista no servidor** | ✅ código pronto em 29/12: chegada, código de embarque, conclusão, cancelamento e retomada, provados pela tela web com servidor real. Falta Android |
+| **Bairro na oferta** | A cotação (`fare_quotes`) não guarda bairro nem endereço, só o rótulo, e o pedido grava `neighborhood: null` (`apps/api/src/trips/passenger-service.ts:102`). Resultado: em corrida real a oferta mostra **sempre** "Bairro não informado". Precisa de migração |
 | **Trabalhador em produção** | O serviço que despacha as corridas (`apps/api/Dockerfile.worker`) só existe na homologação |
 | **Backup automático** | `scripts/backup/` está escrito; o serviço `vuumbora-backup` não existe em produção |
 | Uma chave só cifra tudo | Sem versão de chave nem rotação. De pé em homologação (falha fechada); precisa de rotação antes de abrir ao público |

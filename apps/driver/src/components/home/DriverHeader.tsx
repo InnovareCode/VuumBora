@@ -4,8 +4,8 @@ import { Bell } from 'lucide-react-native';
 import { Avatar, focusRingStyle, theme, textStyle, useKeyboardFocusRing } from '@vuumbora/ui';
 
 export interface DriverHeaderProps {
-  /** Nome exibido — dado de DEMONSTRAÇÃO enquanto não há sessão autenticada real. */
-  readonly driverName: string;
+  /** Nome da conta; `null` enquanto carrega ou se a leitura falhou (a saudação sai sem nome, nunca com um inventado). */
+  readonly driverName: string | null;
   readonly notificationCount?: number;
   /** Foto remota (sessão real, futuro). Sem avatar de demonstração (D-27): sem foto, cai na inicial. */
   readonly avatarUri?: string;
@@ -35,30 +35,33 @@ export const DriverHeader = memo(function DriverHeader({
   const { focusVisible, focusProps } = useKeyboardFocusRing();
   return (
     <View style={styles.row}>
-      <Avatar name={driverName} size="md" {...(avatarUri !== undefined ? { imageUri: avatarUri } : {})} />
+      <Avatar name={driverName ?? 'Motorista'} size="md" {...(avatarUri !== undefined ? { imageUri: avatarUri } : {})} />
       <View style={styles.textBlock}>
         <Text style={styles.greeting} numberOfLines={1}>
-          Olá, {firstNameOf(driverName)}!
+          {driverName ? `Olá, ${firstNameOf(driverName)}!` : 'Olá!'}
         </Text>
         <Text style={styles.subtitle} numberOfLines={1}>
           Pronto para dirigir?
         </Text>
       </View>
-      <Pressable
-        {...focusProps}
-        onPress={onPressNotifications}
-        accessibilityRole="button"
-        accessibilityLabel={notificationCount > 0 ? `Notificações, ${notificationCount} não lidas` : 'Notificações'}
-        hitSlop={8}
-        style={[styles.bellTarget, focusVisible && FOCUS_RING]}
-      >
-        <Bell size={22} color={theme.role.textPrimary} strokeWidth={1.75} />
-        {notificationCount > 0 ? (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{notificationCount > 9 ? '9+' : notificationCount}</Text>
-          </View>
-        ) : null}
-      </Pressable>
+      {/* PP-15: sem ação e sem nada a avisar, o sino não aparece. */}
+      {onPressNotifications || notificationCount > 0 ? (
+        <Pressable
+          {...focusProps}
+          onPress={onPressNotifications}
+          accessibilityRole="button"
+          accessibilityLabel={notificationCount > 0 ? `Notificações, ${notificationCount} não lidas` : 'Notificações'}
+          hitSlop={8}
+          style={[styles.bellTarget, focusVisible && FOCUS_RING]}
+        >
+          <Bell size={22} color={theme.role.textPrimary} strokeWidth={1.75} />
+          {notificationCount > 0 ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{notificationCount > 9 ? '9+' : notificationCount}</Text>
+            </View>
+          ) : null}
+        </Pressable>
+      ) : null}
     </View>
   );
 });

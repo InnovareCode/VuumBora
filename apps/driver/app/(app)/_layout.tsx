@@ -3,6 +3,7 @@ import { ConsentChecking } from '../../src/components/legal/ConsentChecking';
 import { ConsentReacceptScreen } from '../../src/components/legal/ConsentReacceptScreen';
 import { useConsentGate } from '../../src/legal/useConsentGate';
 import { stackScreenOptions } from '../../src/navigation/stackScreenOptions';
+import { useActiveTripNavigation } from '../../src/ride/useActiveTripNavigation';
 import { useOfferNotifications } from '../../src/ride/useOfferNotifications';
 
 /**
@@ -20,6 +21,7 @@ export default function AppLayout() {
   // Só liga a navegação automática com o `Stack` de fato montado (nunca durante o reaceite/checagem,
   // onde `/oferta` nem existe no navegador ainda).
   useOfferNotifications(gate.status === 'clear');
+  useActiveTripNavigation(gate.status === 'clear');
 
   if (gate.status === 'checking') return <ConsentChecking />;
   if (gate.status === 'reaccept') return <ConsentReacceptScreen pending={gate.pending} onDone={clear} />;

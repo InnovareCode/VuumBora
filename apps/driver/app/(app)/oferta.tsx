@@ -29,6 +29,7 @@ import {
   getRideMode,
   getServerClockOffsetMs,
   notifyDriverTripPhaseChanged,
+  recoverUncertainAccept,
   refreshCurrentOfferFromServer,
   startNewOfferCycle,
   subscribeCurrentOffer,
@@ -196,6 +197,7 @@ export default function RideOfferScreen() {
   function goBackToPanel() {
     if (navigatedAwayRef.current) return;
     navigatedAwayRef.current = true;
+    recoverUncertainAccept(); // aceite sem resposta: a corrida pode ser dele mesmo com a oferta fechada
     router.replace('/');
   }
 
@@ -239,6 +241,7 @@ export default function RideOfferScreen() {
         // `not_found`/`idempotency_key_reused`: não deveriam acontecer por este caminho; melhor
         // esforço, mesmo aviso de "tentando de novo" que o erro de rede já usa.
         setAcceptNetworkError(true);
+        if (navigatedAwayRef.current) recoverUncertainAccept(); // a tela já tinha fechado quando a falha chegou
       }
     });
   }
@@ -247,7 +250,7 @@ export default function RideOfferScreen() {
     if (forcedState || accepting || declining) return;
     setDeclining(true);
     void declineCurrentOffer(); // idempotente: fecha mesmo sem esperar a confirmação do servidor
-    setTimeout(() => router.replace('/'), 500);
+    setTimeout(goBackToPanel, 500);
   }
 
   // http: enquanto a oferta pendente não chegou do servidor (ou não existe nenhuma — o efeito acima
@@ -281,7 +284,7 @@ export default function RideOfferScreen() {
           </FooterActions>
         ) : (
           <FooterActions elevated={false} testID="oferta-footer">
-            {acceptNetworkError ? <InlineAlert tone="warning" message="Sem conexão. Tentando de novo…" testID="oferta-erro-rede" /> : null}
+            {acceptNetworkError ? <InlineAlert tone="warning" message="Sem conexão. Toque em aceitar de novo." testID="oferta-erro-rede" /> : null}
             <PrimaryButton
               label="Aceitar corrida"
               onPress={handleAccept}
@@ -326,7 +329,7 @@ export default function RideOfferScreen() {
               </View>
               <View style={styles.etaTextBlock}>
                 <Text style={styles.etaTitle} numberOfLines={2}>
-                  {formatPickupEta(offer.pickupEtaS)} · {formatPickupDistance(offer.pickupDistanceM)} até o embarque
+                  {formatPickupEta(offer.pickupEtaS)} · {formatPickupDistance(offer.pickupDistanceM)} até o embarque
                 </Text>
                 <Text style={styles.etaSubtitle}>VuumBora</Text>
               </View>
@@ -413,7 +416,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   etaTextBlock: { flex: 1, gap: 2 },
-  etaTitle: { color: theme.role.textPrimary, ...textStyle('bold', 'title'), ...tabularNums },
+  etaTitle: { color: theme.role.textPrimary, ...textStyle('bold', 'subtitle'), ...tabularNums },
   etaSubtitle: { color: theme.role.textSecondary, ...textStyle('regular', 'caption') },
   routeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing['2'] },
   dot: { width: 10, height: 10, borderRadius: 5, marginTop: 5 },

@@ -11,6 +11,7 @@ import {
   type DriverLocationPort,
   type DriverOfferPort,
   type DriverTripPort,
+  type DriverTripSnapshot,
   type LocationSender,
   type MockDriverRide,
   type OfferEvent,
@@ -22,10 +23,12 @@ import type { DriverPhase, RideOffer } from '@vuumbora/domain/driver';
 import { identity } from '../identity/identityClient';
 import { driverLocationPort } from '../location/driverLocationPort';
 import type { DriverPositionFix, DriverTrackingStartResult } from '../location/driverLocationPort.types';
+import { getActiveTripId, setActiveTripId, setDriverPosition } from './activeRideStore';
 import { setDriverOnlineState } from './driverOnlineStore';
 import { createLocationQueueStorage } from './locationQueueStorage';
 import { createOnlineReconciler } from './onlineReconciler';
 import { rideModeConfig } from './mode';
+import { createActionKeys, type RidePhase } from './rideTripModel';
 
 /** M5 §5: 10 s online sem corrida, 5 s em corrida (atribuída) — nunca o contrário. */
 const ONLINE_LOCATION_INTERVAL_MS = 10_000;
@@ -285,6 +288,11 @@ export function getCurrentTripId(): TripId {
   return currentTripId;
 }
 
+/** A mesma oferta reusa a mesma chave até o servidor responder: ver `createActionKeys`. */
+const acceptKeys = createActionKeys(newIdempotencyKey);
+/** `true` depois de um aceite SEM resposta: o servidor pode ter atribuído a corrida mesmo assim. */
+let acceptUncertain = false;
+
 /**
  * Aceite REAL da oferta do ciclo atual (M06, botão "Aceitar corrida") — delega para
  * `getDriverOfferPort()`, então funciona nos dois modos. `result` NUNCA rejeita (é um `Result`, não
@@ -294,11 +302,28 @@ export function getCurrentTripId(): TripId {
 export function acceptCurrentOffer(): Promise<Result<{ readonly tripId: TripId }>> {
   const offer = currentOffer;
   if (!offer) throw new Error('acceptCurrentOffer chamado sem oferta do ciclo atual');
-  const result = getDriverOfferPort().accept(offer, newIdempotencyKey());
+  const result = getDriverOfferPort().accept(offer, acceptKeys.keyFor(offer.offerId));
   assigned = result.then((r) => {
-    if (r.ok) currentTripId = r.data.tripId;
+    acceptKeys.settle(offer.offerId, r);
+    if (r.ok) {
+      acceptUncertain = false;
+      currentTripId = r.data.tripId;
+      if (httpRide) setActiveTripId(r.data.tripId);
+    } else if (r.error.kind === 'network' || r.error.kind === 'unavailable') {
+      acceptUncertain = true;
+    }
   });
   return result;
+}
+
+/**
+ * A oferta fechou depois de um aceite sem resposta: pergunta ao servidor se a corrida ficou com este motorista e, se
+ * ficou, a retoma. "Nenhuma corrida" aqui não mexe em nada (ele continua online).
+ */
+export function recoverUncertainAccept(): void {
+  if (!httpRide || !acceptUncertain) return;
+  acceptUncertain = false;
+  void acceptRecovery.reconcile();
 }
 
 /** Recusa REAL da oferta do ciclo atual (M06, botão "Recusar") — idempotente, sempre sucesso. */
@@ -366,10 +391,44 @@ export function ensureAssignedTrip(): Promise<void> {
   return assigned;
 }
 
+/**
+ * O snapshot da corrida que a tela `/corrida` mostra. **http**: a corrida conhecida, ou a que o servidor diz ser a
+ * atual; `null` = nenhuma, nunca uma fabricada. **mock**: garante a corrida do ciclo e, com `devPhase` (`?devFase=`),
+ * leva o mock até a fase pedida pelas MESMAS chamadas da tela.
+ */
+export async function loadActiveTrip(devPhase?: RidePhase): Promise<Result<DriverTripSnapshot | null>> {
+  const tripPort = getDriverTripPort();
+  if (httpRide) {
+    const known = getActiveTripId();
+    const result = known ? await tripPort.status(known) : await tripPort.current();
+    if (result.ok && result.data && !known) {
+      currentTripId = result.data.tripId;
+      setActiveTripId(result.data.tripId);
+    }
+    return result;
+  }
+  await ensureAssignedTrip();
+  const tripId = getCurrentTripId();
+  if (devPhase === 'arrived' || devPhase === 'in_progress') await tripPort.arrived(tripId, newIdempotencyKey());
+  if (devPhase === 'in_progress') await tripPort.start(tripId, { pickupCode: MOCK_PICKUP_CODE }, newIdempotencyKey());
+  return tripPort.status(tripId);
+}
+
+/** A corrida acabou para este motorista (concluída, cancelada, devolvida): esquece-a e volta à captura de 10 s, ONLINE. */
+export function endActiveTrip(): void {
+  currentTripId = null;
+  currentOffer = null;
+  assigned = null;
+  setActiveTripId(null);
+  notifyDriverTripPhaseChanged(false);
+}
+
 /** `true` só enquanto a captura contínua (http) está ligada — guarda local, nunca reflete o mock. */
 let trackingOnline = false;
 
 function handleLocationFix(fix: DriverPositionFix): void {
+  if (!trackingOnline) return; // leitura que chegou depois de parar
+  setDriverPosition(fix.point);
   httpRide?.locationSender.enqueue(fix);
 }
 
@@ -419,6 +478,7 @@ function startLocationTracking(intervalMs: number): void {
  */
 export function stopDriverLocationTracking(): void {
   trackingOnline = false;
+  setDriverPosition(null);
   void driverLocationPort.stopTracking();
 }
 
@@ -543,6 +603,9 @@ export async function bestEffortGoOfflineBeforeSignOut(): Promise<void> {
 export function resetDriverRideOnSignOut(): void {
   if (!httpRide) return;
   reconciler.begin(); // resposta atrasada da conta que saiu não religa nada na próxima
+  acceptRecovery.begin();
+  acceptUncertain = false;
+  setActiveTripId(null);
   setDriverOnlineState(false);
   currentTripId = null;
   currentOffer = null;
@@ -555,19 +618,25 @@ export function resetDriverRideOnSignOut(): void {
  * `SessionProvider` (antes do login não há token). As regras estão em `onlineReconciler.ts`; aqui só os efeitos.
  * Retomar uma corrida religa a captura (5 s) E o envio da fila: sem o `start()`, os pontos só se acumulariam no aparelho.
  */
+function resumeTrip(trip: DriverTripSnapshot): void {
+  currentTripId = trip.tripId;
+  setActiveTripId(trip.tripId); // leva a Home para `/corrida` (`useActiveTripNavigation`)
+  httpRide?.locationSender.start();
+  setDriverOnlineState(true);
+  startLocationTracking(TRIP_LOCATION_INTERVAL_MS);
+}
+
 const reconciler = createOnlineReconciler({
   currentTrip: () => getDriverTripPort().current(),
-  resume: (trip) => {
-    currentTripId = trip.tripId;
-    httpRide?.locationSender.start();
-    setDriverOnlineState(true);
-    startLocationTracking(TRIP_LOCATION_INTERVAL_MS);
-  },
+  resume: resumeTrip,
   alignOffline: () => {
     setDriverOnlineState(false);
     void httpRide?.journeyPort.setAvailability({ online: false });
   },
 });
+
+/** Só para `recoverUncertainAccept`: a mesma leitura com repetição, sem derrubar o motorista quando não há corrida. */
+const acceptRecovery = createOnlineReconciler({ currentTrip: () => getDriverTripPort().current(), resume: resumeTrip, alignOffline: () => undefined });
 
 export function reconcileDriverOnlineState(): Promise<void> {
   return httpRide ? reconciler.reconcile() : Promise.resolve(); // mock: nasce offline, nada a reconciliar

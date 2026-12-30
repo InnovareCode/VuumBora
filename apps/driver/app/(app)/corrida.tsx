@@ -1,6 +1,6 @@
-import { memo, useEffect, useRef, useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
-import { Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Check, MapPin, MoreHorizontal, Navigation } from 'lucide-react-native';
 import { DESTINATION_PROXIMITY_METERS, PASSENGER_NO_SHOW_WAIT_SECONDS, PICKUP_PROXIMITY_METERS } from '@vuumbora/domain';
 import {
@@ -9,6 +9,7 @@ import {
   CodeInput,
   ConfirmDialog,
   EmptyState,
+  ErrorState,
   FooterActions,
   InlineAlert,
   LoadingSkeleton,
@@ -32,33 +33,21 @@ import { MoreOptionsSheet } from '../../src/components/ride/MoreOptionsSheet';
 import { useElapsedSeconds } from '../../src/components/ride/useElapsedSeconds';
 import { openEmergencyCall } from '../../src/support/openSupportChannel';
 import { openNavigation } from '../../src/navigation/openNavigation';
-import {
-  ensureAssignedTrip,
-  getCurrentTripId,
-  getDriverTripPort,
-  newIdempotencyKey,
-  notifyDriverTripPhaseChanged,
-} from '../../src/ride/driverRideClient';
+import { getRideMode, getServerClockOffsetMs } from '../../src/ride/driverRideClient';
+import { useDriverPosition } from '../../src/ride/activeRideStore';
+import { straightLineMeters, type RidePhase } from '../../src/ride/rideTripModel';
+import { useActiveTrip } from '../../src/ride/useActiveTrip';
 import { formatDistanceKm, formatElapsedClock, formatPickupDistance, formatPickupEta } from '../../src/utils/offerFormat';
 
 const COMPACT_WIDTH_BREAKPOINT = 375;
 /** Código deliberadamente ERRADO (≠ do que `driverRideClient` configura), só para as simulações de dev abaixo. */
 const DEV_WRONG_PICKUP_CODE = '1111';
 
-type RidePhase = 'en_route' | 'arrived' | 'in_progress';
-
 function isPhase(value: string | undefined): value is RidePhase {
   return value === 'en_route' || value === 'arrived' || value === 'in_progress';
 }
 
-const MOCK_PASSENGER_NAME = 'Ana';
-const MOCK_PICKUP_ADDRESS = 'Av. Prudente de Morais, 1200';
-const MOCK_PICKUP_NEIGHBORHOOD = 'Lagoa Nova';
-const MOCK_PICKUP_POINT = { latitude: -5.796, longitude: -35.211 };
-const MOCK_DESTINATION_LABEL = 'Shopping Midway Mall';
-const MOCK_DESTINATION_ADDRESS = 'Av. Bernardo Vieira, 1030';
-const MOCK_DESTINATION_NEIGHBORHOOD = 'Tirol';
-const MOCK_DESTINATION_POINT = { latitude: -5.805, longitude: -35.205 };
+/** Só no modo simulado: em http a distância vem do GPS e nenhum tempo é inventado. */
 const MOCK_PICKUP_ETA_S = 360; // 6 min
 const MOCK_PICKUP_DISTANCE_M = 1800; // 1,8 km
 const MOCK_TRIP_DURATION_S = 12 * 60;
@@ -75,12 +64,10 @@ const LONG_DESTINATION_LABEL = 'Shopping Midway Mall, Av. Bernardo Vieira';
  * trocar de rota. M06 (`oferta.tsx`) chega aqui com `router.replace('/corrida')`; ao finalizar
  * (M09 → M10), `router.replace('/finalizada')` — M10 fica À PARTE (PP-10 só junta M07/M08/M09).
  *
- * Sem rede nova (mesma régua da M05/M06): `DriverTripSnapshot`/`DriverTripPort` ainda não estão
- * ligados a nenhum cliente real aqui — os dados exatos (embarque, destino, nome) são MOCK, tipados
- * pelo formato do contrato (`@vuumbora/api-client/driver`, B4: só aparecem porque o motorista já
- * foi atribuído). `?devFase=`/`?devEstado=`/`?devPerto=` (`__DEV__`) forçam os estados que dependem
- * do servidor ou do GPS, para a ferramenta de qualidade-tela fotografar sem precisar de nenhum dos
- * dois — mesmo padrão de `?devCenario=`/`?devEstado=` já usado na M05/M08/M12.
+ * **Ligada ao servidor:** embarque, destino, nome e fase vêm do snapshot da corrida (`useActiveTrip`, os dois modos);
+ * "Cheguei", "Iniciar", "Finalizar" e "Cancelar" só mudam a tela depois da resposta. A distância é em LINHA RETA, medida
+ * do GPS do aparelho; sem posição, não aparece número. `?devFase=`/`?devEstado=`/`?devPerto=` (`__DEV__`) continuam
+ * forçando os estados para a ferramenta de qualidade-tela, no modo simulado.
  *
  * Mapa real (A6, 03/12/2026, ampliado no bloco 3 do mesmo dia): M07 (`en_route`) e M09
  * (`in_progress`) usam `RideRouteMap` de verdade — a ficha M07 já previa isto ("até o C-12",
@@ -104,37 +91,104 @@ export default function RideInProgressScreen() {
   const online = useNetworkStatus();
   const offline = devEstado === 'sem-rede' || !online;
 
-  const [phase, setPhase] = useState<RidePhase>(forcedPhase ?? 'en_route');
-  const [nearPickup, setNearPickup] = useState(__DEV__ && params.devPerto === '1');
-  const [arrivedAtMs, setArrivedAtMs] = useState(() => Date.now() - (devEstado === 'espera-longa' ? 6 * 60 * 1000 : 134 * 1000));
+  const isMock = getRideMode() === 'mock';
+  const { trip, phase, end, loadFailed, reload, arrived, start, complete, cancel } = useActiveTrip(forcedPhase);
+  const position = useDriverPosition();
+
   const [moreOptionsVisible, setMoreOptionsVisible] = useState(false);
-  const [cancelDialogVisible, setCancelDialogVisible] = useState(devEstado === 'cancelando');
+  const [cancelDialog, setCancelDialog] = useState<'cancel' | 'no_show' | null>(devEstado === 'cancelando' ? 'cancel' : null);
   const [cancelling, setCancelling] = useState(devEstado === 'cancelando');
   const [arrivingLoading, setArrivingLoading] = useState(devEstado === 'chegando');
   const [navError, setNavError] = useState(devEstado === 'sem-app-navegacao');
   const [startLoading, setStartLoading] = useState(devEstado === 'iniciando');
   const [code, setCode] = useState('');
-  // M08 (D-12): o PIN real mora no mock (`driverRideClient`) — estes dois só refletem a RESPOSTA
-  // do `tripPort.start`, nunca um texto fixo por `devEstado`.
+  // M08 (D-12): quem confere o PIN é o servidor (ou o mock) — estes dois só refletem a RESPOSTA do `start`.
   const [codeError, setCodeError] = useState<string | undefined>(undefined);
   const [rateLimited, setRateLimited] = useState(false);
   const [finishDialogVisible, setFinishDialogVisible] = useState(devEstado === 'confirmar' || devEstado === 'confirmar-longe');
   const [finishLoading, setFinishLoading] = useState(devEstado === 'finalizando');
+  /** Falha da última ação (chegar, iniciar, finalizar, cancelar) — some ao tentar de novo ou ao mudar de fase. */
+  const [actionError, setActionError] = useState<string | null>(null);
   const codeInputRef = useRef<TextInputHandle>(null);
   const handledArrivalRef = useRef<string | null>(null);
 
+  // O instante da chegada é do SERVIDOR, corrigido pelo desvio do relógio: reabrir o app não zera a espera.
+  const [mountedAtMs] = useState(() => Date.now());
+  const arrivedAtMs =
+    devEstado === 'espera-longa'
+      ? mountedAtMs - 6 * 60 * 1000
+      : trip?.arrivedAt !== undefined
+        ? Date.parse(trip.arrivedAt) - getServerClockOffsetMs()
+        : mountedAtMs;
   const elapsedSinceArrival = useElapsedSeconds(arrivedAtMs);
-  const loading = devEstado === 'carregando';
+  const loading = devEstado === 'carregando' || trip === null;
   const textoLongo = devEstado === 'texto-longo';
-  const passengerName = textoLongo ? LONG_PASSENGER_NAME : MOCK_PASSENGER_NAME;
-  const pickupAddress = textoLongo ? LONG_PICKUP_ADDRESS : MOCK_PICKUP_ADDRESS;
-  const destinationLabel = textoLongo ? LONG_DESTINATION_LABEL : MOCK_DESTINATION_LABEL;
-  // "Perto" (dev, sem GPS real) simula uma distância ABAIXO do limiar oficial do domínio; "longe" é o
-  // valor padrão da oferta (1,8 km), já acima dele — PICKUP_PROXIMITY_METERS vem de `@vuumbora/domain`,
-  // não duplicado aqui (pedido do Atlas, 27/11/2026: "prazos num lugar só").
-  const pickupDistanceM = nearPickup ? PICKUP_PROXIMITY_METERS - 50 : MOCK_PICKUP_DISTANCE_M;
-  const showNoShow = devEstado === 'espera-longa' || elapsedSinceArrival >= PASSENGER_NO_SHOW_WAIT_SECONDS;
-  const farFromDestination = devEstado === 'confirmar-longe';
+  const passengerName = textoLongo ? LONG_PASSENGER_NAME : (trip?.passenger?.firstName ?? 'Passageiro');
+  const pickupAddress = textoLongo ? LONG_PICKUP_ADDRESS : (trip?.pickup.address ?? '');
+  const pickupNeighborhood = trip?.pickup.neighborhood;
+  const pickupFull = pickupNeighborhood ? `${pickupAddress} · ${pickupNeighborhood}` : pickupAddress;
+  const destinationLabel = textoLongo ? LONG_DESTINATION_LABEL : (trip?.destination.label ?? '');
+  const nearPickupForced = __DEV__ && params.devPerto === '1';
+  const pickupDistanceM = nearPickupForced
+    ? PICKUP_PROXIMITY_METERS - 50
+    : isMock
+      ? MOCK_PICKUP_DISTANCE_M
+      : trip && position
+        ? straightLineMeters(position, trip.pickup.point)
+        : null;
+  const nearPickup = pickupDistanceM !== null && pickupDistanceM <= PICKUP_PROXIMITY_METERS;
+  const showNoShow = devEstado === 'espera-longa' || (trip?.arrivedAt !== undefined && elapsedSinceArrival >= PASSENGER_NO_SHOW_WAIT_SECONDS);
+  const destinationDistanceM =
+    devEstado === 'confirmar-longe'
+      ? DESTINATION_PROXIMITY_METERS + 150
+      : trip && position
+        ? straightLineMeters(position, trip.destination.point)
+        : null;
+  // Lista ESTÁVEL enquanto os lugares não mudam: esta tela redesenha a cada segundo e a cada leitura do GPS, e uma lista
+  // nova faria o mapa reenquadrar sozinho, desfazendo o arraste do motorista.
+  const pickupLat = trip?.pickup.point.latitude;
+  const pickupLng = trip?.pickup.point.longitude;
+  const destinationLat = trip?.destination.point.latitude;
+  const destinationLng = trip?.destination.point.longitude;
+  const enRoutePoints = useMemo(
+    () =>
+      pickupLat !== undefined && pickupLng !== undefined
+        ? [{ id: 'pickup', coordinate: { latitude: pickupLat, longitude: pickupLng }, color: tokens.color.map.pickup }]
+        : [],
+    [pickupLat, pickupLng],
+  );
+  const inProgressPoints = useMemo(
+    () =>
+      destinationLat !== undefined && destinationLng !== undefined
+        ? [
+            ...enRoutePoints,
+            { id: 'destination', coordinate: { latitude: destinationLat, longitude: destinationLng }, color: tokens.color.map.destination },
+          ]
+        : enRoutePoints,
+    [enRoutePoints, destinationLat, destinationLng],
+  );
+  const farFromDestination = destinationDistanceM !== null && destinationDistanceM > DESTINATION_PROXIMITY_METERS;
+
+  // Em corrida, o voltar do Android não leva à Home (que devolveria para cá): a saída é cancelar ou finalizar.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'android') return undefined;
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => end === null);
+      return () => subscription.remove();
+    }, [end]),
+  );
+
+  useEffect(() => {
+    setActionError(null);
+    setCancelDialog((open) => (devEstado === 'cancelando' ? open : null));
+  }, [phase, devEstado]);
+
+  const hadTrip = trip !== null;
+  const finishedTripId = trip?.tripId;
+  useEffect(() => {
+    if (end === 'completed' && finishedTripId !== undefined) router.replace({ pathname: '/finalizada', params: { tripId: finishedTripId } });
+    else if (end === 'gone' && !hadTrip) router.replace('/'); // chegou aqui sem corrida nenhuma
+  }, [end, finishedTripId, hadTrip]);
 
   function handleMoreOptions() {
     setMoreOptionsVisible(true);
@@ -147,19 +201,31 @@ export default function RideInProgressScreen() {
 
   function handleSupport() {
     setMoreOptionsVisible(false);
-    router.push({ pathname: '/suporte', params: { tripCode: 'ABC123', tripRoute: `${MOCK_PICKUP_NEIGHBORHOOD} → ${MOCK_DESTINATION_NEIGHBORHOOD}`, tripDate: 'hoje' } });
+router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um código público para citar
   }
 
   function handleOpenCancelDialog() {
     setMoreOptionsVisible(false);
-    setCancelDialogVisible(true);
+    setActionError(null);
+    setCancelDialog('cancel');
   }
 
-  function handleConfirmCancel() {
-    if (cancelling) return;
+  function handleOpenNoShowDialog() {
+    setActionError(null);
+    setCancelDialog('no_show');
+  }
+
+  async function handleConfirmCancel() {
+    if (cancelling || cancelDialog === null) return;
     setCancelling(true);
-    notifyDriverTripPhaseChanged(false); // M5 §5: volta a 10 s — o motorista continua online, sem corrida.
-    setTimeout(() => router.replace('/'), 800); // volta ao painel ONLINE (o motorista não perde o turno)
+    const result = await cancel(cancelDialog === 'no_show' ? 'passenger_no_show' : undefined);
+    if (result.ok) {
+      router.replace('/'); // volta ao painel ONLINE (o motorista não perde o turno)
+      return;
+    }
+    setCancelling(false);
+    setCancelDialog(null);
+    setActionError(result.error.kind === 'validation' ? 'Ainda não deu 5 minutos de espera. Aguarde mais um pouco.' : actionErrorMessage(result.error.kind));
   }
 
   async function handleNavigateToPickup() {
@@ -167,42 +233,34 @@ export default function RideInProgressScreen() {
       setNavError(true);
       return;
     }
-    const result = await openNavigation(MOCK_PICKUP_POINT, pickupAddress);
+    if (!trip) return;
+    const result = await openNavigation(trip.pickup.point, pickupAddress);
     setNavError(!result.ok);
   }
 
   async function handleNavigateToDestination() {
-    const result = await openNavigation(MOCK_DESTINATION_POINT, destinationLabel);
+    if (!trip) return;
+    const result = await openNavigation(trip.destination.point, destinationLabel);
     setNavError(!result.ok);
   }
 
-  function handleArrived() {
+  async function handleArrived() {
     if (arrivingLoading || offline) return;
+    setActionError(null);
     setArrivingLoading(true);
-    setTimeout(() => {
-      setArrivingLoading(false);
-      setArrivedAtMs(Date.now());
-      setPhase('arrived');
-    }, 700);
+    const result = await arrived();
+    setArrivingLoading(false);
+    if (!result.ok) setActionError(actionErrorMessage(result.error.kind));
   }
 
-  /**
-   * M08 (D-12) — chama o `DriverTripPort.start` REAL do mock, com uma chave de idempotência NOVA
-   * a cada tentativa (uma chave reaproveitada faria o mock devolver o resultado CACHEADO da
-   * tentativa anterior, mesmo com um código diferente). `assignedTripInfo` só existe depois de
-   * `ensureAssignedTrip`+`arrived` — por isso `attemptStart` sempre garante os dois antes de
-   * chamar `start`, mesmo que o efeito de `phase==='arrived'` já tenha rodado (idempotente).
-   */
+  /** M08 (D-12). `409`/`404` já releram a corrida em `useActiveTrip`: a fase mostrada passa a ser a do servidor. */
   async function attemptStart(pickupCode: string): Promise<void> {
+    setActionError(null);
     setStartLoading(true);
-    await ensureAssignedTrip();
-    const tripId = getCurrentTripId();
-    await getDriverTripPort().arrived(tripId, newIdempotencyKey());
-    const result = await getDriverTripPort().start(tripId, { pickupCode }, newIdempotencyKey());
+    const result = await start(pickupCode);
     setStartLoading(false);
     if (result.ok) {
       setCodeError(undefined);
-      setPhase('in_progress');
       return;
     }
     if (result.error.kind === 'rate_limited') {
@@ -211,50 +269,13 @@ export default function RideInProgressScreen() {
       return;
     }
     if (result.error.kind === 'validation') {
-      // Copy da FICHA (M08 §7), não a mensagem literal do mock (`fields.pickupCode` do servidor é
-      // "Código de embarque incorreto." — mais genérica, pensada pra qualquer motivo de validação,
-      // não só o código errado). "Informe o código" (campo vazio) não deveria chegar aqui de verdade
-      // (o botão já fica desabilitado com menos de 4 dígitos).
+      // Copy da FICHA (M08 §7), não a mensagem literal do servidor.
       setCodeError('Código incorreto. Confira com o passageiro.');
       setCode('');
       codeInputRef.current?.focus();
       return;
     }
-    if (result.error.kind === 'conflict') {
-      // 409 (`invalid_transition`/`idempotency_key_reused`): a corrida mudou de fase POR FORA (outra
-      // aba, ou o próprio efeito de `phase==='arrived'` correndo de novo) — antes isso era ignorado
-      // em silêncio e a tela ficava presa em "Iniciar corrida" sem dizer por quê (achado real da
-      // Íris). Relê o estado de verdade (`status`) e mostra a fase que o SERVIDOR diz, nunca a que a
-      // tela assumia.
-      await syncPhaseWithServer();
-    }
-  }
-
-  /** Relê `DriverTripPort.status` e corrige `phase` para bater com o que o mock diz de verdade. */
-  async function syncPhaseWithServer(): Promise<void> {
-    const statusResult = await getDriverTripPort().status(getCurrentTripId());
-    if (!statusResult.ok) {
-      router.replace('/'); // não é mais o atribuído (ou a corrida sumiu) — sem para onde voltar aqui
-      return;
-    }
-    switch (statusResult.data.status) {
-      case 'driver_en_route':
-        setPhase('en_route');
-        return;
-      case 'driver_arrived':
-        setPhase('arrived');
-        return;
-      case 'in_progress':
-        setPhase('in_progress');
-        return;
-      case 'completed':
-        notifyDriverTripPhaseChanged(false); // M5 §5: corrida terminou — volta a 10 s.
-        router.replace('/finalizada');
-        return;
-      default:
-        notifyDriverTripPhaseChanged(false); // M5 §5: saiu da corrida por fora (cancelada/sem atribuição).
-        router.replace('/'); // cancelled/failed/requested/searching_driver/driver_assigned: sem tela aqui
-    }
+    setActionError(actionErrorMessage(result.error.kind));
   }
 
   function handleStart() {
@@ -262,46 +283,31 @@ export default function RideInProgressScreen() {
     void attemptStart(code);
   }
 
-  // Garante a corrida mock desde o 1º render (M07 também precisa dela: "Cheguei" só muda a FASE da
-  // tela, mas o `start` da M08 exige que o `DriverTripPort` já tenha `tripId` atribuído).
-  useEffect(() => {
-    void ensureAssignedTrip();
-  }, []);
-
-  // Ao entrar na M08 (botão "Cheguei" OU `?devFase=arrived` direto): transiciona o mock para
-  // `driver_arrived` (condição para o `start` aceitar) e, só em DEV, simula as tentativas que o
-  // `?devEstado=codigo-errado`/`bloqueado` pedem para capturar sem digitar nada na tela.
-  //
-  // A guarda é por CHAVE (fase + devEstado), não um booleano único: a ferramenta de qualidade-tela
-  // troca de `devEstado` por navegação CLIENTE (`pushState`, sem remontar a tela — mesmo padrão de
-  // `irPara` no roteiro da Íris), então um booleano "já rodei uma vez" travaria a simulação de
-  // `codigo-errado` para `bloqueado` na MESMA instância do componente (achado real, 27/11/2026: o
-  // roteiro ao vivo pegou isso, um `devEstado` sozinho nunca teria mostrado).
+  // Só em DEV: `?devEstado=codigo-errado`/`bloqueado` fazem as tentativas erradas de verdade no mock, para fotografar
+  // sem digitar. A guarda é por CHAVE (fase + devEstado): a ferramenta troca o `devEstado` sem remontar a tela.
   useEffect(() => {
     const key = `${phase}:${devEstado ?? ''}`;
     if (phase !== 'arrived' || handledArrivalRef.current === key) return;
     handledArrivalRef.current = key;
+    const attempts = devEstado === 'codigo-errado' ? 1 : devEstado === 'bloqueado' ? 6 : 0; // teto do mock: 5
     void (async () => {
-      await ensureAssignedTrip();
-      await getDriverTripPort().arrived(getCurrentTripId(), newIdempotencyKey());
-      if (devEstado === 'codigo-errado') {
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
+        // eslint-disable-next-line no-await-in-loop -- sequencial de propósito: cada tentativa depende do contador da anterior.
         await attemptStart(DEV_WRONG_PICKUP_CODE);
-      } else if (devEstado === 'bloqueado') {
-        // START_CODE_ATTEMPTS (mock) = 5: a 6ª tentativa é a que devolve `rate_limited`.
-        for (let attempt = 0; attempt < 6; attempt += 1) {
-          // eslint-disable-next-line no-await-in-loop -- simulação sequencial de propósito (cada tentativa depende do contador da anterior).
-          await attemptStart(DEV_WRONG_PICKUP_CODE);
-        }
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `attemptStart` fecha sobre estado que muda a cada chamada; só `phase`/`devEstado` decidem se o efeito roda.
   }, [phase, devEstado]);
 
-  function handleConfirmFinish() {
+  async function handleConfirmFinish() {
     if (finishLoading) return;
+    setActionError(null);
     setFinishLoading(true);
-    notifyDriverTripPhaseChanged(false); // M5 §5: corrida terminou — volta a 10 s.
-    setTimeout(() => router.replace('/finalizada'), 900);
+    const result = await complete(); // em sucesso, `end` vira 'completed' e o efeito acima leva ao resumo
+    if (result.ok) return;
+    setFinishLoading(false);
+    setFinishDialogVisible(false);
+    setActionError(actionErrorMessage(result.error.kind));
   }
 
   function handleOpenSettings() {
@@ -312,14 +318,19 @@ export default function RideInProgressScreen() {
     }
   }
 
-  const passengerCancelled = devEstado === 'passageiro-cancelou' && phase !== 'in_progress';
+  const forcedCancelled = devEstado === 'passageiro-cancelou' && phase !== 'in_progress';
 
-  if (passengerCancelled) {
+  if (forcedCancelled || end === 'cancelled' || (end === 'gone' && hadTrip)) {
+    const title = forcedCancelled
+      ? 'O passageiro cancelou a corrida.'
+      : end === 'cancelled'
+        ? 'A corrida foi cancelada.'
+        : 'Esta corrida não está mais com você.';
     return (
       <AppShell scroll glow testID="corrida-screen">
         <View style={styles.content}>
           <EmptyState
-            title="O passageiro cancelou a corrida."
+            title={title}
             action={<PrimaryButton label="Voltar ao painel" onPress={() => router.replace('/')} testID="back-to-panel-button" />}
             testID="corrida-passageiro-cancelou"
           />
@@ -327,6 +338,43 @@ export default function RideInProgressScreen() {
       </AppShell>
     );
   }
+
+  if (trip === null || phase === null) {
+    return (
+      <AppShell scroll testID="corrida-screen">
+        <View style={styles.content}>
+          <NetworkBanner testID="corrida-network-banner" />
+          {loadFailed ? (
+            <ErrorState title="Não foi possível carregar a corrida agora." onRetry={reload} retryLabel="Tentar de novo" testID="corrida-erro" />
+          ) : (
+            <View style={styles.cardLoading} testID="corrida-carregando">
+              <LoadingSkeleton variant="block" height={88} />
+              <LoadingSkeleton variant="block" height={88} />
+            </View>
+          )}
+        </View>
+      </AppShell>
+    );
+  }
+
+  const actionAlert = actionError ? <InlineAlert tone="warning" message={actionError} testID="corrida-acao-erro" /> : null;
+  const noShow = cancelDialog === 'no_show';
+  const cancelDialogElement = (
+    <ConfirmDialog
+      visible={cancelDialog !== null}
+      title={noShow ? 'O passageiro não apareceu?' : 'Cancelar a corrida?'}
+      description={
+        phase === 'arrived' ? 'A corrida termina e o passageiro precisa pedir outra.' : 'O passageiro volta para a fila e outro motorista é chamado.'
+      }
+      confirmLabel={noShow ? 'Encerrar corrida' : 'Cancelar corrida'}
+      cancelLabel="Continuar"
+      destructive
+      loading={cancelling}
+      onConfirm={() => void handleConfirmCancel()}
+      onCancel={() => setCancelDialog(null)}
+      testID="corrida-cancelar-dialog"
+    />
+  );
 
   if (phase === 'en_route') {
     return (
@@ -340,7 +388,7 @@ export default function RideInProgressScreen() {
                 quando há 2+ pontos a enquadrar). */}
             <View style={styles.mapFill} testID="corrida-mapa">
               <RideRouteMap
-                points={[{ id: 'pickup', coordinate: MOCK_PICKUP_POINT, color: tokens.color.map.pickup }]}
+                points={enRoutePoints}
                 accessibilityLabel={`Mapa até o embarque em ${pickupAddress}`}
                 testID="corrida-mapa-mapbox"
               />
@@ -356,11 +404,11 @@ export default function RideInProgressScreen() {
                     mais longo que a largura, "1 linha" já assume isso). */}
                 <View style={styles.topCardTextBlock}>
                   <Text style={styles.topCardAddress} numberOfLines={narrowAddress ? 1 : 2}>
-                    {narrowAddress ? pickupAddress : `${pickupAddress} · ${MOCK_PICKUP_NEIGHBORHOOD}`}
+                    {narrowAddress ? pickupAddress : pickupFull}
                   </Text>
-                  {narrowAddress ? (
+                  {narrowAddress && pickupNeighborhood ? (
                     <Text style={styles.topCardNeighborhood} numberOfLines={1}>
-                      {MOCK_PICKUP_NEIGHBORHOOD}
+                      {pickupNeighborhood}
                     </Text>
                   ) : null}
                 </View>
@@ -379,7 +427,11 @@ export default function RideInProgressScreen() {
             ) : (
               <>
                 <Text style={styles.panelTitle} testID="corrida-eta">
-                  {formatPickupEta(MOCK_PICKUP_ETA_S)} · {formatDistanceKm(pickupDistanceM)}
+                  {isMock
+                    ? `${formatPickupEta(MOCK_PICKUP_ETA_S)} · ${formatDistanceKm(pickupDistanceM ?? 0)}`
+                    : pickupDistanceM === null
+                      ? 'Buscando a sua posição…'
+                      : `${formatStraightLine(pickupDistanceM)} em linha reta`}
                 </Text>
                 <View style={styles.passengerRow}>
                   <Avatar name={passengerName} size="md" />
@@ -397,13 +449,14 @@ export default function RideInProgressScreen() {
                 {navError ? (
                   <InlineAlert tone="info" title="Não encontramos um app de navegação." message={pickupAddress} testID="corrida-sem-app-navegacao" />
                 ) : null}
-                <MockBadge label="corrida de demonstração" testID="corrida-mock-badge" />
+                {isMock ? <MockBadge label="corrida de demonstração" testID="corrida-mock-badge" /> : null}
+                {actionAlert}
                 <View style={styles.actionsColumn}>
                   {nearPickup ? (
                     <>
                       <PrimaryButton
                         label="Cheguei ao embarque"
-                        onPress={handleArrived}
+                        onPress={() => void handleArrived()}
                         loading={arrivingLoading}
                         disabled={offline}
                         accessibilityLabel={offline ? 'Cheguei ao embarque, indisponível: sem conexão' : 'Cheguei ao embarque'}
@@ -421,7 +474,7 @@ export default function RideInProgressScreen() {
                       />
                       <SecondaryButton
                         label="Cheguei ao embarque"
-                        onPress={handleArrived}
+                        onPress={() => void handleArrived()}
                         loading={arrivingLoading}
                         disabled={offline}
                         size="prominent"
@@ -443,18 +496,7 @@ export default function RideInProgressScreen() {
           onSupport={handleSupport}
           testID="corrida-mais-opcoes"
         />
-        <ConfirmDialog
-          visible={cancelDialogVisible}
-          title="Cancelar a corrida?"
-          description="O passageiro volta para a fila e outro motorista é chamado."
-          confirmLabel="Cancelar corrida"
-          cancelLabel="Continuar"
-          destructive
-          loading={cancelling}
-          onConfirm={handleConfirmCancel}
-          onCancel={() => setCancelDialogVisible(false)}
-          testID="corrida-cancelar-dialog"
-        />
+        {cancelDialogElement}
       </AppShell>
     );
   }
@@ -478,7 +520,7 @@ export default function RideInProgressScreen() {
             {showNoShow ? (
               <SecondaryButton
                 label="Passageiro não apareceu"
-                onPress={handleOpenCancelDialog}
+                onPress={handleOpenNoShowDialog}
                 {...(compactHeight ? {} : { size: 'prominent' as const })}
                 testID="no-show-button"
               />
@@ -517,7 +559,7 @@ export default function RideInProgressScreen() {
                   <View style={styles.routeTextBlock}>
                     <Text style={styles.routeLabel}>Embarque</Text>
                     <Text style={styles.routeValue} numberOfLines={2}>
-                      {pickupAddress} · {MOCK_PICKUP_NEIGHBORHOOD}
+                      {pickupFull}
                     </Text>
                   </View>
                 </View>
@@ -555,13 +597,14 @@ export default function RideInProgressScreen() {
                 />
               </View>
 
+              {actionAlert}
               {rateLimited ? (
                 <InlineAlert tone="danger" message="Muitas tentativas. Fale com o suporte." testID="corrida-bloqueado">
                   <PrimaryButton label="Ir para o suporte" onPress={handleSupport} testID="corrida-bloqueado-suporte" />
                 </InlineAlert>
               ) : null}
 
-              <MockBadge label="corrida de demonstração" testID="corrida-mock-badge" />
+              {isMock ? <MockBadge label="corrida de demonstração" testID="corrida-mock-badge" /> : null}
             </>
           )}
         </View>
@@ -573,18 +616,7 @@ export default function RideInProgressScreen() {
           onSupport={handleSupport}
           testID="corrida-mais-opcoes"
         />
-        <ConfirmDialog
-          visible={cancelDialogVisible}
-          title="Cancelar a corrida?"
-          description="O passageiro volta para a fila e outro motorista é chamado."
-          confirmLabel="Cancelar corrida"
-          cancelLabel="Continuar"
-          destructive
-          loading={cancelling}
-          onConfirm={handleConfirmCancel}
-          onCancel={() => setCancelDialogVisible(false)}
-          testID="corrida-cancelar-dialog"
-        />
+        {cancelDialogElement}
       </AppShell>
     );
   }
@@ -620,14 +652,11 @@ export default function RideInProgressScreen() {
 
         {/* A6 (03/12/2026): mapa real — a fase "em andamento" não tinha NENHUM mapa antes (só o
             cartão de texto abaixo). Embarque e destino vêm do MESMO par mock do resto da tela
-            (`MOCK_PICKUP_POINT`/`MOCK_DESTINATION_POINT`, já com `corrida-mock-badge` avisando). */}
+            (o snapshot da corrida). */}
         {!loading ? (
           <View style={styles.inProgressMapBlock} testID="corrida-mapa">
             <RideRouteMap
-              points={[
-                { id: 'pickup', coordinate: MOCK_PICKUP_POINT, color: tokens.color.map.pickup },
-                { id: 'destination', coordinate: MOCK_DESTINATION_POINT, color: tokens.color.map.destination },
-              ]}
+              points={inProgressPoints}
               accessibilityLabel={`Mapa do embarque até ${destinationLabel}`}
               testID="corrida-mapa-mapbox"
             />
@@ -659,7 +688,7 @@ export default function RideInProgressScreen() {
               <View style={styles.routeRow}>
                 <View style={[styles.dot, { backgroundColor: tokens.color.map.pickup, opacity: 0.5 }]} />
                 <Text style={styles.routeMuted} numberOfLines={1}>
-                  Embarque: {MOCK_PICKUP_NEIGHBORHOOD}
+                  Embarque: {pickupNeighborhood ?? pickupAddress}
                 </Text>
               </View>
               <View style={styles.routeRow}>
@@ -669,21 +698,26 @@ export default function RideInProgressScreen() {
                 </Text>
               </View>
               <View style={styles.cardDivider} />
+              {isMock ? (
+                <View style={styles.valueRow}>
+                  <Text style={styles.valueLabel}>Tempo estimado</Text>
+                  <Text style={styles.valueAmount}>{formatPickupEta(MOCK_TRIP_DURATION_S)}</Text>
+                </View>
+              ) : null}
               <View style={styles.valueRow}>
-                <Text style={styles.valueLabel}>Tempo estimado</Text>
-                <Text style={styles.valueAmount}>{formatPickupEta(MOCK_TRIP_DURATION_S)}</Text>
-              </View>
-              <View style={styles.valueRow}>
-                <Text style={styles.valueLabel}>Distância</Text>
-                <Text style={styles.valueAmount}>{formatDistanceKm(MOCK_TRIP_DISTANCE_M)}</Text>
+                <Text style={styles.valueLabel}>{isMock ? 'Distância' : 'Até o destino, em linha reta'}</Text>
+                <Text style={styles.valueAmount} testID="corrida-distancia-destino">
+                  {isMock ? formatDistanceKm(MOCK_TRIP_DISTANCE_M) : destinationDistanceM === null ? '—' : formatStraightLine(destinationDistanceM)}
+                </Text>
               </View>
             </SurfaceRaised>
 
+            {actionAlert}
             {navError ? (
               <InlineAlert tone="info" title="Não encontramos um app de navegação." message={destinationLabel} testID="corrida-sem-app-navegacao" />
             ) : null}
 
-            <MockBadge label="corrida de demonstração" testID="corrida-mock-badge" />
+            {isMock ? <MockBadge label="corrida de demonstração" testID="corrida-mock-badge" /> : null}
           </>
         )}
       </View>
@@ -699,19 +733,29 @@ export default function RideInProgressScreen() {
         visible={finishDialogVisible}
         title="Finalizar a corrida?"
         description={
-          farFromDestination
-            ? `Confirme a chegada ao destino. Você está a ${formatPickupDistance(DESTINATION_PROXIMITY_METERS + 150)} do destino.`
+          farFromDestination && destinationDistanceM !== null
+            ? `Confirme a chegada ao destino. Você está a ${formatStraightLine(destinationDistanceM)} do destino, em linha reta.`
             : 'Confirme a chegada ao destino.'
         }
         confirmLabel="Finalizar"
         cancelLabel="Voltar"
         loading={finishLoading}
-        onConfirm={handleConfirmFinish}
+        onConfirm={() => void handleConfirmFinish()}
         onCancel={() => setFinishDialogVisible(false)}
         testID="corrida-finalizar-dialog"
       />
     </AppShell>
   );
+}
+
+/** Metros arredondados à dezena: a leitura do GPS oscila, e "437 m" fingiria uma precisão que não existe. */
+function formatStraightLine(distanceM: number): string {
+  return formatPickupDistance(Math.round(distanceM / 10) * 10);
+}
+
+function actionErrorMessage(kind: string): string {
+  if (kind === 'conflict' || kind === 'not_found') return 'A corrida mudou de situação. Confira a tela.';
+  return kind === 'network' ? 'Sem conexão. Tente de novo.' : 'Não foi possível concluir agora. Tente de novo.';
 }
 
 const FOCUS_RING = focusRingStyle('inside', theme.radius.md);

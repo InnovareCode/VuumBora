@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { AlertTriangle, CheckCircle } from 'lucide-react-native';
@@ -18,6 +18,9 @@ import {
   theme,
   withAlpha,
 } from '@vuumbora/ui';
+import type { DriverTripSnapshot } from '@vuumbora/api-client/driver';
+import type { TripId } from '@vuumbora/domain';
+import { getDriverTripPort, getRideMode } from '../../src/ride/driverRideClient';
 import { formatDistanceKm, formatPickupEta } from '../../src/utils/offerFormat';
 
 const MOCK_PICKUP_NEIGHBORHOOD = 'Lagoa Nova';
@@ -47,24 +50,55 @@ function isDevState(value: string | undefined): value is DevState {
  * ONLINE depois de finalizar — "Voltar ao painel" não chama nenhum endpoint para ficar offline.
  */
 export default function RideCompletedScreen() {
-  const { devEstado } = useLocalSearchParams<{ devEstado?: string }>();
+  const { devEstado, tripId } = useLocalSearchParams<{ devEstado?: string; tripId?: string }>();
   const forcedState = __DEV__ && isDevState(devEstado) ? devEstado : undefined;
-  const [erroSimulado, setErroSimulado] = useState(forcedState === 'erro');
+  const isMock = getRideMode() === 'mock';
+  const [trip, setTrip] = useState<DriverTripSnapshot | null>(null);
+  const [failed, setFailed] = useState(forcedState === 'erro');
+  const [attempt, setAttempt] = useState(0);
 
-  const loading = forcedState === 'carregando';
-  const erro = forcedState === 'erro' ? erroSimulado : false;
+  // O resumo é o que o SERVIDOR gravou desta corrida. No simulado, sem `tripId` (ferramenta de tela), valem os exemplos.
+  const needsServer = !isMock && forcedState === undefined;
+  useEffect(() => {
+    if (!needsServer) return undefined;
+    if (tripId === undefined) {
+      router.replace('/');
+      return undefined;
+    }
+    let active = true;
+    void getDriverTripPort()
+      .status(tripId as TripId)
+      .then((result) => {
+        if (!active) return;
+        if (result.ok) setTrip(result.data);
+        else setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [needsServer, tripId, attempt]);
+
+  function handleRetry() {
+    setFailed(false);
+    setAttempt((count) => count + 1);
+  }
+
+  const erro = failed;
+  const loading = forcedState === 'carregando' || (needsServer && trip === null && !erro);
   const valuePending = forcedState === 'valor-pendente';
   const textoLongo = forcedState === 'texto-longo';
 
-  const pickupNeighborhood = textoLongo ? MOCK_LONG_PICKUP_NEIGHBORHOOD : MOCK_PICKUP_NEIGHBORHOOD;
-  const destinationNeighborhood = textoLongo ? MOCK_LONG_DESTINATION_NEIGHBORHOOD : MOCK_DESTINATION_NEIGHBORHOOD;
-  const estimatedPayoutCents = textoLongo ? MOCK_LONG_ESTIMATED_PAYOUT_CENTS : MOCK_ESTIMATED_PAYOUT_CENTS;
+  const pickupLabel = trip ? (trip.pickup.neighborhood ?? trip.pickup.label) : textoLongo ? MOCK_LONG_PICKUP_NEIGHBORHOOD : MOCK_PICKUP_NEIGHBORHOOD;
+  const destinationLabel = trip
+    ? (trip.destination.neighborhood ?? trip.destination.label)
+    : textoLongo
+      ? MOCK_LONG_DESTINATION_NEIGHBORHOOD
+      : MOCK_DESTINATION_NEIGHBORHOOD;
+  const estimatedPayoutCents = trip ? trip.estimatedPayout.amountCents : textoLongo ? MOCK_LONG_ESTIMATED_PAYOUT_CENTS : MOCK_ESTIMATED_PAYOUT_CENTS;
+  const showExamples = isMock || forcedState !== undefined;
 
   function handleReportProblem() {
-    router.push({
-      pathname: '/suporte',
-      params: { tripCode: 'ABC123', tripRoute: `${pickupNeighborhood} → ${destinationNeighborhood}`, tripDate: MOCK_ENDED_AT_LABEL },
-    });
+    router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um código público para citar
   }
 
   return (
@@ -96,7 +130,7 @@ export default function RideCompletedScreen() {
               Corrida finalizada
             </Text>
             <Text style={styles.subtitle} numberOfLines={2}>
-              {pickupNeighborhood} → {destinationNeighborhood} · {MOCK_ENDED_AT_LABEL}
+              {erro && !showExamples ? 'O servidor registrou o fim da corrida.' : `${pickupLabel} → ${destinationLabel}${showExamples ? ` · ${MOCK_ENDED_AT_LABEL}` : ''}`}
             </Text>
           </View>
         )}
@@ -104,7 +138,7 @@ export default function RideCompletedScreen() {
         {erro ? (
           <ErrorState
             title="Não foi possível carregar o resumo agora."
-            onRetry={() => setErroSimulado(false)}
+            onRetry={handleRetry}
             retryLabel="Tentar de novo"
             testID="finalizada-erro"
           />
@@ -118,14 +152,18 @@ export default function RideCompletedScreen() {
             ) : (
               <MoneyText value={estimatedPayoutCents / 100} label="Ganho estimado" size="display" testID="finalizada-valor" />
             )}
-            <View style={styles.valueDivider} />
-            <Text style={styles.detailText} numberOfLines={2}>
-              {formatDistanceKm(MOCK_TRIP_DISTANCE_M)} · {formatPickupEta(MOCK_TRIP_DURATION_S)} · VuumBora
-            </Text>
+            {showExamples ? (
+              <>
+                <View style={styles.valueDivider} />
+                <Text style={styles.detailText} numberOfLines={2}>
+                  {formatDistanceKm(MOCK_TRIP_DISTANCE_M)} · {formatPickupEta(MOCK_TRIP_DURATION_S)} · VuumBora
+                </Text>
+              </>
+            ) : null}
           </SurfaceRaised>
         ) : null}
 
-        {!loading && !erro ? <MockBadge label="valor de demonstração" testID="finalizada-mock-badge" /> : null}
+        {showExamples && !loading && !erro ? <MockBadge label="valor de demonstração" testID="finalizada-mock-badge" /> : null}
 
         {!loading && !erro ? (
           <ListRow
