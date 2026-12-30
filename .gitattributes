@@ -2,3 +2,4 @@
 *.png binary
 *.jpg binary
 *.zip binary
+docs/homologacao-textos-legais/** text eol=lf
