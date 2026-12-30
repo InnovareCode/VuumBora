@@ -19,7 +19,9 @@ lista é só o que falta e onde ir.
 > novos e `log_error_verbosity` está em `terse`. **Item 5 FEITO:** senha do SMTP salva de novo, teste
 > enviado e entregue às 16h16, com SPF, DKIM (seletor `s20261203692`) e DMARC publicados. O teste falhou antes porque o servidor
 > de e-mail tinha bloqueado o endereço da máquina por causa de outro sistema que roda nela; o bloqueio foi removido e pode
-> voltar enquanto aquele sistema não for corrigido. Seguem abertos os itens 4 e 6. A nota abaixo é da
+> voltar enquanto aquele sistema não for corrigido. Às 16h53 um teste para o
+> Gmail chegou na caixa de entrada, e a API e o painel publicados mostram a resposta exata do servidor quando o envio falha.
+> Seguem abertos os itens 4 e 6. A nota abaixo é da
 > manhã do mesmo dia.
 
 > **30/12/2026, medido em produção:** item 2 FEITO; item 5 FEITO (SMTP salvo e envio de teste aceito em 03/12, SPF e DMARC
