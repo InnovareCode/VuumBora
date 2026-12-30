@@ -3,6 +3,7 @@
 #
 # Como rodar (PowerShell, na pasta do projeto):
 #   powershell -ExecutionPolicy Bypass -File tools\producao\gerar-segredos.ps1
+# Para gerar um so: acrescente  -So AUTH_PEPPER
 #
 # Gerador criptografico do sistema (RandomNumberGenerator), base64:
 #   AUTH_PEPPER e AUTH_JWT_SECRET: 48 bytes cada (a API exige 32 caracteres ou mais)
@@ -10,6 +11,8 @@
 #
 # Guarde os tres num gerenciador de senhas. ADMIN_TOTP_ENCRYPTION_KEY em especial: trocar ou perder
 # depois invalida o 2FA dos administradores e a senha do SMTP salva no painel.
+
+param([ValidateSet('', 'AUTH_PEPPER', 'AUTH_JWT_SECRET', 'ADMIN_TOTP_ENCRYPTION_KEY')][string]$So = '')
 
 function New-SegredoBase64([int]$bytes) {
     $b = New-Object byte[] $bytes
@@ -25,18 +28,28 @@ $segredos = [ordered]@{
     'ADMIN_TOTP_ENCRYPTION_KEY' = New-SegredoBase64 32
 }
 
-Write-Host ''
-Write-Host 'Segredos gerados agora, so nesta janela. Cada um vai para a area de transferencia, um por vez.' -ForegroundColor Cyan
-Write-Host 'No Easypanel: servico vuumbora-backend > Ambiente. Crie a variavel com o NOME mostrado e cole o valor (Ctrl+V).'
-Write-Host 'Antes de passar para o proximo, salve o valor tambem no seu gerenciador de senhas.'
-Write-Host ''
-
-foreach ($nome in $segredos.Keys) {
-    Set-Clipboard -Value $segredos[$nome]
-    Write-Host ("Copiado: {0}" -f $nome) -ForegroundColor Green
-    Write-Host '  Cole no Easypanel e no gerenciador de senhas, depois aperte Enter para o proximo.'
-    [void](Read-Host)
+if ($So) {
+    foreach ($outro in @($segredos.Keys)) { if ($outro -ne $So) { $segredos.Remove($outro) } }
 }
 
+Write-Host ''
+Write-Host 'Segredos gerados agora, so nesta janela. Cada linha vai para a area de transferencia, uma por vez.' -ForegroundColor Cyan
+Write-Host 'No Easypanel (vuumbora-backend > Ambiente), para cada um:'
+Write-Host '  1. ache a linha que comeca com o nome mostrado e clique no FIM dela;'
+Write-Host '  2. aperte Shift+Home (seleciona a linha) e Ctrl+V (troca pela nova);'
+Write-Host '  3. cole tambem no seu gerenciador de senhas.'
+Write-Host ''
+
+$total = $segredos.Count
+$n = 0
+foreach ($nome in $segredos.Keys) {
+    $n++
+    # Copia so depois do Enter: antes disso a area de transferencia continua livre para outro uso.
+    [void](Read-Host ("[{0} de {1}] Aperte Enter para copiar {2}" -f $n, $total, $nome))
+    Set-Clipboard -Value ("{0}={1}" -f $nome, $segredos[$nome])
+    Write-Host ("  Copiado: {0}. Cole no Easypanel e no gerenciador de senhas." -f $nome) -ForegroundColor Green
+}
+
+[void](Read-Host 'Colou tudo? Aperte Enter para limpar a area de transferencia')
 Set-Clipboard -Value ' '
-Write-Host 'Pronto. A area de transferencia foi limpa. Pode fechar esta janela.' -ForegroundColor Cyan
+Write-Host 'Pronto. No Easypanel: Guardar uma vez e depois Implantar.' -ForegroundColor Cyan
