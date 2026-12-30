@@ -91,6 +91,19 @@ describe('createPassengerRideHttpAdapter: fio (método, caminho, Idempotency-Key
     assert.deepEqual(result, { ok: true, data: null, origin: 'real' });
   });
 
+  test('current(): traz origem e destino; lugar ilegível vira ausente, sem derrubar a corrida', async () => {
+    const place = { label: 'Midway Mall', address: 'Midway Mall', point: { latitude: -5.81, longitude: -35.2 }, neighborhood: 'Tirol' };
+    const { impl } = fakeFetch(() => ({
+      status: 200,
+      body: { ok: true, data: { tripId: 'trip-1', status: 'in_progress', seq: 5, origin: place, destination: { label: 'sem ponto' } } },
+    }));
+    const result = await createPassengerRideHttpAdapter(options(impl)).current();
+    assert.ok(result.ok && result.data);
+    assert.deepEqual(result.data.origin, place);
+    assert.equal(result.data.destination, undefined);
+    assert.equal(result.data.status, 'in_progress');
+  });
+
   test('status(): snapshot completo (driver, pickupCode, failureReason) passa inteiro', async () => {
     const { impl } = fakeFetch(() => ({
       status: 200,

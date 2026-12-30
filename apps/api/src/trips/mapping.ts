@@ -52,6 +52,16 @@ export interface PassengerTripSnapshotDto {
   readonly failureReason?: 'no_driver_found';
 }
 
+/** Só `GET /v1/trips/current` (lida uma vez, ao abrir o app) leva o trajeto; `GET /v1/trips/:id` é consultada em laço e não carrega endereço. */
+export interface PassengerCurrentTripDto extends PassengerTripSnapshotDto {
+  readonly origin: PlaceDto;
+  readonly destination: PlaceDto;
+}
+
+export function toPassengerCurrentTrip(trip: TripRecord, driver: DriverSummaryRow | null, pickupCode: string | null): PassengerCurrentTripDto {
+  return { ...toPassengerSnapshot(trip, driver, pickupCode), origin: placeOf(trip.origin), destination: placeOf(trip.destination) };
+}
+
 export function toPassengerSnapshot(trip: TripRecord, driver: DriverSummaryRow | null, pickupCode: string | null): PassengerTripSnapshotDto {
   return {
     tripId: trip.id,

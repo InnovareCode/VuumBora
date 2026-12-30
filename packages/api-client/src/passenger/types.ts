@@ -130,6 +130,12 @@ export interface PassengerTripSnapshot extends TripBaseSnapshot {
   readonly pickupCode?: string;
   /** Só em `status: 'failed'` — por que a busca terminou sem motorista (M5 §9/N14). */
   readonly failureReason?: TripFailureReason;
+  /**
+   * Trajeto pedido. Só em `current()`, para o app reaberto no meio da corrida voltar com mapa e
+   * endereço. `status()` é consultada em laço e nunca o traz: ausência ali não quer dizer nada.
+   */
+  readonly origin?: Place;
+  readonly destination?: Place;
 }
 
 /** `GET /v1/trips?cursor`, página de histórico. Nunca "todas de uma vez" — paginação sempre. */

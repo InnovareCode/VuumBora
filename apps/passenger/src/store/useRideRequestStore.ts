@@ -410,6 +410,9 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       assignedDriver: snapshot.driver ? toAssignedDriverInfo(snapshot.driver) : undefined,
       pickupCode: snapshot.pickupCode,
       failureReason: snapshot.failureReason,
+      // Sem o trajeto a corrida voltaria sem mapa e com "destino" no lugar do endereço.
+      ...(snapshot.origin ? { origin: snapshot.origin } : {}),
+      ...(snapshot.destination ? { destination: snapshot.destination } : {}),
     });
     resumeRideSubscription(snapshot.tripId, {
       onStatus: (status) => set({ phase: status }),

@@ -57,7 +57,7 @@ describe('PassengerRidePort.current() — M5 §9', () => {
     assert.equal(result.data, null);
   });
 
-  test('corrida não terminal: devolve o MESMO snapshot de status()', async () => {
+  test('corrida não terminal: devolve o snapshot de status() mais o trajeto pedido', async () => {
     const mock = freshPassenger();
     const tripId = await quotedAndRequested(mock);
     mock.control.advance(tripId, 'searching_driver');
@@ -65,7 +65,8 @@ describe('PassengerRidePort.current() — M5 §9', () => {
     const current = await mock.port.current();
     const status = await mock.port.status(tripId);
     assert.ok(current.ok && status.ok);
-    assert.deepEqual(current.data, status.data);
+    assert.deepEqual(current.data, { ...status.data, origin: ORIGIN, destination: DESTINATION });
+    assert.ok(!('origin' in status.data), 'status() é lida em laço e não carrega endereço');
   });
 
   test('corrida terminal (completed/cancelled/failed): volta a null — não é mais "a atual"', async () => {

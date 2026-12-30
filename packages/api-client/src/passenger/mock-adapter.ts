@@ -399,7 +399,11 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
     if (!currentTripId) return succeed(null);
     const record = store.get(currentTripId);
     if (!record || isTerminalStatus(record.status)) return succeed(null);
-    return succeed(buildSnapshot(currentTripId, record));
+    const draft = historyDrafts.get(currentTripId);
+    return succeed({
+      ...buildSnapshot(currentTripId, record),
+      ...(draft ? { origin: draft.origin, destination: draft.destination } : {}),
+    });
   }
 
   async function cancel(

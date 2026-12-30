@@ -4,7 +4,7 @@
  *   POST /v1/trips              pedido (consome a cotação)            → { tripId, status }
  *   GET  /v1/trips/:id          status                                → PassengerTripSnapshot
  *   GET  /v1/trips/:id/receipt  comprovante (só corrida TERMINAL)     → PassengerTripHistoryEntry
- *   GET  /v1/trips/current      corrida não terminal, ou null          → PassengerTripSnapshot | null
+ *   GET  /v1/trips/current      corrida não terminal, ou null          → PassengerTripSnapshot com origem e destino | null
  *   POST /v1/trips/:id/cancel   cancelamento                          → { status }
  *   GET  /v1/trips?cursor       histórico (por cursor, terminal)      → { items, nextCursor? }
  *

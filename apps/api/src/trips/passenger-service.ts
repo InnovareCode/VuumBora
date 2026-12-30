@@ -9,7 +9,7 @@ import type { Pool } from 'pg';
 import { cancelTrip as decideCancel, isPickupCodeVisible } from '@vuumbora/domain';
 import { decodeCursor, encodeCursor } from '../domain/pagination.js';
 import { IdempotencyKeyReusedError, withIdempotency } from './idempotency.js';
-import { toPassengerHistoryEntry, toPassengerSnapshot, type PassengerTripHistoryEntryDto, type PassengerTripSnapshotDto } from './mapping.js';
+import { toPassengerCurrentTrip, toPassengerHistoryEntry, toPassengerSnapshot, type PassengerCurrentTripDto, type PassengerTripHistoryEntryDto, type PassengerTripSnapshotDto } from './mapping.js';
 import { findPickupCode, insertPickupCode } from './pickup-code-repository.js';
 import {
   applyTripTransition,
@@ -157,12 +157,12 @@ export async function getPassengerTripStatus(pool: Pool, accountId: string, trip
   return { kind: 'ok', snapshot: toPassengerSnapshot(trip, driver, pickupCode) };
 }
 
-export async function getCurrentPassengerTrip(pool: Pool, accountId: string): Promise<PassengerTripSnapshotDto | null> {
+export async function getCurrentPassengerTrip(pool: Pool, accountId: string): Promise<PassengerCurrentTripDto | null> {
   const trip = await getCurrentTripForPassenger(pool, accountId);
   if (!trip) return null;
   const driver = await loadDriverSummary(pool, trip.driverId, trip.vehicleId);
   const pickupCode = isPickupCodeVisible(trip.status) ? await findPickupCode(pool, trip.id).catch(() => null) : null;
-  return toPassengerSnapshot(trip, driver, pickupCode);
+  return toPassengerCurrentTrip(trip, driver, pickupCode);
 }
 
 export type CancelReason = 'change_of_plans' | 'driver_too_far' | 'found_another_way' | 'other';

@@ -30,6 +30,8 @@ a corrida (`VUUMBORA_RIDE`): cotação simulada com pedido real é recusada, ent
 - **Cancelar espera o servidor:** se falhar, a corrida continua na tela com aviso. Antes a tela limpava em silêncio.
 - **No aceite do motorista a tela voltava ao início** (achado da Íris): a fase chegava antes do motorista. Agora
   `src/ride/followTrip.ts` só muda a fase com o motorista lido, e tem teste.
+- **App reaberto no meio da corrida** voltava sem mapa e sem destino: `GET /v1/trips/current` agora devolve o trajeto
+  (`GET /v1/trips/:id`, lida em laço, continua sem endereço). Em janela baixa o mapa encolhe para a placa aparecer.
 - **Resposta perdida** repete uma vez com a mesma chave de idempotência; pedido abandonado em voo é cancelado.
 
 **Não provado:** Android real e Mapbox ao vivo.

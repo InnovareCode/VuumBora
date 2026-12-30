@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { isRideCancellable } from '@vuumbora/domain/passenger';
 import { AppShell, ConfirmDialog, DangerButton, FooterActions, InlineAlert, NetworkBanner, theme, textStyle, tokens, useNetworkStatus } from '@vuumbora/ui';
@@ -40,6 +40,9 @@ function buildPoints(originPoint: MapPoint | undefined, destinationPoint: MapPoi
   return points;
 }
 
+/** Abaixo desta altura, com o mapa inteiro, a placa do carro ficava atrás do rodapé fixo (Íris, 320×568, 30/12/2026). */
+const SHORT_WINDOW = 700;
+
 /**
  * `/corrida` — P07 (buscando) + P08 (motorista a caminho/chegou) + P09 (em andamento) numa
  * rota só, com estados (PP-10, `docs/fichas-de-tela/README.md`). Substitui as antigas
@@ -78,6 +81,7 @@ export default function RideScreen() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelFailed, setCancelFailed] = useState(false);
   const online = useNetworkStatus();
+  const { height: windowHeight } = useWindowDimensions();
   // Ponto REAL (vem do pedido) — `undefined` só se alguém chegar aqui sem corrida ativa (o efeito
   // de redirecionamento abaixo já cobre esse caso; aqui é só defesa para o `RideRouteMap`).
   const originPoint: MapPoint | undefined = origin?.point;
@@ -356,7 +360,7 @@ export default function RideScreen() {
         // Mapa menor no "chegou" (achado da Íris, onda 4): o carro já está parado — o código de
         // embarque vale mais que o mapa aqui, e o painel precisa do espaço pra "Ligar 190" e
         // "Cancelar corrida" (rodapé fixo) não cobrirem o cartão do código em 320-390px.
-        compactMap={subphase === 'driver_arrived'}
+        compactMap={subphase === 'driver_arrived' || windowHeight < SHORT_WINDOW}
         mapBackground={
           <RideRouteMap
             points={[

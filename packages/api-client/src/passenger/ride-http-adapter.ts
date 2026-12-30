@@ -93,6 +93,9 @@ function parsePassengerSnapshot(value: unknown): PassengerTripSnapshot | null {
   if (!isRecord(value) || !isText(value['tripId']) || !isFiniteNumber(value['seq']) || !isText(value['status'])) return null;
   const driver = value['driver'] !== undefined ? parseDriverSummary(value['driver']) : undefined;
   if (value['driver'] !== undefined && !driver) return null;
+  // Só `current()` traz o trajeto. Um lugar ilegível é tratado como ausente: sem mapa é ruim, sem a corrida é pior.
+  const origin = parsePlace(value['origin']);
+  const destination = parsePlace(value['destination']);
   const pickupCode = value['pickupCode'];
   const failureReason = value['failureReason'];
   return {
@@ -102,6 +105,8 @@ function parsePassengerSnapshot(value: unknown): PassengerTripSnapshot | null {
     ...(driver ? { driver } : {}),
     ...(isText(pickupCode) ? { pickupCode } : {}),
     ...(failureReason === 'no_driver_found' ? { failureReason } : {}),
+    ...(origin ? { origin } : {}),
+    ...(destination ? { destination } : {}),
   };
 }
 

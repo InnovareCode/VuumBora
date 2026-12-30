@@ -203,7 +203,6 @@ o que ela **não** mediu.
 | **Corrida do motorista no servidor** | ✅ código pronto em 29/12: chegada, código de embarque, conclusão, cancelamento e retomada, provados pela tela web com servidor real. Falta Android |
 | **Bairro na oferta** | ✅ código pronto em 30/12 (migração `0058`): a cotação guarda o bairro, o pedido copia e a oferta mostra. Falta publicar: rodar a `0058` com a conta dona **antes** do Deploy da API. Ponto sem bairro no Mapbox continua "Bairro não informado" |
 | **Busca e preço do passageiro no servidor** | ✅ código pronto em 30/12, provado pela tela web com servidor real: busca, pino, preço e pedido usam a mesma API e o mesmo modo (`VUUMBORA_RIDE`). O pagamento oferecido é só o de teste, o único que `POST /v1/trips` aceita. Falta Android real e o Mapbox ao vivo |
-| **App do passageiro reaberto no meio da corrida** | A corrida volta certa, mas sem mapa nem endereço de destino: `PassengerTripSnapshot` não traz origem e destino. Precisa de campo novo no servidor, no pacote e no app |
 | **Lugares salvos e atalhos Casa/Trabalho** | Não existem no servidor. No app real ficam escondidos (só aparecem no simulador) |
 | **Trabalhador em produção** | O serviço que despacha as corridas (`apps/api/Dockerfile.worker`) só existe na homologação |
 | **Backup automático** | `scripts/backup/` está escrito; o serviço `vuumbora-backup` não existe em produção |

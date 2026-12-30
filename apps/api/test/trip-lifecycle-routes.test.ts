@@ -365,6 +365,13 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     assert.ok(/^[0-9]{4}$/.test(passengerSnapshot.body.data.pickupCode), 'PIN visível para o passageiro nesta fase');
     assert.equal(passengerSnapshot.body.data.driver.driverId, driver.account.id);
 
+    // App reaberto: `current` devolve o trajeto; a rota consultada em laço continua sem endereço.
+    const reopened = await call(app, 'GET', '/v1/trips/current', { bearer: passenger.accessToken });
+    assert.equal(reopened.body.data.tripId, tripId);
+    assert.equal(reopened.body.data.origin.label, 'Midway Mall');
+    assert.deepEqual(reopened.body.data.destination.point, { latitude: DESTINATION.lat, longitude: DESTINATION.lng });
+    assert.ok(!('origin' in passengerSnapshot.body.data) && !('destination' in passengerSnapshot.body.data));
+
     const arrived = await call(app, 'POST', `/v1/driver/trips/${tripId}/arrived`, { bearer: driver.accessToken, idempotencyKey: randomUUID() });
     assert.equal(arrived.status, 200);
     assert.equal(arrived.body.data.status, 'driver_arrived');
