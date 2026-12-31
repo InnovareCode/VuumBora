@@ -35,7 +35,7 @@ function interpolate(a: MapPoint, b: MapPoint, t: number): MapPoint {
 /** "Chegou": motorista e embarque no mesmo ponto — desloca só o DESENHO do carro pra não cobrir a
  *  pessoa (ver `RideRoutePoint.nudge`). Pra direita (a pessoa fica à esquerda, como já era antes
  *  do carro "entrar por cima" dela) e um pouco pra baixo (o carro é mais baixo que a pessoa). */
-const ARRIVED_VEHICLE_NUDGE = { x: 34, y: 8 } as const;
+const ARRIVED_VEHICLE_NUDGE = { x: 58, y: 8 } as const;
 
 /** Ver comentário de `fitPadding` mais abaixo — ausente em `apps/driver` (só 1 marcador lá). */
 const NEARBY_SPREAD_BUFFER = theme.spacing['10'];

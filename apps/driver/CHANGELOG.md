@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## Em preparação
+
+### Correções
+- O teclado não cobre mais os campos de baixo do cadastro.
+
 ## 0.3.0 (31/12/2026)
 
 ### Novidades

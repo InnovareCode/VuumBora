@@ -7,9 +7,12 @@ import { GlassIconButton } from './GlassIconButton';
 import { SCROLL_FOCUS_RING, useScrollFocusRing, WEB_SCROLL_PADDING } from './scrollFocusRing';
 import { textStyle } from './typography';
 import { NO_BROWSER_OUTLINE } from './useFocusRing';
+import { useKeyboardHeight } from './useKeyboardHeight';
 
 /** Abaixo desta altura o título vai para a linha do voltar: em 568 de altura ele tomaria o lugar da lista. */
 const SHORT_WINDOW_HEIGHT = 700;
+/** Com o teclado aberto e menos que isto de altura livre, a ação do pé rola junto: fixa, ela esconderia o campo. */
+const FIXED_FOOTER_MIN_HEIGHT = 420;
 /** Com abas, a margem segura de baixo é da própria barra. */
 const TAB_EDGES = ['top', 'left', 'right'] as const;
 
@@ -58,10 +61,12 @@ export const PanelScreen = memo(function PanelScreen({
   const { height } = useWindowDimensions();
   const scrollFocus = useScrollFocusRing();
   const inline = compact || height < SHORT_WINDOW_HEIGHT;
+  const keyboardHeight = useKeyboardHeight();
+  const footerScrolls = keyboardHeight > 0 && height - keyboardHeight < FIXED_FOOTER_MIN_HEIGHT;
 
   return (
     <SafeAreaView style={styles.root} {...(tabBar ? { edges: TAB_EDGES } : {})} testID={testID}>
-      <View style={styles.column}>
+      <View style={[styles.column, keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined]}>
         <View style={styles.header}>
           {inline || onBack || leading || rightSlot ? (
             <View style={styles.bar}>
@@ -101,6 +106,7 @@ export const PanelScreen = memo(function PanelScreen({
             automaticallyAdjustKeyboardInsets
           >
             {children}
+            {footer && footerScrolls ? <View style={styles.footerInScroll}>{footer}</View> : null}
           </ScrollView>
           {overlay ? (
             <View style={styles.overlayAnchor}>
@@ -109,7 +115,7 @@ export const PanelScreen = memo(function PanelScreen({
               </View>
             </View>
           ) : null}
-          {footer ? <View style={styles.footer}>{footer}</View> : null}
+          {footer && !footerScrolls ? <View style={styles.footer}>{footer}</View> : null}
           {scrollFocus.ring ? (
             <View style={[styles.focusFrame, { top: scrollFocus.ring.y, height: scrollFocus.ring.height }]}>
               <View style={[SCROLL_FOCUS_RING, styles.focusRing]} />
@@ -145,5 +151,6 @@ const styles = StyleSheet.create({
   focusRing: { borderRadius: tokens.radius.panel },
   overlayAnchor: { height: 0 },
   overlay: { position: 'absolute', left: 0, right: 0, bottom: theme.spacing['3'] },
+  footerInScroll: { gap: theme.spacing['3'] },
   footer: { paddingHorizontal: theme.spacing['4'], paddingTop: theme.spacing['3'], paddingBottom: theme.spacing['4'], gap: theme.spacing['3'] },
 });

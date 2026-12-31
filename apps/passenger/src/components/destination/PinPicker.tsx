@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, Circle, MapPin } from 'lucide-react-native';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft } from 'lucide-react-native';
 import type { Place } from '@vuumbora/domain';
 import type { ApiError } from '@vuumbora/api-client';
 import type { LatLng, ReverseGeocodeResult } from '@vuumbora/api-client/passenger';
@@ -9,8 +9,11 @@ import {
   GlassIconButton,
   InlineAlert,
   LinkButton,
+  MARKER_ANCHOR,
   NetworkBanner,
   PrimaryButton,
+  RideMapMarker,
+  type RideMarkerKind,
   theme,
   textStyle,
   tokens,
@@ -28,6 +31,12 @@ const NUDGE_STEP_M = 50;
 const REVERSE_DEBOUNCE_MS = 350;
 /** O mapa passa por baixo dos cantos arredondados do painel; o pino fica no centro do que sobra visível. */
 const MAP_UNDER_PANEL = tokens.radius.panel;
+
+/** Desloca o ícone, já centralizado, para o ponto que ele marca (o pé) cair no centro do mapa. */
+function footAtCenter(kind: RideMarkerKind) {
+  const { x, y } = MARKER_ANCHOR[kind];
+  return { transform: [{ translateX: `${(0.5 - x) * 100}%` as const }, { translateY: `${(0.5 - y) * 100}%` as const }] };
+}
 
 export interface PinPickerProps {
   readonly field: 'origin' | 'destination';
@@ -184,16 +193,10 @@ export function PinPicker({ field, initialPoint, startPlace, onConfirm, onCancel
               testID="pin-map-mapbox"
             />
             <View style={styles.markerLayer} pointerEvents="none">
-              {/* A ponta do pino fica no centro exato do mapa. */}
-              {field === 'destination' ? (
-                <View style={styles.destinationPin}>
-                  <MapPin size={40} color={theme.role.screen} fill={tokens.color.map.destination} strokeWidth={1.5} />
-                </View>
-              ) : (
-                <View style={styles.originPin}>
-                  <Circle size={24} color={theme.role.screen} fill={tokens.color.map.pickup} strokeWidth={2.5} />
-                </View>
-              )}
+              {/* O pé do ícone fica no centro exato do mapa. */}
+              <View style={footAtCenter(field === 'destination' ? 'destination' : 'passenger')}>
+                <RideMapMarker kind={field === 'destination' ? 'destination' : 'passenger'} />
+              </View>
             </View>
           </View>
         }
@@ -279,9 +282,7 @@ function NudgeButton({
 
 const styles = StyleSheet.create({
   map: { position: 'absolute', top: 0, left: 0, right: 0 },
-  markerLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center' },
-  destinationPin: { position: 'absolute', top: '50%', marginTop: -37 },
-  originPin: { position: 'absolute', top: '50%', marginTop: -12 },
+  markerLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
   bar: { flexDirection: 'row' },
   heading: { gap: theme.spacing['1'] },
   title: { color: theme.role.textPrimary, ...textStyle('bold', 'heading') },

@@ -10,7 +10,7 @@ const CLOCK_REFRESH_MS = 10_000;
 export interface InProgressPanelProps {
   readonly driver: AssignedDriverInfo;
   readonly destinationAddress?: string | undefined;
-  /** `undefined` em modo `http` (M5/C9): nenhum sinal real de posição/distância percorrida nesta fatia. */
+  /** Parte do trajeto já andada (`tripPercent`); `undefined` enquanto não chega posição do motorista. */
   readonly tripProgressPercent?: number | undefined;
   readonly tripEtaMinutes?: number | undefined;
   /** `passengerRide.mode === 'mock'` (M5/C9) — só então o progresso é de demonstração. */
@@ -64,9 +64,8 @@ export const InProgressPanel = memo(function InProgressPanel({
 
       <DriverInfoCard driver={driver} variant="compact" testID="assigned-driver-compact-card" />
 
-      {/* Trajeto em uma linha (docs/visual-seis-regras.md): sempre visível — sem sinal real de
-          progresso (modo `http`, M5/C9) a barra fica parada e sem carrinho (`progress={null}`),
-          nunca inventado. O selo "simulado" só aparece quando É de fato demonstração. */}
+      {/* Trajeto em uma linha (docs/visual-seis-regras.md): sempre visível — sem posição do
+          motorista a barra fica parada e sem carrinho (`progress={null}`), nunca inventado. O selo "simulado" só aparece quando É de fato demonstração. */}
       <RouteProgressBar
         originLabel="Embarque"
         originKind="passenger"

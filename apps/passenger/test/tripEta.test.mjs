@@ -1,7 +1,7 @@
 // Previsões da corrida real a partir da posição do motorista (`src/ride/tripEta.ts`).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { distanceM, pickupEstimate, tripEstimate } from '../src/ride/tripEta.ts';
+import { distanceM, pickupEstimate, tripEstimate, tripPercent } from '../src/ride/tripEta.ts';
 
 const at = (latitude, longitude = -35.2) => ({ latitude, longitude });
 const ROUTE = { points: [at(-5.8), at(-5.81), at(-5.82), at(-5.83), at(-5.84)], durationS: 1200 };
@@ -55,4 +55,12 @@ test('destino: o traço sai do carro e encurta conforme ele anda; fora da rota o
   assert.equal(later.needsRoute, false);
   assert.equal(tripEstimate(at(-5.815, -35.202), at(-5.84), ROUTE).needsRoute, true);
   assert.equal(tripEstimate(at(-5.815), at(-5.84)).needsRoute, true, 'app reaberto: sem rota nenhuma, pede');
+});
+
+test('parte andada da viagem: 0 na origem, metade no meio, 100 no destino, sem dividir por zero', () => {
+  const [origin, destination] = [at(-5.8), at(-5.84)];
+  assert.equal(tripPercent(origin, origin, destination), 0);
+  assert.equal(tripPercent(origin, at(-5.82), destination), 50);
+  assert.equal(tripPercent(origin, destination, destination), 100);
+  assert.equal(tripPercent(origin, origin, origin), 100);
 });

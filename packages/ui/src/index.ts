@@ -190,6 +190,7 @@ export type { VerifiedTextViewProps } from './VerifiedTextView';
 export { MapboxAttribution } from './MapboxAttribution';
 export type { MapboxAttributionProps } from './MapboxAttribution';
 export { useReducedMotion } from './useReducedMotion';
+export { useKeyboardHeight } from './useKeyboardHeight';
 export { FadeIn } from './FadeIn';
 export type { FadeInProps } from './FadeIn';
 export { GlassIconButton } from './GlassIconButton';

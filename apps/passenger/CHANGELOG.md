@@ -2,6 +2,14 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.3.2 (31/12/2026)
+
+### Correções
+- O teclado não cobre mais os campos de baixo do cadastro.
+- Ao confirmar o destino no mapa aparece a bandeira, e no embarque aparece a pessoa, como no resto do app.
+- Durante a viagem, o carrinho anda na linha do trajeto conforme a posição real do motorista.
+- Na chegada, o carrinho não encosta mais na pessoa.
+
 ## 0.3.1 (31/12/2026)
 
 ### Correções

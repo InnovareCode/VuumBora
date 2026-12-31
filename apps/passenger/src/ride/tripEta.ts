@@ -104,3 +104,13 @@ export function tripEstimate(driver: GeoPoint, destination: GeoPoint, route?: Kn
   }
   return { minutes: toMinutes(straightLineSeconds(driver, destination)), needsRoute: true };
 }
+
+/**
+ * Quanto do trajeto já foi andado, de 0 a 100, só com as três posições reais. Compara o que ele está longe da origem com o
+ * que falta em linha reta: não volta a zero quando a rota é recalculada nem quando o app reabre no meio da viagem.
+ */
+export function tripPercent(origin: GeoPoint, driver: GeoPoint, destination: GeoPoint): number {
+  const done = distanceM(origin, driver);
+  const left = distanceM(driver, destination);
+  return done + left === 0 ? 100 : Math.round((100 * done) / (done + left));
+}

@@ -28,7 +28,7 @@ export interface HeroMetricProps {
 export const HeroMetric = memo(function HeroMetric({ label, value, unit, footnote, valueAccessibilityLabel, testID }: HeroMetricProps) {
   return (
     <View testID={testID}>
-      <Text style={styles.label} numberOfLines={1}>
+      <Text style={styles.label} numberOfLines={2}>
         {label}
       </Text>
       <View style={styles.valueRow}>

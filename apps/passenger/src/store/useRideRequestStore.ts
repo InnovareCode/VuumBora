@@ -13,7 +13,7 @@ import { geoProblemKey } from '../geo/geoProblems';
 import { selectCategoryAfterQuote } from './quoteSelection';
 import { canResumeActiveTrip } from './resumeGuard';
 import { passengerRide } from '../ride/passengerRideClient';
-import { pickupEstimate, tripEstimate, type KnownRoute } from '../ride/tripEta';
+import { pickupEstimate, tripEstimate, tripPercent, type KnownRoute } from '../ride/tripEta';
 import { cancelActiveRide, resumeRideSubscription, startRideSimulation, stopRideSimulation } from '../sim/rideSimulator';
 import { uuid } from 'expo';
 
@@ -205,7 +205,12 @@ function driverLocationUpdate(state: EtaState, point: GeoPoint): Partial<RideReq
   if (state.phase === 'in_progress') {
     if (!state.destination) return { driverPoint: point };
     const estimate = tripEstimate(point, state.destination.point, tripRoute(state));
-    return { driverPoint: point, tripEtaMinutes: estimate.minutes, routeLine: estimate.line };
+    return {
+      driverPoint: point,
+      tripEtaMinutes: estimate.minutes,
+      routeLine: estimate.line,
+      ...(state.origin ? { tripProgressPercent: tripPercent(state.origin.point, point, state.destination.point) } : {}),
+    };
   }
   if (!state.origin) return { driverPoint: point };
   const estimate = pickupEstimate(point, state.origin.point, state.liveRoute);
