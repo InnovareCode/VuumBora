@@ -358,6 +358,75 @@ describe('trip_location_points: janela de "at" e dedup (§5)', () => {
   });
 });
 
+describe('driver_presence_periods (0061): o gatilho driver_online_state_track_periods abre/fecha sozinho', () => {
+  async function openPeriods(driverId: string): Promise<readonly { ended_at: Date | null; end_reason: string | null }[]> {
+    return (
+      await owner.query<{ ended_at: Date | null; end_reason: string | null }>(
+        `SELECT ended_at, end_reason FROM driver_presence_periods WHERE driver_id = $1 ORDER BY started_at`,
+        [driverId],
+      )
+    ).rows;
+  }
+
+  test('ligar abre um período (started_at = driver_online_state.updated_at); desligar fecha com end_reason=driver_offline', async () => {
+    const { driverId } = await driverWithVehicle('period-liga-desliga', reviewerId);
+    await owner.query(`INSERT INTO driver_online_state (driver_id, online) VALUES ($1, true)`, [driverId]);
+    const state1 = (await owner.query(`SELECT updated_at FROM driver_online_state WHERE driver_id = $1`, [driverId])).rows[0]!;
+    let periods = await openPeriods(driverId);
+    assert.equal(periods.length, 1);
+    assert.equal(periods[0]!.ended_at, null);
+
+    await owner.query(`UPDATE driver_online_state SET online = false WHERE driver_id = $1`, [driverId]);
+    const state2 = (await owner.query(`SELECT updated_at FROM driver_online_state WHERE driver_id = $1`, [driverId])).rows[0]!;
+    periods = await openPeriods(driverId);
+    assert.equal(periods.length, 1);
+    assert.notEqual(periods[0]!.ended_at, null);
+    assert.equal(periods[0]!.end_reason, 'driver_offline');
+    assert.ok(state2.updated_at >= state1.updated_at);
+  });
+
+  test('queda por 2 ofertas perdidas (N20) fecha o período com end_reason=missed_offers', async () => {
+    const { driverId } = await driverWithVehicle('period-missed-offers', reviewerId);
+    await owner.query(`INSERT INTO driver_online_state (driver_id, online) VALUES ($1, true)`, [driverId]);
+    await owner.query(
+      `UPDATE driver_online_state SET online = false, offline_reason = 'missed_offers', consecutive_missed_offers = 2 WHERE driver_id = $1`,
+      [driverId],
+    );
+    const periods = await openPeriods(driverId);
+    assert.equal(periods.length, 1);
+    assert.equal(periods[0]!.end_reason, 'missed_offers');
+  });
+
+  test('suspensão (drivers_offline_on_exit) fecha o período com end_reason=suspended', async () => {
+    const { driverId } = await driverWithVehicle('period-suspend', reviewerId);
+    await owner.query(`INSERT INTO driver_online_state (driver_id, online) VALUES ($1, true)`, [driverId]);
+    await owner.query(`UPDATE drivers SET status = 'suspended', suspended_at = now(), suspended_by = $2, suspension_reason = 'teste' WHERE account_id = $1`, [
+      driverId,
+      reviewerId,
+    ]);
+    const periods = await openPeriods(driverId);
+    assert.equal(periods.length, 1);
+    assert.equal(periods[0]!.end_reason, 'suspended');
+  });
+
+  test('religar sem antes desligar não abre um 2º período (só UPDATE de outra coluna, online continua true)', async () => {
+    const { driverId } = await driverWithVehicle('period-no-duplicate', reviewerId);
+    await owner.query(`INSERT INTO driver_online_state (driver_id, online) VALUES ($1, true)`, [driverId]);
+    await owner.query(`UPDATE driver_online_state SET online = true WHERE driver_id = $1`, [driverId]);
+    assert.equal((await openPeriods(driverId)).length, 1);
+  });
+
+  test('exclusão de conta apaga os períodos do motorista (mesmo padrão de fare_quotes_purge_deleted_account, 0026)', async () => {
+    const { driverId } = await driverWithVehicle('period-delete-account', reviewerId);
+    await owner.query(`INSERT INTO driver_online_state (driver_id, online) VALUES ($1, true)`, [driverId]);
+    await owner.query(`UPDATE driver_online_state SET online = false WHERE driver_id = $1`, [driverId]);
+    assert.equal((await openPeriods(driverId)).length, 1);
+
+    await owner.query(`SELECT delete_account($1, $2)`, [driverId, SCRUB_HASH]);
+    assert.equal((await openPeriods(driverId)).length, 0);
+  });
+});
+
 describe('driver_category_eligibility: só categoria modifier, só motorista approved (§3.4, §10)', () => {
   test('categoria base_tier é recusada (não é modifier)', async () => {
     const { driverId } = await driverWithVehicle('cat-basetier', reviewerId);

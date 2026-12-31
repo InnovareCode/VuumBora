@@ -10,6 +10,7 @@ import { applyTripTransition, findQuoteRouteAndPrice, getTripById, insertDispatc
 import { findActiveVehicle } from '../repositories/driver-repository.js';
 import { IdempotencyKeyReusedError, withIdempotency } from '../trips/idempotency.js';
 import { enqueueJob } from '../jobs/index.js';
+import { notifyPassengerRideAccepted } from '../services/push-notification-service.js';
 import { haversineEstimate } from './matrix.js';
 import {
   findDriverPresence,
@@ -105,6 +106,9 @@ export type AcceptOutcome =
  */
 export async function acceptOffer(deps: OfferServiceDeps, driverId: string, offerId: string, idempotencyKey: string): Promise<AcceptOutcome> {
   const client = await deps.pool.connect();
+  // M5 C13 (push remoto): só fica preenchido quando o CORPO rodou de verdade (não num replay idempotente) —
+  // mesmo padrão de `freshAlertId` em `trips/relation-service.ts` (evita avisar o passageiro duas vezes).
+  let freshPassenger: { readonly tripId: string; readonly passengerId: string } | undefined;
   try {
     await client.query('BEGIN');
     const outcome = await withIdempotency<{ kind: string; tripId?: string }>(
@@ -153,10 +157,14 @@ export async function acceptOffer(deps: OfferServiceDeps, driverId: string, offe
         await insertTripEvent(client, { tripId: trip!.id, fromStatus: 'driver_assigned', toStatus: 'driver_en_route', actorType: 'system', actorId: null, idempotencyKey });
 
         await resetMissedOffers(client, driverId);
+        freshPassenger = { tripId: trip!.id, passengerId: trip!.passengerId };
         return { status: 200, body: { kind: 'ok', tripId: trip!.id } };
       },
     );
     await client.query('COMMIT');
+    if (freshPassenger && outcome.body.kind === 'ok') {
+      notifyPassengerRideAccepted(freshPassenger.passengerId, freshPassenger.tripId, deps.log);
+    }
     return outcome.body as AcceptOutcome;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);

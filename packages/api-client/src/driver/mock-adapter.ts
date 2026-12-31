@@ -78,6 +78,8 @@ import type {
   DriverRouteInput,
   DriverRouteLeg,
   DriverStartTripInput,
+  DriverSummaryPort,
+  DriverTodaySummary,
   DriverTripHistoryEntry,
   DriverTripHistoryInput,
   DriverTripHistoryPort,
@@ -256,6 +258,13 @@ export interface MockDriverRideControl {
   receivedLocations(): readonly LocationFix[];
   /** `undefined` se a corrida não existe OU não é deste motorista (A3). */
   snapshot(tripId: TripId): DriverTripSnapshot | undefined;
+  /**
+   * Injeta uma nota recebida (0061) — simula o que `PassengerRidePort.rate()` enviaria. Sem canal
+   * cruzado entre as duas instâncias de mock (motorista/passageiro) hoje: ver o comentário em
+   * `today()`. `stars` fora de 1-5 lança `TypeError` (erro de configuração do teste, igual a
+   * `setPickupCode`).
+   */
+  receiveRating(stars: number): void;
 }
 
 export interface MockDriverRide {
@@ -265,6 +274,8 @@ export interface MockDriverRide {
   readonly locationPort: DriverLocationPort;
   /** Histórico de corridas DESTE motorista (acréscimo PP-12, item 3). */
   readonly historyPort: DriverTripHistoryPort;
+  /** `GET /v1/driver/summary/today` (0061). */
+  readonly summaryPort: DriverSummaryPort;
   /** `PUT /v1/driver/preferences` (M5 §9). */
   readonly preferencesPort: DriverPreferencesPort;
   /** `POST /v1/driver/trips/:id/sos` (M5 §8) — só o motorista ATRIBUÍDO (A3). */
@@ -285,6 +296,18 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
   let verificationStatus: VerificationStatus = options.verificationStatus ?? 'approved';
   let documentExpired = options.documentExpired ?? false;
   let phase: DriverPhase = 'offline';
+  // ---- resumo do dia (0061): tempo online e avaliações recebidas ----
+  /** Instante (clock()) em que o período online ATUAL começou; `null` enquanto offline. */
+  let onlineSinceMs: number | null = null;
+  /** Soma dos períodos JÁ fechados — o período aberto (se houver) entra só na leitura (`today()`). */
+  let onlineSecondsAccumulated = 0;
+  /**
+   * Notas recebidas por este motorista. Simplificação DECLARADA: `createMockPassengerRidePort.rate()`
+   * (outro arquivo, outra instância) não tem como escrever aqui sem um canal cruzado que não existe
+   * hoje — quem simula o app/testa chama `control.receiveRating` para injetar o que o passageiro
+   * "enviaria". Sem chamada nenhuma, `rating` fica `null` (nunca inventa 0 nem 5 de origem nenhuma).
+   */
+  const receivedStars: number[] = [];
 
   const offers = new Map<string, OfferRecord>();
   const tripInfoById = new Map<TripId, TripInfo>();
@@ -690,11 +713,40 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
       if (!input.point) return failWith(validation({ point: 'Posição obrigatória para ficar online.' }));
     }
     phase = input.online ? 'online' : 'offline';
+    // 0061: fecha/abre o período igual ao gatilho real (driver_online_state_track_periods) — só reage
+    // à TRANSIÇÃO, nunca abre um 2º período por cima de um já aberto.
+    if (phase === 'online') {
+      if (onlineSinceMs === null) onlineSinceMs = clock();
+    } else if (onlineSinceMs !== null) {
+      onlineSecondsAccumulated += (clock() - onlineSinceMs) / 1000;
+      onlineSinceMs = null;
+    }
     return succeed({ phase });
   }
 
   async function availability(): Promise<Result<DriverAvailabilitySnapshot>> {
     return succeed({ phase, reason: null });
+  }
+
+  /**
+   * `GET /v1/driver/summary/today` (0061). Simplificação do mock: "hoje" é o dia civil do RELÓGIO
+   * do próprio mock (sem fuso do negócio) — não há calendário de produção para simular aqui.
+   */
+  async function today(): Promise<Result<DriverTodaySummary>> {
+    const now = clock();
+    const todayKey = new Date(now).toDateString();
+    const completedToday = historyEntries.filter((entry) => entry.status === 'completed' && new Date(Date.parse(entry.endedAt)).toDateString() === todayKey);
+    const earningsCents = completedToday.reduce((sum, entry) => sum + (entry.payout?.amountCents ?? 0), 0);
+    const liveSeconds = onlineSinceMs !== null ? (now - onlineSinceMs) / 1000 : 0;
+    return succeed({
+      date: new Date(now).toISOString().slice(0, 10),
+      earningsCents,
+      completedTrips: completedToday.length,
+      rating: receivedStars.length > 0 ? { average: receivedStars.reduce((a, b) => a + b, 0) / receivedStars.length, count: receivedStars.length } : null,
+      onlineSeconds: Math.round(onlineSecondsAccumulated + liveSeconds),
+      onlineSince: onlineSinceMs !== null ? new Date(onlineSinceMs).toISOString() : null,
+      asOf: new Date(now).toISOString(),
+    });
   }
 
   async function sendLocations(fixes: readonly LocationFix[]): Promise<Result<void>> {
@@ -758,6 +810,10 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
       const found = assignedTripInfo(tripId);
       return found ? buildSnapshot(tripId, found.status, found.seq, found.info) : undefined;
     },
+    receiveRating(stars) {
+      if (!Number.isInteger(stars) || stars < 1 || stars > 5) throw new TypeError('stars precisa ser um inteiro de 1 a 5.');
+      receivedStars.push(stars);
+    },
   };
 
   // M5 §9: booleano é booleano — não há mais o que validar, mas a entrada do corpo não é confiável.
@@ -784,6 +840,7 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
     journeyPort: { setAvailability, availability },
     locationPort: { sendLocations },
     historyPort: { history },
+    summaryPort: { today },
     preferencesPort,
     safetyPort,
     realtimeConnection,

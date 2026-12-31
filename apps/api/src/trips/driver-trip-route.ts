@@ -8,8 +8,10 @@
  *   POST /v1/driver/trips/:id/complete   in_progress -> completed              → DriverTripSnapshot
  *   POST /v1/driver/trips/:id/cancel     cancelamento/devolução                → { status }
  *   GET  /v1/driver/trips?cursor         histórico (por cursor, terminal)      → { items, nextCursor? }
+ *   GET  /v1/driver/summary/today        resumo do dia (ganhos/corridas/avaliação/tempo online, 0061)
  *
- * Contrato do app: `packages/api-client/src/driver/types.ts` (`DriverTripPort`, `DriverTripHistoryPort`).
+ * Contrato do app: `packages/api-client/src/driver/types.ts` (`DriverTripPort`, `DriverTripHistoryPort`,
+ * `DriverSummaryPort`).
  * Nenhuma rota de OFERTA aqui (`DriverOfferPort`, aceite/recusa) — isso é despacho, fatia C5.
  *
  * A3 em toda rota: a porta só vale para o motorista ATRIBUÍDO — fora disso, `404`, nunca `403`.
@@ -40,6 +42,7 @@ import {
   startTrip,
   type DriverTripServiceDeps,
 } from './driver-service.js';
+import { getDriverTodaySummary } from './driver-summary-service.js';
 
 const ERRORS = {
   invalid_body: [400, 'Dados inválidos.'],
@@ -129,6 +132,7 @@ export function registerDriverTripRoutes(app: FastifyInstance, setup: DriverTrip
     app.get('/v1/driver/trips/:id', limit(), down);
     app.get('/v1/driver/trips/current', limit(), down);
     app.get('/v1/driver/trips', limit(), down);
+    app.get('/v1/driver/summary/today', limit(), down);
     app.post('/v1/driver/trips/:id/arrived', limit(), down);
     app.post('/v1/driver/trips/:id/start', limit(), down);
     app.post('/v1/driver/trips/:id/complete', limit(), down);
@@ -140,7 +144,8 @@ export function registerDriverTripRoutes(app: FastifyInstance, setup: DriverTrip
   const driverOnly = { ...limit(), preHandler: [requireAccount, requireDriverAccount] };
 
   app.addHook('onRequest', (request, reply, done) => {
-    if (request.url.split('?')[0]?.startsWith('/v1/driver/trips')) reply.header('Cache-Control', 'no-store');
+    const path = request.url.split('?')[0];
+    if (path?.startsWith('/v1/driver/trips') || path === '/v1/driver/summary/today') reply.header('Cache-Control', 'no-store');
     done();
   });
 
@@ -232,6 +237,14 @@ export function registerDriverTripRoutes(app: FastifyInstance, setup: DriverTrip
       return ok(reply, { items: outcome.items, ...(outcome.nextCursor ? { nextCursor: outcome.nextCursor } : {}) });
     } catch (err) {
       return internalFailure(request, reply, err, 'driver_trip_history_failed_internal');
+    }
+  });
+
+  app.get('/v1/driver/summary/today', driverOnly, async (request, reply) => {
+    try {
+      return ok(reply, await getDriverTodaySummary(setup.pool, request.authAccount!.accountId));
+    } catch (err) {
+      return internalFailure(request, reply, err, 'driver_summary_today_failed_internal');
     }
   });
 }

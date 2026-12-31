@@ -234,6 +234,13 @@ const schema = z.object({
    * `lib/geo-budget.ts`, que é diário): estourou, a rodada de despacho inteira usa a estimativa por haversine.
    */
   DISPATCH_MATRIX_PER_MINUTE: z.coerce.number().int().positive().default(55),
+
+  /**
+   * `PUT/DELETE /v1/devices/push-token` (M5 fatia C13): cota própria POR ROTA, por minuto, por IPv4 ou /48
+   * IPv6 (`routeRateLimitKey`) — mesmo padrão de `DISPATCH_ROUTES_RATE_LIMIT_MAX`. O app chama isto só ao
+   * abrir/fechar sessão e quando o token do Firebase muda (raro); o teto é folgado de propósito.
+   */
+  DEVICES_PUSH_ROUTES_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
 });
 
 export type Env = Readonly<z.infer<typeof schema>>;

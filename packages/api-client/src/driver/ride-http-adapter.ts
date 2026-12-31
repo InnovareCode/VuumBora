@@ -31,6 +31,8 @@ import type {
   DriverRouteStep,
   DriverRouteVoiceInstruction,
   DriverStartTripInput,
+  DriverSummaryPort,
+  DriverTodaySummary,
   DriverTripHistoryEntry,
   DriverTripHistoryInput,
   DriverTripHistoryPort,
@@ -141,6 +143,11 @@ function parseDriverHistoryPage(value: unknown): TripHistoryPage<DriverTripHisto
   }
   const nextCursor = value['nextCursor'];
   return { items, ...(isText(nextCursor) ? { nextCursor } : {}) };
+}
+
+/** O GPS do aparelho dá o rumo com casas decimais (e -1 quando não sabe); o servidor só aceita inteiro de 0 a 359 e recusava o pedido inteiro. */
+function wholeBearing(bearing: number | undefined): { readonly bearing?: number } {
+  return bearing !== undefined && Number.isFinite(bearing) && bearing >= 0 ? { bearing: Math.round(bearing) % 360 } : {};
 }
 
 function parseManeuver(value: unknown): DriverManeuver | null {
@@ -268,11 +275,51 @@ export function createDriverTripHttpAdapter(options: DriverTripHttpOptions): Dri
       request<DriverRoute | null>({
         method: 'POST',
         path: `/v1/driver/trips/${encodeURIComponent(tripId)}/route`,
-        body: { position: input.position, ...(input.bearing !== undefined ? { bearing: input.bearing } : {}), reason: input.reason },
+        body: { position: input.position, ...wholeBearing(input.bearing), reason: input.reason },
         fields: ROUTE_NAV_FIELDS,
         parse: parseDriverRoute,
         nullable: true,
       }),
+  };
+}
+
+function parseDriverTodaySummary(value: unknown): DriverTodaySummary | null {
+  if (
+    !isRecord(value) ||
+    !isText(value['date']) ||
+    !isFiniteNumber(value['earningsCents']) ||
+    !isFiniteNumber(value['completedTrips']) ||
+    !isFiniteNumber(value['onlineSeconds']) ||
+    !isText(value['asOf'])
+  ) {
+    return null;
+  }
+  const rawRating = value['rating'];
+  let rating: DriverTodaySummary['rating'] = null;
+  if (rawRating !== null) {
+    if (!isRecord(rawRating) || !isFiniteNumber(rawRating['average']) || !isFiniteNumber(rawRating['count'])) return null;
+    rating = { average: rawRating['average'], count: rawRating['count'] };
+  }
+  const rawOnlineSince = value['onlineSince'];
+  if (rawOnlineSince !== null && !isText(rawOnlineSince)) return null;
+  return {
+    date: value['date'],
+    earningsCents: value['earningsCents'],
+    completedTrips: value['completedTrips'],
+    rating,
+    onlineSeconds: value['onlineSeconds'],
+    onlineSince: rawOnlineSince,
+    asOf: value['asOf'],
+  };
+}
+
+export type DriverSummaryHttpOptions = AuthedHttpOptions;
+
+/** C7 (acréscimo, resumo do dia — 0061): `DriverSummaryPort` contra `GET /v1/driver/summary/today`. */
+export function createDriverSummaryHttpAdapter(options: DriverSummaryHttpOptions): DriverSummaryPort {
+  const request = createAuthedRequester(options, 'createDriverSummaryHttpAdapter');
+  return {
+    today: () => request({ method: 'GET', path: '/v1/driver/summary/today', fields: TRIP_FIELDS, parse: parseDriverTodaySummary }),
   };
 }
 

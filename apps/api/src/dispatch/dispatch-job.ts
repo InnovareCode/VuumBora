@@ -18,6 +18,7 @@ import type { PoolClient } from 'pg';
 import { applyTripTransition, getTripById, lockTripById } from '../trips/repository.js';
 import type { ClaimedJob } from '../jobs/types.js';
 import { enqueueJob, enqueueOrRescheduleJob } from '../jobs/index.js';
+import { notifyDriverNewOffer } from '../services/push-notification-service.js';
 import { fetchPickupEstimates, haversineEstimate, type MatrixClientOptions, type MatrixEstimate } from './matrix.js';
 import {
   findCandidates,
@@ -141,5 +142,10 @@ export function createDispatchJobHandler(deps: DispatchJobDeps) {
     // current_offer_id (I5): condição extra do aceite (`offer-service.ts`), além de `trip_offers.status`.
     await applyTripTransition(client, { tripId: trip.id, from: ['searching_driver'], to: 'searching_driver', set: { current_offer_id: result.offer.id } });
     await enqueueOrRescheduleJob(client, { kind: 'expire_offer', tripId: trip.id, payload: { offerId: result.offer.id }, runAt: result.offer.expiresAt });
+
+    // M5 C13 (push remoto): best-effort, nunca bloqueia nem derruba este trabalho — ver cabeçalho de
+    // `services/push-notification-service.ts`. Validade do push == validade da oferta (aceite).
+    const offerTtlSeconds = Math.max(0, (result.offer.expiresAt.getTime() - Date.now()) / 1000);
+    notifyDriverNewOffer(chosen.candidate.driverId, result.offer.id, offerTtlSeconds);
   };
 }

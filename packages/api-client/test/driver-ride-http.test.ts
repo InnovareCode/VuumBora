@@ -8,7 +8,7 @@ import { describe, test } from 'node:test';
 import type { TripId } from '@vuumbora/domain';
 import type { RideOffer } from '@vuumbora/domain/driver';
 import { createDriverLocationHttpAdapter } from '../src/driver/location-http-adapter';
-import { createDriverOfferHttpAdapter, createDriverTripHistoryHttpAdapter, createDriverTripHttpAdapter } from '../src/driver/ride-http-adapter';
+import { createDriverOfferHttpAdapter, createDriverSummaryHttpAdapter, createDriverTripHistoryHttpAdapter, createDriverTripHttpAdapter } from '../src/driver/ride-http-adapter';
 import { catalogError } from '../src/server-error';
 import { DISPATCH_OFFER_ERRORS, DRIVER_ROUTE_NAVIGATION_ERRORS, DRIVER_TRIP_ERRORS } from '../src/trip/trip-errors';
 import type { RealtimeConnection } from '../src/trip/types';
@@ -150,6 +150,14 @@ describe('createDriverTripHttpAdapter: erros e fio', () => {
     assert.deepEqual(result, { ok: true, data: route, origin: 'real' });
   });
 
+  test('route(): rumo do GPS vira inteiro de 0 a 359; sem rumo confiável, vai sem ele', async () => {
+    for (const [bearing, sent] of [[91.37, 91], [359.8, 0], [360, 0], [0, 0], [-1, undefined], [Number.NaN, undefined]] as const) {
+      const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: null } }));
+      await createDriverTripHttpAdapter(options(impl)).route('trip-1' as TripId, { position: { lat: -5.81, lng: -35.2 }, bearing, reason: 'initial' });
+      assert.equal((calls[0]!.body as { bearing?: number }).bearing, sent, String(bearing));
+    }
+  });
+
   test('route() — F1: sem bearing no corpo quando omitido; `data: null` (ex.: driver_arrived) é sucesso', async () => {
     const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: null } }));
     const result = await createDriverTripHttpAdapter(options(impl)).route('trip-1' as TripId, { position: { lat: -5.81, lng: -35.2 }, reason: 'resume' });
@@ -178,6 +186,48 @@ describe('createDriverTripHistoryHttpAdapter', () => {
     assert.ok(result.ok);
     assert.deepEqual(result.data.items[0], entry);
     assert.equal(result.data.nextCursor, 'c2');
+  });
+});
+
+describe('createDriverSummaryHttpAdapter', () => {
+  test('GET /v1/driver/summary/today sem corpo; rating null passa como null (nunca vira {average:0,count:0})', async () => {
+    const summary = {
+      date: '2026-12-30',
+      earningsCents: 0,
+      completedTrips: 0,
+      rating: null,
+      onlineSeconds: 0,
+      onlineSince: null,
+      asOf: '2026-12-30T12:00:00.000Z',
+    };
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: summary } }));
+    const result = await createDriverSummaryHttpAdapter(options(impl)).today();
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/driver/summary/today');
+    assert.equal(calls[0]!.method, 'GET');
+    assert.deepEqual(result, { ok: true, data: summary, origin: 'real' });
+  });
+
+  test('onlineSince presente (motorista online agora) e rating com nota recebida', async () => {
+    const summary = {
+      date: '2026-12-30',
+      earningsCents: 1500,
+      completedTrips: 1,
+      rating: { average: 5, count: 1 },
+      onlineSeconds: 420,
+      onlineSince: '2026-12-30T11:00:00.000Z',
+      asOf: '2026-12-30T12:00:00.000Z',
+    };
+    const { impl } = fakeFetch(() => ({ status: 200, body: { ok: true, data: summary } }));
+    const result = await createDriverSummaryHttpAdapter(options(impl)).today();
+    assert.deepEqual(result, { ok: true, data: summary, origin: 'real' });
+  });
+
+  test('cada código de DRIVER_TRIP_ERRORS vira o MESMO ApiError do mock', async () => {
+    for (const [code, entry] of Object.entries(DRIVER_TRIP_ERRORS)) {
+      const { impl } = fakeFetch(() => ({ status: entry.status, body: { ok: false, error: { code, message: entry.message } } }));
+      const result = await createDriverSummaryHttpAdapter(options(impl)).today();
+      assert.deepEqual(!result.ok && result.error, catalogError(DRIVER_TRIP_ERRORS, code as keyof typeof DRIVER_TRIP_ERRORS), code);
+    }
   });
 });
 

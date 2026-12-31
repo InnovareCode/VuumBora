@@ -26,6 +26,7 @@ import {
 } from './repository.js';
 import { enqueueJob } from '../jobs/index.js';
 import { GEO_CITY_CODE } from '../services/geo-service.js';
+import { notifyPassengerDriverArrived, notifyPassengerRideEnded } from '../services/push-notification-service.js';
 import type { TripRecord, TripStatus } from './types.js';
 
 const PICKUP_ATTEMPT_LIMIT = 5;
@@ -96,12 +97,17 @@ async function runDriverTransition(
 }
 
 export async function markArrived(deps: DriverTripServiceDeps, driverId: string, tripId: string, idempotencyKey: string): Promise<SimpleOutcome<DriverTripSnapshotDto>> {
-  return runDriverTransition(deps, driverId, tripId, 'POST /v1/driver/trips/:id/arrived', idempotencyKey, { tripId }, async (trip, client) => {
+  // M5 C13 (push remoto): só fica preenchido quando o CORPO rodou de verdade (não num replay idempotente).
+  let freshPassengerId: string | undefined;
+  const result = await runDriverTransition(deps, driverId, tripId, 'POST /v1/driver/trips/:id/arrived', idempotencyKey, { tripId }, async (trip, client) => {
     const updated = await applyTripTransition(client, { tripId: trip.id, from: ['driver_en_route'], to: 'driver_arrived', set: { arrived_at: new Date().toISOString() } });
     if (!updated) return 'invalid_transition';
     await insertTripEvent(client, { tripId: trip.id, fromStatus: 'driver_en_route', toStatus: 'driver_arrived', actorType: 'driver', actorId: driverId, idempotencyKey });
+    freshPassengerId = trip.passengerId;
     return { status: 200, body: { kind: 'ok' } };
   });
+  if (freshPassengerId && result.kind === 'ok') notifyPassengerDriverArrived(freshPassengerId, tripId, deps.log);
+  return result;
 }
 
 export type StartOutcome =
@@ -211,6 +217,8 @@ export async function cancelDriverTrip(deps: DriverTripServiceDeps, driverId: st
   }
 
   const client = await deps.pool.connect();
+  // M5 C13 (push remoto): só fica preenchido quando o CORPO rodou de verdade (não num replay idempotente).
+  let freshCancelledPassengerId: string | undefined;
   try {
     await client.query('BEGIN');
     const outcome = await withIdempotency<{ kind: string; status?: TripStatus }>(
@@ -232,6 +240,7 @@ export async function cancelDriverTrip(deps: DriverTripServiceDeps, driverId: st
           });
           if (!updated) return { status: 409, body: { kind: 'invalid_transition' } };
           await insertTripEvent(client, { tripId: trip.id, fromStatus: trip.status, toStatus: 'cancelled', actorType: 'driver', actorId: driverId, reason: reason ?? null, idempotencyKey });
+          freshCancelledPassengerId = trip.passengerId;
           return { status: 200, body: { kind: 'ok', status: 'cancelled' as TripStatus } };
         }
 
@@ -253,6 +262,7 @@ export async function cancelDriverTrip(deps: DriverTripServiceDeps, driverId: st
       },
     );
     await client.query('COMMIT');
+    if (freshCancelledPassengerId) notifyPassengerRideEnded(freshCancelledPassengerId, tripId, 'cancelled', deps.log);
     return outcome.body as DriverCancelOutcome;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);

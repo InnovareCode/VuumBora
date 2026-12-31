@@ -187,7 +187,7 @@ async function build(allowUnbilledTrips: boolean, geo?: GeoSetup): Promise<Built
 const mailbox = new FakeMailbox();
 const opened: FastifyInstance[] = [];
 
-async function call(app: FastifyInstance, method: 'GET' | 'POST', url: string, options: { body?: unknown; bearer?: string; idempotencyKey?: string } = {}) {
+async function call(app: FastifyInstance, method: 'GET' | 'POST' | 'PUT', url: string, options: { body?: unknown; bearer?: string; idempotencyKey?: string } = {}) {
   const response = await app.inject({
     method,
     url,
@@ -1070,5 +1070,60 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     const driverView = await call(app, 'GET', '/v1/driver/trips/current', { bearer: driver.accessToken });
     assert.equal(driverView.status, 200);
     assert.equal(driverView.body.data, null);
+  });
+});
+
+describe('GET /v1/driver/summary/today (0061): ganhos/corridas/avaliação/tempo online do próprio motorista', () => {
+  let app: FastifyInstance;
+
+  before(async () => {
+    const built = await build(true);
+    app = built.app;
+    opened.push(app);
+  });
+
+  test('sem corrida nenhuma: zerado e SEM avaliação (null, nunca 0); ligar/desligar pelas rotas reais soma onlineSeconds', async () => {
+    const { driver } = await newPassengerAndDriver(app);
+
+    const online = await call(app, 'PUT', '/v1/driver/availability', { bearer: driver.accessToken, body: { online: true, point: { latitude: -5.79, longitude: -35.2 } } });
+    assert.equal(online.status, 200, JSON.stringify(online.body));
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const offline = await call(app, 'PUT', '/v1/driver/availability', { bearer: driver.accessToken, body: { online: false } });
+    assert.equal(offline.status, 200, JSON.stringify(offline.body));
+
+    const summary = await call(app, 'GET', '/v1/driver/summary/today', { bearer: driver.accessToken });
+    assert.equal(summary.status, 200, JSON.stringify(summary.body));
+    assert.equal(summary.body.data.completedTrips, 0);
+    assert.equal(summary.body.data.earningsCents, 0);
+    assert.equal(summary.body.data.rating, null, 'sem nota nenhuma recebida: null, nunca 0');
+    assert.ok(summary.body.data.onlineSeconds >= 1, 'o período ligado->desligado (fechado de verdade) entrou no total');
+    assert.equal(summary.body.data.onlineSince, null, 'está offline agora: o app não deve somar relógio nenhum sozinho');
+    assert.ok(new Date(summary.body.data.asOf).getTime() > 0);
+  });
+
+  test('corrida concluída HOJE: ganho = o MESMO valor do histórico do motorista; avaliação recebida entra na média', async () => {
+    const { passenger, driver, vehicleId } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+    await advanceTo(tripId, ['driver_assigned', 'driver_en_route', 'driver_arrived'], driver.account.id, vehicleId);
+    const code = await pickupCodeOf(tripId);
+    await call(app, 'POST', `/v1/driver/trips/${tripId}/start`, { bearer: driver.accessToken, idempotencyKey: randomUUID(), body: { pickupCode: code } });
+    const completed = await call(app, 'POST', `/v1/driver/trips/${tripId}/complete`, { bearer: driver.accessToken, idempotencyKey: randomUUID() });
+    assert.equal(completed.status, 200, JSON.stringify(completed.body));
+
+    const driverHistory = await call(app, 'GET', '/v1/driver/trips', { bearer: driver.accessToken });
+    const historyEntry = driverHistory.body.data.items.find((i: { tripId: string }) => i.tripId === tripId);
+    assert.ok(historyEntry.payout);
+
+    const afterTrip = await call(app, 'GET', '/v1/driver/summary/today', { bearer: driver.accessToken });
+    assert.equal(afterTrip.body.data.completedTrips, 1);
+    assert.equal(afterTrip.body.data.earningsCents, historyEntry.payout.amountCents, 'o resumo não pode inventar um ganho diferente do histórico');
+
+    const rate = await call(app, 'POST', `/v1/trips/${tripId}/rating`, { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { stars: 5 } });
+    assert.equal(rate.status, 200, JSON.stringify(rate.body));
+
+    const withRating = await call(app, 'GET', '/v1/driver/summary/today', { bearer: driver.accessToken });
+    assert.deepEqual(withRating.body.data.rating, { average: 5, count: 1 });
   });
 });

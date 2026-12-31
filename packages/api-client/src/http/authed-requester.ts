@@ -52,7 +52,8 @@ function originOf(options: AuthedHttpOptions, factory: string): string {
 }
 
 export interface AuthedCall<T> {
-  readonly method: 'GET' | 'POST' | 'PUT';
+  /** `DELETE` (M5 fatia C13: apagar o token de push ao sair) segue a MESMA regra de corpo que `POST`/`PUT` abaixo. */
+  readonly method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   /** Caminho com a querystring já montada (valores com `URLSearchParams`/`encodeURIComponent`). */
   readonly path: string;
   readonly body?: Record<string, unknown>;

@@ -11,6 +11,7 @@ import { decodeCursor, encodeCursor } from '../domain/pagination.js';
 import { IdempotencyKeyReusedError, withIdempotency } from './idempotency.js';
 import { toPassengerCurrentTrip, toPassengerHistoryEntry, toPassengerSnapshot, type PassengerCurrentTripDto, type PassengerTripHistoryEntryDto, type PassengerTripSnapshotDto } from './mapping.js';
 import { findPickupCode, insertPickupCode } from './pickup-code-repository.js';
+import { notifyDriverRideCancelled } from '../services/push-notification-service.js';
 import {
   applyTripTransition,
   findDriverSummaryForTripVehicle,
@@ -176,6 +177,9 @@ export type CancelOutcome =
 
 export async function cancelPassengerTrip(deps: PassengerTripServiceDeps, accountId: string, tripId: string, reason: CancelReason | undefined, idempotencyKey: string): Promise<CancelOutcome> {
   const client = await deps.pool.connect();
+  // M5 C13 (push remoto): só fica preenchido quando o CORPO rodou de verdade (não num replay idempotente)
+  // E havia motorista atribuído (senão ninguém para avisar).
+  let freshAssignedDriverId: string | undefined;
   try {
     await client.query('BEGIN');
     const outcome = await withIdempotency<{ kind: string; status?: TripStatus }>(
@@ -196,10 +200,12 @@ export async function cancelPassengerTrip(deps: PassengerTripServiceDeps, accoun
         });
         if (!updated) return { status: 409, body: { kind: 'invalid_transition' } };
         await insertTripEvent(client, { tripId, fromStatus: existing.status, toStatus: 'cancelled', actorType: 'passenger', actorId: accountId, reason: reason ?? null, idempotencyKey });
+        if (existing.driverId) freshAssignedDriverId = existing.driverId;
         return { status: 200, body: { kind: 'ok', status: 'cancelled' as TripStatus } };
       },
     );
     await client.query('COMMIT');
+    if (freshAssignedDriverId) notifyDriverRideCancelled(freshAssignedDriverId, tripId, deps.log);
     return outcome.body as CancelOutcome;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);

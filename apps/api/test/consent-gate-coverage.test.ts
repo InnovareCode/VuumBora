@@ -126,6 +126,8 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'GET /v1/driver/trips/:id': { kind: 'account-exempt', reason: 'leitura da corrida já atribuída: não cria compromisso' },
   'GET /v1/driver/trips/current': { kind: 'account-exempt', reason: 'leitura da corrida já atribuída: não cria compromisso' },
   'GET /v1/driver/trips': { kind: 'account-exempt', reason: 'histórico: leitura, não cria compromisso' },
+  // 0061 (resumo do dia): ganhos/corridas/avaliação/tempo online do próprio motorista, leitura pura.
+  'GET /v1/driver/summary/today': { kind: 'account-exempt', reason: 'resumo do próprio dia: leitura, não cria compromisso' },
   'POST /v1/driver/trips/:id/arrived': { kind: 'account-exempt', reason: 'continuação de corrida já aceita (fora de C4, a aceita é o despacho/C5): não é compromisso novo' },
   'POST /v1/driver/trips/:id/start': { kind: 'account-exempt', reason: 'continuação de corrida já aceita: não é compromisso novo' },
   'POST /v1/driver/trips/:id/complete': { kind: 'account-exempt', reason: 'concluir corrida: nunca bloqueado por aceite pendente (mesmo espírito do comentário do portão)' },
@@ -157,6 +159,11 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'POST /v1/driver/offers/:id/accept': { kind: 'account-exempt', reason: 'aceite de corrida já pedida pelo passageiro: não é compromisso novo do motorista com o passageiro' },
   'POST /v1/driver/offers/:id/decline': { kind: 'account-exempt', reason: 'recusar é o oposto de um compromisso novo' },
   'POST /v1/driver/locations': { kind: 'account-exempt', reason: 'envio de posição: telemetria contínua, não cria compromisso' },
+
+  // M5, fatia C13 (push remoto): registrar/apagar o token do aparelho não cria nem desfaz compromisso
+  // nenhum com outra pessoa — é infraestrutura de notificação, igual à posição acima.
+  'PUT /v1/devices/push-token': { kind: 'account-exempt', reason: 'registrar o token do aparelho: não cria compromisso' },
+  'DELETE /v1/devices/push-token': { kind: 'account-exempt', reason: 'apagar o token ao sair: é o oposto de um compromisso novo' },
 
   // Tempo real (M5, fatia C6): a autenticação acontece DENTRO do primeiro quadro WebSocket (§4.2), nunca
   // no `Authorization` HTTP do upgrade — por desenho (token fora da URL/headers, que vão para log de

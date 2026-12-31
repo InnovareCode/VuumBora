@@ -1148,3 +1148,74 @@ describe('historyPort.history — PP-12, item 3 (porta que não existia)', () =>
     if (page.ok) assert.deepEqual(page.data.items, []);
   });
 });
+
+describe('summaryPort.today — 0061 (resumo do dia)', () => {
+  test('sem nada: zerado, rating null (nunca {average:0,count:0}), onlineSince null', async () => {
+    const mock = fresh();
+    const result = await mock.summaryPort.today();
+    assert.ok(result.ok);
+    if (!result.ok) return;
+    assert.equal(result.data.completedTrips, 0);
+    assert.equal(result.data.earningsCents, 0);
+    assert.equal(result.data.rating, null);
+    assert.equal(result.data.onlineSeconds, 0);
+    assert.equal(result.data.onlineSince, null);
+  });
+
+  test('ligar soma onlineSeconds enquanto online (onlineSince presente); desligar fecha o período e onlineSince volta null', async () => {
+    const mock = fresh();
+    const on = await mock.journeyPort.setAvailability({ online: true, point: { latitude: -5.79, longitude: -35.2 } });
+    assert.ok(on.ok);
+    mock.advanceClock(5_000);
+
+    const whileOnline = await mock.summaryPort.today();
+    assert.ok(whileOnline.ok);
+    if (whileOnline.ok) {
+      assert.equal(whileOnline.data.onlineSeconds, 5);
+      assert.ok(whileOnline.data.onlineSince !== null, 'está online agora: onlineSince precisa existir para o app somar sozinho');
+    }
+
+    mock.advanceClock(3_000);
+    const off = await mock.journeyPort.setAvailability({ online: false });
+    assert.ok(off.ok);
+
+    const afterOffline = await mock.summaryPort.today();
+    assert.ok(afterOffline.ok);
+    if (afterOffline.ok) {
+      assert.equal(afterOffline.data.onlineSeconds, 8, 'período fechado: 8s ao todo, sem continuar somando');
+      assert.equal(afterOffline.data.onlineSince, null);
+    }
+  });
+
+  test('corrida concluída HOJE: earningsCents é o MESMO valor de historyPort.history (payout)', async () => {
+    const mock = fresh();
+    const offer = mock.control.offer({ pickup: PICKUP, destination: DESTINATION, categoryId: 'vuumbora', estimatedPayout: PAYOUT });
+    await mock.offerPort.accept(offer, 'acc-summary-1');
+    await mock.tripPort.arrived(offer.tripId, 'arr-summary-1');
+    await mock.tripPort.start(offer.tripId, { pickupCode: PICKUP_CODE }, 'start-summary-1');
+    await mock.tripPort.complete(offer.tripId, {}, 'complete-summary-1');
+
+    const history = await mock.historyPort.history({});
+    assert.ok(history.ok);
+    if (!history.ok) return;
+    const entry = history.data.items[0];
+    assert.ok(entry?.payout);
+
+    const summary = await mock.summaryPort.today();
+    assert.ok(summary.ok);
+    if (summary.ok) {
+      assert.equal(summary.data.completedTrips, 1);
+      assert.equal(summary.data.earningsCents, entry!.payout!.amountCents, 'o resumo não pode inventar um ganho diferente do histórico');
+    }
+  });
+
+  test('control.receiveRating acumula notas recebidas (average/count) — sem chamada nenhuma, fica null', async () => {
+    const mock = fresh();
+    mock.control.receiveRating(5);
+    mock.control.receiveRating(3);
+    const result = await mock.summaryPort.today();
+    assert.ok(result.ok);
+    if (result.ok) assert.deepEqual(result.data.rating, { average: 4, count: 2 });
+    assert.throws(() => mock.control.receiveRating(6), TypeError, 'fora de 1-5 é erro de configuração do teste');
+  });
+});

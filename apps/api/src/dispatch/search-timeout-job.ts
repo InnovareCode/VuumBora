@@ -6,6 +6,7 @@
 import type { PoolClient } from 'pg';
 import { applyTripTransition, getTripById, insertTripEvent } from '../trips/repository.js';
 import type { ClaimedJob } from '../jobs/types.js';
+import { notifyPassengerRideEnded } from '../services/push-notification-service.js';
 import { lockOfferById, markOfferRevoked } from './repository.js';
 
 export async function handleSearchTimeoutJob(job: ClaimedJob, client: PoolClient): Promise<void> {
@@ -29,4 +30,8 @@ export async function handleSearchTimeoutJob(job: ClaimedJob, client: PoolClient
   const updated = await applyTripTransition(client, { tripId: trip.id, from: ['searching_driver'], to: 'failed', set: { failure_reason: 'no_driver_found' } });
   if (!updated) return; // concorrência: outro caminho já tirou a corrida de `searching_driver` entre a leitura e aqui.
   await insertTripEvent(client, { tripId: trip.id, fromStatus: 'searching_driver', toStatus: 'failed', actorType: 'system', actorId: null, reason: 'no_driver_found' });
+
+  // M5 C13 (push remoto): best-effort, nunca bloqueia este trabalho — ver cabeçalho de
+  // `services/push-notification-service.ts`.
+  notifyPassengerRideEnded(trip.passengerId, trip.id, 'no_driver_found');
 }

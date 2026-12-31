@@ -81,6 +81,8 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   driver_preferences: ['INSERT', 'UPDATE'],
   // 0028 (C2): posição "agora" (UNLOGGED) — UPSERT a cada ping; apagar é só o gatilho de saída do motorista.
   driver_presence: ['INSERT', 'UPDATE'],
+  // 0061 (resumo do dia): só o gatilho SECURITY DEFINER driver_online_state_track_periods abre/fecha; a API só LÊ.
+  driver_presence_periods: [],
   driver_settings: [],
   drivers: ['INSERT', 'UPDATE'],
   email_settings: ['INSERT', 'UPDATE'],
@@ -127,6 +129,11 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   privacy_request_transitions: [],
   // 0031 (M5-5): prazo de anonimização do endereço da corrida — dado do operador, a API só LÊ.
   privacy_retention_settings: [],
+  // 0062 (M5, C13 — push remoto): nasce/muda por `upsert_push_device_token()` (SQL, SECURITY INVOKER —
+  // conta com os MESMOS privilégios abaixo); apaga pela rota de logout, por `delete_account()` ou quando
+  // o FCM diz "token inválido". Diferente de `account_federated_identities`/`google_auth_challenges`
+  // (0059), não é trilha de auditoria: DELETE direto é intencional, sem função SECURITY DEFINER própria.
+  push_device_tokens: ['INSERT', 'UPDATE', 'DELETE'],
   refresh_token_families: ['INSERT', 'UPDATE'],
   refresh_tokens: ['INSERT', 'UPDATE'],
   // 0026 (G1): categorias (liga/desliga) e área de serviço — a API só LÊ; quem muda é o operador.
@@ -633,6 +640,9 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await denied(`DELETE FROM google_auth_challenges`);
     await denied(`TRUNCATE google_auth_challenges`);
     await denied(`UPDATE google_auth_challenges SET challenge_hash = repeat('0', 64)`);
+    // 0062 (M5, C13 — push remoto): DELETE é PERMITIDO de verdade aqui (ver WRITES acima e o teste "funciona
+    // COM o papel restrito" abaixo) — só TRUNCATE é recusado, como em toda tabela desta base.
+    await denied(`TRUNCATE push_device_tokens`);
     await denied(`UPDATE account_consents SET version = 'adulterada'`);
     await denied(`DELETE FROM account_consents`);
     await denied(`TRUNCATE account_consents`);
@@ -710,6 +720,10 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     // 0028 (C2): presença/elegibilidade — quem apaga a saída do motorista é o gatilho SECURITY DEFINER, não a API.
     await denied(`DELETE FROM driver_online_state`);
     await denied(`DELETE FROM driver_presence`);
+    // 0061: períodos de presença só o gatilho SECURITY DEFINER escreve — a API nem INSERT nem UPDATE nem DELETE.
+    await denied(`INSERT INTO driver_presence_periods (driver_id, started_at) VALUES (gen_random_uuid(), now())`);
+    await denied(`UPDATE driver_presence_periods SET ended_at = now()`);
+    await denied(`DELETE FROM driver_presence_periods`);
     await denied(`UPDATE trip_location_points SET mocked = true`);
     await denied(`DELETE FROM trip_location_points`);
     await denied(`DELETE FROM driver_category_eligibility`);

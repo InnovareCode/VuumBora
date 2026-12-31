@@ -51,6 +51,7 @@ import { registerRealtimeRoute } from './realtime/index.js';
 import { registerAdminTripRoutes, registerDriverTripRoutes, registerPassengerTripRoutes, registerTripRelationRoutes } from './trips/index.js';
 import { registerDispatchOfferRoutes } from './dispatch/offer-route.js';
 import { registerDispatchLocationRoutes } from './dispatch/location-route.js';
+import { registerDevicesPushRoutes } from './routes/devices-push-route.js';
 
 /**
  * Corta a querystring antes de logar. O pino registra `req.url` inteiro em
@@ -354,7 +355,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     await instance.register(cors, {
       origin: env.ALLOWED_ORIGINS,
       // PUT: etapa 2, veículo e disponibilidade do motorista (`/v1/driver/*`, Bearer, sem cookie).
-      methods: ['GET', 'POST', 'PUT'],
+      // DELETE: só `/v1/devices/push-token` (M5 fatia C13, abaixo) — apagar o token de push ao sair do app.
+      methods: ['GET', 'POST', 'PUT', 'DELETE'],
       credentials: false,
     });
 
@@ -387,6 +389,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     // Despacho (M5, fatia C5): oferta do motorista e envio de posição. Mesma família pública (Bearer, sem cookie).
     registerDispatchOfferRoutes(instance, { pool, log: instance.log });
     registerDispatchLocationRoutes(instance, { pool, log: instance.log });
+    // Push remoto (M5, fatia C13): token FCM por aparelho/conta. Mesma família pública (Bearer, sem cookie).
+    registerDevicesPushRoutes(instance, { pool, log: instance.log });
     // Tempo real (M5, fatia C6): o upgrade HTTP é público de propósito — a autenticação acontece no
     // PRIMEIRO quadro do socket, nunca no HTTP, e nada sensível trafega antes do `auth.ok`.
     registerRealtimeRoute(instance, { pool, log: instance.log });

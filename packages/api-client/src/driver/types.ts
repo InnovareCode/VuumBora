@@ -168,7 +168,7 @@ export type DriverRouteReason = 'initial' | 'reroute' | 'resume';
 /** Corpo de `POST /v1/driver/trips/:id/route`. */
 export interface DriverRouteInput {
   readonly position: DriverRoutePoint;
-  /** 0..359, graus. */
+  /** Graus, como o GPS deu: o adaptador HTTP arredonda para o inteiro que o servidor aceita. */
   readonly bearing?: number;
   readonly reason: DriverRouteReason;
 }
@@ -286,6 +286,36 @@ export interface DriverTripHistoryEntry {
 export interface DriverTripHistoryPort {
   /** `400 validation` em `from`/`to` inválidos ou `from` depois de `to`. */
   history(input: DriverTripHistoryInput): Promise<Result<TripHistoryPage<DriverTripHistoryEntry>>>;
+}
+
+/**
+ * Resumo do dia do motorista (`GET /v1/driver/summary/today`, migração 0061) — ganhos, corridas,
+ * avaliação e tempo online de HOJE, no fuso do negócio (Natal), direto do servidor: nenhum desses
+ * números pode ser reconstruído só no aparelho (fechar o app e reabrir não pode zerar nada).
+ */
+export interface DriverTodaySummary {
+  /** `AAAA-MM-DD` no fuso do negócio — não necessariamente igual ao "hoje" do aparelho perto da meia-noite. */
+  readonly date: string;
+  /** O MESMO valor que `DriverTripHistoryEntry.payout` somaria nas corridas de hoje — nunca recalculado à parte. */
+  readonly earningsCents: number;
+  readonly completedTrips: number;
+  /** Só notas RECEBIDAS pelo motorista (de qualquer dia) — `null` sem nenhuma, nunca `0`. */
+  readonly rating: { readonly average: number; readonly count: number } | null;
+  /** Soma de hoje, incluindo o período aberto agora (se houver) até o instante de `asOf`. */
+  readonly onlineSeconds: number;
+  /**
+   * ISO 8601 de quando o período online ATUAL começou, só se o motorista está online agora — `null`
+   * quando está offline (ou quando o servidor parou de confiar na última posição recebida: ver
+   * `apps/api/src/trips/driver-summary-service.ts`). O app soma sozinho o tempo decorrido desde `asOf`
+   * só enquanto `onlineSince` não for `null`; com `null`, `onlineSeconds` já é o total final de hoje.
+   */
+  readonly onlineSince: string | null;
+  /** ISO 8601 — o instante do servidor em que este resumo foi calculado (base para o relógio do app). */
+  readonly asOf: string;
+}
+
+export interface DriverSummaryPort {
+  today(): Promise<Result<DriverTodaySummary>>;
 }
 
 /** Posição enviada pelo motorista (C4). `mocked` é o sinal de GPS falso (§5.10), gravado desde o 1º dia. */
