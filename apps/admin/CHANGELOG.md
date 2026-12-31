@@ -2,7 +2,7 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
-## Em preparação
+## 1.1.1 (31/12/2026)
 
 ### Correções
 - Uma fonte só no painel inteiro: códigos, valores e o número 1 passam a sair na fonte da marca.
