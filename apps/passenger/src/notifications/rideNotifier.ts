@@ -8,7 +8,7 @@ import type { RideAlertKind } from './rideAlerts';
 
 /**
  * Um canal por aviso: no Android é o canal que tem o som, e ele não muda depois de criado (som novo = `id` novo).
- * Arquivos de `assets/sounds` (`tools/brand-assets/ride-sounds.py`), embutidos pelo plugin no `app.config.ts`.
+ * Arquivos de `assets/sounds` (`tools/brand-assets/ride-sounds.py`; o de corrida aceita é a voz "VuumBoraaaa"), embutidos pelo plugin no `app.config.ts`.
  */
 const CHANNELS: Record<RideAlertKind, { readonly id: string; readonly name: string; readonly sound?: string; readonly vibrationPattern: number[] }> = {
   accepted: { id: 'corrida-aceita', name: 'Corrida aceita', sound: 'corrida_aceita.wav', vibrationPattern: [0, 250, 150, 250] },

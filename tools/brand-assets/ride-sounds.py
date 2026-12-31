@@ -1,5 +1,6 @@
-"""Sons da corrida nos dois apps, compostos aqui (sem amostra de terceiros). Mesmo timbre, três desenhos que não se confundem:
-corrida nova (motorista, feito para repetir), corrida aceita (sobe e assenta) e motorista chegou (campainha, duas vezes).
+"""Sons da corrida nos dois apps, compostos aqui (sem amostra de terceiros). Mesmo timbre, dois desenhos que não se confundem:
+corrida nova (motorista, feito para repetir) e motorista chegou (campainha, duas vezes).
+O de corrida aceita (`corrida_aceita.wav`) NÃO sai daqui: é a voz "VuumBoraaaa" escolhida pelo dono em 30/12/2026.
 Rodar da raiz do repositório: python tools/brand-assets/ride-sounds.py
 """
 import wave
@@ -9,7 +10,6 @@ RATE = 32_000
 # (instante, frequência, queda): queda menor soa por mais tempo.
 SOUNDS = {
     'apps/driver/assets/sounds/offer.wav': (2.0, [(0.00, 783.99, 7), (0.14, 987.77, 7), (0.28, 1174.66, 7), (0.70, 783.99, 7), (0.84, 987.77, 7), (0.98, 1567.98, 7)]),
-    'apps/passenger/assets/sounds/corrida_aceita.wav': (1.1, [(0.00, 659.26, 7), (0.13, 987.77, 6), (0.26, 1318.51, 4.5)]),
     'apps/passenger/assets/sounds/motorista_chegou.wav': (1.9, [(0.00, 1174.66, 6), (0.18, 880.00, 5), (0.80, 1174.66, 6), (0.98, 880.00, 4)]),
 }
 
