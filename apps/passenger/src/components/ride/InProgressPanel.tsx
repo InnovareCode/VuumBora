@@ -1,10 +1,12 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { MockBadge, theme, textStyle, tabularNums } from '@vuumbora/ui';
 import { DriverInfoCard } from '../assignedDriver/DriverInfoCard';
 import { TripProgressBar } from '../trip/TripProgressBar';
 import type { AssignedDriverInfo } from '../../data/mockDriverAssignment';
 import { formatClockTime, formatEtaMinutes } from '../../utils/time';
+
+const CLOCK_REFRESH_MS = 10_000;
 
 export interface InProgressPanelProps {
   readonly driver: AssignedDriverInfo;
@@ -35,10 +37,13 @@ export const InProgressPanel = memo(function InProgressPanel({
   testID,
 }: InProgressPanelProps) {
   const chegando = tripEtaMinutes !== undefined && tripEtaMinutes <= 0;
-  const arrivalClock = useMemo(() => {
-    if (tripEtaMinutes === undefined || chegando) return undefined;
-    return formatClockTime(new Date(Date.now() + tripEtaMinutes * 60_000));
-  }, [tripEtaMinutes, chegando]);
+  // O relógio anda mesmo com o carro parado: sem isto, "22:28 · em 4 min" continuava na tela às 22:30 (dono, 30/12/2026).
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), CLOCK_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, []);
+  const arrivalClock = tripEtaMinutes === undefined || chegando ? undefined : formatClockTime(new Date(now + tripEtaMinutes * 60_000));
 
   return (
     <View style={styles.content} testID={testID}>
