@@ -22,7 +22,7 @@ export function useRideAlerts(): void {
       const kind = nextRideAlert(previous, state, nearSent);
       if (!kind || !state.assignedDriver) return;
       if (kind === 'near') nearSent = true;
-      quietly(showRideNotification(rideAlertText(kind, state.assignedDriver, state.pickupEtaMinutes)));
+      quietly(showRideNotification(kind, rideAlertText(kind, state.assignedDriver, state.pickupEtaMinutes)));
     });
   }, []);
 }

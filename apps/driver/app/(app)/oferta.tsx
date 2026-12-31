@@ -32,6 +32,7 @@ import {
   startNewOfferCycle,
   subscribeCurrentOffer,
 } from '../../src/ride/driverRideClient';
+import { useOfferAlert } from '../../src/ride/useOfferAlert';
 import type { RideOffer } from '@vuumbora/domain/driver';
 import { OfferCountdown } from '../../src/components/ride/OfferCountdown';
 import { formatPickupDistance, formatPickupEta, formatTripDistanceRange, formatTripDurationRange } from '../../src/utils/offerFormat';
@@ -151,6 +152,7 @@ export default function RideOfferScreen() {
   // renderizado (ver o retorno antecipado mais abaixo), só precisa não lançar.
   const adjustedExpiresAt = offer ? new Date(Date.parse(offer.expiresAt) - getServerClockOffsetMs()).toISOString() : new Date().toISOString();
   const secondsLeft = useSecondsUntil(Date.parse(adjustedExpiresAt));
+  useOfferAlert(offer !== null && secondsLeft > 0 && !revokedReason && !accepting && !declining);
 
   // Revogação REAL (tomada por outro motorista, expirada) chega por aqui — a mesma assinatura que o
   // despacho de verdade usaria. `?devEstado=tomada`/`expirou` só disparam o lado do MOCK (efeito

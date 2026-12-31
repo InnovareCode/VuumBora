@@ -10,21 +10,33 @@
  * mora o valor e quem lê (a Home, via `useDriverOnlineState`).
  */
 import { create } from 'zustand';
+import type { DriverAvailabilitySnapshot } from '@vuumbora/api-client/driver';
 
 export type DriverOnlineStatus = 'offline' | 'online';
 
 interface DriverOnlineState {
   readonly status: DriverOnlineStatus;
+  /** O SERVIDOR desligou o motorista (ele não pediu): o aviso que a Home mostra até ele ligar ou desligar de novo. */
+  readonly forcedOffline: { readonly reason: DriverAvailabilitySnapshot['reason'] } | null;
 }
 
-export const useDriverOnlineStore = create<DriverOnlineState>(() => ({ status: 'offline' }));
+export const useDriverOnlineStore = create<DriverOnlineState>(() => ({ status: 'offline', forcedOffline: null }));
 
 /** SÓ `driverRideClient.ts` chama isto — ver JSDoc do arquivo. */
 export function setDriverOnlineState(online: boolean): void {
-  useDriverOnlineStore.setState({ status: online ? 'online' : 'offline' });
+  useDriverOnlineStore.setState({ status: online ? 'online' : 'offline', forcedOffline: null });
+}
+
+/** SÓ `driverRideClient.ts` chama isto. */
+export function setDriverForcedOffline(reason: DriverAvailabilitySnapshot['reason']): void {
+  useDriverOnlineStore.setState({ status: 'offline', forcedOffline: { reason } });
 }
 
 /** Hook de leitura para as telas (hoje só a Home). */
 export function useDriverOnlineStatus(): DriverOnlineStatus {
   return useDriverOnlineStore((state) => state.status);
+}
+
+export function useDriverForcedOffline(): DriverOnlineState['forcedOffline'] {
+  return useDriverOnlineStore((state) => state.forcedOffline);
 }

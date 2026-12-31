@@ -4,7 +4,7 @@ import { AppShell, BottomTabBar, InlineAlert, MapFrame, MockBadge, NetworkBanner
 import { buildDriverTabs } from '../../src/navigation/driverTabs';
 import { DriverHeader } from '../../src/components/home/DriverHeader';
 import { OnlineToggle, OnlineToggleButton } from '../../src/components/home/OnlineToggle';
-import { onlineToggleErrorMessage, type OnlineToggleErrorInfo } from '../../src/components/home/onlineToggleError';
+import { forcedOfflineMessage, onlineToggleErrorMessage, type OnlineToggleErrorInfo } from '../../src/components/home/onlineToggleError';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import { DailySummarySection } from '../../src/components/home/DailySummarySection';
 import { formatOnlineDuration, useOnlineDurationSeconds } from '../../src/components/home/useOnlineDuration';
@@ -16,7 +16,7 @@ import { useDriverName } from '../../src/identity/useDriverName';
 import { useSession } from '../../src/session/SessionProvider';
 import { onDriverTrackingFailure, setDriverAvailability } from '../../src/ride/driverRideClient';
 import { useDriverPosition } from '../../src/ride/activeRideStore';
-import { useDriverOnlineStatus } from '../../src/ride/driverOnlineStore';
+import { useDriverForcedOffline, useDriverOnlineStatus } from '../../src/ride/driverOnlineStore';
 
 /** Cidade onde o app opera: é o que o mapa mostra enquanto não há posição (offline, sem permissão), sem pino nenhum. */
 const NATAL = { latitude: -5.8127, longitude: -35.2107 };
@@ -59,6 +59,7 @@ export default function DriverHomeScreen() {
   // reconciliado com o servidor por `driverRideClient.ts`) — nunca mais um `useState` que nasce `false`
   // toda vez, mesmo com o servidor ainda dizendo que o motorista está online.
   const onlineStatus = useDriverOnlineStatus();
+  const forcedOffline = useDriverForcedOffline();
   const [togglingOnline, setTogglingOnline] = useState(false);
   const [toggleError, setToggleError] = useState<OnlineToggleErrorInfo | null>(null);
   const [toggleErrorAttempt, setToggleErrorAttempt] = useState(0);
@@ -75,7 +76,7 @@ export default function DriverHomeScreen() {
   const mapPoints = useMemo(
     () =>
       latitude !== undefined && longitude !== undefined
-        ? [{ id: 'driver', coordinate: { latitude, longitude }, color: tokens.color.map.userLocation }]
+        ? [{ id: 'driver', coordinate: { latitude, longitude }, color: tokens.color.map.userLocation, kind: 'driver' as const }]
         : NO_POINTS,
     [latitude, longitude],
   );
@@ -162,6 +163,7 @@ export default function DriverHomeScreen() {
         mapBackground={
           <RideRouteMap
             points={mapPoints}
+            follow
             emptyCenter={NATAL}
             accessibilityLabel={mapDescription}
             attributionOffsetBottom={panelHeight + 8}
@@ -190,6 +192,9 @@ export default function DriverHomeScreen() {
               <SecondaryButton flat label="Tentar de novo" onPress={() => handleToggleOnline(lastToggleIntent)} testID="online-toggle-retry" />
             )}
           </InlineAlert>
+        ) : null}
+        {forcedOffline && !toggleError ? (
+          <InlineAlert tone="warning" message={forcedOfflineMessage(forcedOffline.reason)} testID="forced-offline" />
         ) : null}
         <DailySummarySection onlineTimeLabel={formatOnlineDuration(onlineSeconds)} />
         {sessionMode === 'mock' ? (

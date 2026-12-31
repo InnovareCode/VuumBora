@@ -46,7 +46,14 @@ const config: ExpoConfig = {
     'expo-font',
     'expo-image',
     // Avisos da corrida (locais). Ícone branco: o Android só usa o contorno (tools/brand-assets/notification-icon.py).
-    ['expo-notifications', { icon: './assets/notification-icon.png', color: tokens.color.brand.yellow.$value }],
+    [
+      'expo-notifications',
+      {
+        icon: './assets/notification-icon.png',
+        color: tokens.color.brand.yellow.$value,
+        sounds: ['./assets/sounds/corrida_aceita.wav', './assets/sounds/motorista_chegou.wav'],
+      },
+    ],
     // Cofre da sessão (A3). O plugin exclui o arquivo do SecureStore do backup automático do Android (sem isso o
     // backup restauraria dados cifrados sem a chave do Keystore). `faceIDPermission: false`: o app não usa
     // autenticação biométrica, então o plugin não deve declarar o `NSFaceIDUsageDescription` (texto em inglês).

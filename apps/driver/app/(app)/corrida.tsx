@@ -24,8 +24,7 @@ import {
   theme,
   tokens,
   type TextInputHandle,
-  useNetworkStatus,
-} from '@vuumbora/ui';
+  useNetworkStatus, MARKER_FIT_MARGIN } from '@vuumbora/ui';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import { TripPointRow } from '../../src/components/history/TripPointRow';
 import { MoreOptionsButton, RideAddress, RideTopBar } from '../../src/components/ride/RideTopBar';
@@ -89,10 +88,10 @@ export default function RideInProgressScreen() {
   // Estável entre leituras do GPS: folga nova a cada render faria o mapa reenquadrar e desfazer o arraste do motorista.
   const fitPadding = useMemo(
     () => ({
-      top: topHeight + theme.spacing['7'],
-      bottom: panelHeight + theme.spacing['7'],
-      left: theme.spacing['7'],
-      right: theme.spacing['7'],
+      top: topHeight + MARKER_FIT_MARGIN.top,
+      bottom: panelHeight + MARKER_FIT_MARGIN.bottom,
+      left: MARKER_FIT_MARGIN.left,
+      right: MARKER_FIT_MARGIN.right,
     }),
     [topHeight, panelHeight],
   );
@@ -158,22 +157,34 @@ export default function RideInProgressScreen() {
   const pickupLng = trip?.pickup.point.longitude;
   const destinationLat = trip?.destination.point.latitude;
   const destinationLng = trip?.destination.point.longitude;
-  const enRoutePoints = useMemo(
+  const driverLat = position?.latitude;
+  const driverLng = position?.longitude;
+  const driverPoints = useMemo(
+    () =>
+      driverLat !== undefined && driverLng !== undefined
+        ? [{ id: 'driver', coordinate: { latitude: driverLat, longitude: driverLng }, color: tokens.color.map.userLocation, kind: 'driver' as const }]
+        : [],
+    [driverLat, driverLng],
+  );
+  const pickupPoints = useMemo(
     () =>
       pickupLat !== undefined && pickupLng !== undefined
-        ? [{ id: 'pickup', coordinate: { latitude: pickupLat, longitude: pickupLng }, color: tokens.color.map.pickup }]
+        ? [{ id: 'pickup', coordinate: { latitude: pickupLat, longitude: pickupLng }, color: tokens.color.map.pickup, kind: 'passenger' as const }]
         : [],
     [pickupLat, pickupLng],
   );
+  const enRoutePoints = useMemo(() => [...pickupPoints, ...driverPoints], [pickupPoints, driverPoints]);
   const inProgressPoints = useMemo(
     () =>
       destinationLat !== undefined && destinationLng !== undefined
         ? [
-            ...enRoutePoints,
-            { id: 'destination', coordinate: { latitude: destinationLat, longitude: destinationLng }, color: tokens.color.map.destination },
+            // Com o passageiro a bordo, o que importa é o carro e o destino; sem GPS, o trajeto combinado.
+            ...(driverPoints.length > 0 ? [] : pickupPoints),
+            { id: 'destination', coordinate: { latitude: destinationLat, longitude: destinationLng }, color: tokens.color.map.destination, kind: 'destination' as const },
+            ...driverPoints,
           ]
         : enRoutePoints,
-    [enRoutePoints, destinationLat, destinationLng],
+    [enRoutePoints, driverPoints, pickupPoints, destinationLat, destinationLng],
   );
   const farFromDestination = destinationDistanceM !== null && destinationDistanceM > DESTINATION_PROXIMITY_METERS;
 
@@ -427,6 +438,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           mapBackground={
             <RideRouteMap
               points={enRoutePoints}
+              follow
               accessibilityLabel={mapLabel}
               attributionOffsetBottom={panelHeight + 8}
               fitPadding={fitPadding}
@@ -601,6 +613,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
         mapBackground={
           <RideRouteMap
             points={inProgressPoints}
+            follow
             accessibilityLabel={tripMapLabel}
             attributionOffsetBottom={panelHeight + 8}
             fitPadding={fitPadding}

@@ -78,6 +78,8 @@ const config: ExpoConfig = {
         microphonePermission: false,
       },
     ],
+    // Toque de corrida nova (src/ride/useOfferAlert.ts): só toca com o app aberto; nada de microfone nem serviço de áudio.
+    ['expo-audio', { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: false }],
     // Posição do motorista (F06, docs/plano-m5.md §5): só "durante o uso" — NUNCA "sempre"/em segundo
     // plano (decisão jurídica em aberto, ver src/location/driverLocationPort.ts). No Android, a captura
     // contínua roda como serviço de PRIMEIRO PLANO com notificação fixa ("Você está online"):

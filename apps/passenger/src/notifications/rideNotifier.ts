@@ -4,8 +4,17 @@
  */
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import type { RideAlertKind } from './rideAlerts';
 
-const CHANNEL_ID = 'corrida';
+/**
+ * Um canal por aviso: no Android é o canal que tem o som, e ele não muda depois de criado (som novo = `id` novo).
+ * Arquivos de `assets/sounds` (`tools/brand-assets/ride-sounds.py`), embutidos pelo plugin no `app.config.ts`.
+ */
+const CHANNELS: Record<RideAlertKind, { readonly id: string; readonly name: string; readonly sound?: string; readonly vibrationPattern: number[] }> = {
+  accepted: { id: 'corrida-aceita', name: 'Corrida aceita', sound: 'corrida_aceita.wav', vibrationPattern: [0, 250, 150, 250] },
+  near: { id: 'corrida', name: 'Motorista perto', vibrationPattern: [0, 250, 150, 250] },
+  arrived: { id: 'motorista-chegou', name: 'Motorista chegou', sound: 'motorista_chegou.wav', vibrationPattern: [0, 400, 200, 400, 200, 400] },
+};
 /** Um aviso só, que se atualiza: "a caminho" some quando vira "chegou". */
 const NOTIFICATION_ID = 'corrida-atual';
 
@@ -17,22 +26,27 @@ Notifications.setNotificationHandler({
 export async function prepareRideNotifications(): Promise<void> {
   if (Platform.OS === 'android') {
     // O canal vem antes: no Android 13+ o sistema só pergunta quando já existe um.
-    await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-      name: 'Sua corrida',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 150, 250],
-      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    });
+    for (const { id, sound, ...channel } of Object.values(CHANNELS)) {
+      await Notifications.setNotificationChannelAsync(id, {
+        ...channel,
+        ...(sound ? { sound } : {}),
+        importance: Notifications.AndroidImportance.HIGH,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      });
+    }
   }
   const current = await Notifications.getPermissionsAsync();
   if (!current.granted && current.canAskAgain) await Notifications.requestPermissionsAsync();
 }
 
-export async function showRideNotification(text: { readonly title: string; readonly body: string }): Promise<void> {
+export async function showRideNotification(kind: RideAlertKind, text: { readonly title: string; readonly body: string }): Promise<void> {
+  const { id, sound } = CHANNELS[kind];
+  // Canal diferente do aviso anterior: tira o antigo, para o novo tocar em vez de só trocar o texto.
+  await Notifications.dismissNotificationAsync(NOTIFICATION_ID).catch(() => undefined);
   await Notifications.scheduleNotificationAsync({
     identifier: NOTIFICATION_ID,
-    content: { title: text.title, body: text.body, sound: true },
-    trigger: Platform.OS === 'android' ? { channelId: CHANNEL_ID } : null,
+    content: { title: text.title, body: text.body, sound: sound ?? true },
+    trigger: Platform.OS === 'android' ? { channelId: id } : null,
   });
 }
 

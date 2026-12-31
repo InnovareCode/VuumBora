@@ -6,10 +6,25 @@
  * configurações do aparelho; o resto tem "Tentar de novo" como a própria ação.
  */
 import type { ApiError } from '@vuumbora/api-client';
+import type { DriverAvailabilitySnapshot } from '@vuumbora/api-client/driver';
 
 export interface OnlineToggleErrorInfo {
   readonly message: string;
   readonly openSettings: boolean;
+}
+
+/** O servidor desligou o motorista sem ele pedir: diz o porquê e o que fazer. */
+export function forcedOfflineMessage(reason: DriverAvailabilitySnapshot['reason']): string {
+  switch (reason) {
+    case 'missed_offers':
+      return 'Você ficou offline porque não respondeu às últimas corridas. Fique online para voltar a receber.';
+    case 'document_expired':
+      return 'Você ficou offline porque um documento do seu cadastro venceu. Envie a versão atualizada para voltar.';
+    case 'suspended':
+      return 'Você ficou offline porque sua conta foi suspensa. Fale com contato@vuumbora.com.br';
+    case null:
+      return 'Você ficou offline. Fique online para voltar a receber corridas.';
+  }
 }
 
 export function onlineToggleErrorMessage(error: ApiError): OnlineToggleErrorInfo {

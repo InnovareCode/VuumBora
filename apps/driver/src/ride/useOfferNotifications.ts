@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { router, usePathname } from 'expo-router';
-import { subscribeCurrentOffer } from './driverRideClient';
+import { getCurrentOffer, subscribeCurrentOffer } from './driverRideClient';
+import { createOfferRouter } from './offerRouter';
 
 /**
  * M5/F06 (`docs/plano-m5.md` §4.2/C10) — `offer.created` leva o motorista para `/oferta` de QUALQUER
@@ -14,22 +15,23 @@ import { subscribeCurrentOffer } from './driverRideClient';
  * reconectar": a próxima rodada detecta a oferta pendente sozinha, sem precisar de um gatilho à parte
  * no `auth.ok` do socket.
  *
- * Nunca navega em duplicidade (já em `/oferta`) nem durante uma corrida ativa (`/corrida` — o despacho
- * real nunca deveria mandar oferta nesse estado, mas o app não confia só nisso). `pathname` vai num
- * `ref` (não na lista de dependências): assina UMA VEZ por sessão logada, não a cada troca de rota —
+ * As regras de quando abrir estão em `offerRouter.ts`. Nunca navega em duplicidade (já em `/oferta`) nem durante uma corrida ativa (`/corrida` — o despacho
+ * real nunca deveria mandar oferta nesse estado, mas o app não confia só nisso). `pathname` não entra
+ * nas dependências da assinatura: assina UMA VEZ por sessão logada, não a cada troca de rota —
  * resubscrever trocaria de poller a cada navegação, sem motivo.
  */
 export function useOfferNotifications(enabled: boolean): void {
   const pathname = usePathname();
-  const pathnameRef = useRef(pathname);
-  pathnameRef.current = pathname;
+  const [offerRouter] = useState(() =>
+    createOfferRouter({ shownOfferId: () => getCurrentOffer()?.offerId ?? null, open: () => router.push('/oferta') }),
+  );
+
+  useEffect(() => {
+    offerRouter.onPath(pathname);
+  }, [offerRouter, pathname]);
 
   useEffect(() => {
     if (!enabled) return undefined;
-    return subscribeCurrentOffer((event) => {
-      if (event.type !== 'offer.created') return;
-      if (pathnameRef.current === '/oferta' || pathnameRef.current === '/corrida') return;
-      router.push('/oferta');
-    });
-  }, [enabled]);
+    return subscribeCurrentOffer(offerRouter.onEvent);
+  }, [enabled, offerRouter]);
 }

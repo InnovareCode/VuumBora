@@ -1,8 +1,7 @@
 import { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, LineLayer, MapView, MarkerView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
-import { RideMapMarker, MARKER_ANCHOR, type RideMarkerKind } from './RideMapMarker';
-import { theme, tokens, fitCamera, useReducedMotion, type FitPadding, VUUMBORA_MAP_STYLE_JSON } from '@vuumbora/ui';
+import { theme, tokens, fitCamera, useReducedMotion, type FitPadding, VUUMBORA_MAP_STYLE_JSON , RideMapMarker, MARKER_ANCHOR, type RideMarkerKind } from '@vuumbora/ui';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);

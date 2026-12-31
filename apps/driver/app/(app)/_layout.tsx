@@ -4,6 +4,10 @@ import { ConsentReacceptScreen } from '../../src/components/legal/ConsentReaccep
 import { useConsentGate } from '../../src/legal/useConsentGate';
 import { stackScreenOptions } from '../../src/navigation/stackScreenOptions';
 import { useActiveTripNavigation } from '../../src/ride/useActiveTripNavigation';
+import { useActiveTripId } from '../../src/ride/activeRideStore';
+import { useDriverOnlineStatus } from '../../src/ride/driverOnlineStore';
+import { useAvailabilityWatch } from '../../src/ride/useAvailabilityWatch';
+import { useScreenAwake } from '../../src/utils/useScreenAwake';
 import { useOfferNotifications } from '../../src/ride/useOfferNotifications';
 
 /**
@@ -21,6 +25,11 @@ export default function AppLayout() {
   // Só liga a navegação automática com o `Stack` de fato montado (nunca durante o reaceite/checagem,
   // onde `/oferta` nem existe no navegador ainda).
   useOfferNotifications(gate.status === 'clear');
+  // Online ou em corrida, em qualquer tela: com a tela apagada a oferta passaria sem ninguém ver.
+  const online = useDriverOnlineStatus() === 'online';
+  const inTrip = useActiveTripId() !== null;
+  useScreenAwake(online || inTrip);
+  useAvailabilityWatch(online && !inTrip);
   useActiveTripNavigation(gate.status === 'clear');
 
   if (gate.status === 'checking') return <ConsentChecking />;

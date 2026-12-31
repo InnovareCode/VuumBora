@@ -27,7 +27,7 @@ import { identity } from '../identity/identityClient';
 import { driverLocationPort } from '../location/driverLocationPort';
 import type { DriverPositionFix, DriverTrackingStartResult } from '../location/driverLocationPort.types';
 import { getActiveTripId, setActiveTripId, setDriverPosition } from './activeRideStore';
-import { setDriverOnlineState } from './driverOnlineStore';
+import { setDriverForcedOffline, setDriverOnlineState } from './driverOnlineStore';
 import { createLocationQueueStorage } from './locationQueueStorage';
 import { createOnlineReconciler } from './onlineReconciler';
 import { rideModeConfig } from './mode';
@@ -546,7 +546,11 @@ const SUPERSEDED_ERROR = { kind: 'unavailable', retryable: true, code: 'supersed
 /** `true` enquanto "ficar online" espera GPS ou servidor: sair da conta nesse meio-tempo também precisa avisar o servidor. */
 let goingOnline = false;
 
+/** Muda a cada ligar/desligar pedido pelo motorista: descarta leitura do servidor feita antes. */
+let availabilityIntent = 0;
+
 export async function setDriverAvailability(online: boolean): Promise<Result<{ readonly phase: DriverPhase }>> {
+  availabilityIntent += 1;
   if (!httpRide) {
     const point: GeoPoint = MOCK_PICKUP.point;
     const result = await getMockRide().journeyPort.setAvailability(online ? { online, point } : { online });
@@ -644,6 +648,23 @@ const reconciler = createOnlineReconciler({
     void httpRide?.journeyPort.setAvailability({ online: false });
   },
 });
+
+/**
+ * O servidor tira o motorista do ar sozinho (ofertas perdidas em sequência, documento vencido, suspensão) e o app só
+ * sabe perguntando: sem isto a tela dizia "Você está online" para quem não recebia mais corrida nenhuma. Falha de rede
+ * não muda nada, e em corrida não se pergunta. Chamado de tempos em tempos por `useAvailabilityWatch`.
+ */
+export async function syncAvailabilityFromServer(): Promise<void> {
+  const shouldAsk = () => httpRide !== null && trackingOnline && !goingOnline && getActiveTripId() === null;
+  if (!httpRide || !shouldAsk()) return;
+  const asked = availabilityIntent;
+  const result = await httpRide.journeyPort.availability();
+  // Ligou, desligou ou aceitou uma corrida enquanto a resposta vinha: ela já é velha.
+  if (!result.ok || result.data.phase === 'online' || asked !== availabilityIntent || !shouldAsk()) return;
+  stopDriverLocationTracking();
+  httpRide.locationSender.stop();
+  setDriverForcedOffline(result.data.reason);
+}
 
 /** Só para `recoverUncertainAccept`: a mesma leitura com repetição, sem derrubar o motorista quando não há corrida. */
 const acceptRecovery = createOnlineReconciler({ currentTrip: () => getDriverTripPort().current(), resume: resumeTrip, alignOffline: () => undefined });

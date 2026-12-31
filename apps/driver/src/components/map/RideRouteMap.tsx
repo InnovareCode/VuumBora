@@ -1,7 +1,7 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Mapbox, { Camera, LineLayer, MapView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
-import { theme, tokens, fitCamera, type FitPadding, VUUMBORA_MAP_STYLE_JSON } from '@vuumbora/ui';
+import Mapbox, { Camera, LineLayer, MapView, MarkerView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
+import { theme, tokens, fitCamera, type FitPadding, VUUMBORA_MAP_STYLE_JSON, RideMapMarker, MARKER_ANCHOR, useReducedMotion, type RideMarkerKind } from '@vuumbora/ui';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);
@@ -12,6 +12,10 @@ const MAX_FIT_ZOOM = 17;
 const EMPTY_CENTER_ZOOM = 12;
 const NO_PADDING = { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 };
 const DOT_SIZE = 16;
+/** Quem arrasta o mapa ganha este tempo antes de ele voltar a acompanhar o carro. */
+const HANDS_ON_MS = 10_000;
+/** A posição chega a cada poucos segundos: a câmera desliza até a nova, em vez de pular. */
+const FOLLOW_MS = 600;
 const ROUTE_LINE_SOURCE_ID = 'ride-route-line';
 /** Depois do logo (~88 pt de largura a partir de 8): com 40 o "i" nascia em cima dele. */
 const ATTRIBUTION_LEFT = 100;
@@ -20,6 +24,8 @@ export interface RideRoutePoint {
   readonly id: string;
   readonly coordinate: { readonly latitude: number; readonly longitude: number };
   readonly color: string;
+  /** Ícone da marca; sem ele, um ponto da cor. */
+  readonly kind?: RideMarkerKind;
 }
 
 export interface RideRouteLinePoint {
@@ -64,6 +70,8 @@ export interface RideRouteMapProps {
    * por um instante (achado do dono, 30/12/2026, estado "chegou" em `/corrida`).
    */
   readonly maxZoomLevel?: number | undefined;
+  /** Acompanha os pontos conforme eles andam; quem arrasta o mapa ganha `HANDS_ON_MS` antes de ele voltar. */
+  readonly follow?: boolean;
   /** Onde a câmera fica enquanto não há ponto nenhum (sem posição ainda): a cidade, sem pino inventado. */
   readonly emptyCenter?: { readonly latitude: number; readonly longitude: number } | undefined;
   readonly testID?: string;
@@ -95,6 +103,7 @@ export const RideRouteMap = memo(function RideRouteMap({
   attributionOffsetBottom = 0,
   fitPadding,
   maxZoomLevel,
+  follow = false,
   emptyCenter,
   testID,
 }: RideRouteMapProps) {
@@ -109,12 +118,18 @@ export const RideRouteMap = memo(function RideRouteMap({
   const hasLine = (routeLine?.length ?? 0) > 1;
   const coordinates = [...points.map((point) => point.coordinate), ...(hasLine ? routeLine! : [])];
   // `fitCamera`, não o `bounds` da biblioteca: no Android ele calcula com a folga antiga e os pinos saem da tela.
-  const camera = fitCamera({
+  const fitted = fitCamera({
     coordinates,
     size,
     padding: fitPadding ?? { top: PADDING, bottom: PADDING, left: PADDING, right: PADDING },
     maxZoom: maxZoomLevel ?? (coordinates.length === 1 ? SINGLE_POINT_ZOOM : MAX_FIT_ZOOM),
   });
+  const reducedMotion = useReducedMotion();
+  const touchedAt = useRef(0);
+  const shown = useRef(fitted);
+  const camera = follow && shown.current && Date.now() - touchedAt.current < HANDS_ON_MS ? shown.current : fitted;
+  const glide = follow && !reducedMotion && shown.current !== undefined;
+  shown.current = camera;
   // Mesma referência enquanto a câmera não muda: um array novo a cada render recentraria o mapa que a pessoa arrastou.
   const [longitude, latitude] = camera?.center ?? [];
   const center = useMemo(() => (longitude !== undefined && latitude !== undefined ? [longitude, latitude] : undefined), [longitude, latitude]);
@@ -139,6 +154,8 @@ export const RideRouteMap = memo(function RideRouteMap({
       accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}
       testID={testID}
+      onTouchStart={() => { touchedAt.current = Date.now(); }}
+      onTouchEnd={() => { touchedAt.current = Date.now(); }}
       onLayout={(event) => setSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
     >
       <MapView
@@ -155,7 +172,7 @@ export const RideRouteMap = memo(function RideRouteMap({
       >
         {/* Sem ponto ainda (posição não resolvida): nenhum centro inventado. Folga zerada: ela já está no centro e no zoom. */}
         {camera && center ? (
-          <Camera centerCoordinate={center} zoomLevel={camera.zoom} padding={NO_PADDING} animationDuration={0} />
+          <Camera centerCoordinate={center} zoomLevel={camera.zoom} padding={NO_PADDING} animationMode="easeTo" animationDuration={glide ? FOLLOW_MS : 0} />
         ) : emptyCenter && coordinates.length === 0 ? (
           <Camera centerCoordinate={[emptyCenter.longitude, emptyCenter.latitude]} zoomLevel={EMPTY_CENTER_ZOOM} animationDuration={0} />
         ) : null}
@@ -168,11 +185,17 @@ export const RideRouteMap = memo(function RideRouteMap({
             <LineLayer id={`${ROUTE_LINE_SOURCE_ID}-main`} style={{ lineColor: tokens.color.map.route, lineWidth: 5, lineCap: 'round', lineJoin: 'round' }} />
           </ShapeSource>
         ) : null}
-        {points.map((point) => (
-          <PointAnnotation key={point.id} id={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]}>
-            <View style={[styles.dot, { backgroundColor: point.color }]} />
-          </PointAnnotation>
-        ))}
+        {points.map((point) =>
+          point.kind ? (
+            <MarkerView key={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]} allowOverlap anchor={MARKER_ANCHOR[point.kind]}>
+              <RideMapMarker kind={point.kind} />
+            </MarkerView>
+          ) : (
+            <PointAnnotation key={point.id} id={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]}>
+              <View style={[styles.dot, { backgroundColor: point.color }]} />
+            </PointAnnotation>
+          ),
+        )}
       </MapView>
     </View>
   );

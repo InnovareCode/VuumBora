@@ -192,3 +192,4 @@ export { MapFrame, CRAMPED_WINDOW_HEIGHT, type MapFrameProps } from './MapFrame'
 export { clampFitPadding, type FitPadding } from './clampFitPadding';
 export { fitCamera, type FittedCamera } from './fitCamera';
 export { VUUMBORA_MAP_STYLE, VUUMBORA_MAP_STYLE_JSON, VUUMBORA_MAP_STYLE_LABELED, VUUMBORA_MAP_STYLE_LABELED_JSON } from './mapStyle';
+export { RideMapMarker, MARKER_ANCHOR, MARKER_FIT_MARGIN, type RideMarkerKind } from './RideMapMarker';

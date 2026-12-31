@@ -8,7 +8,7 @@ from PIL import Image
 from scipy import ndimage as nd
 
 SRC = 'packages/ui/assets/brand/master/vuumbora-selo.png'
-OUT = 'apps/passenger/assets/map/vehicle'
+OUT = 'packages/ui/assets/map/vehicle'
 SIZE = (76, 66)  # pt
 NAVY = (6, 12, 24)
 OUTLINE, CLOSE, MARGIN = 13, 60, 24

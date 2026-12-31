@@ -1,8 +1,8 @@
 import { memo } from 'react';
 import { Image, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
-import { theme, tokens } from '@vuumbora/ui';
-import vehicleSource from '../../../assets/map/vehicle.png';
+import { theme, tokens } from '@vuumbora/tokens';
+import vehicleSource from '../assets/map/vehicle.png';
 
 export type RideMarkerKind = 'passenger' | 'destination' | 'driver' | 'nearby';
 
@@ -24,6 +24,9 @@ export const MARKER_ANCHOR: Record<RideMarkerKind, { readonly x: number; readonl
   driver: VEHICLE_ANCHOR,
   nearby: VEHICLE_ANCHOR,
 };
+
+/** Folga ao enquadrar para o marcador inteiro caber: ele sobe e avança para a esquerda a partir do ponto que marca. */
+export const MARKER_FIT_MARGIN = { top: VEHICLE.height + 8, bottom: 24, left: Math.ceil(VEHICLE.width * VEHICLE_ANCHOR.x) + 8, right: 40 };
 
 /**
  * Marcadores da corrida sobre o mapa, nas cores da marca (pedido do dono, 30/12/2026): o passageiro em pé na rua chamando o carro, na origem,
