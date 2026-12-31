@@ -15,6 +15,7 @@ import type { Pool } from 'pg';
 import { findDriverPresence } from '../dispatch/repository.js';
 import type { MailPort } from '../lib/mail-port.js';
 import { runInBackground } from '../lib/background-tasks.js';
+import { renderMailHtml } from '../lib/mail-template.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import { listActiveAdminEmailsByRole } from '../repositories/admin-user-repository.js';
 import { firstNameOf } from './mapping.js';
@@ -185,7 +186,7 @@ export function safetyAlertNoticeMessage(input: {
   readonly tripId: string;
   readonly raisedByRole: 'passenger' | 'driver';
   readonly point: { readonly lat: number; readonly lng: number } | null;
-}): { readonly subject: string; readonly text: string } {
+}): { readonly subject: string; readonly text: string; readonly html: string } {
   const who = input.raisedByRole === 'passenger' ? 'o passageiro' : 'o motorista';
   const where = input.point ? `Localização informada: ${input.point.lat.toFixed(5)}, ${input.point.lng.toFixed(5)}.` : 'Sem localização no momento do alerta.';
   return {
@@ -199,6 +200,14 @@ export function safetyAlertNoticeMessage(input: {
       '',
       'Abra o painel administrativo (Operação > SOS) para ver os detalhes e agir.',
     ].join('\n'),
+    html: renderMailHtml({
+      preheader: `SOS acionado numa corrida (${input.tripId.slice(0, 8)})`,
+      heading: 'SOS acionado',
+      greeting: 'Olá!',
+      paragraphs: ['Um botão de SOS foi acionado agora numa corrida.', `Corrida: ${input.tripId}`, `Acionado por: ${who}.`, where],
+      warnings: ['Abra o painel administrativo (Operação > SOS) para ver os detalhes e agir.'],
+      warningsLabel: 'Ação necessária',
+    }),
   };
 }
 

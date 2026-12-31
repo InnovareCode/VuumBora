@@ -2,6 +2,12 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## Em preparação
+
+### Novidades
+- Os e-mails para passageiros e motoristas (código de verificação, redefinição de senha, pacote de
+  dados, avisos de segurança) agora têm visual próprio da marca, com a logomarca, em vez de texto puro.
+
 ## 1.1.0 (31/12/2026)
 
 Só na homologação: ainda não foi publicada em produção.

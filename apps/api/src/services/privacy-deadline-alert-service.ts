@@ -17,6 +17,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { listActiveAdminEmailsByRole } from '../repositories/admin-user-repository.js';
 import * as repo from '../repositories/privacy-request-repository.js';
+import { renderMailHtml } from '../lib/mail-template.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import { EmailNotConfiguredError, type MailMessage } from './mailer.js';
 
@@ -65,6 +66,7 @@ export function privacyDeadlineAlertMessage(items: readonly { readonly protocol:
   const parts: string[] = [];
   if (overdueCount > 0) parts.push(`${overdueCount} atrasado(s)`);
   if (dueSoonCount > 0) parts.push(`${dueSoonCount} vencendo em breve`);
+  const listItems = items.map((item) => `${item.protocol}: ${item.overdue ? 'ATRASADO' : 'vence em breve'} (prazo ${brazilianDate(item.dueAt)})`);
   return {
     to: '',
     subject: `VuumBora: fila LGPD — ${parts.join(', ')}`,
@@ -73,12 +75,21 @@ export function privacyDeadlineAlertMessage(items: readonly { readonly protocol:
       '',
       'Os pedidos abaixo da fila LGPD (Privacidade › Pedidos) precisam de atenção quanto ao prazo:',
       '',
-      ...items.map((item) => `- ${item.protocol}: ${item.overdue ? 'ATRASADO' : 'vence em breve'} (prazo ${brazilianDate(item.dueAt)})`),
+      ...listItems.map((item) => `- ${item}`),
       '',
       'Abra o painel administrativo (Privacidade > Pedidos) para tratar.',
       '',
       'Equipe VuumBora',
     ].join('\n'),
+    html: renderMailHtml({
+      preheader: `Fila LGPD: ${parts.join(', ')}`,
+      heading: 'Fila LGPD — prazos',
+      greeting: 'Olá!',
+      paragraphs: ['Os pedidos abaixo da fila LGPD (Privacidade › Pedidos) precisam de atenção quanto ao prazo:'],
+      list: listItems,
+      warnings: ['Abra o painel administrativo (Privacidade > Pedidos) para tratar.'],
+      warningsLabel: 'Ação necessária',
+    }),
   };
 }
 

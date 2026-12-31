@@ -26,6 +26,7 @@ import {
   type StepUpInput,
 } from '../domain/email-settings.js';
 import { readEnvSmtp, allowInsecureDev, type EnvSmtp } from '../lib/email-env.js';
+import { renderMailHtml } from '../lib/mail-template.js';
 import { encryptSecret } from '../lib/secret-box.js';
 import { BlockedHostError, resolveSafeHost } from '../lib/smtp-host-guard.js';
 import { insertAuditLog } from '../repositories/admin-audit-repository.js';
@@ -249,6 +250,12 @@ export async function sendTestEmail(pool: Pool, admin: AdminUser, to: string | u
       to: recipient,
       subject: 'Teste de e-mail do VuumBora',
       text: 'Se você recebeu esta mensagem, o envio de e-mail do VuumBora está funcionando.\n\nEste é um teste disparado pelo painel administrativo.',
+      html: renderMailHtml({
+        preheader: 'Teste de e-mail do VuumBora.',
+        heading: 'Teste de e-mail',
+        greeting: 'Olá!',
+        paragraphs: ['Se você recebeu esta mensagem, o envio de e-mail do VuumBora está funcionando.', 'Este é um teste disparado pelo painel administrativo.'],
+      }),
     });
     outcome = { kind: 'sent', to: recipient };
   } catch (err) {

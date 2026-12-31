@@ -15,6 +15,7 @@ import nodemailer from 'nodemailer';
 import type { Pool } from 'pg';
 import { credentialOriginViolation, missingFields, parseMailbox, resolveEffective } from '../domain/email-settings.js';
 import { allowInsecureDev, readEnvSmtp, type EnvSmtp } from '../lib/email-env.js';
+import { loadLogoAttachment } from '../lib/mail-brand.js';
 import { decryptSecret } from '../lib/secret-box.js';
 import { BlockedHostError, resolveSafeHost, UnresolvableHostError } from '../lib/smtp-host-guard.js';
 import { findEncryptedPassword, findPanelSmtp } from '../repositories/email-settings-repository.js';
@@ -175,6 +176,10 @@ export function createSmtpMailer(deps: SmtpMailerDeps): Mailer {
       const mailbox = parseMailbox(config.from);
       if (!mailbox) throw new EmailNotConfiguredError(['from']);
 
+      // A logo só entra quando o e-mail tem HTML (texto puro não referencia nenhum `cid`); sem o
+      // arquivo (ou pesado demais), `loadLogoAttachment` devolve `null` e o envio segue sem ela.
+      const logo = message.html ? loadLogoAttachment(deps.log) : null;
+
       try {
         await transport.sendMail({
           from: mailbox.name ? { name: mailbox.name, address: mailbox.address } : mailbox.address,
@@ -182,6 +187,7 @@ export function createSmtpMailer(deps: SmtpMailerDeps): Mailer {
           subject: message.subject,
           text: message.text,
           ...(message.html ? { html: message.html } : {}),
+          ...(logo ? { attachments: [{ filename: logo.filename, cid: logo.cid, content: logo.content, contentType: logo.contentType }] } : {}),
         });
         deps.log?.info({ event: 'email_sent', ok: true });
       } catch (err) {

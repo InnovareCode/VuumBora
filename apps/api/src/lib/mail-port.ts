@@ -7,12 +7,15 @@
  *    ainda põe um teto de 10 s por cima);
  *  - `to` já vem validado como e-mail (sem quebra de linha); `subject` e
  *    `text` são texto puro, em português, prontos para enviar;
- *  - NUNCA logar `text` (contém o código de 6 dígitos).
+ *  - `html` é opcional (molde visual de `lib/mail-template.ts`) — quando presente, o `text`
+ *    continua completo e com o MESMO conteúdo (é o que sobrevive a cliente sem HTML);
+ *  - NUNCA logar `text` nem `html` (contém o código de 6 dígitos).
  */
 export interface MailMessage {
   readonly to: string;
   readonly subject: string;
   readonly text: string;
+  readonly html?: string;
 }
 
 export interface MailPort {
