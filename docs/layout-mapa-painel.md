@@ -35,7 +35,7 @@ estado, decisões do dono) continuam valendo.
   700 de altura) e um painel que rola por dentro, com a ação principal no pé. Listas usam `PanelGroup` + `ListRow bare`; ação que
   apaga usa `ListRow tone="danger"`. Formulário curto (entrar, código, senha) mantém o botão logo após os campos; formulário longo
   (criar conta) usa o pé fixo.
-- **Escolher no mapa:** mesma moldura da corrida, com os nomes de rua ligados (`VUUMBORA_MAP_STYLE_LABELED`).
+- **Escolher no mapa:** mesma moldura da corrida, com o mesmo estilo do mapa (`VUUMBORA_MAP_STYLE`), que mostra nomes conforme o zoom.
 
 ## Por tela do motorista
 

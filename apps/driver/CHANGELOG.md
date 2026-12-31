@@ -2,6 +2,13 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.2.1 (31/12/2026)
+
+### Correções
+- Ao ampliar o mapa aparecem os nomes: bairros, avenidas, ruas, pontos de referência e números das casas.
+- As ruas ficam mais largas conforme o zoom, e a linha da rota não cobre o nome da rua.
+- O perfil mostra a nota de verdade (antes dizia sempre "Sem avaliações ainda").
+
 ## 0.2.0 (31/12/2026)
 
 ### Novidades

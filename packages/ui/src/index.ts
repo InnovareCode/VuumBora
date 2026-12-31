@@ -194,5 +194,5 @@ export { MapFrame, CRAMPED_WINDOW_HEIGHT, type MapFrameProps } from './MapFrame'
 export { clamp, dragProgress, nextCollapsedAfterRelease, type ReleaseDecisionInput } from './collapsePanelGesture';
 export { clampFitPadding, type FitPadding } from './clampFitPadding';
 export { fitCamera, type FittedCamera } from './fitCamera';
-export { VUUMBORA_MAP_STYLE, VUUMBORA_MAP_STYLE_JSON, VUUMBORA_MAP_STYLE_LABELED, VUUMBORA_MAP_STYLE_LABELED_JSON } from './mapStyle';
+export { MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE, VUUMBORA_MAP_STYLE_JSON } from './mapStyle';
 export { RideMapMarker, MARKER_ANCHOR, MARKER_FIT_MARGIN, type RideMarkerKind } from './RideMapMarker';

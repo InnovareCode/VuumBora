@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, LineLayer, MapView, MarkerView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
-import { theme, tokens, fitCamera, type FitPadding, VUUMBORA_MAP_STYLE_JSON, RideMapMarker, MARKER_ANCHOR, useReducedMotion, type RideMarkerKind } from '@vuumbora/ui';
+import { theme, tokens, fitCamera, type FitPadding, MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE_JSON, RideMapMarker, MARKER_ANCHOR, useReducedMotion, type RideMarkerKind } from '@vuumbora/ui';
 import { navigationZoom, navigationCameraPadding, NAVIGATION_PITCH_DEG } from '../../navigation/guidance';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
@@ -193,6 +193,8 @@ export const RideRouteMap = memo(function RideRouteMap({
     if (event?.type === 'style' && !styleFallback) setStyleFallback(true);
   }
 
+  const belowLabels = styleFallback ? {} : { belowLayerID: MAP_FIRST_LABEL_LAYER_ID };
+
   return (
     <View
       style={styles.root}
@@ -246,9 +248,10 @@ export const RideRouteMap = memo(function RideRouteMap({
           <ShapeSource id={ROUTE_LINE_SOURCE_ID} shape={lineStringFrom(routeLine!)}>
             <LineLayer
               id={`${ROUTE_LINE_SOURCE_ID}-casing`}
+              {...belowLabels}
               style={{ lineColor: tokens.color.map.balloon, lineWidth: 10, lineCap: 'round', lineJoin: 'round', lineOpacity: 0.6 }}
             />
-            <LineLayer id={`${ROUTE_LINE_SOURCE_ID}-main`} style={{ lineColor: tokens.color.map.route, lineWidth: 5, lineCap: 'round', lineJoin: 'round' }} />
+            <LineLayer id={`${ROUTE_LINE_SOURCE_ID}-main`} {...belowLabels} style={{ lineColor: tokens.color.map.route, lineWidth: 5, lineCap: 'round', lineJoin: 'round' }} />
           </ShapeSource>
         ) : null}
         {points.map((point) =>

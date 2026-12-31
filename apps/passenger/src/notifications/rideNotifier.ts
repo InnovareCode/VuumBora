@@ -11,18 +11,20 @@ import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { isRemotePushTrigger, shouldSuppressForegroundPush } from './pushForeground';
 import type { RideAlertKind } from './rideAlerts';
+import { createSoundTurn } from './soundTurn';
 
 /**
  * Um canal por aviso: no Android é o canal que tem o som, e ele não muda depois de criado (som novo = `id` novo).
  * Arquivos de `assets/sounds` (`tools/brand-assets/ride-sounds.py`; o de corrida aceita é a voz "VuumBoraaaa"), embutidos pelo plugin no `app.config.ts`.
  */
-const CHANNELS: Record<RideAlertKind, { readonly id: string; readonly name: string; readonly sound?: string; readonly vibrationPattern: number[] }> = {
-  accepted: { id: 'corrida-aceita', name: 'Corrida aceita', sound: 'corrida_aceita.wav', vibrationPattern: [0, 250, 150, 250] },
+const CHANNELS: Record<RideAlertKind, { readonly id: string; readonly name: string; readonly sound?: string; readonly soundMs?: number; readonly vibrationPattern: number[] }> = {
+  accepted: { id: 'corrida-aceita', name: 'Corrida aceita', sound: 'corrida_aceita.wav', soundMs: 2_300, vibrationPattern: [0, 250, 150, 250] },
   near: { id: 'corrida', name: 'Motorista perto', vibrationPattern: [0, 250, 150, 250] },
-  arrived: { id: 'motorista-chegou', name: 'Motorista chegou', sound: 'motorista_chegou.wav', vibrationPattern: [0, 400, 200, 400, 200, 400] },
+  arrived: { id: 'motorista-chegou', name: 'Motorista chegou', sound: 'motorista_chegou.wav', soundMs: 2_300, vibrationPattern: [0, 400, 200, 400, 200, 400] },
 };
 /** Um aviso só, que se atualiza: "a caminho" some quando vira "chegou". */
 const NOTIFICATION_ID = 'corrida-atual';
+const soundTurn = createSoundTurn();
 
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
@@ -38,7 +40,7 @@ Notifications.setNotificationHandler({
 export async function prepareRideNotifications(): Promise<void> {
   if (Platform.OS === 'android') {
     // O canal vem antes: no Android 13+ o sistema só pergunta quando já existe um.
-    for (const { id, sound, ...channel } of Object.values(CHANNELS)) {
+    for (const { id, sound, soundMs: _soundMs, ...channel } of Object.values(CHANNELS)) {
       await Notifications.setNotificationChannelAsync(id, {
         ...channel,
         ...(sound ? { sound } : {}),
@@ -52,7 +54,8 @@ export async function prepareRideNotifications(): Promise<void> {
 }
 
 export async function showRideNotification(kind: RideAlertKind, text: { readonly title: string; readonly body: string }): Promise<void> {
-  const { id, sound } = CHANNELS[kind];
+  const { id, sound, soundMs = 0 } = CHANNELS[kind];
+  if (!(await soundTurn.take(soundMs))) return;
   // Canal diferente do aviso anterior: tira o antigo, para o novo tocar em vez de só trocar o texto.
   await Notifications.dismissNotificationAsync(NOTIFICATION_ID).catch(() => undefined);
   await Notifications.scheduleNotificationAsync({
@@ -63,5 +66,6 @@ export async function showRideNotification(kind: RideAlertKind, text: { readonly
 }
 
 export async function clearRideNotification(): Promise<void> {
+  soundTurn.reset();
   await Notifications.dismissNotificationAsync(NOTIFICATION_ID);
 }

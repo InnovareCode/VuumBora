@@ -2,7 +2,7 @@ import { memo, useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import { theme, VUUMBORA_MAP_STYLE_LABELED } from '@vuumbora/ui';
+import { theme, VUUMBORA_MAP_STYLE } from '@vuumbora/ui';
 import type { PinPickerMapCenter, PinPickerMapProps } from './PinPickerMap';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
@@ -26,7 +26,7 @@ export const PinPickerMap = memo(function PinPickerMap({ center, onUserPan, cove
     mapboxgl.accessToken = token;
     const map = new mapboxgl.Map({
       container: containerRef.current,
-      style: VUUMBORA_MAP_STYLE_LABELED as unknown as mapboxgl.Style,
+      style: VUUMBORA_MAP_STYLE as unknown as mapboxgl.Style,
       center: center ? [center.longitude, center.latitude] : [0, 0],
       zoom: DEFAULT_ZOOM,
       attributionControl: false,

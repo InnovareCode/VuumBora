@@ -24,13 +24,14 @@ import { buildDriverTabs } from '../../src/navigation/driverTabs';
 import { useOnboarding } from '../../src/onboarding/useOnboarding';
 import { useSummaryAction } from '../../src/onboarding/useSummaryAction';
 import { notStartedSummary, shortStatusLabel } from '../../src/onboarding/verificationModel';
+import { useDailySummary } from '../../src/components/home/useDailySummary';
 import { useDriverName } from '../../src/identity/useDriverName';
 import { useSession } from '../../src/session/SessionProvider';
 
-type DevState = 'carregando' | 'erro' | 'aprovado';
+type DevState = 'carregando' | 'erro';
 
 function isDevState(value: string | undefined): value is DevState {
-  return value === 'carregando' || value === 'erro' || value === 'aprovado';
+  return value === 'carregando' || value === 'erro';
 }
 
 /**
@@ -54,6 +55,7 @@ function isDevState(value: string | undefined): value is DevState {
 export default function DriverProfileScreen() {
   const { signOut, mode: sessionMode } = useSession();
   const driverName = useDriverName();
+  const { ratingLine } = useDailySummary(false);
   const { view: onboarding } = useOnboarding();
   const summaryAction = useSummaryAction();
   const notStarted = onboarding.status === 'not_started' ? notStartedSummary(onboarding.reason) : undefined;
@@ -66,7 +68,6 @@ export default function DriverProfileScreen() {
 
   const loading = forcedState === 'carregando';
   const erro = forcedState === 'erro' ? erroSimulado : false;
-  const approved = forcedState === 'aprovado';
 
   async function handleConfirmSignOut() {
     if (signingOut) return;
@@ -103,7 +104,7 @@ export default function DriverProfileScreen() {
                 {erro ? 'Motorista' : (driverName ?? 'Motorista')}
               </Text>
               <Text style={styles.rating} testID="perfil-rating">
-                {approved ? '★ 4,9 · 436 avaliações' : 'Sem avaliações ainda'}
+                {ratingLine ?? '—'}
               </Text>
               </View>
             </View>

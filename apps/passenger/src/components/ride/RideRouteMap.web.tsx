@@ -2,7 +2,7 @@ import { memo, useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import { theme, tokens, clampFitPadding, VUUMBORA_MAP_STYLE } from '@vuumbora/ui';
+import { theme, tokens, clampFitPadding, MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE } from '@vuumbora/ui';
 import type { RideRouteLinePoint, RideRouteMapProps } from './RideRouteMap';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
@@ -79,20 +79,21 @@ function applyRouteLine(map: mapboxgl.Map, routeLine: readonly RideRouteLinePoin
   }
 
   map.addSource(ROUTE_LINE_SOURCE_ID, { type: 'geojson', data });
+  const belowLabels = map.getLayer(MAP_FIRST_LABEL_LAYER_ID) ? MAP_FIRST_LABEL_LAYER_ID : undefined;
   map.addLayer({
     id: `${ROUTE_LINE_SOURCE_ID}-casing`,
     type: 'line',
     source: ROUTE_LINE_SOURCE_ID,
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': tokens.color.map.balloon, 'line-width': 10, 'line-opacity': 0.6 },
-  });
+  }, belowLabels);
   map.addLayer({
     id: `${ROUTE_LINE_SOURCE_ID}-main`,
     type: 'line',
     source: ROUTE_LINE_SOURCE_ID,
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': tokens.color.map.route, 'line-width': 5 },
-  });
+  }, belowLabels);
 }
 
 /** Aplica pinos + linha de rota + câmera no mapa já pronto (estilo carregado). Única função que toca o mapa de verdade, chamada tanto pelo efeito de criação (quando o estilo carrega depois do 1º ponto) quanto pelo efeito de atualização (quando `points`/`routeLine` mudam com o mapa já pronto). */

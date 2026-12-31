@@ -10,6 +10,8 @@ export interface DailySummaryLabels {
   readonly earningsCents: number | null;
   readonly rides: string | null;
   readonly rating: string | null;
+  /** Linha do perfil ("★ 4,9 · 7 avaliações"). `null` = o servidor ainda não respondeu, diferente de quem não tem nota. */
+  readonly ratingLine: string | null;
   readonly onlineTime: string | null;
 }
 
@@ -30,12 +32,14 @@ export function onlineSecondsNow({ summary, receivedAtMs }: ReceivedSummary, now
 
 /** `null` = sem dado (a tela mostra "—"): nada é inventado antes de o servidor responder, nem nota de quem ainda não tem. */
 export function dailySummaryLabels(received: ReceivedSummary | null, nowMs: number, online: boolean): DailySummaryLabels {
-  if (!received) return { earningsCents: null, rides: null, rating: null, onlineTime: null };
+  if (!received) return { earningsCents: null, rides: null, rating: null, ratingLine: null, onlineTime: null };
   const { summary } = received;
+  const rating = summary.rating ? summary.rating.average.toFixed(1).replace('.', ',') : null;
   return {
     earningsCents: summary.earningsCents,
     rides: String(summary.completedTrips),
-    rating: summary.rating ? summary.rating.average.toFixed(1).replace('.', ',') : null,
+    rating,
+    ratingLine: summary.rating ? `★ ${rating} · ${summary.rating.count} ${summary.rating.count === 1 ? 'avaliação' : 'avaliações'}` : 'Sem avaliações ainda',
     onlineTime: formatOnlineDuration(onlineSecondsNow(received, nowMs, online)),
   };
 }
