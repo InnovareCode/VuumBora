@@ -19,9 +19,10 @@ import {
   textStyle,
 } from '@vuumbora/ui';
 import { AuthErrorAlert } from '../../src/components/auth/AuthErrorAlert';
+import { GoogleSignInButton } from '../../src/components/auth/GoogleSignInButton';
 import { SocialSignInSection } from '../../src/components/auth/SocialSignInSection';
 import { LegalConsentFields } from '../../src/components/legal/LegalConsentFields';
-import { SOCIAL_SIGN_IN_ENABLED } from '../../src/config/featureFlags';
+import { GOOGLE_SIGN_IN_ENABLED, SOCIAL_SIGN_IN_ENABLED } from '../../src/config/featureFlags';
 import {
   describeAuthError,
   type AuthErrorAction,
@@ -234,6 +235,16 @@ export default function CadastroScreen() {
       }
     >
       <View style={styles.content}>
+        {GOOGLE_SIGN_IN_ENABLED ? (
+          <View style={styles.googleBlock}>
+            <GoogleSignInButton testID="cadastro-google-button" />
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>ou</Text>
+              <View style={styles.dividerLine} />
+            </View>
+          </View>
+        ) : null}
         <View style={styles.form}>
           <Controller
             control={control}
@@ -357,4 +368,8 @@ const styles = StyleSheet.create({
   form: { gap: theme.spacing['4'] },
   footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap' },
   footerText: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  googleBlock: { gap: theme.spacing['3'] },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
+  dividerLine: { flex: 1, height: 1, backgroundColor: theme.role.border },
+  dividerText: { color: theme.role.textMuted, ...textStyle('regular', 'small') },
 });

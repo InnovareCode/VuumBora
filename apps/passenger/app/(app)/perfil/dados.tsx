@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Hash, Mail, Phone, User } from 'lucide-react-native';
 import { InlineAlert, ListRow, LoadingSkeleton, PanelGroup, PanelScreen, SecondaryButton, theme } from '@vuumbora/ui';
+import { GoogleGlyph } from '../../../src/components/auth/GoogleGlyph';
 import { useAccountSummary } from '../../../src/identity/useAccountSummary';
 
 /**
@@ -38,6 +39,14 @@ export default function MyDataScreen() {
                 "Não informado" em vez de deixar a linha sem valor nenhum ou exibir "null". */}
             <ListRow bare icon={<PhoneGlyph />} label="Telefone" value={state.account.phone ?? 'Não informado'} testID="my-data-phone" />
             <ListRow bare icon={<IdGlyph />} label="ID público" value={state.account.publicId} testID="my-data-public-id" />
+            {/* Login com Google (fatia L1): só leitura aqui — desconectar é a fatia opcional G7. */}
+            <ListRow
+              bare
+              icon={<GoogleGlyph size={20} />}
+              label="Entrar com o Google"
+              value={state.account.signInMethods.google ? 'Conectado' : 'Não conectado'}
+              testID="my-data-google"
+            />
           </PanelGroup>
         )}
     </PanelScreen>

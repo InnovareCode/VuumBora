@@ -11,6 +11,7 @@
  *  - código que o mock não produz (503, sem rede) tem o mesmo tratamento: é a `kind` que decide, não a origem.
  */
 import type { ApiError } from '@vuumbora/api-client';
+import { GOOGLE_SIGN_IN_ENABLED } from '../config/featureFlags';
 
 /**
  * `code_request` = pedir código por e-mail (esqueci a senha, reenviar o código de confirmação).
@@ -182,10 +183,15 @@ export function describeAuthError(context: AuthErrorContext, error: ApiError): A
       });
 
     case 'email_taken':
-      return alert(key, 'danger', 'Este e-mail já está cadastrado. Entre na sua conta ou, se não lembra a senha, redefina-a.', {
-        field: 'email',
-        actions: ['go_login', 'go_forgot'],
-      });
+      return alert(
+        key,
+        'danger',
+        // Plano do login com Google §1: com o botão disponível, a mensagem passa a citar as duas portas.
+        GOOGLE_SIGN_IN_ENABLED
+          ? 'Este e-mail já está cadastrado. Entre com a senha ou com o Google.'
+          : 'Este e-mail já está cadastrado. Entre na sua conta ou, se não lembra a senha, redefina-a.',
+        { field: 'email', actions: ['go_login', 'go_forgot'] },
+      );
 
     case 'invalid_email':
       return fieldError(key, 'email', 'Informe um e-mail válido, como nome@exemplo.com.');

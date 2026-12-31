@@ -205,6 +205,25 @@ function rideModeFileExists(target) {
   return ['ride', 'geo'].every((folder) => fs.existsSync(path.join(__dirname, 'src', folder, `${target}.ts`)));
 }
 
+// ───────────────────────────────────────────────────────────────────────────────────────────────
+// Modo da PORTA DO GOOGLE (login com Google, fatia L1, `docs/plano-login-google.md`) — MESMO desenho acima, outro
+// par de arquivos (`src/auth/googleSignInPortMode.ts`/`.mock.tsx`/`.native.ts`), sem variável de ambiente própria
+// (ainda não há o que escolher: a fatia L0 — biblioteca de verdade — não rodou). `development`: `./googleSignInPortMode.mock`
+// (escolhedor de contas simulado, `GoogleSignInPickerHost`). `preview`/`production`: `./googleSignInPortMode.native`
+// (interface só, lança se chamada — seguro porque `GOOGLE_SIGN_IN_ENABLED` já está desligado fora do mock). Sem
+// escape por variável: enquanto a L0 não existir, não há "http" para pedir.
+// ───────────────────────────────────────────────────────────────────────────────────────────────
+const GOOGLE_SIGNIN_MODULE_SPECIFIER = './googleSignInPortMode';
+const GOOGLE_SIGNIN_CLIENT_FILE_ABS = path.join(__dirname, 'src', 'auth', 'googleSignInPort.ts');
+
+function resolveGoogleSignInModeTarget(profile) {
+  return profile === 'preview' || profile === 'production' ? 'googleSignInPortMode.native' : 'googleSignInPortMode.mock';
+}
+
+function googleSignInModeFileExists(target) {
+  return fs.existsSync(path.join(__dirname, 'src', 'auth', `${target}.ts`)) || fs.existsSync(path.join(__dirname, 'src', 'auth', `${target}.tsx`));
+}
+
 /**
  * Guarda de identidade (F02/B4): build `preview` OU `production` cujo resolver NÃO aponte `./mode` para
  * `./mode.http` ABORTA, sem escape (mesmo desenho do `failBuildOnMockApi` de apps/admin/vite.config.ts). O
@@ -278,6 +297,11 @@ if (!rideModeFileExists(rideModeTarget)) {
   throw new Error(`src/ride/${rideModeTarget}.ts ou src/geo/${rideModeTarget}.ts não existe — o resolver de corrida não tem para onde redirecionar "./mode".`);
 }
 
+const googleSignInModeTarget = resolveGoogleSignInModeTarget(profile);
+if (!googleSignInModeFileExists(googleSignInModeTarget)) {
+  throw new Error(`src/auth/${googleSignInModeTarget}.ts(x) não existe — o resolver da porta do Google não tem para onde redirecionar "./googleSignInPortMode".`);
+}
+
 const config = getDefaultConfig(__dirname);
 
 // Intercepta SÓ os pedidos "./mode" feitos por identityClient.ts, passengerRideClient.ts e geoClient.ts; tudo o mais
@@ -289,6 +313,9 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   }
   if (moduleName === RIDE_MODULE_SPECIFIER && [RIDE_CLIENT_FILE_ABS, GEO_CLIENT_FILE_ABS].includes(path.normalize(context.originModulePath))) {
     return context.resolveRequest(context, `./${rideModeTarget}`, platform);
+  }
+  if (moduleName === GOOGLE_SIGNIN_MODULE_SPECIFIER && path.normalize(context.originModulePath) === GOOGLE_SIGNIN_CLIENT_FILE_ABS) {
+    return context.resolveRequest(context, `./${googleSignInModeTarget}`, platform);
   }
   return context.resolveRequest(context, moduleName, platform);
 };

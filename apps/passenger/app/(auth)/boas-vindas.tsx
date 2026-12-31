@@ -11,7 +11,9 @@ import {
   textStyle,
   tokens,
 } from '@vuumbora/ui';
+import { GoogleSignInButton } from '../../src/components/auth/GoogleSignInButton';
 import { LegalNotice } from '../../src/components/auth/LegalNotice';
+import { GOOGLE_SIGN_IN_ENABLED } from '../../src/config/featureFlags';
 import { useSession } from '../../src/session/SessionProvider';
 
 /**
@@ -62,6 +64,16 @@ export default function WelcomeScreen() {
                 testID="welcome-sign-out-unconfirmed"
               />
             ) : null}
+            {GOOGLE_SIGN_IN_ENABLED ? (
+              <View style={styles.googleBlock}>
+                <GoogleSignInButton testID="welcome-google-button" />
+                <View style={styles.dividerRow}>
+                  <View style={styles.dividerLine} />
+                  <Text style={styles.dividerText}>ou</Text>
+                  <View style={styles.dividerLine} />
+                </View>
+              </View>
+            ) : null}
             <View style={[styles.actions, compact && styles.actionsCompact]}>
               <PrimaryButton
                 flat
@@ -110,5 +122,9 @@ const styles = StyleSheet.create({
   headlineCompact: textStyle('bold', 'title'),
   promise: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   actionsCompact: { gap: theme.spacing['2'], marginTop: theme.spacing['1'] },
+  googleBlock: { gap: theme.spacing['3'], marginTop: theme.spacing['1'] },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
+  dividerLine: { flex: 1, height: 1, backgroundColor: theme.role.border },
+  dividerText: { color: theme.role.textMuted, ...textStyle('regular', 'small') },
   actions: { gap: theme.spacing['3'], marginTop: theme.spacing['3'] },
 });

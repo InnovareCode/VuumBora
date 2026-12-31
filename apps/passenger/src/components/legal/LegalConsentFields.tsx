@@ -1,16 +1,23 @@
 import { router } from 'expo-router';
-import { Controller, type Control } from 'react-hook-form';
+import { Controller, type Control, type FieldValues, type Path } from 'react-hook-form';
 import { StyleSheet, Text, View } from 'react-native';
 import { ConsentCheckbox, LoadingSkeleton, MockBadge, theme, textStyle } from '@vuumbora/ui';
 import { AuthErrorAlert } from '../auth/AuthErrorAlert';
 import { fieldErrorProps } from '../../lib/fieldErrorProps';
 import { LEGAL_LABELS, LEGAL_ROUTE, type LegalDocumentsState } from '../../legal/legalDocuments';
-import type { CadastroFormValues } from '../../schemas/authSchemas';
 
-export interface LegalConsentFieldsProps {
-  readonly control: Control<CadastroFormValues>;
+/** Qualquer formulário com os dois aceites (cadastro, "Falta pouco" do login com Google...). */
+export interface LegalConsentFormValues extends FieldValues {
+  readonly termsAccepted: boolean;
+  readonly privacyAccepted: boolean;
+}
+
+export interface LegalConsentFieldsProps<TFieldValues extends LegalConsentFormValues> {
+  readonly control: Control<TFieldValues>;
   readonly legal: LegalDocumentsState;
   readonly disabled: boolean;
+  /** Prefixo dos `testID` (padrão `cadastro`, para não quebrar as capturas existentes). */
+  readonly testIDPrefix?: string;
 }
 
 /**
@@ -20,10 +27,15 @@ export interface LegalConsentFieldsProps {
  *  - pronto: as duas caixas, cada uma com o link para o texto e a VERSÃO que está sendo aceita ao lado do link.
  * Quem usa desmarca as caixas quando o texto é trocado (409): ver `cadastro.tsx`.
  */
-export function LegalConsentFields({ control, legal, disabled }: LegalConsentFieldsProps) {
+export function LegalConsentFields<TFieldValues extends LegalConsentFormValues>({
+  control,
+  legal,
+  disabled,
+  testIDPrefix = 'cadastro',
+}: LegalConsentFieldsProps<TFieldValues>) {
   if (legal.status === 'loading') {
     return (
-      <View style={styles.root} testID="cadastro-legal-loading">
+      <View style={styles.root} testID={`${testIDPrefix}-legal-loading`}>
         <Text style={styles.loadingText} accessibilityLiveRegion="polite">
           Carregando os Termos de Uso e a Política de Privacidade…
         </Text>
@@ -35,24 +47,26 @@ export function LegalConsentFields({ control, legal, disabled }: LegalConsentFie
   if (legal.status === 'error') {
     return (
       <View style={styles.root}>
-        <AuthErrorAlert view={legal.view} onAction={() => legal.retry()} testID="cadastro-legal-error" />
+        <AuthErrorAlert view={legal.view} onAction={() => legal.retry()} testID={`${testIDPrefix}-legal-error`} />
       </View>
     );
   }
 
   const { terms, privacy } = legal.documents;
+  const termsName = 'termsAccepted' as Path<TFieldValues>;
+  const privacyName = 'privacyAccepted' as Path<TFieldValues>;
   return (
     <View style={styles.root}>
       {terms.provisional || privacy.provisional ? (
-        <MockBadge label="textos legais provisórios" testID="cadastro-legal-provisional" />
+        <MockBadge label="textos legais provisórios" testID={`${testIDPrefix}-legal-provisional`} />
       ) : null}
       <Controller
         control={control}
-        name="termsAccepted"
+        name={termsName}
         render={({ field, fieldState }) => (
           <ConsentCheckbox
             label={LEGAL_LABELS.terms.acceptLabel}
-            checked={field.value}
+            checked={Boolean(field.value)}
             onChange={field.onChange}
             disabled={disabled}
             {...fieldErrorProps(fieldState.error)}
@@ -60,18 +74,18 @@ export function LegalConsentFields({ control, legal, disabled }: LegalConsentFie
             linkCaption={`Versão ${terms.version}`}
             onPressLink={() => router.push(LEGAL_ROUTE.terms)}
             checkboxRef={field.ref}
-            testID="cadastro-terms-checkbox"
-            linkTestID="cadastro-terms-link"
+            testID={`${testIDPrefix}-terms-checkbox`}
+            linkTestID={`${testIDPrefix}-terms-link`}
           />
         )}
       />
       <Controller
         control={control}
-        name="privacyAccepted"
+        name={privacyName}
         render={({ field, fieldState }) => (
           <ConsentCheckbox
             label={LEGAL_LABELS.privacy.acceptLabel}
-            checked={field.value}
+            checked={Boolean(field.value)}
             onChange={field.onChange}
             disabled={disabled}
             {...fieldErrorProps(fieldState.error)}
@@ -79,8 +93,8 @@ export function LegalConsentFields({ control, legal, disabled }: LegalConsentFie
             linkCaption={`Versão ${privacy.version}`}
             onPressLink={() => router.push(LEGAL_ROUTE.privacy)}
             checkboxRef={field.ref}
-            testID="cadastro-privacy-checkbox"
-            linkTestID="cadastro-privacy-link"
+            testID={`${testIDPrefix}-privacy-checkbox`}
+            linkTestID={`${testIDPrefix}-privacy-link`}
           />
         )}
       />
