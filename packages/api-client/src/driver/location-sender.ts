@@ -34,6 +34,7 @@ export interface LocationSenderOptions {
   readonly maxBatchSize?: number;
   readonly maxQueueLength?: number;
   readonly flushIntervalMs?: number;
+  readonly now?: () => number;
   /** Observabilidade — nunca recebe o conteúdo do fix (localização é dado pessoal), só a contagem. */
   readonly onDropped?: (count: number, reason: 'queue_full' | 'rejected') => void;
   readonly onFlushError?: (error: unknown) => void;
@@ -44,6 +45,12 @@ export interface LocationSender {
   enqueue(fix: LocationFix): void;
   /** Força um envio agora (ex.: o app foi para segundo plano). Chamadas concorrentes compartilham o mesmo envio. */
   flushNow(): Promise<void>;
+  /**
+   * Envia se o último envio já fez um ciclo (`flushIntervalMs`), senão não faz nada. Quem captura chama a cada leitura e
+   * ESPERA: com o app fechado pelos recentes o Android congela os temporizadores do JavaScript, e só a tarefa de
+   * localização acorda o app. Sem isto a posição parava de subir e o motorista sumia do despacho em ~50 s, "online".
+   */
+  flushIfDue(): Promise<void>;
   /** Liga o temporizador periódico (`flushIntervalMs`). Chamar de novo é inofensivo. */
   start(): void;
   stop(): void;
@@ -65,6 +72,8 @@ const DEFAULT_STORAGE_KEY = 'vuumbora.driver.location_queue';
 const DEFAULT_MAX_BATCH_SIZE = 60;
 const DEFAULT_MAX_QUEUE_LENGTH = 600;
 const DEFAULT_FLUSH_INTERVAL_MS = 10_000;
+/** Folga do `flushIfDue`: o GPS também chega a cada ~10 s, e um atraso de milissegundos faria pular uma rodada inteira. */
+const DUE_TOLERANCE = 0.9;
 
 function isGeoPoint(value: unknown): value is { readonly latitude: number; readonly longitude: number } {
   return (
@@ -103,6 +112,8 @@ export function createLocationSender(options: LocationSenderOptions): LocationSe
   let loadPromise: Promise<void> | null = null;
   let flushPromise: Promise<void> | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
+  const now = options.now ?? Date.now;
+  let lastFlushAtMs = Number.NEGATIVE_INFINITY;
   /** Muda a cada `clear()`: um envio em voo de antes não pode mexer na fila de depois. */
   let generation = 0;
 
@@ -174,6 +185,7 @@ export function createLocationSender(options: LocationSenderOptions): LocationSe
   }
 
   function flushNow(): Promise<void> {
+    if (queue.length > 0) lastFlushAtMs = now();
     flushPromise ??= flushOnce().finally(() => {
       flushPromise = null;
     });
@@ -183,6 +195,7 @@ export function createLocationSender(options: LocationSenderOptions): LocationSe
   return {
     enqueue,
     flushNow,
+    flushIfDue: () => (now() - lastFlushAtMs >= flushIntervalMs * DUE_TOLERANCE ? flushNow() : (flushPromise ?? Promise.resolve())),
     start() {
       if (timer) return;
       timer = setInterval(() => void flushNow(), flushIntervalMs);

@@ -456,7 +456,7 @@ let navigationActive = false;
 /** Última vez que um fix foi de fato repassado ao `LocationSender` em modo navegação — zerado a cada troca de modo. */
 let lastNavForwardAtMs = 0;
 
-function handleLocationFix(fix: DriverPositionFix): void {
+function handleLocationFix(fix: DriverPositionFix): void | Promise<void> {
   if (!trackingOnline) return; // leitura que chegou depois de parar
   setDriverFix(fix);
   if (navigationActive) {
@@ -467,6 +467,7 @@ function handleLocationFix(fix: DriverPositionFix): void {
     lastNavForwardAtMs = now;
   }
   httpRide?.locationSender.enqueue(fix);
+  return httpRide?.locationSender.flushIfDue();
 }
 
 /**
@@ -688,6 +689,12 @@ const reconciler = createOnlineReconciler({
   currentTrip: () => getDriverTripPort().current(),
   resume: resumeTrip,
   alignOffline: () => {
+    // Tela recriada com o app ainda vivo (fechado pelos recentes e aberto de novo, às vezes pelo aviso de corrida): a
+    // captura nunca parou, então ele segue online. Só o servidor pode dizer o contrário.
+    if (trackingOnline) {
+      void syncAvailabilityFromServer();
+      return;
+    }
     setDriverOnlineState(false);
     void httpRide?.journeyPort.setAvailability({ online: false });
   },

@@ -83,8 +83,8 @@ async function currentPosition(): Promise<DriverPositionResult> {
 let runningIntervalMs: number | null = null;
 
 /** A tarefa entrega LOTES de fixes (`defineTask`'s `data.locations`); a porta entrega um de cada vez. */
-function forwardEachFix(onFix: (fix: DriverPositionFix) => void): (fixes: readonly DriverPositionFix[]) => void {
-  return (fixes) => fixes.forEach(onFix);
+function forwardEachFix(onFix: DriverLocationTrackingOptions['onFix']): (fixes: readonly DriverPositionFix[]) => Promise<void> {
+  return async (fixes) => void (await Promise.all(fixes.map(onFix)));
 }
 
 async function nativeStopTracking(): Promise<void> {

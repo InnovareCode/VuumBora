@@ -16,7 +16,7 @@ import type { DriverPositionFix } from './driverLocationPort.types';
 
 export const DRIVER_LOCATION_TASK_NAME = 'vuumbora-driver-location-task';
 
-type DriverLocationTaskListener = (fixes: readonly DriverPositionFix[]) => void;
+type DriverLocationTaskListener = (fixes: readonly DriverPositionFix[]) => void | Promise<void>;
 
 let listener: DriverLocationTaskListener | null = null;
 
@@ -46,5 +46,6 @@ TaskManager.defineTask<{ readonly locations?: readonly LocationObject[] }>(DRIVE
     return;
   }
   const locations = data?.locations ?? [];
-  if (locations.length > 0 && listener) listener(locations.map(toFix));
+  // Espera o envio: com o app fechado, o Android só mantém o JavaScript andando enquanto esta tarefa não termina.
+  if (locations.length > 0 && listener) await listener(locations.map(toFix));
 });

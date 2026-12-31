@@ -38,6 +38,7 @@ import {
 import { identity } from '../identity/identityClient';
 import { getActiveTripId } from '../ride/activeRideStore';
 import { getCurrentOffer } from '../ride/driverRideClient';
+import { clearOfferNotification } from '../ride/offerNotifier';
 import { devicePushPlatformOf } from './devicePushPlatform';
 import { driverPushTapRoute } from './pushTapRoute';
 
@@ -121,7 +122,10 @@ if (Platform.OS === 'android' || Platform.OS === 'ios') {
   });
 
   AppState.addEventListener('change', (state) => {
-    if (state === 'active' && !confirmed) void registerCurrentDeviceToken();
+    if (state !== 'active') return;
+    // Aberto pelo ícone, o aviso de uma corrida que já passou ficaria preso na barra; a pendente toca na própria tela.
+    void clearOfferNotification().catch(() => undefined);
+    if (!confirmed) void registerCurrentDeviceToken();
   });
 
   // Rotação do Firebase: o token do EVENTO é usado direto — chamar `getDevicePushTokenAsync` aqui dentro

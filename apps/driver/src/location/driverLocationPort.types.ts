@@ -28,7 +28,7 @@ export interface DriverLocationTrackingOptions {
   /** 10 s online sem corrida, 5 s em corrida (§5) — quem decide o valor é `driverRideClient.ts`. */
   readonly intervalMs: number;
   /** Cada fix novo da captura contínua. Nunca loga nem grava o conteúdo (dado pessoal, §5). */
-  readonly onFix: (fix: DriverPositionFix) => void;
+  readonly onFix: (fix: DriverPositionFix) => void | Promise<void>;
 }
 
 export type DriverTrackingStartResult = { readonly ok: true } | { readonly ok: false; readonly reason: 'unavailable' };

@@ -263,3 +263,29 @@ describe('createLocationSender: clear() (sair da conta, rodada 2 do F06)', () =>
     assert.equal(sender.queueLength(), 0);
   });
 });
+
+describe('flushIfDue: envio puxado pela leitura do GPS, sem temporizador (app fechado pelos recentes)', () => {
+  test('sem start(): cada leitura no ritmo do ciclo sai na hora, mesmo chegando um pouco adiantada', async () => {
+    let clock = 0;
+    const sent = fakeSend(() => OK);
+    const sender = createLocationSender({ send: sent.send, storage: createMemorySessionStorage(), flushIntervalMs: 10_000, now: () => clock });
+    for (const at of [0, 9_950, 19_900]) {
+      clock = at;
+      sender.enqueue(fix(new Date(at).toISOString()));
+      await sender.flushIfDue();
+    }
+    assert.deepEqual(sent.batches.map((b) => b.length), [1, 1, 1]);
+  });
+
+  test('leitura a cada 5 s (em corrida) não dobra os envios: junta duas por ciclo', async () => {
+    let clock = 0;
+    const sent = fakeSend(() => OK);
+    const sender = createLocationSender({ send: sent.send, storage: createMemorySessionStorage(), flushIntervalMs: 10_000, now: () => clock });
+    for (const at of [0, 5_000, 10_000, 15_000, 20_000]) {
+      clock = at;
+      sender.enqueue(fix(new Date(at).toISOString()));
+      await sender.flushIfDue();
+    }
+    assert.deepEqual(sent.batches.map((b) => b.length), [1, 2, 2]);
+  });
+});
