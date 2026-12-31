@@ -1,16 +1,29 @@
 /**
  * Aviso de corrida nova pelo sistema do Android: aparece e toca com qualquer app na frente. Enquanto o motorista está
  * online o serviço de localização mantém este app vivo, então o aviso é local; com o app fechado, só o push remoto (C13).
+ *
+ * O MESMO evento também pode chegar pelo push remoto (`notifyDriverNewOffer`, C13) enquanto o app já está na
+ * frente mostrando este aviso local — sem a checagem abaixo (`shouldSuppressForegroundPush`) a pessoa veria/
+ * ouviria em dobro, porque o Android entrega a notificação do FCM à bandeja mesmo com o app aberto.
  */
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { isRemotePushTrigger, shouldSuppressForegroundPush } from '../notifications/pushForeground';
 
 /** O canal guarda som, volume e vibração, e não muda depois de criado (mudou, `id` novo). O push do servidor usa o mesmo `id`. */
 const CHANNEL_ID = 'corrida-nova';
 const NOTIFICATION_ID = 'corrida-nova';
+/** Só o servidor usa: o passageiro cancelou com o app do motorista fechado. */
+const CANCELLED_CHANNEL_ID = 'corrida-cancelada';
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+  handleNotification: async (notification) => {
+    const suppress = shouldSuppressForegroundPush({
+      isRemotePush: isRemotePushTrigger(notification.request.trigger),
+      appIsActive: AppState.currentState === 'active',
+    });
+    return { shouldShowBanner: !suppress, shouldShowList: !suppress, shouldPlaySound: !suppress, shouldSetBadge: false };
+  },
 });
 
 /** Canal e permissão, pedidos quando o motorista fica online. Recusada, só resta o toque da tela da oferta (`useOfferAlert.ts`). */
@@ -25,6 +38,12 @@ export async function prepareOfferNotifications(): Promise<void> {
       audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION },
       vibrationPattern: Array.from({ length: 7 }, () => [800, 500, 200, 500]).flat(),
       importance: Notifications.AndroidImportance.MAX,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    });
+    await Notifications.setNotificationChannelAsync(CANCELLED_CHANNEL_ID, {
+      name: 'Corrida cancelada',
+      vibrationPattern: [0, 400, 200, 400],
+      importance: Notifications.AndroidImportance.HIGH,
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
     });
   }

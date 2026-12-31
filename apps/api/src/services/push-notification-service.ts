@@ -121,6 +121,11 @@ export type PushPriority = 'high' | 'normal';
 export interface PushPayload {
   /** Canal do Android no app (aceite do C13: `corrida-nova`, `corrida-aceita`, `motorista-chegou`, `corrida`). */
   readonly channelId: string;
+  /**
+   * Etiqueta do aviso na barra: igual ao `identifier` do aviso LOCAL do app. Com o app atrás e ainda vivo chegam os dois,
+   * e a mesma etiqueta faz um substituir o outro em vez de aparecer em dobro.
+   */
+  readonly tag: string;
   readonly title: string;
   readonly body: string;
   /** SEM endereço, nome ou código (aceite) — só o tipo do evento e ids. */
@@ -140,7 +145,7 @@ async function sendToToken(config: PushConfig, token: string, payload: PushPaylo
       android: {
         priority: payload.priority === 'high' ? 'high' : 'normal',
         ttl: `${Math.max(0, Math.round(payload.ttlSeconds))}s`,
-        notification: { channel_id: payload.channelId, title: payload.title, body: payload.body },
+        notification: { channel_id: payload.channelId, tag: payload.tag, title: payload.title, body: payload.body },
       },
       data: payload.data,
     },
@@ -226,6 +231,7 @@ export function notifyDriverNewOffer(driverId: string, offerId: string, offerTtl
     driverId,
     {
       channelId: 'corrida-nova',
+      tag: 'corrida-nova',
       title: 'Nova corrida disponível',
       body: 'Toque para ver os detalhes.',
       data: { type: 'ride_new_offer', offerId },
@@ -243,6 +249,7 @@ export function notifyDriverRideCancelled(driverId: string, tripId: string, log?
     driverId,
     {
       channelId: 'corrida-cancelada',
+      tag: 'corrida-cancelada',
       title: 'Corrida cancelada',
       body: 'O passageiro cancelou esta corrida.',
       data: { type: 'ride_cancelled', tripId },
@@ -261,6 +268,7 @@ export function notifyPassengerRideAccepted(passengerId: string, tripId: string,
     passengerId,
     {
       channelId: 'corrida-aceita',
+      tag: 'corrida-atual',
       title: 'Motorista a caminho',
       body: 'Seu motorista aceitou a corrida.',
       data: { type: 'ride_accepted', tripId },
@@ -277,6 +285,7 @@ export function notifyPassengerDriverArrived(passengerId: string, tripId: string
     passengerId,
     {
       channelId: 'motorista-chegou',
+      tag: 'corrida-atual',
       title: 'Seu motorista chegou',
       body: 'Ele está te esperando no ponto de embarque.',
       data: { type: 'driver_arrived', tripId },
@@ -294,6 +303,7 @@ export function notifyPassengerRideEnded(passengerId: string, tripId: string, re
     passengerId,
     {
       channelId: 'corrida',
+      tag: 'corrida-atual',
       title: reason === 'no_driver_found' ? 'Nenhum motorista disponível' : 'Corrida cancelada',
       body: reason === 'no_driver_found' ? 'Não encontramos um motorista desta vez. Tente de novo.' : 'Sua corrida foi cancelada.',
       data: { type: 'ride_ended', tripId, reason },

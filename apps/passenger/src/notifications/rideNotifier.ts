@@ -1,9 +1,15 @@
 /**
  * Notificação LOCAL da corrida: quem dispara é o próprio app, com a corrida que ele já acompanha. Só chega com o app vivo
  * (aberto ou há pouco em segundo plano); com ele fechado é preciso push remoto (Firebase, fatia C13).
+ *
+ * O MESMO evento também pode chegar pelo push remoto (`notifyPassengerRideAccepted`/`DriverArrived`/`RideEnded`,
+ * C13) enquanto o app já está na frente mostrando este aviso local — sem a checagem abaixo
+ * (`shouldSuppressForegroundPush`) a pessoa veria/ouviria em dobro, porque o Android entrega a notificação do
+ * FCM à bandeja mesmo com o app aberto.
  */
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { isRemotePushTrigger, shouldSuppressForegroundPush } from './pushForeground';
 import type { RideAlertKind } from './rideAlerts';
 
 /**
@@ -19,7 +25,13 @@ const CHANNELS: Record<RideAlertKind, { readonly id: string; readonly name: stri
 const NOTIFICATION_ID = 'corrida-atual';
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+  handleNotification: async (notification) => {
+    const suppress = shouldSuppressForegroundPush({
+      isRemotePush: isRemotePushTrigger(notification.request.trigger),
+      appIsActive: AppState.currentState === 'active',
+    });
+    return { shouldShowBanner: !suppress, shouldShowList: !suppress, shouldPlaySound: !suppress, shouldSetBadge: false };
+  },
 });
 
 /** Canal e permissão. Chamado ao pedir a corrida: é quando o aviso faz sentido para a pessoa. Recusada, a corrida segue igual. */

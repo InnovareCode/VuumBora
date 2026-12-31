@@ -12,6 +12,7 @@ import { AppState } from 'react-native';
 import type { SessionState } from '@vuumbora/api-client/identity';
 import { identity } from '../identity/identityClient';
 import { useAuthFlowStore } from '../identity/authFlowStore';
+import { bestEffortUnregisterPushBeforeSignOut } from '../notifications/devicePushClient';
 import { resetOnboarding } from '../onboarding/onboardingStore';
 import {
   bestEffortGoOfflineBeforeSignOut,
@@ -113,6 +114,9 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     // Melhor esforço, prazo curto (rodada 2, achado 5): avisa o servidor que saiu do ar ANTES do logout de
     // verdade — nunca deixa o despacho achando o motorista disponível depois que a conta já saiu daqui.
     await bestEffortGoOfflineBeforeSignOut();
+    // Idem para o token de push (C13, exigência da revisão de segurança): apagado ANTES do logout, para o
+    // servidor nunca mandar aviso remoto a um aparelho que já não é mais desta conta.
+    await bestEffortUnregisterPushBeforeSignOut();
     try {
       const result = await identity.logout();
       setServerUnconfirmed(result.ok ? !result.data.serverRevoked : true);

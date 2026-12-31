@@ -12,6 +12,7 @@ import { AppState } from 'react-native';
 import type { SessionState } from '@vuumbora/api-client/identity';
 import { identity } from '../identity/identityClient';
 import { useAuthFlowStore } from '../identity/authFlowStore';
+import { bestEffortUnregisterPushBeforeSignOut } from '../notifications/devicePushClient';
 import { passengerRide } from '../ride/passengerRideClient';
 
 /**
@@ -89,6 +90,9 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   }, [status]);
 
   const signOut = useCallback(async () => {
+    // Apagado ANTES do logout de verdade (C13, exigência da revisão de segurança): o servidor nunca pode
+    // mandar aviso remoto a um aparelho que já não é mais desta conta. Prazo curto: nunca atrasa a saída.
+    await bestEffortUnregisterPushBeforeSignOut();
     try {
       const result = await identity.logout();
       setServerUnconfirmed(result.ok ? !result.data.serverRevoked : true);

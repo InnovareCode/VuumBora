@@ -20,6 +20,7 @@ const SERVICE_ACCOUNT: PushConfig = {
 
 const PAYLOAD: PushPayload = {
   channelId: 'corrida-nova',
+  tag: 'corrida-nova',
   title: 'Nova corrida disponível',
   body: 'Toque para ver os detalhes.',
   data: { type: 'ride_new_offer', offerId: 'offer-1' },
@@ -65,10 +66,11 @@ describe('sendToTokens', () => {
     assert.equal(fcmCalls.length, 2);
     for (const call of fcmCalls) {
       assert.equal((call.init.headers as Record<string, string>)['authorization'], 'Bearer fake-access-token');
-      const sent = JSON.parse(String(call.init.body)) as { message: { android: { priority: string; ttl: string; notification: { channel_id: string } } } };
+      const sent = JSON.parse(String(call.init.body)) as { message: { android: { priority: string; ttl: string; notification: { channel_id: string; tag: string } } } };
       assert.equal(sent.message.android.priority, 'high');
       assert.equal(sent.message.android.ttl, '15s');
       assert.equal(sent.message.android.notification.channel_id, 'corrida-nova');
+      assert.equal(sent.message.android.notification.tag, 'corrida-nova');
     }
   });
 
