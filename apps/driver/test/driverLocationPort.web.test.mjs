@@ -91,7 +91,9 @@ test('startTracking: chama onFix a cada intervalo; stopTracking para de chamar',
     const fixes = [];
     const result = await driverLocationPort.startTracking({ intervalMs: 20, onFix: (fix) => fixes.push(fix) });
     assert.deepEqual(result, { ok: true });
-    await new Promise((resolve) => setTimeout(resolve, 70)); // deixa o intervalo disparar algumas vezes
+    // Espera as duas leituras, não um tempo fixo: com a máquina ocupada, 70 ms rendiam uma só.
+    const limit = Date.now() + 5_000;
+    while (fixes.length < 2 && Date.now() < limit) await new Promise((resolve) => setTimeout(resolve, 5));
     await driverLocationPort.stopTracking();
     const readsAtStop = reads;
     assert.ok(fixes.length >= 2, `esperava >=2 fixes, teve ${fixes.length}`);

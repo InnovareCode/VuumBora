@@ -381,7 +381,8 @@ describe('busca', () => {
       { q: 'Rua Potengi, 300, Tirol, Natal, RN', proximity: { lat: -5.81, lng: -35.21 } },
       { q: 'Rua Potengi, 300, Tirol, Natal, RN', proximity: { lat: -5.81, lng: -35.21 } },
     ]);
-    const logs = t.logs();
+    // Sem o tempo de resposta: uma requisição de 5,81 ms se passava por posição vazada (CI 324).
+    const logs = t.logs().replace(/"responseTime":[\d.]+/g, '');
     assert.match(logs, /"event":"geo_search"/);
     for (const secret of ['Potengi', 'potengi', '5.81234', '35.20987', '5.81', 'q=']) assert.ok(!logs.includes(secret), `vazou ${secret}`);
   });
