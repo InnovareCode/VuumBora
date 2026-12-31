@@ -2,10 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
-## Em preparação
+## 0.3.1 (31/12/2026)
 
 ### Correções
 - O teclado não cobre mais os campos de baixo do cadastro.
+- O título não fica mais por cima da barra do topo do celular quando a tela abre depois de uma corrida.
 
 ## 0.3.0 (31/12/2026)
 

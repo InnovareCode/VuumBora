@@ -2,6 +2,12 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.2.1 (31/12/2026)
+
+### Correções
+- Os e-mails mantêm as cores da marca no Gmail do iPhone com o celular no modo escuro.
+- O código do e-mail passa a ser branco, para continuar legível em todo leitor.
+
 ## 1.2.0 (31/12/2026)
 
 ### Novidades

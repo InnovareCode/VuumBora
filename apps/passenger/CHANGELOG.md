@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.3.4 (31/12/2026)
+
+### Correções
+- O título não fica mais por cima da barra do topo do celular quando a tela abre depois de uma corrida.
+
 ## 0.3.3 (31/12/2026)
 
 ### Correções

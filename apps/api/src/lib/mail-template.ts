@@ -14,10 +14,14 @@
  *    já aparece em texto ao lado, então perder a imagem não perde informação).
  *  - `color-scheme`/`supported-color-schemes` + cor de fundo e texto SEMPRE explícitas (nunca
  *    herdadas) — o tema escuro do Gmail só re-colore o que não tem cor declarada.
+ *  - Gmail do iPhone no modo escuro: inverte TODA cor (o dono viu o e-mail claro, com amarelo marrom, em 31/12/2026).
+ *    Só escapam imagens e `linear-gradient`. Daí `fill()` nos fundos, `keep()` nos textos (dois blend modes que desfazem
+ *    a inversão; só o Gmail recebe, via `u + .body`) e amarelo apenas em imagem ou gradiente, NUNCA em texto ou borda.
+ *    Técnica: hteumeuleu.com/2021/fixing-gmail-dark-mode-css-blend-modes. Não aninhar `keep()`.
  *  - Todo texto do usuário (nome, link) passa por `escapeHtml`/`escapeAttr` — ver
  *    `lib/identity-mail.ts#greetingFor` sobre por que o nome é hostil por padrão.
  */
-import { LOGO_CID, LOGO_HEIGHT, LOGO_WIDTH, MAIL_COLORS as C } from './mail-brand.js';
+import { LOGO_CID, LOGO_WIDTH, MAIL_COLORS as C } from './mail-brand.js';
 
 /**
  * Pilha de fontes do SISTEMA (nenhuma fonte externa) — posta inline em cada elemento de texto
@@ -65,19 +69,29 @@ export interface MailTemplateInput {
   readonly warningsLabel?: string;
 }
 
+/** Fundo que o Gmail do iPhone não inverte: a cor vai também como gradiente. */
+function fill(color: string): string {
+  return `background-color:${color};background-image:linear-gradient(${color},${color});`;
+}
+
+/** Envolve texto JÁ escapado para a cor sobreviver à inversão do Gmail. Fora do Gmail não muda nada. */
+function keep(html: string): string {
+  return `<span class="gs" style="display:block;"><span class="gd" style="display:block;">${html}</span></span>`;
+}
+
 function paragraph(text: string, opts: { color?: string; size?: number } = {}): string {
   const color = opts.color ?? C.textSecondary;
   const size = opts.size ?? 15;
-  return `<p style="margin:0 0 16px;font-family:${FONT};font-size:${size}px;line-height:1.6;color:${color};">${escapeHtml(text)}</p>`;
+  return `<p style="margin:0 0 16px;font-family:${FONT};font-size:${size}px;line-height:1.6;color:${color};">${keep(escapeHtml(text))}</p>`;
 }
 
 function codeBlock(code: { readonly value: string; readonly caption: string }): string {
   return `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;">
       <tr>
-        <td align="center" bgcolor="${C.elevated}" style="background-color:${C.elevated};border:1px solid ${C.border};border-radius:16px;padding:28px 8px 24px;">
-          <div class="mail-code" style="font-family:${FONT};font-size:44px;line-height:1.1;font-weight:800;letter-spacing:10px;padding-left:10px;white-space:nowrap;color:${C.yellow};">${escapeHtml(code.value)}</div>
-          <div style="margin-top:10px;font-family:${FONT};font-size:13px;color:${C.textMuted};">${escapeHtml(code.caption)}</div>
+        <td align="center" bgcolor="${C.elevated}" style="${fill(C.elevated)}border:1px solid ${C.border};border-radius:16px;padding:28px 8px 24px;">
+          <div class="mail-code" style="font-family:${FONT};font-size:44px;line-height:1.1;font-weight:800;letter-spacing:10px;padding-left:10px;white-space:nowrap;color:${C.white};">${keep(escapeHtml(code.value))}</div>
+          <div style="margin-top:10px;font-family:${FONT};font-size:13px;color:${C.textMuted};">${keep(escapeHtml(code.caption))}</div>
         </td>
       </tr>
     </table>`;
@@ -88,31 +102,35 @@ function ctaButton(cta: { readonly url: string; readonly label: string }): strin
   return `
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;">
       <tr>
-        <td align="center" bgcolor="${C.yellow}" style="background-color:${C.yellow};border-radius:10px;">
-          <a href="${href}" target="_blank" rel="noopener"
-             style="display:inline-block;padding:14px 28px;font-family:${FONT};font-size:15px;font-weight:700;color:${C.navy};text-decoration:none;">
-            ${escapeHtml(cta.label)}
-          </a>
+        <td align="center" bgcolor="${C.yellow}" style="${fill(C.yellow)}border-radius:12px;padding:2px;">
+          <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+            <td align="center" bgcolor="${C.elevated}" style="${fill(C.elevated)}border-radius:10px;">
+              <a href="${href}" target="_blank" rel="noopener"
+                 style="display:inline-block;padding:14px 28px;font-family:${FONT};font-size:15px;font-weight:700;color:${C.white};text-decoration:none;">${keep(escapeHtml(cta.label))}</a>
+            </td>
+          </tr></table>
         </td>
       </tr>
     </table>
     <p style="margin:0 0 24px;font-family:${FONT};font-size:12px;line-height:1.5;color:${C.textMuted};word-break:break-all;">
-      Se o botão não funcionar, copie e cole este link: ${escapeHtml(cta.url)}
+      ${keep(`Se o botão não funcionar, copie e cole este link: ${escapeHtml(cta.url)}`)}
     </p>`;
 }
 
 function list(items: readonly string[]): string {
-  const rows = items.map((item) => `<li style="margin:0 0 8px;font-family:${FONT};color:${C.textSecondary};font-size:15px;line-height:1.5;">${escapeHtml(item)}</li>`).join('');
+  const rows = items.map((item) => `<li style="margin:0 0 8px;font-family:${FONT};color:${C.textSecondary};font-size:15px;line-height:1.5;">${keep(escapeHtml(item))}</li>`).join('');
   return `<ul style="margin:0 0 20px;padding-left:20px;">${rows}</ul>`;
 }
 
+const WARN_BG = `linear-gradient(90deg,${C.yellowDeep} 3px,${C.background} 3px)`;
+
 function warningsBox(warnings: readonly string[], label: string): string {
-  const paragraphs = warnings.map((w) => `<p style="margin:0 0 8px;font-family:${FONT};font-size:13px;line-height:1.6;color:${C.textSecondary};">${escapeHtml(w)}</p>`).join('');
+  const paragraphs = warnings.map((w) => `<p style="margin:0 0 8px;font-family:${FONT};font-size:13px;line-height:1.6;color:${C.textSecondary};">${keep(escapeHtml(w))}</p>`).join('');
   return `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 8px;">
       <tr>
-        <td bgcolor="${C.background}" style="background-color:${C.background};border:1px solid ${C.border};border-left:3px solid ${C.yellowDeep};border-radius:8px;padding:14px 16px;">
-          <p style="margin:0 0 6px;font-family:${FONT};font-size:12px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:${C.textMuted};">${escapeHtml(label)}</p>
+        <td bgcolor="${C.background}" class="mail-warn" style="background-color:${C.background};background-image:${WARN_BG};border-radius:8px;padding:14px 16px 14px 19px;">
+          <p style="margin:0 0 6px;font-family:${FONT};font-size:12px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:${C.textMuted};">${keep(escapeHtml(label))}</p>
           ${paragraphs}
         </td>
       </tr>
@@ -122,7 +140,7 @@ function warningsBox(warnings: readonly string[], label: string): string {
 /** Monta o HTML completo. Nunca chamar com dado não confiável sem escapar antes (ver `escapeHtml`/`escapeHref`). */
 export function renderMailHtml(input: MailTemplateInput): string {
   const body = [
-    `<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:1.5;font-weight:600;color:${C.white};">${escapeHtml(input.greeting)}</p>`,
+    `<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:1.5;font-weight:600;color:${C.white};">${keep(escapeHtml(input.greeting))}</p>`,
     ...(input.paragraphs ?? []).map((p) => paragraph(p)),
     input.list ? list(input.list) : '',
     input.code ? codeBlock(input.code) : '',
@@ -149,39 +167,46 @@ export function renderMailHtml(input: MailTemplateInput): string {
     .mail-title { font-size: 25px !important; }
     .mail-code { font-size: 38px !important; letter-spacing: 6px !important; padding-left: 6px !important; }
   }
+  .mail-warn { background-image: ${WARN_BG}; }
+</style>
+<style>
+  /* Só o Gmail casa com isto: ele troca o doctype por <u></u>. */
+  u + .body .gs { background: black; mix-blend-mode: screen; }
+  u + .body .gd { background: black; mix-blend-mode: difference; }
+  u + .body td, u + .body table { border-color: transparent !important; }
 </style>
 </head>
-<body style="margin:0;padding:0;background-color:${C.background};">
+<body class="body" style="margin:0;padding:0;${fill(C.background)}">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">
     ${escapeHtml(input.preheader)}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
   </div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.background}" style="background-color:${C.background};">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.background}" style="${fill(C.background)}">
     <tr>
       <td align="center" style="padding:32px 12px;">
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="${C.surface}" class="mail-card"
-               style="width:100%;max-width:600px;background-color:${C.surface};border:1px solid ${C.border};border-radius:16px;overflow:hidden;">
+               style="width:100%;max-width:600px;${fill(C.surface)}border:1px solid ${C.border};border-radius:16px;overflow:hidden;">
           <tr>
-            <td bgcolor="${C.navy}" align="center" style="background-color:${C.navy};padding:32px 24px 28px;border-bottom:4px solid ${C.yellow};">
-              <img src="cid:${LOGO_CID}" alt="VuumBora" width="${LOGO_WIDTH}" height="${LOGO_HEIGHT}"
-                   style="display:block;border:0;outline:none;text-decoration:none;width:${LOGO_WIDTH}px;height:${LOGO_HEIGHT}px;" />
+            <td align="center" style="padding:0;">
+              <img src="cid:${LOGO_CID}" alt="VuumBora" width="${LOGO_WIDTH}"
+                   style="display:block;border:0;outline:none;text-decoration:none;width:100%;max-width:${LOGO_WIDTH}px;height:auto;font-family:${FONT};font-size:26px;line-height:2.6;font-weight:800;color:${C.white};" />
             </td>
           </tr>
           <tr>
             <td class="mail-body" style="padding:36px 32px 16px;">
-              <h1 class="mail-title" style="margin:0 0 20px;font-family:${FONT};font-size:28px;line-height:1.2;font-weight:800;letter-spacing:-0.4px;color:${C.white};">${escapeHtml(input.heading)}</h1>
+              <h1 class="mail-title" style="margin:0 0 20px;font-family:${FONT};font-size:28px;line-height:1.2;font-weight:800;letter-spacing:-0.4px;color:${C.white};">${keep(escapeHtml(input.heading))}</h1>
               ${body}
             </td>
           </tr>
           <tr>
             <td class="mail-foot" style="padding:20px 32px 24px;border-top:1px solid ${C.border};">
-              <p style="margin:0;font-family:${FONT};font-size:13px;line-height:1.6;color:${C.textMuted};">Equipe VuumBora</p>
+              <p style="margin:0;font-family:${FONT};font-size:13px;line-height:1.6;color:${C.textMuted};">${keep('Equipe VuumBora')}</p>
             </td>
           </tr>
         </table>
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin-top:20px;">
           <tr>
             <td align="center" style="padding:0 16px;">
-              <p style="margin:0;font-family:${FONT};font-size:12px;line-height:1.6;color:${C.textMuted};">VuumBora Mobilidade Urbana</p>
+              <p style="margin:0;font-family:${FONT};font-size:12px;line-height:1.6;color:${C.textMuted};">${keep('VuumBora Mobilidade Urbana')}</p>
             </td>
           </tr>
         </table>

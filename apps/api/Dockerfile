@@ -84,7 +84,7 @@ COPY --from=prod-deps /repo/apps/api/package.json ./package.json
 COPY --from=build /repo/apps/api/dist ./dist
 COPY apps/api/migrations ./migrations
 COPY apps/api/scripts ./scripts
-# Logo do e-mail (lib/mail-brand.ts resolve `../../assets/logo-vuumbora.png` a partir de
+# Logo do e-mail (lib/mail-brand.ts resolve `../../assets/topo-email.png` a partir de
 # dist/lib/*.js, ou seja, duas pastas acima de `dist` — aqui, `/app`).
 COPY apps/api/assets ./assets
 # node_modules/@vuumbora/domain veio do npm ci acima como link de workspace (para

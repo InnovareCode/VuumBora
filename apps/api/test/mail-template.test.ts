@@ -1,10 +1,11 @@
 /** Molde visual do e-mail: escape de dado hostil, logo por CID e o envio real contra o SMTP falso. */
 import './helpers/setup.js';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { buildCodeMail, greetingFor } from '../src/lib/identity-mail.js';
 import { readEnvSmtp } from '../src/lib/email-env.js';
-import { LOGO_CID, loadLogoAttachment, resetLogoCacheForTest } from '../src/lib/mail-brand.js';
+import { LOGO_CID, MAIL_COLORS, loadLogoAttachment, resetLogoCacheForTest } from '../src/lib/mail-brand.js';
 import { escapeHref, escapeHtml, renderMailHtml } from '../src/lib/mail-template.js';
 import { parseEncryptionKey } from '../src/lib/secret-box.js';
 import { createSmtpMailer } from '../src/services/mailer.js';
@@ -62,7 +63,7 @@ describe('logo embutida por CID', () => {
   test('carrega do disco, pesa até 40 KB, e o molde referencia o mesmo CID', () => {
     resetLogoCacheForTest();
     const logo = loadLogoAttachment();
-    assert.ok(logo, 'apps/api/assets/logo-vuumbora.png precisa existir para o e-mail sair com a marca');
+    assert.ok(logo, 'apps/api/assets/topo-email.png precisa existir para o e-mail sair com a marca');
     assert.equal(logo!.cid, LOGO_CID);
     assert.equal(logo!.contentType, 'image/png');
     assert.ok(logo!.content.byteLength <= 40 * 1024, `logo pesada demais: ${logo!.content.byteLength} bytes`);
@@ -128,4 +129,34 @@ test('a mensagem encolhe no celular: nenhuma largura fixa em pixel no estilo das
   assert.ok(tables.length >= 3);
   for (const table of tables) assert.doesNotMatch(table, /[";]\s*width:\s*\d+px/);
   assert.match(html, /width:100%;max-width:600px/);
+});
+
+test('Gmail do iPhone inverte texto e borda: amarelo só em fundo com gradiente, e todo texto passa por keep()', () => {
+  const html = renderMailHtml({ preheader: 'x', heading: 'x', greeting: 'Olá!', paragraphs: ['x'], list: ['x'], code: { value: '1', caption: 'x' }, cta: { url: 'https://x.test', label: 'x' }, warnings: ['x'] });
+  const body = html.slice(html.indexOf('<body'));
+  for (const yellow of [MAIL_COLORS.yellow, MAIL_COLORS.yellowDeep]) {
+    assert.doesNotMatch(body, new RegExp(`(;|")color:${yellow}|border[a-z-]*:[^;"]*${yellow}`, 'i'));
+  }
+  for (const [, inner] of body.matchAll(/<(?:p|h1|li|a)\b[^>]*>([\s\S]*?)<\/(?:p|h1|li|a)>/g)) assert.match(inner!, /^\s*<span class="gs"/);
+  for (const [, style] of body.matchAll(/style="([^"]*background-color[^"]*)"/g)) assert.match(style!, /background-image:linear-gradient/);
+  assert.match(html, /u \+ \.body \.gd/);
+});
+
+test('cores do e-mail são as do JSON de tokens', () => {
+  const url = new URL('../../../VuumBora_Claude_Design_System/tokens/vuumbora.tokens.json', import.meta.url);
+  const { color } = JSON.parse(readFileSync(url, 'utf8'));
+  assert.deepEqual(
+    { ...MAIL_COLORS },
+    {
+      background: color.background.base.$value,
+      surface: color.background.surface.$value,
+      elevated: color.background.elevated.$value,
+      border: color.border.default.$value,
+      yellow: color.brand.yellow.$value,
+      yellowDeep: color.brand.yellowDeep.$value,
+      white: color.brand.white.$value,
+      textSecondary: color.text.secondary.$value,
+      textMuted: color.text.muted.$value,
+    },
+  );
 });

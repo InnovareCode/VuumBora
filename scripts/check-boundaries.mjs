@@ -20,6 +20,8 @@ const SCAN = ['apps', 'packages'];
 const SKIP_DIRS = new Set(['node_modules', '.expo', '.next', 'out', 'dist', 'build', 'ios', 'android']);
 const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|json)$/;
 const HEX = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;
+// O e-mail não importa os tokens (a imagem Docker da API não os leva); test/mail-template.test.ts compara cada cor com o JSON.
+const HEX_ALLOWED = new Set([join('apps', 'api', 'src', 'lib', 'mail-brand.ts')]);
 const IMPORT = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"]([^'"]+)['"]/g;
 
 function* walk(dir) {
@@ -46,7 +48,7 @@ for (const top of SCAN) {
     const text = readFileSync(file, 'utf8');
     const lines = text.split(/\r?\n/);
 
-    lines.forEach((line, i) => {
+    if (!HEX_ALLOWED.has(rel)) lines.forEach((line, i) => {
       for (const m of line.matchAll(HEX)) violations.push(`${rel}:${i + 1}  HEX solto "${m[0]}" — use @vuumbora/tokens`);
     });
 

@@ -9,8 +9,7 @@
  * `VuumBora_Claude_Design_System` para dentro da imagem só por causa de 11 cores
  * de e-mail não compensa o risco de quebrar o build no servidor de novo.
  *
- * Logo: arquivo próprio em `apps/api/assets/logo-vuumbora.png` (cópia do PNG já
- * otimizado usado pelo site, ~34 KB) — `apps/api/Dockerfile` e `Dockerfile.worker`
+ * Topo: `apps/api/assets/topo-email.png` (1200x300, fundo da marca + logomarca + faixa amarela) — `apps/api/Dockerfile` e `Dockerfile.worker`
  * copiam essa pasta para a imagem final (`./assets`), do mesmo jeito que já fazem
  * com `migrations` e `scripts`.
  */
@@ -25,17 +24,16 @@ export const MAIL_COLORS = {
   border: '#2D3A4C', // color.border.default
   yellow: '#FFCC00', // color.brand.yellow
   yellowDeep: '#FEA101', // color.brand.yellowDeep
-  navy: '#0C111B', // color.brand.navy / color.text.onYellow
   white: '#FFFFFF', // color.brand.white / color.text.primary
   textSecondary: '#B9C4D2', // color.text.secondary
   textMuted: '#8D9AAC', // color.text.muted
 } as const;
 
 export const LOGO_CID = 'vuumbora-logo';
-export const LOGO_WIDTH = 208;
-export const LOGO_HEIGHT = 51; // proporção original 480x118, arredondado
+/** O topo inteiro (fundo, logomarca e faixa amarela) é a imagem: é a única parte que nenhum leitor recolore. */
+export const LOGO_WIDTH = 600;
 
-const LOGO_FILENAME = 'logo-vuumbora.png';
+const LOGO_FILENAME = 'topo-email.png';
 const MAX_LOGO_BYTES = 40 * 1024;
 
 export interface LogoAttachment {
@@ -56,7 +54,7 @@ function logoPath(): string {
 
 /**
  * Lê a logo UMA vez por processo. Nunca lança: sem o arquivo (ou pesado demais), o e-mail sai
- * sem a imagem — o layout não depende dela (nome da marca também está em texto no cabeçalho).
+ * sem a imagem — o layout não depende dela (o texto alternativo diz o nome da marca).
  */
 export function loadLogoAttachment(log?: { warn(obj: Record<string, unknown>): void }): LogoAttachment | null {
   if (cached !== undefined) return cached;

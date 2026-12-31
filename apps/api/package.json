@@ -1,6 +1,6 @@
 {
   "name": "@vuumbora/api",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "API minima do VuumBora — primeira peca real de backend (Fase 5). Hoje so a lista de espera.",
   "type": "module",

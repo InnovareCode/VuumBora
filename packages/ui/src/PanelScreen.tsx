@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft } from 'lucide-react-native';
 import { theme, tokens } from '@vuumbora/tokens';
 import { GlassIconButton } from './GlassIconButton';
@@ -13,8 +13,6 @@ import { useKeyboardHeight } from './useKeyboardHeight';
 const SHORT_WINDOW_HEIGHT = 700;
 /** Com o teclado aberto e menos que isto de altura livre, a ação do pé rola junto: fixa, ela esconderia o campo. */
 const FIXED_FOOTER_MIN_HEIGHT = 420;
-/** Com abas, a margem segura de baixo é da própria barra. */
-const TAB_EDGES = ['top', 'left', 'right'] as const;
 
 export interface PanelScreenProps {
   readonly title: string;
@@ -59,13 +57,22 @@ export const PanelScreen = memo(function PanelScreen({
   testID,
 }: PanelScreenProps) {
   const { height } = useWindowDimensions();
+  // Não usar SafeAreaView aqui: no Android, logo após `router.replace`, ela mede no meio da troca e fica sem margem nenhuma.
+  const insets = useSafeAreaInsets();
   const scrollFocus = useScrollFocusRing();
   const inline = compact || height < SHORT_WINDOW_HEIGHT;
   const keyboardHeight = useKeyboardHeight();
   const footerScrolls = keyboardHeight > 0 && height - keyboardHeight < FIXED_FOOTER_MIN_HEIGHT;
 
   return (
-    <SafeAreaView style={styles.root} {...(tabBar ? { edges: TAB_EDGES } : {})} testID={testID}>
+    <View
+      style={[
+        styles.root,
+        // Com abas, a margem segura de baixo é da própria barra.
+        { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: tabBar ? 0 : insets.bottom },
+      ]}
+      testID={testID}
+    >
       <View style={[styles.column, keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined]}>
         <View style={styles.header}>
           {inline || onBack || leading || rightSlot ? (
@@ -124,7 +131,7 @@ export const PanelScreen = memo(function PanelScreen({
         </View>
       </View>
       {tabBar}
-    </SafeAreaView>
+    </View>
   );
 });
 
