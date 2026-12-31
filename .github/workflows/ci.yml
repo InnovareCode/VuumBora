@@ -33,6 +33,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # check:versoes compara o código com o último registro no histórico
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}

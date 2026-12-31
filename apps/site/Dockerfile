@@ -31,7 +31,7 @@
 #      nova. Ver scripts/carimbar-assets.mjs.
 FROM node:22-alpine AS preparar
 WORKDIR /gen
-COPY package.json ./
+COPY apps/site/package.json ./apps/site/package.json
 COPY scripts/gerar-versao.mjs ./scripts/gerar-versao.mjs
 COPY scripts/carimbar-assets.mjs ./scripts/carimbar-assets.mjs
 COPY apps/site/public ./public

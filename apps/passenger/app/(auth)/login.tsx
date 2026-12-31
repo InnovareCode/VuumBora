@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
+import Constants from 'expo-constants';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { Lock, User } from 'lucide-react-native';
 import {
+  AppVersion,
   InlineAlert,
   LinkButton,
   PanelScreen,
@@ -216,6 +218,7 @@ export default function LoginScreen() {
             <Text style={styles.footerText}>Não tem conta?</Text>
             <LinkButton label="Cadastre-se" onPress={() => router.push('/cadastro')} testID="login-go-to-cadastro-link" />
           </View>
+          <AppVersion version={Constants.expoConfig?.version} />
         </View>
       </View>
     </PanelScreen>

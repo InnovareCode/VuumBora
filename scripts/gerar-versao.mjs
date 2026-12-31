@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Gera `assets/js/version.js` da página pública a partir do `package.json`
- * da raiz. Fonte única: para publicar uma versão nova, muda-se o `version`
+ * do site (`docs/versoes.md`: cada produto tem a sua versão). Fonte única: para publicar uma versão nova, muda-se o `version`
  * do package.json e o rodapé acompanha sozinho.
  *
  * Mesmo princípio do ModaShop (`frontend/src/lib/appInfo.ts`), adaptado ao
@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DESTINO = join(RAIZ, 'apps', 'site', 'public', 'assets', 'js', 'version.js');
 
-const pkg = JSON.parse(readFileSync(join(RAIZ, 'package.json'), 'utf8'));
+const pkg = JSON.parse(readFileSync(join(RAIZ, 'apps', 'site', 'package.json'), 'utf8'));
 
 const versao = String(pkg.version ?? '').trim();
 if (!/^\d+\.\d+\.\d+/.test(versao)) {
@@ -41,7 +41,7 @@ const compiladoEm = new Date().toISOString().slice(0, 10);
 const conteudo = `/**
  * GERADO AUTOMATICAMENTE por scripts/gerar-versao.mjs — não edite à mão.
  *
- * A versão vem do "version" do package.json da raiz; a data é a do build.
+ * A versão vem do "version" do package.json do site; a data é a do build.
  * O arquivo versionado no git serve ao desenvolvimento local; a imagem que
  * vai ao ar recebe um gerado na hora da compilação.
  */

@@ -1,6 +1,6 @@
 {
   "name": "@vuumbora/site",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Site público do VuumBora — HTML, CSS e JS puros, sem build. O que está em public/ é o que vai ao ar.",
   "scripts": {

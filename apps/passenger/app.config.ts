@@ -1,12 +1,16 @@
 import type { ExpoConfig } from 'expo/config';
 // Cores lidas da fonte única de tokens — nenhum HEX escrito aqui (docs/decisions.md, D-05).
 import tokens from '../../VuumBora_Claude_Design_System/tokens/vuumbora.tokens.json';
+import { version } from './package.json';
+
+// Fonte única da versão (`docs/versoes.md`): 0.2.0 vira o código 200 do Android, que só pode crescer.
+const [major = 0, minor = 0, patch = 0] = version.split('.').map(Number);
 
 const config: ExpoConfig = {
   name: 'VuumBora',
   slug: 'vuumbora-passenger',
   scheme: 'vuumbora-passageiro',
-  version: '0.1.0',
+  version,
   orientation: 'portrait',
   userInterfaceStyle: 'dark',
   backgroundColor: tokens.color.background.base.$value,
@@ -25,6 +29,7 @@ const config: ExpoConfig = {
   android: {
     // Confirmado pelo dono em 22/11/2026 (DN-07).
     package: 'com.vuumbora.passenger',
+    versionCode: major * 10_000 + minor * 100 + patch,
     // Projeto do Firebase (avisos com o app fechado). O arquivo fica fora do Git: sem ele o app compila igual, sem push.
     ...(process.env['GOOGLE_SERVICES_FILE'] ? { googleServicesFile: process.env['GOOGLE_SERVICES_FILE'] } : {}),
     // Camada de frente 1024×1024 com o conteúdo dentro do círculo seguro de 66dp (de 108dp).

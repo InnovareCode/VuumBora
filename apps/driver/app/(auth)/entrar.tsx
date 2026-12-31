@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
+import Constants from 'expo-constants';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { Lock, User } from 'lucide-react-native';
 import {
+  AppVersion,
   BrandLogo,
   InlineAlert,
   LinkButton,
@@ -221,6 +223,7 @@ export default function EntrarScreen() {
             <Text style={styles.footerText}>Ainda não tem conta?</Text>
             <LinkButton label="Criar conta" onPress={() => router.push('/criar-conta')} testID="entrar-go-to-criar-conta-link" />
           </View>
+          <AppVersion version={Constants.expoConfig?.version} />
         </View>
       </View>
     </PanelScreen>

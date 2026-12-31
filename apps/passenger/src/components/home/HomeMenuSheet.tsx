@@ -1,7 +1,8 @@
 import { memo } from 'react';
+import Constants from 'expo-constants';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 import { Car, HelpCircle, Settings, User, X } from 'lucide-react-native';
-import { GlassIconButton, ListRow, PanelGroup, theme, textStyle, tokens, withAlpha } from '@vuumbora/ui';
+import { AppVersion, GlassIconButton, ListRow, PanelGroup, theme, textStyle, tokens, withAlpha } from '@vuumbora/ui';
 
 export interface HomeMenuSheetProps {
   readonly visible: boolean;
@@ -83,6 +84,7 @@ export const HomeMenuSheet = memo(function HomeMenuSheet({
                 testID="home-menu-help"
               />
             </PanelGroup>
+            <AppVersion version={Constants.expoConfig?.version} />
           </View>
         </View>
       </View>

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Shield } from 'lucide-react';
+import { AppVersion } from '../AppVersion';
 import { BrandLogo } from '../BrandLogo';
 
 export interface AuthHeroFeature {
@@ -117,6 +118,7 @@ export function AuthSplitLayout({
           </div>
 
           <div className="rounded-xxl border border-border bg-elevated p-6 shadow-xl shadow-black/20 sm:p-8">{children}</div>
+          <AppVersion className="mt-6 text-text-secondary" />
         </div>
       </div>
     </div>

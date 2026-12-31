@@ -13,13 +13,15 @@
   },
   "packageManager": "npm@10.9.0",
   "scripts": {
+    "versao": "node scripts/versoes.mjs",
+    "check:versoes": "node --test scripts/test/versoes.test.mjs && node scripts/versoes.mjs",
     "passenger": "npm run start --workspace @vuumbora/passenger",
     "driver": "npm run start --workspace @vuumbora/driver",
     "api": "npm run dev --workspace @vuumbora/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:docker-context": "node scripts/check-docker-context.mjs",
-    "check": "npm run check:boundaries && npm run check:docker-context && npm run check:support-channels && npm run check:sem-cifra && npm run typecheck",
+    "check": "npm run check:boundaries && npm run check:docker-context && npm run check:support-channels && npm run check:sem-cifra && npm run check:versoes && npm run typecheck",
     "check:support-channels": "node scripts/check-support-channels.mjs",
     "check:sem-cifra": "node apps/passenger/scripts/check-sem-cifra-g6.mjs"
   },

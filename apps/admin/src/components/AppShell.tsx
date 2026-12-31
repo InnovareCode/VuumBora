@@ -4,6 +4,7 @@ import { LogOut, Menu, Search, Shield, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useApi } from '../context/ApiContext';
 import { useDriverApplicationsSummary } from '../hooks/useDriverApplicationsSummary';
+import { AppVersion } from './AppVersion';
 import { BrandLogo } from './BrandLogo';
 import { DemoModeBanner } from './DemoModeBanner';
 import { NavGroupCollapsible } from './nav/NavGroupCollapsible';
@@ -110,7 +111,7 @@ export function AppShell() {
 
       <div className="flex flex-1">
         {/* ── Sidebar desktop ────────────────────────────────────────── */}
-        <aside className="sticky top-0 hidden max-h-screen w-(--layout-desktop-sidebar-width) shrink-0 flex-col overflow-y-auto bg-navy lg:flex">
+        <aside className="sticky top-0 hidden max-h-screen w-(--layout-desktop-sidebar-width) shrink-0 flex-col bg-navy lg:flex">
           <div className="flex h-20 shrink-0 items-center border-b border-white/10 px-6">
             <BrandLogo className="h-7" />
           </div>
@@ -122,7 +123,7 @@ export function AppShell() {
             </span>
           </div>
 
-          <nav className="flex-1 px-4 pb-4" aria-label="Navegação do painel administrativo">
+          <nav className="min-h-0 flex-1 overflow-y-auto px-4 pb-4" aria-label="Navegação do painel administrativo">
             {renderNavGroups('sidebar')}
           </nav>
 
@@ -150,6 +151,7 @@ export function AppShell() {
                 <LogOut className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
+            <AppVersion className="mt-3 text-white/70" />
           </div>
         </aside>
 
@@ -240,6 +242,7 @@ export function AppShell() {
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 Sair do painel
               </button>
+              <AppVersion className="mt-3 text-text-secondary" />
             </div>
           </div>
         </div>

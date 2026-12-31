@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
+import Constants from 'expo-constants';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import {
   AppShell,
+  AppVersion,
   BrandLogo,
   InlineAlert,
   OnboardingBackground,
@@ -92,6 +94,7 @@ export default function WelcomeScreen() {
               />
             </View>
             <LegalNotice />
+            <AppVersion version={Constants.expoConfig?.version} />
           </View>
         </View>
       </AppShell>

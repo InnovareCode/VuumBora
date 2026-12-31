@@ -1,0 +1,24 @@
+# Histórico de versões: app do passageiro
+
+Regras em `docs/versoes.md`. Mais nova em cima.
+
+## 0.2.0 (31/12/2026)
+
+### Novidades
+- O número da versão aparece no rodapé das boas-vindas, da entrada, do menu e do perfil.
+
+## 0.1.0 (30/12/2026)
+
+Primeira versão numerada: reúne tudo o que foi feito até os testes com celular de verdade.
+
+### Novidades
+- Conta por e-mail com código de confirmação, recuperação de senha e exclusão de conta.
+- Busca de destino, preço e pedido de corrida, com motoristas próximos no mapa.
+- Corrida acompanhada no mapa: carrinho da marca, rota do motorista até o embarque e depois até o destino, hora de chegada.
+- Código de embarque, histórico e comprovante.
+- Som e aviso quando a corrida é aceita, quando o motorista está perto e quando chega, também com o app fechado.
+- A tela não apaga durante a corrida.
+
+### Correções
+- A hora de chegada anda mesmo com o carro parado.
+- Reabrir o app no meio da corrida traz de volta o mapa e o destino.

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
+import Constants from 'expo-constants';
 import { ClipboardList, HelpCircle, LogOut, Shield, User } from 'lucide-react-native';
 import {
+  AppVersion,
   Avatar,
   BottomTabBar,
   ConfirmDialog,
@@ -185,6 +187,7 @@ export default function DriverProfileScreen() {
             testID="perfil-sign-out-button"
           />
           {sessionMode === 'mock' ? <MockBadge label="dados de exemplo" testID="perfil-mock-badge" /> : null}
+          <AppVersion version={Constants.expoConfig?.version} />
         </View>
     </PanelScreen>
 

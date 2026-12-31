@@ -119,6 +119,8 @@ export { Avatar } from './Avatar';
 export type { AvatarProps, AvatarSize, AvatarDiameter, AvatarSizeName } from './Avatar';
 export { AVATAR_DIAMETERS } from './avatarScale';
 
+export { AppVersion } from './AppVersion';
+export type { AppVersionProps } from './AppVersion';
 export { MockBadge } from './MockBadge';
 export type { MockBadgeProps } from './MockBadge';
 

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import Constants from 'expo-constants';
 import { HelpCircle, Info, LogOut, Settings, Shield, User } from 'lucide-react-native';
 import {
+  AppVersion,
   Avatar,
   ConfirmDialog,
   DangerButton,
@@ -76,6 +78,7 @@ export default function ProfileScreen() {
             accessibilityLabel="Sair da conta"
             testID="profile-sign-out-button"
           />
+          <AppVersion version={Constants.expoConfig?.version} />
         </>
       }
       testID="profile-screen"
