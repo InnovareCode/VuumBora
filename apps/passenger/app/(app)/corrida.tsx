@@ -3,7 +3,7 @@ import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { decodePolyline } from '@vuumbora/domain';
 import { isRideCancellable } from '@vuumbora/domain/passenger';
-import { AppShell, ConfirmDialog, DangerButton, InlineAlert, NetworkBanner, theme, textStyle, tokens, useNetworkStatus, MapFrame } from '@vuumbora/ui';
+import { AppShell, ConfirmDialog, DangerButton, InlineAlert, MARKER_FIT_MARGIN, NetworkBanner, theme, textStyle, tokens, useNetworkStatus, MapFrame } from '@vuumbora/ui';
 import { EmergencyCallRow } from '../../src/components/ride/EmergencyCallRow';
 import { RideRouteMap, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { SearchingPanel } from '../../src/components/ride/SearchingPanel';
@@ -32,9 +32,18 @@ function interpolate(a: MapPoint, b: MapPoint, t: number): MapPoint {
   return { latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t };
 }
 
-/** O carro na posição real do motorista. `fit`: entra no enquadramento. */
-function vehiclePoint(coordinate: MapPoint, fit: boolean): RideRoutePoint {
-  return { id: 'vehicle', coordinate, color: tokens.color.map.route, kind: 'driver', fit };
+/** "Chegou": motorista e embarque no mesmo ponto — desloca só o DESENHO do carro pra não cobrir a
+ *  pessoa (ver `RideRoutePoint.nudge`). Pra direita (a pessoa fica à esquerda, como já era antes
+ *  do carro "entrar por cima" dela) e um pouco pra baixo (o carro é mais baixo que a pessoa). */
+const ARRIVED_VEHICLE_NUDGE = { x: 34, y: 8 } as const;
+
+/** Ver comentário de `fitPadding` mais abaixo — ausente em `apps/driver` (só 1 marcador lá). */
+const NEARBY_SPREAD_BUFFER = theme.spacing['10'];
+
+/** O carro na posição real do motorista. `fit`: entra no enquadramento. `nudge`: só pixel na tela,
+ *  nunca a coordenada — ver `RideRoutePoint.nudge`. */
+function vehiclePoint(coordinate: MapPoint, fit: boolean, nudge?: { readonly x: number; readonly y: number }): RideRoutePoint {
+  return { id: 'vehicle', coordinate, color: tokens.color.map.route, kind: 'driver', fit, ...(nudge ? { nudge } : {}) };
 }
 
 /** Origem (verde) + destino (coral) — só os pontos que existirem de verdade. */
@@ -57,7 +66,8 @@ function buildPoints(originPoint: MapPoint | undefined, destinationPoint: MapPoi
  * para a escolha de categoria/destino. No Android, o botão físico de voltar MINIMIZA o app
  * (`BackHandler.exitApp`) em vez de navegar para a tela anterior da pilha.
  *
- * "Ligar 190" e "Cancelar corrida" lado a lado, sem amarelo (ficha §"Buscando..."): os dois vivem
+ * "Ligar 190" e "Cancelar corrida" lado a lado (ficha §"Buscando...": ao lado; cor desde
+ *   `docs/visual-seis-regras.md` "Botões na cor da marca", 31/12/2026, "Ligar 190" em contorno amarelo): os dois vivem
  * no RODAPÉ do painel (`MapFrame footer`, sempre visível, nunca dentro da rolagem) — mesma razão
  * da versão anterior (`FooterActions`): achado da Íris (onda 4), "abaixo da dobra em 320–390px".
  */
@@ -89,6 +99,7 @@ export default function RideScreen() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelFailed, setCancelFailed] = useState(false);
   const [panelHeight, setPanelHeight] = useState(0);
+  const [topHeight, setTopHeight] = useState(0);
   const online = useNetworkStatus();
   // Ponto REAL (vem do pedido) — `undefined` só se alguém chegar aqui sem corrida ativa (o efeito
   // de redirecionamento abaixo já cobre esse caso; aqui é só defesa para o `RideRouteMap`).
@@ -188,15 +199,22 @@ export default function RideScreen() {
     router.replace('/');
   }
 
-  // Enquadramento dos pinos (ficha §8: "entre o topo e o painel", longe dele e do topo) — a altura
-  // REAL do painel, medida por `MapFrame`, mais a margem dele até a borda (`PANEL_EDGE`=8, igual ao
-  // `theme.spacing['2']`) e uma folga extra: medido (Playwright, 320×568) que sem essa folga o pino
-  // verde encostava no painel e o azul nascia atrás do botão de voltar (achado do dono, 30/12/2026).
+  // Enquadramento dos pinos (ficha §8: "entre o topo e o painel", longe dele e do topo) — altura
+  // REAL medida (`onTopHeightChange`/`onPanelHeightChange` do `MapFrame`, não um chute de spacing)
+  // mais `MARKER_FIT_MARGIN`: a folga que falta pra conta de altura de CHROME sozinha não cortar o
+  // ícone, que se desenha ACIMA/ABAIXO do ponto geográfico (mesmo padrão já usado em
+  // `apps/driver/app/(app)/corrida.tsx`). Achado do dono em zoom, 31/12/2026, 320×568: mesmo com o
+  // painel medido, pessoa e carro ainda nasciam atrás do painel.
+  //
+  // `NEARBY_SPREAD_BUFFER` (mesma ideia de `categoria.tsx`): só a fase "procurando" usa
+  // `useNearbyDrivers` (`fit:false` de propósito), mas o MESMO `fitPadding` é reaproveitado nas
+  // outras fases deste arquivo — zoom um pouco mais confortável nelas não piora nada, e evita
+  // duplicar o objeto só por causa disso.
   const fitPadding = {
-    top: theme.spacing['10'],
-    bottom: panelHeight + theme.spacing['2'] + theme.spacing['10'],
-    left: theme.spacing['9'],
-    right: theme.spacing['9'],
+    top: topHeight + MARKER_FIT_MARGIN.top,
+    bottom: panelHeight + MARKER_FIT_MARGIN.bottom + NEARBY_SPREAD_BUFFER,
+    left: MARKER_FIT_MARGIN.left,
+    right: MARKER_FIT_MARGIN.right,
   };
   // "Chegou": o veículo e a origem coincidem (mesmo ponto) — sem teto, o enquadramento de 2 pontos
   // iguais vai ao zoom MÁXIMO do mapa e os ladrilhos daquele nível raramente estão em cache
@@ -218,6 +236,7 @@ export default function RideScreen() {
             />
           }
           onPanelHeightChange={setPanelHeight}
+          onTopHeightChange={setTopHeight}
           phaseKey={phase}
           testID="ride-outcome-frame"
         >
@@ -256,6 +275,7 @@ export default function RideScreen() {
           }
           topContent={<NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />}
           onPanelHeightChange={setPanelHeight}
+          onTopHeightChange={setTopHeight}
           footer={
             <>
               {cancelFailedAlert}
@@ -339,6 +359,7 @@ export default function RideScreen() {
           }
           topContent={<NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />}
           onPanelHeightChange={setPanelHeight}
+          onTopHeightChange={setTopHeight}
           // D-33: o domínio não permite cancelar em `in_progress` — só "Ligar 190" sobra no rodapé.
           footer={<EmergencyCallRow tripId={tripId} compact testID="in-progress-emergency-row" />}
           phaseKey="in_progress"
@@ -349,6 +370,7 @@ export default function RideScreen() {
             destinationAddress={destination?.address}
             tripProgressPercent={tripProgressPercent}
             tripEtaMinutes={tripEtaMinutes}
+            simulated={simulated}
             testID="in-progress-panel"
           />
         </MapFrame>
@@ -376,7 +398,14 @@ export default function RideScreen() {
                     // "Chegou": o carro É o ponto de embarque. Antes disso: um pouco ANTES da
                     // origem, na direção oposta ao destino (`t` negativo) — só para parecer que
                     // vem de fora, nunca o caminho de verdade (que não existe sem Directions).
-                    vehiclePoint(subphase === 'driver_arrived' ? originPoint : interpolate(destinationPoint, originPoint, 1.15), true),
+                    // `nudge` só na chegada: os dois pinos caem no MESMO ponto geográfico (a pessoa
+                    // cobria a logo do carro, achado do dono em zoom, 31/12/2026) — desloca só o
+                    // carro, só na TELA, pra abrir os dois sem fingir que ele está noutro lugar.
+                    vehiclePoint(
+                      subphase === 'driver_arrived' ? originPoint : interpolate(destinationPoint, originPoint, 1.15),
+                      true,
+                      subphase === 'driver_arrived' ? ARRIVED_VEHICLE_NUDGE : undefined,
+                    ),
                   ]
                 : []),
               ...(!simulated && driverPoint && subphase !== 'driver_arrived' ? [vehiclePoint(driverPoint, true)] : []),
@@ -397,10 +426,11 @@ export default function RideScreen() {
         }
         topContent={<NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />}
         onPanelHeightChange={setPanelHeight}
+        onTopHeightChange={setTopHeight}
         footer={
           <>
             {cancelFailedAlert}
-            {/* "Ligar 190" e "Cancelar corrida" lado a lado, sem amarelo (ficha §"Buscando..."). */}
+            {/* "Ligar 190" e "Cancelar corrida" lado a lado (ficha §"Buscando..."); "Ligar 190" em contorno amarelo (docs/visual-seis-regras.md, 31/12/2026). */}
             <View style={styles.footerRow}>
               <View style={styles.footerHalf}>
                 <EmergencyCallRow tripId={tripId} compact testID="assigned-driver-emergency-row" />
@@ -434,6 +464,8 @@ export default function RideScreen() {
           driver={assignedDriver}
           pickupEtaMinutes={pickupEtaMinutes}
           pickupDistanceM={pickupDistanceM}
+          pickupAddress={origin?.address}
+          tripId={tripId}
           embarkCode={pickupCode}
           waitingSeconds={waitingSeconds}
           simulated={simulated}

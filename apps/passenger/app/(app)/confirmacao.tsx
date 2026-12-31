@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Car, ChevronLeft, Circle, CreditCard, MapPin, MapPinned } from 'lucide-react-native';
+import { Car, ChevronLeft, CreditCard, MapPinned } from 'lucide-react-native';
 import { decodePolyline } from '@vuumbora/domain';
 import type { ApiError } from '@vuumbora/api-client';
 import { canRequestRide } from '@vuumbora/domain/passenger';
@@ -16,6 +16,7 @@ import {
   MoneyText,
   NetworkBanner,
   PrimaryButton,
+  RouteMarkerIcon,
   SectionHeader,
   theme,
   textStyle,
@@ -236,8 +237,10 @@ export default function ConfirmationScreen() {
         <NetworkBanner testID="confirmation-network-banner" />
 
         <View style={styles.titleBlock}>
+          {/* "Confirmar corrida" (não "Confirme sua corrida"): em 320px o título de 28 quebrava em
+              duas linhas (achado do dono, 31/12/2026) — mais curto, cabe numa linha só. */}
           <Text style={styles.title} accessibilityRole="header">
-            Confirme sua corrida
+            Confirmar corrida
           </Text>
           <Text style={styles.support}>Confira antes de solicitar</Text>
         </View>
@@ -253,11 +256,11 @@ export default function ConfirmationScreen() {
             </View>
           ) : quote ? (
             <View style={styles.categoryRow}>
-              <Car size={24} color={theme.role.textSecondary} strokeWidth={1.75} />
+              <Car size={24} color={theme.role.textSecondary} strokeWidth={1.75} style={styles.categoryIcon} />
               <View style={styles.categoryTextBlock}>
                 <Text style={styles.categoryName}>{categoryName(quote.categorySlug, categoryInfo)}</Text>
-                {/* N2 da tela (ficha §3): rótulo pequeno em cima, número grande e tabular embaixo. Preço FECHADO (D-06). */}
-                <MoneyText value={quote.priceCents / 100} label="Preço" size="heading" testID="confirmation-price" />
+                {/* O número que manda na tela (docs/visual-seis-regras.md §1): o preço, em 48 — fechado (D-06). */}
+                <MoneyText value={quote.priceCents / 100} label="Preço" size="hero" testID="confirmation-price" />
               </View>
             </View>
           ) : (
@@ -265,14 +268,14 @@ export default function ConfirmationScreen() {
           )}
           <View style={styles.divider} />
           <RouteSummaryRow
-            icon={<Circle size={14} color={tokens.color.map.pickup} fill={tokens.color.map.pickup} />}
+            icon={<RouteMarkerIcon kind="passenger" size={18} />}
             label="Origem"
             value={origin?.address ?? 'Não definida'}
             testID="confirmation-origin"
           />
           <View style={styles.divider} />
           <RouteSummaryRow
-            icon={<MapPin size={16} color={tokens.color.map.destination} fill={tokens.color.map.destination} strokeWidth={1.5} />}
+            icon={<RouteMarkerIcon kind="destination" size={18} />}
             label="Destino"
             value={destination?.address ?? 'Não definido'}
             testID="confirmation-destination"
@@ -331,7 +334,12 @@ const styles = StyleSheet.create({
   section: { gap: theme.spacing['2'] },
   routeRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['1'] },
   routeText: { flexShrink: 1, color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  categoryRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
+  // `flex-start`, não `center`: com o preço em hero (48) o bloco de texto ficou bem mais alto que o
+  // ícone (24) — centralizado contra a altura toda, ele flutuava solto na metade do bloco, longe do
+  // nome da categoria que ele representa (achado do dono em zoom, 31/12/2026). `marginTop` alinha o
+  // topo do ícone com a PRIMEIRA linha de texto (que tem mais altura que o ícone por causa da fonte).
+  categoryRow: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing['3'] },
+  categoryIcon: { marginTop: 2 },
   categoryTextBlock: { flex: 1 },
   categoryName: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   paymentList: { gap: theme.spacing['2'] },

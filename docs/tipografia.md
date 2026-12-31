@@ -4,9 +4,17 @@
 > Amostra visual: [prints/tipografia-candidatas.png](prints/tipografia-candidatas.png) (as 3 lado a lado, fundo `#070D18`, textos reais). Montserrat Alternates e o modelo de duas fontes: seção 7.
 > Data: 2026-11-18 · Autor: Apolo (direção de arte) · Status: **proposta, aguardando escolha do dono**. Nada foi alterado em tokens, componentes ou dependências.
 
+> **Correção do dono, 31/12/2026** (`.scratch-visual/prova-fonte.png`): o recurso `tabular-nums` troca o "1" da Plus Jakarta Sans por uma
+> variante com base (serifa), que destoa do "1" usado em qualquer texto sem o recurso — a fonte parecia "duas fontes diferentes" na
+> mesma tela. **`tabular-nums` deixou de ser aplicado** (`packages/ui/src/typography.ts`, `tabularNums` agora é um `fontVariant: []`
+> vazio). Todo o resto deste documento (recomendação da família, pesos, prova de carregamento/cobertura/tamanho) continua valendo —
+> só a seção de números tabulares abaixo (itens 2, 5 e 6) ficou substituída por esta nota. Quem tem um contador que muda a cada
+> segundo reserva a largura MÍNIMA DO BLOCO (medida no texto mais largo esperado), não mais a largura por dígito.
+
 ## 1. Recomendação
 
-**Plus Jakarta Sans**, pesos 400 / 500 / 600 / 700, com `tabular-nums` obrigatório em todo valor que muda na tela.
+**Plus Jakarta Sans**, pesos 400 / 500 / 600 / 700. ~~Com `tabular-nums` obrigatório em todo valor que muda na tela~~ — revogado,
+ver a correção de 31/12/2026 acima.
 
 Alternativa segura: **Manrope**. Alternativa expressiva: **Sora**. As três passam em todos os critérios inegociáveis. A escolha entre elas é de personalidade, e é do dono.
 
@@ -101,7 +109,7 @@ Um preço que vai de R$ 11,11 para R$ 24,90 sem `tnum` cresce 16 a 19 px na tela
 | Rótulo, input, texto secundário | 500 | |
 | Título de tela, ETA, item de lista em destaque | 600 | |
 | Preço, CTA ("Solicitar corrida"), número de destaque | 700 | CTA em `#0C111B` sobre `#FFCC00` |
-| Preço, ETA, distância, placa, contador, horário | qualquer | **`tabular-nums` sempre** |
+| Preço, ETA, distância, placa, contador, horário | qualquer | ~~`tabular-nums` sempre~~ — revogado 31/12/2026, ver nota no topo |
 
 - **Dark mode:** texto claro sobre fundo escuro "engorda" opticamente menos do que parece no Figma claro. Por isso o piso é 400 e o texto pequeno (12–13 px) usa `#8D9AAC` em 400, nunca em 300.
 - **Escala atual dos tokens** (12 / 14 / 16 / 18 / 22 / 28 / 34) serve para qualquer finalista; não precisa mudar.
@@ -110,7 +118,7 @@ Um preço que vai de R$ 11,11 para R$ 24,90 sem `tnum` cresce 16 a 19 px na tela
 ## 6. Notas para implementação (Lyra, depois da escolha)
 
 - O app é **Expo / React Native**. Variável no RN não é confiável no Android (o eixo `wght` não é mapeado por `fontWeight`). Embarcar **4 TTF estáticos** via `@expo-google-fonts/<fonte>` (versões verificadas no npm: plus-jakarta-sans 0.4.2, manrope 0.4.3, sora 0.4.2) e mapear cada peso para um `fontFamily` próprio.
-- Números: `fontVariant: ['tabular-nums']` no estilo do componente de número/preço/ETA/placa. **Não verificado no dispositivo** nesta análise; a prova acima é do Chromium. Conferir em Android e iOS reais.
+- Números: ~~`fontVariant: ['tabular-nums']`~~ — revogado 31/12/2026 (nota no topo do documento): o "1" tabular destoava do "1" comum. Contador que muda a cada segundo reserva `minWidth` do BLOCO, medido no texto mais largo esperado.
 - Web / landing: usar o WOFF2 variável com subset latin (28–39 KB).
 - Token a trocar depois: `typography.family` (`"Inter"` hoje) em `VuumBora_Claude_Design_System/tokens/vuumbora.tokens.json`, e os espelhos listados na identidade visual.
 

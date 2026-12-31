@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { BackHandler, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { MapPin } from 'lucide-react-native';
 import {
+  DangerButton,
   FadeIn,
+  formatBRL,
   InlineAlert,
   LoadingSkeleton,
+  MARKER_ANCHOR,
   MockBadge,
+  MoneyText,
   NetworkBanner,
   PanelScreen,
   PrimaryButton,
-  SecondaryButton,
-  formatBRL,
+  RouteMarkerIcon,
   tabularNums,
   textStyle,
   theme,
@@ -19,6 +21,7 @@ import {
   useNetworkStatus,
   useSecondsUntil,
 } from '@vuumbora/ui';
+import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import {
   acceptCurrentOffer,
   declineCurrentOffer,
@@ -39,6 +42,21 @@ import { formatPickupDistance, formatPickupEta, formatTripDistanceRange, formatT
 
 const OFFER_TTL_S = 15;
 const SHORT_WINDOW_HEIGHT = 640;
+/**
+ * Tamanho real dos ícones `passenger`/`destination` (`packages/ui/src/RideMapMarker.tsx`, `PERSON`/
+ * `FLAG` — não exportados no barril, só o desenho; copiados aqui, não inventados) — o enquadramento
+ * precisa de folga do tamanho do PRÓPRIO ícone, senão ele fica cortado na borda do miolo do mapa
+ * (achado da conferência, 31/12/2026). `MARKER_ANCHOR` (esse sim exportado) dá a fração da imagem que fica
+ * acima/à esquerda do ponto que ela marca.
+ */
+const PERSON_SIZE = { width: 34, height: 49 };
+const FLAG_SIZE = { width: 26, height: 28 };
+const OFFER_MAP_FIT_PADDING = {
+  top: Math.ceil(PERSON_SIZE.height * MARKER_ANCHOR.passenger.y) + 8,
+  bottom: Math.ceil(Math.max(PERSON_SIZE.height * (1 - MARKER_ANCHOR.passenger.y), FLAG_SIZE.height * (1 - MARKER_ANCHOR.destination.y))) + 16,
+  left: Math.ceil(PERSON_SIZE.width * MARKER_ANCHOR.passenger.x) + 8,
+  right: Math.ceil(FLAG_SIZE.width * (1 - MARKER_ANCHOR.destination.x)) + 8,
+};
 /** M06 §5 ("contador em zero"): sem resposta do servidor em 3 s depois de zerar, a tela fecha sozinha. */
 const AUTO_EXPIRE_AFTER_ZERO_MS = 3000;
 /** M06 §5: qualquer oferta revogada (tomada/expirada/cancelada) volta à M05 sozinha em 2 s. */
@@ -95,6 +113,11 @@ export default function RideOfferScreen() {
   const devSkewMs = __DEV__ && devSkewMsParam !== undefined ? Number(devSkewMsParam) || 0 : 0;
   const { height: windowHeight } = useWindowDimensions();
   const compactHeight = windowHeight < SHORT_WINDOW_HEIGHT;
+  // Cresce com a janela em vez de ficar numa altura fixa de 150 (correção da conferência, 31/12/2026:
+  // "deixe o mapa crescer para ocupar o vazio" — sobrava vão morto acima do rodapé numa tela alta).
+  // Em janela baixa fica fixo em 110: medido à mão (31/12/2026) como o menor valor em que
+  // `OFFER_MAP_FIT_PADDING` ainda cabe sem cortar o ícone da pessoa/bandeira.
+  const mapHeight = compactHeight ? 110 : Math.max(150, Math.min(260, Math.round(windowHeight * 0.3)));
   const online = useNetworkStatus();
   const rideMode = getRideMode();
 
@@ -265,7 +288,7 @@ export default function RideOfferScreen() {
     <PanelScreen
       compact
       title="Nova corrida"
-      rightSlot={<OfferCountdown expiresAt={adjustedExpiresAt} totalSeconds={OFFER_TTL_S} testID="oferta-countdown" />}
+      rightSlot={<OfferCountdown expiresAt={adjustedExpiresAt} totalSeconds={OFFER_TTL_S} size={compactHeight ? 48 : 64} testID="oferta-countdown" />}
       footer={
         revokedReason ? (
           // Saída visível nos 2 s antes do fechamento automático (ver efeito acima) — sem isto, a
@@ -285,7 +308,10 @@ export default function RideOfferScreen() {
               accessibilityLabel={offline ? 'Aceitar corrida, indisponível: sem conexão' : 'Aceitar corrida'}
               testID="accept-ride-button"
             />
-            <SecondaryButton
+            {/* "Recusar" é ação destrutiva (perde a oferta) — vermelho da paleta, nunca amarelo
+                (docs/visual-seis-regras.md, "Botões na cor da marca", 31/12/2026: "cancelar, recusar
+                e excluir seguem no vermelho"). Era `SecondaryButton`, que agora é amarelo por padrão. */}
+            <DangerButton
               flat
               label="Recusar"
               onPress={handleDecline}
@@ -303,43 +329,71 @@ export default function RideOfferScreen() {
       {revokedReason ? <InlineAlert tone="info" message={REVOKED_MESSAGE[revokedReason]} testID="oferta-revogada" /> : null}
 
       <FadeIn style={[styles.body, compactHeight && styles.bodyCompact, revokedReason && styles.faded]}>
-        {/* O ganho vem primeiro: é o que decide o aceite, e em tela baixa nunca pode cair atrás do pé. */}
-        <View testID="oferta-card-valor">
-          <Text style={styles.support}>Ganho estimado</Text>
-          <Text style={[styles.amount, compactHeight && styles.amountCompact]} testID="oferta-valor">
-            {formatBRL(offer.estimatedPayout.amountCents / 100)}
-          </Text>
-        </View>
+        {/* O ganho vem primeiro E em hero (docs/visual-seis-regras.md §1, pedido do dono: "é a tela que
+            mais importa"): era `display`(34, fora da escala) num `Text` cru, virou `MoneyText` hero.
+            Valor alto ("robusta" aguenta valor alto, docs/visual-seis-regras.md): "R$ 1.234,56" em 48px
+            quebrava em "R$ 1.234,5" + "6" numa linha própria em 320px — não dá pra tocar `MoneyText`
+            (packages/ui, de outra Lyra), então cai pra `heading` (28) só quando o texto formatado não
+            cabe numa linha em hero; nunca quebra. */}
+        <MoneyText
+          estimated
+          label="Ganho estimado"
+          value={offer.estimatedPayout.amountCents / 100}
+          size={formatBRL(offer.estimatedPayout.amountCents / 100).length > 9 ? 'heading' : 'hero'}
+          testID="oferta-valor"
+        />
 
-        <View style={styles.divider} />
+        {/* O trajeto ocupando o miolo da tela: mapa de verdade com os dois pontos JÁ ARREDONDADOS da
+            oferta (`approximatePoint`, PP-12 — nunca o endereço exato, o mesmo ponto que o texto abaixo
+            já respeita). Sem rota/posição do motorista aqui: antes do aceite não existe nenhuma das
+            duas — só os dois pinos reais. */}
+        <View style={[styles.map, { height: mapHeight }]} testID="oferta-mapa">
+          <RideRouteMap
+            points={[
+              { id: 'pickup', coordinate: offer.pickup.approximatePoint, color: tokens.color.map.pickup, kind: 'passenger' },
+              { id: 'destination', coordinate: offer.destination.approximatePoint, color: tokens.color.map.destination, kind: 'destination' },
+            ]}
+            accessibilityLabel={`Mapa aproximado: embarque em ${offer.pickup.neighborhood}, destino em ${offer.destination.neighborhood}`}
+            fitPadding={OFFER_MAP_FIT_PADDING}
+            maxZoomLevel={15}
+            testID="oferta-mapa-mapbox"
+          />
+        </View>
 
         <View style={styles.point} testID="oferta-card-eta">
           <View style={styles.marker}>
-            <View style={[styles.dot, { backgroundColor: tokens.color.map.pickup }]} />
+            <RouteMarkerIcon kind="passenger" size={18} />
           </View>
           <View style={styles.pointText}>
             <Text style={styles.support}>Embarque</Text>
             <Text style={styles.place} numberOfLines={2}>
               {offer.pickup.neighborhood}
             </Text>
-            <Text style={styles.support}>
-              {formatPickupEta(offer.pickupEtaS)} · {formatPickupDistance(offer.pickupDistanceM)} até o embarque
-            </Text>
+            {compactHeight ? null : (
+              <Text style={styles.support}>
+                {formatPickupEta(offer.pickupEtaS)} · {formatPickupDistance(offer.pickupDistanceM)} até o embarque
+              </Text>
+            )}
           </View>
         </View>
 
         <View style={styles.point} testID="oferta-card-rota">
           <View style={styles.marker}>
-            <MapPin size={18} color={tokens.color.map.destination} strokeWidth={1.75} />
+            <RouteMarkerIcon kind="destination" size={18} />
           </View>
           <View style={styles.pointText}>
             <Text style={styles.support}>Destino</Text>
             <Text style={styles.place} numberOfLines={2}>
               {offer.destination.neighborhood}
             </Text>
-            <Text style={styles.support}>
-              Viagem de {formatTripDistanceRange(offer.tripDistanceM)} · {formatTripDurationRange(offer.tripDurationS)}
-            </Text>
+            {/* Em janela baixa (320x568 e afins), a linha de km/min some: o nome do destino (conteúdo
+                real, "robusta") nunca pode ficar atrás do rodapé — essa linha é só reforço, pode sumir
+                (achado da conferência, 31/12/2026: "o texto do destino está cortado pelo botão"). */}
+            {compactHeight ? null : (
+              <Text style={styles.support}>
+                Viagem de {formatTripDistanceRange(offer.tripDistanceM)} · {formatTripDurationRange(offer.tripDurationS)}
+              </Text>
+            )}
           </View>
         </View>
       </FadeIn>
@@ -355,12 +409,10 @@ const styles = StyleSheet.create({
   faded: { opacity: 0.4 },
   actions: { gap: theme.spacing['3'] },
   support: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), ...tabularNums },
-  amount: { color: theme.role.textPrimary, ...textStyle('bold', 'display'), ...tabularNums },
-  amountCompact: { ...textStyle('bold', 'heading') },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: theme.role.border },
+  // Altura vem de `mapHeight` (computado por janela, ver componente) — só o resto do estilo aqui.
+  map: { borderRadius: theme.radius.lg, overflow: 'hidden' },
   point: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing['3'] },
   marker: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 12, height: 12, borderRadius: 6 },
   pointText: { flex: 1, gap: 2 },
   place: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
 });

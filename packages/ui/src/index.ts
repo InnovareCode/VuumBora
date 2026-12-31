@@ -57,6 +57,8 @@ export type { PrimaryButtonProps } from './PrimaryButton';
 
 export { SecondaryButton } from './SecondaryButton';
 export type { SecondaryButtonProps } from './SecondaryButton';
+export { NeutralButton } from './NeutralButton';
+export type { NeutralButtonProps } from './NeutralButton';
 
 export { DangerButton } from './DangerButton';
 export type { DangerButtonProps } from './DangerButton';
@@ -168,6 +170,12 @@ export type { ToggleSwitchProps } from './ToggleSwitch';
 export { MoneyText, EstimateLabel, formatBRL } from './MoneyText';
 export type { MoneyTextProps, EstimateLabelProps } from './MoneyText';
 
+export { HeroMetric } from './HeroMetric';
+export type { HeroMetricProps } from './HeroMetric';
+export { RouteProgressBar } from './RouteProgressBar';
+export type { RouteProgressBarProps } from './RouteProgressBar';
+export { useRouteProgress } from './useRouteProgress';
+
 export { SegmentedControl } from './SegmentedControl';
 export type { SegmentedControlProps, SegmentedControlOption } from './SegmentedControl';
 
@@ -196,3 +204,6 @@ export { clampFitPadding, type FitPadding } from './clampFitPadding';
 export { fitCamera, type FittedCamera } from './fitCamera';
 export { MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE, VUUMBORA_MAP_STYLE_JSON } from './mapStyle';
 export { RideMapMarker, MARKER_ANCHOR, MARKER_FIT_MARGIN, type RideMarkerKind } from './RideMapMarker';
+export { RIDE_MARKER_IMAGE_URI, RIDE_MARKER_POINT_SIZE, RIDE_MARKER_ICON_OFFSET } from './rideMapMarkerSvg';
+export { RouteMarkerIcon } from './RouteMarkerIcon';
+export type { RouteMarkerIconProps } from './RouteMarkerIcon';

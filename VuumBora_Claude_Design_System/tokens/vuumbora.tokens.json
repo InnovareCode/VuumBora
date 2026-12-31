@@ -18,6 +18,11 @@
         "$type": "color",
         "$value": "#FEA101"
       },
+      "yellowMuted": {
+        "$type": "color",
+        "$value": "#AA8B09",
+        "$description": "docs/visual-seis-regras.md \"Botões na cor da marca\" (31/12/2026): botão desativado \"no mesmo amarelo apagado, com o texto ainda legível, nunca cinza solto\". Amarelo misturado 65% com `brand.navy` — medido: 5,93:1 como texto/borda sobre `background.base`, 5,28:1 sobre `background.surface`, 5,76:1 como fundo com texto `text.onYellow` (navy) em cima — os três acima do mínimo de 4,5:1."
+      },
       "navy": {
         "$type": "color",
         "$value": "#0C111B"
@@ -369,7 +374,13 @@
       },
       "display": {
         "$type": "dimension",
-        "$value": "34px"
+        "$value": "34px",
+        "$description": "Legado — não usar em tela nova. docs/visual-seis-regras.md (31/12/2026) fixa a escala em caption/small/body/heading + hero; subtitle/title/display saem de uso."
+      },
+      "hero": {
+        "$type": "dimension",
+        "$value": "48px",
+        "$description": "docs/visual-seis-regras.md §1/§3 (31/12/2026): o ÚNICO número em destaque de cada tela (preço, ETA, código, ganho). Nunca mais de um por tela."
       }
     },
     "weight": {

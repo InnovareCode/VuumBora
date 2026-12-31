@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Car } from 'lucide-react-native';
@@ -23,6 +23,7 @@ import { formatMoneyBRL } from '../../src/utils/money';
 import { formatTripHistoryDate } from '../../src/utils/time';
 import { TripHistoryCard } from '../../src/components/history/TripHistoryCard';
 import { useTripHistory, type TripHistoryPeriodFilter, type TripHistoryDevState } from '../../src/ride/useTripHistory';
+import { useDevHistoryListSeed, useDevHistoryListSeedParam } from '../../src/dev/useDevHistoryListSeed';
 
 const FILTERS: readonly { readonly value: TripHistoryPeriodFilter; readonly label: string }[] = [
   { value: 'all', label: 'Todas' },
@@ -50,6 +51,19 @@ export default function TripHistoryScreen() {
   const devState: TripHistoryDevState = __DEV__ && (devEstado === 'carregando' || devEstado === 'erro') ? devEstado : undefined;
 
   const { status, items, nextCursor, loadingMore, loadMoreError, fromMock, retry, loadMore } = useTripHistory(filter, devState);
+
+  // `?devSeed=1` (achado do dono, 31/12/2026: P11 só tinha sido provada vazia) — semeia 2 viagens no
+  // mock e refaz a busca UMA vez quando a semente termina (a 1ª busca do `useTripHistory` já saiu
+  // antes da semente acabar, senão a tela ficaria presa em "carregando" esperando o seed).
+  const seedActive = useDevHistoryListSeedParam();
+  const { done: seedDone } = useDevHistoryListSeed(seedActive);
+  const retriedAfterSeedRef = useRef(false);
+  useEffect(() => {
+    if (seedDone && !retriedAfterSeedRef.current) {
+      retriedAfterSeedRef.current = true;
+      retry();
+    }
+  }, [seedDone, retry]);
 
   const emptyCopy = useMemo(
     () => ({

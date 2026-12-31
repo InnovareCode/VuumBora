@@ -164,6 +164,9 @@ export const theme = {
     ctaBackground: tokens.color.brand.yellow,
     ctaBackgroundPressed: tokens.color.brand.yellowPressed,
     ctaText: tokens.color.text.onYellow,
+    // Botão (qualquer variante) desativado: "o mesmo amarelo apagado, com o texto ainda
+    // legível, nunca cinza solto" (docs/visual-seis-regras.md, 31/12/2026).
+    ctaMuted: tokens.color.brand.yellowMuted,
     // Texto sobre fundo CLARO não-CTA (gradient.searchLight) — mesma cor que ctaText
     // (navy), nome diferente porque o papel é outro (pílula de busca, não botão).
     textOnLight: tokens.color.text.onYellow,

@@ -1,48 +1,50 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { BackHandler, Linking, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Check, Circle, MapPin, Navigation } from 'lucide-react-native';
+import { Check, Navigation } from 'lucide-react-native';
 import { DESTINATION_PROXIMITY_METERS, PASSENGER_NO_SHOW_WAIT_SECONDS, PICKUP_PROXIMITY_METERS } from '@vuumbora/domain';
 import {
   AppShell,
   Avatar,
-  CodeInput,
   ConfirmDialog,
   EmptyState,
   ErrorState,
+  HeroMetric,
   InlineAlert,
   LoadingSkeleton,
   MapFrame,
   MockBadge,
   NetworkBanner,
-  PanelGroup,
   PanelScreen,
   PrimaryButton,
+  RouteProgressBar,
   SecondaryButton,
   tabularNums,
   textStyle,
   theme,
   tokens,
   type TextInputHandle,
-  useNetworkStatus, MARKER_FIT_MARGIN } from '@vuumbora/ui';
+  useNetworkStatus, useRouteProgress, MARKER_FIT_MARGIN } from '@vuumbora/ui';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
-import { TripPointRow } from '../../src/components/history/TripPointRow';
-import { MoreOptionsButton, RideAddress, RideTopBar } from '../../src/components/ride/RideTopBar';
+import { RideAddress, RideTopBar } from '../../src/components/ride/RideTopBar';
 import { MoreOptionsSheet } from '../../src/components/ride/MoreOptionsSheet';
+import { PickupCodeField } from '../../src/components/ride/PickupCodeField';
 import { NavigationTopBar, type NavigationTopBarState } from '../../src/components/navigation/NavigationTopBar';
 import { NavigationFooter } from '../../src/components/navigation/NavigationFooter';
 import { RecenterButton } from '../../src/components/navigation/RecenterButton';
+import { VoiceToggleButton } from '../../src/components/navigation/VoiceToggleButton';
+import { useNavigationVoice } from '../../src/navigation/useNavigationVoice';
 import { useElapsedSeconds } from '../../src/components/ride/useElapsedSeconds';
 import { openEmergencyCall } from '../../src/support/openSupportChannel';
 import { openNavigation } from '../../src/navigation/openNavigation';
-import { etaAtMs, instructionsOf } from '../../src/navigation/guidance';
+import { arrivalAwareBannerPrimary, etaAtMs, instructionsOf } from '../../src/navigation/guidance';
 import { isGpsStale } from '../../src/navigation/navigationLocationPolicy';
 import { getRideMode, getServerClockOffsetMs, setDriverNavigationActive } from '../../src/ride/driverRideClient';
-import { useDriverFix } from '../../src/ride/activeRideStore';
+import { useDriverFix, setDriverFix } from '../../src/ride/activeRideStore';
 import { straightLineMeters, type RidePhase } from '../../src/ride/rideTripModel';
 import { useActiveTrip } from '../../src/ride/useActiveTrip';
 import { useDriverRouteNavigation } from '../../src/navigation/useDriverRouteNavigation';
-import { formatDistanceKm, formatElapsedClock, formatPickupDistance, formatPickupEta, formatRemainingDistance } from '../../src/utils/offerFormat';
+import { formatDistanceKm, formatElapsedClock, formatPickupDistance, formatRemainingDistance } from '../../src/utils/offerFormat';
 
 /** Código deliberadamente ERRADO (≠ do que `driverRideClient` configura), só para as simulações de dev abaixo. */
 const DEV_WRONG_PICKUP_CODE = '1111';
@@ -73,8 +75,8 @@ const ON_ROUTE_CAMERA_M = 25;
  *
  * **Ligada ao servidor:** embarque, destino, nome e fase vêm do snapshot da corrida (`useActiveTrip`, os dois modos);
  * "Cheguei", "Iniciar", "Finalizar" e "Cancelar" só mudam a tela depois da resposta. A distância é em LINHA RETA, medida
- * do GPS do aparelho; sem posição, não aparece número. `?devFase=`/`?devEstado=`/`?devPerto=` (`__DEV__`) continuam
- * forçando os estados para a ferramenta de qualidade-tela, no modo simulado.
+ * do GPS do aparelho; sem posição, não aparece número. `?devFase=`/`?devEstado=`/`?devPerto=`/`?devNavegando=1`
+ * (`__DEV__`) continuam forçando os estados para a ferramenta de qualidade-tela, no modo simulado.
  *
  * Mapa real (A6, 03/12/2026, ampliado no bloco 3 do mesmo dia): M07 (`en_route`) e M09
  * (`in_progress`) usam `RideRouteMap` de verdade — a ficha M07 já previa isto ("até o C-12",
@@ -88,9 +90,12 @@ const ON_ROUTE_CAMERA_M = 25;
  * passageiro (`role.surface` + `elevation.3` + `radius.xxl` + `layout.sheetHandle{Width,Height}`).
  */
 export default function RideInProgressScreen() {
-  const params = useLocalSearchParams<{ devFase?: string; devEstado?: string; devPerto?: string }>();
+  const params = useLocalSearchParams<{ devFase?: string; devEstado?: string; devPerto?: string; devNavegando?: string; devSimularGps?: string }>();
   const forcedPhase = __DEV__ && isPhase(params.devFase) ? params.devFase : undefined;
   const devEstado = __DEV__ ? params.devEstado : undefined;
+  // Só para a ferramenta de qualidade-tela fotografar o modo navegação sem precisar tocar "Navegar"
+  // (que é gesto do usuário, não um estado do servidor) — nunca liga nada de navegação de verdade sozinho.
+  const forcedNavigation = __DEV__ && params.devNavegando === '1';
   const { height } = useWindowDimensions();
   const [panelHeight, setPanelHeight] = useState(0);
   const [topHeight, setTopHeight] = useState(0);
@@ -116,15 +121,66 @@ export default function RideInProgressScreen() {
   const routeLeg = phase === 'en_route' ? 'pickup' : phase === 'in_progress' ? 'destination' : null;
   const { routeLine, remaining, guidance, routeStatus } = useDriverRouteNavigation(trip?.tripId ?? null, routeLeg, fix);
 
+  // Só para a ferramenta de qualidade-tela fotografar mapa/rota/trajeto de verdade (ruas, ícones, barra
+  // com o carrinho) sem precisar de GPS real: alimenta `activeRideStore` com um FIX simulado perto do
+  // alvo (nunca em cima dele — "chegou" tem suas próprias fotos). Em mock, `getDriverTripPort().route()`
+  // já devolve uma rota PLAUSÍVEL a partir desse ponto (mock-adapter.ts) — não é uma rota inventada aqui, é a
+  // MESMA que o GPS real acionaria. `mocked: true` no fix, honesto sobre a origem. Nunca roda fora de `__DEV__`.
+  const devSimularGps = __DEV__ && params.devSimularGps === '1';
+  const simulationTarget =
+    routeLeg === 'pickup' ? trip?.pickup.point : routeLeg === 'destination' ? trip?.destination.point : undefined;
+  // "Chegou" não tem `routeLeg` (não há mais rota a seguir) — sem isto o mapa do embarque nunca
+  // mostrava o carrinho, só o passageiro (achado da conferência, 31/12/2026: "embarque: carrinho e
+  // passageiro"). Um ponto fixo PERTO do embarque (não em cima — os dois ícones precisam dar pra
+  // distinguir), parado (sem `fraction`/intervalo: o motorista já chegou, não tem "andando" aqui).
+  const arrivedSimulationTarget = phase === 'arrived' ? trip?.pickup.point : undefined;
+  useEffect(() => {
+    if (!devSimularGps || !isMock || !arrivedSimulationTarget) return undefined;
+    setDriverFix({
+      point: { latitude: arrivedSimulationTarget.latitude + 0.0018, longitude: arrivedSimulationTarget.longitude - 0.0012 },
+      heading: 35,
+      speedMps: 0,
+      accuracyM: 12,
+      at: new Date().toISOString(),
+      mocked: true,
+    });
+    return () => setDriverFix(null);
+  }, [devSimularGps, isMock, arrivedSimulationTarget]);
+  useEffect(() => {
+    if (!devSimularGps || !isMock || !simulationTarget) return undefined;
+    // Primeira leitura ~1 km do alvo (vira a "distância total" da barra, `useRouteProgress`); cada
+    // leitura seguinte encolhe o deslocamento — a barra ganha fração > 0 e o carrinho anda de verdade
+    // na captura, nunca parado em 0% (prova pedida pelo dono) e nunca "chegando" (fração nunca some).
+    // Piso em 0,65 (não 0,15): a rota mock tem só 2 passos, "depart" (1ª metade) e "arrive" (2ª
+    // metade) — `buildPlausibleDriverRoute`, mock-adapter.ts. Abaixo de 0,5 a posição já cai dentro do
+    // passo "arrive", e a faixa de navegação mostra "Você chegou" ao lado de uma distância que ainda
+    // falta (achado da conferência, 31/12/2026: "não 'Você chegou' a 170 m, que se contradiz"). Em 0,65 a
+    // posição fica na 1ª metade ("Siga em frente", ~150 m até o passo seguinte) — manobra de verdade,
+    // sem contradição, e ainda prova a barra andando (~35%).
+    let fraction = 1;
+    const tick = () => {
+      const simulated = { latitude: simulationTarget.latitude + 0.009 * fraction, longitude: simulationTarget.longitude - 0.0047 * fraction };
+      setDriverFix({ point: simulated, heading: 35, speedMps: 8, accuracyM: 12, at: new Date().toISOString(), mocked: true });
+      fraction = Math.max(0.65, fraction - 0.15);
+    };
+    tick();
+    const timer = setInterval(tick, 1200); // mantém o fix "fresco" (`isGpsStale`) e avança a simulação
+    return () => {
+      clearInterval(timer);
+      setDriverFix(null);
+    };
+  }, [devSimularGps, isMock, simulationTarget]);
+
   // F4 (`docs/plano-navegacao-no-app.md` §3): modo navegação — câmera inclinada, faixa de instrução, GPS a 1 s.
   // `navigationMode` nunca sobrevive à troca de trecho (embarque → destino é OUTRA rota, outra navegação).
-  const [navigationMode, setNavigationMode] = useState(false);
+  const [navigationMode, setNavigationMode] = useState(forcedNavigation);
   const [showRecenter, setShowRecenter] = useState(false);
   const [recenterSignal, setRecenterSignal] = useState(0);
   useEffect(() => {
+    if (forcedNavigation) return; // a ferramenta de qualidade-tela força o modo antes do trecho carregar — não desliga sozinho
     setNavigationMode(false);
     setShowRecenter(false);
-  }, [routeLeg]);
+  }, [routeLeg, forcedNavigation]);
   useEffect(() => {
     setDriverNavigationActive(navigationMode);
   }, [navigationMode]);
@@ -153,9 +209,25 @@ export default function RideInProgressScreen() {
           ? { tone: 'warning', message: 'Sem sinal de GPS.' }
           : null;
   const instructions = guidance ? instructionsOf(guidance) : null;
-  const navCurrentManeuver = guidance && instructions ? { ...instructions.current, distanceToManeuverM: guidance.distanceToManeuverM } : null;
+  const navCurrentManeuver =
+    guidance && instructions
+      ? {
+          ...instructions.current,
+          distanceToManeuverM: guidance.distanceToManeuverM,
+          bannerPrimary: arrivalAwareBannerPrimary(instructions.current.maneuver, instructions.current.bannerPrimary, guidance.arrived, routeLeg),
+        }
+      : null;
   const navNextManeuver = instructions?.following ?? null;
+
+  // Voz da navegação (pedido do dono, 31/12/2026): muda de trecho (embarque → destino) É outra fala, por isso a
+  // chave leva a corrida E o trecho; fora do trecho com rota (`routeLeg === null`), a voz fica muda e sem guia.
+  const voiceLegKey = trip && routeLeg ? `${trip.tripId}:${routeLeg}` : null;
+  const { muted: voiceMuted, toggleMuted: toggleVoiceMuted } = useNavigationVoice(voiceLegKey, routeLeg, guidance, fix?.speedMps ?? 0);
   const navEtaMs = remaining !== null ? etaAtMs(Date.now(), remaining.durationRemainingS) : null;
+  // "Trajeto em uma linha" (docs/visual-seis-regras.md): fração andada do MESMO trecho que a voz usa
+  // (`voiceLegKey`) — sem posição real (`remaining` null: mock, sem GPS, sem rota), a barra fica
+  // parada e sem carrinho, nunca progresso inventado.
+  const routeProgress = useRouteProgress(remaining?.distanceRemainingM ?? null, voiceLegKey);
 
   const [moreOptionsVisible, setMoreOptionsVisible] = useState(false);
   const [cancelDialog, setCancelDialog] = useState<'cancel' | 'no_show' | null>(devEstado === 'cancelando' ? 'cancel' : null);
@@ -188,7 +260,6 @@ export default function RideInProgressScreen() {
   const passengerName = textoLongo ? LONG_PASSENGER_NAME : (trip?.passenger?.firstName ?? 'Passageiro');
   const pickupAddress = textoLongo ? LONG_PICKUP_ADDRESS : (trip?.pickup.address ?? '');
   const pickupNeighborhood = trip?.pickup.neighborhood;
-  const pickupFull = pickupNeighborhood ? `${pickupAddress} · ${pickupNeighborhood}` : pickupAddress;
   const destinationLabel = textoLongo ? LONG_DESTINATION_LABEL : (trip?.destination.label ?? '');
   const nearPickupForced = __DEV__ && params.devPerto === '1';
   const pickupDistanceM = nearPickupForced
@@ -483,7 +554,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
 
   if (phase === 'en_route') {
     // F4: "Navegar" entra no modo navegação DENTRO do app (nunca mais abre outro app direto) — mesma posição
-    // SEMPRE (achado do dono, 30/12/2026: perto do embarque "Cheguei"/"Navegar" trocavam de lugar e o dedo que
+    // SEMPRE (achado da conferência, 30/12/2026: perto do embarque "Cheguei"/"Navegar" trocavam de lugar e o dedo que
     // ia num acertava o outro). Só o DESTAQUE (cor/tamanho) muda com `nearPickup`, nunca a ordem.
     const navigateButton = nearPickup ? (
       <SecondaryButton flat label="Navegar até o embarque" onPress={handleEnterNavigation} size="prominent" testID="navigate-pickup-button" />
@@ -496,20 +567,30 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
         testID="navigate-pickup-button"
       />
     );
+    const arrivedButtonProps = {
+      flat: true as const,
+      label: 'Cheguei ao embarque',
+      onPress: () => void handleArrived(),
+      loading: arrivingLoading,
+      disabled: offline,
+      accessibilityLabel: offline ? 'Cheguei ao embarque, indisponível: sem conexão' : 'Cheguei ao embarque',
+      testID: 'arrived-button',
+    };
+    // Par com "Navegar" (rodapé fora do modo navegação): cheia é sempre a ação esperada NAQUELE
+    // instante (docs/visual-seis-regras.md, "Botões na cor da marca") — perto, "Cheguei"; longe,
+    // "Navegar". Sozinho no rodapé do modo navegação (nada ao lado para contrastar): sempre cheia.
     const ArrivedButton = nearPickup ? PrimaryButton : SecondaryButton;
-    const arrivedButton = (
-      <ArrivedButton
-        flat
-        label="Cheguei ao embarque"
-        onPress={() => void handleArrived()}
-        loading={arrivingLoading}
-        disabled={offline}
-        {...(nearPickup ? {} : { size: 'prominent' as const })}
-        accessibilityLabel={offline ? 'Cheguei ao embarque, indisponível: sem conexão' : 'Cheguei ao embarque'}
-        testID="arrived-button"
-      />
-    );
+    const arrivedButton = <ArrivedButton {...arrivedButtonProps} {...(nearPickup ? {} : { size: 'prominent' as const })} />;
+    const arrivedButtonStandalone = <PrimaryButton {...arrivedButtonProps} />;
     const mapLabel = `Mapa até o embarque em ${pickupAddress}`;
+    // O número que manda na tela (docs/visual-seis-regras.md §1): minutos até o ponto, em 48 — a
+    // distância some pro rótulo de cima (16/14), nunca disputa tamanho com o minuto.
+    const pickupEtaMinutesValue = isMock ? Math.round(MOCK_PICKUP_ETA_S / 60) : remaining !== null ? Math.round(remaining.durationRemainingS / 60) : null;
+    const pickupDistanceLabel = isMock
+      ? formatDistanceKm(pickupDistanceM ?? 0)
+      : remaining !== null
+        ? formatRemainingDistance(remaining.distanceRemainingM)
+        : null;
     const moreOptionsSheet = (
       <MoreOptionsSheet
         visible={moreOptionsVisible}
@@ -534,10 +615,19 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
                 recenterSignal={recenterSignal}
                 accessibilityLabel={mapLabel}
                 attributionOffsetBottom={panelHeight + 8}
+                // Sem isto o web (sem câmera de navegação própria, só fallback ao enquadrar todos os
+                // pontos) caía na folga fixa de 56 — menor que a pílula/painel reais, carrinho debaixo
+                // da pílula e destino atrás do painel (achado da conferência, 31/12/2026).
+                fitPadding={fitPadding}
                 testID="corrida-mapa-navegacao"
               />
             }
-            mapFloatingControls={showRecenter ? <RecenterButton onPress={handleRecenter} testID="corrida-recentralizar" /> : undefined}
+            mapFloatingControls={
+              <View style={styles.navFloatingControls}>
+                <VoiceToggleButton muted={voiceMuted} onPress={toggleVoiceMuted} testID="corrida-voz" />
+                {showRecenter ? <RecenterButton onPress={handleRecenter} testID="corrida-recentralizar" /> : null}
+              </View>
+            }
             topContent={
               <>
                 <NetworkBanner testID="corrida-network-banner" />
@@ -547,21 +637,22 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
             onPanelHeightChange={setPanelHeight}
             onTopHeightChange={setTopHeight}
             phaseKey="en_route-navegando"
-            footer={
-              <NavigationFooter
-                etaMs={navEtaMs}
-                durationRemainingS={remaining?.durationRemainingS ?? null}
-                distanceRemainingM={remaining?.distanceRemainingM ?? null}
-                onExit={handleExitNavigation}
-                actionButton={arrivedButton}
-                testID="corrida-navegacao-rodape"
-              />
-            }
             testID="corrida-frame"
           >
-            <>
-              {mockBadge}
-            </>
+            {/* Sem `footer` separado aqui de propósito (achado da conferência, 31/12/2026): o `MapFrame`
+                sempre desenha a peça principal do painel, mesmo vazia — com o selo de demonstração
+                morando só no rodapé, a peça principal ficava uma faixa de vidro sem nada. O
+                `NavigationFooter` (etapa+botão+selo) vira o ÚNICO conteúdo, direto em `children`: sem
+                nada mais para rolar em modo navegação, uma peça só em vez de duas (uma vazia). */}
+            <NavigationFooter
+              etaMs={navEtaMs}
+              durationRemainingS={remaining?.durationRemainingS ?? null}
+              distanceRemainingM={remaining?.distanceRemainingM ?? null}
+              onExit={handleExitNavigation}
+              actionButton={arrivedButtonStandalone}
+              badge={mockBadge}
+              testID="corrida-navegacao-rodape"
+            />
           </MapFrame>
           {moreOptionsSheet}
           {cancelDialogElement}
@@ -609,15 +700,33 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
             </View>
           ) : (
             <>
-              <Text style={styles.title} accessibilityRole="header" testID="corrida-eta">
-                {isMock
-                  ? `${formatPickupEta(MOCK_PICKUP_ETA_S)} · ${formatDistanceKm(pickupDistanceM ?? 0)}`
-                  : remaining !== null
-                    ? `${formatPickupEta(remaining.durationRemainingS)} · ${formatRemainingDistance(remaining.distanceRemainingM)}`
-                    : pickupDistanceM === null
-                      ? 'Buscando a sua posição…'
-                      : `${formatStraightLine(pickupDistanceM)} em linha reta`}
-              </Text>
+              {pickupEtaMinutesValue !== null ? (
+                <HeroMetric
+                  label={`Até o embarque${pickupDistanceLabel ? ` · ${pickupDistanceLabel}` : ''}`}
+                  value={pickupEtaMinutesValue <= 0 ? '<1' : String(pickupEtaMinutesValue)}
+                  unit="min"
+                  testID="corrida-eta"
+                />
+              ) : (
+                <HeroMetric
+                  label="Até o embarque"
+                  value={pickupDistanceM === null ? 'Buscando a sua posição…' : `${formatStraightLine(pickupDistanceM)} em linha reta`}
+                  testID="corrida-eta"
+                />
+              )}
+              {/* Some em janela baixa (320x568): o painel já fica alto (hero + trajeto + endereço + passageira) e a
+                  atribuição do Mapbox (ancorada acima do painel) passava a colidir com a pílula do topo — medido
+                  ao vivo (ver bug_mapboxgl_corner_empilha_logo_atribuicao). Mesmo limiar que o botão "Passageiro
+                  não apareceu" já usa nesta tela. */}
+              {height >= 640 ? (
+                <RouteProgressBar
+                  originLabel="Você"
+                  destinationLabel="Embarque"
+                  destinationKind="passenger"
+                  progress={routeProgress}
+                  testID="corrida-trajeto"
+                />
+              ) : null}
               <RideAddress label="Embarque" address={pickupAddress} neighborhood={pickupNeighborhood} />
               {passengerRow}
               {devEstado === 'sem-permissao' ? (
@@ -641,37 +750,61 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
   }
 
   if (phase === 'arrived') {
+    // Mesma composição de "a caminho"/"em corrida" (já aprovada, docs/visual-seis-regras.md): mapa de
+    // verdade no topo com os pontos que a tela já tem (carrinho + passageiro, `enRoutePoints`) e painel
+    // embaixo na altura do CONTEÚDO — nunca esticado (`MapFrame`/`PANEL_SCROLL_MAX_RATIO`). Corrige a
+    // reprovação da conferência em 31/12/2026: "centralizar o bloco só mudou o vazio de lugar" — o vazio era
+    // a ausência do mapa, não a posição do conteúdo. Sem coordenada (carregando), o painel fica no
+    // topo, com a altura do próprio esqueleto, do jeito que `MapFrame` já faz por padrão.
+    const arrivedMapLabel = `Mapa do embarque em ${pickupAddress}`;
     return (
-      <>
-        <PanelScreen
-          title="Embarque"
-          {...(loading ? {} : { support: `Aguardando há ${formatElapsedClock(elapsedSinceArrival)}` })}
-          rightSlot={<MoreOptionsButton onPress={handleMoreOptions} />}
-          footer={
-            <View style={styles.footer} testID="corrida-footer">
-              <PrimaryButton
-                flat
-                label="Iniciar corrida"
-                onPress={handleStart}
-                loading={startLoading}
-                disabled={rateLimited || code.length < 4 || offline}
-                accessibilityLabel={offline ? 'Iniciar corrida, indisponível: sem conexão' : 'Iniciar corrida'}
-                testID="start-ride-button"
-              />
-              {showNoShow ? (
-                <SecondaryButton
-                  flat
-                  label="Passageiro não apareceu"
-                  onPress={handleOpenNoShowDialog}
-                  {...(height < 640 ? {} : { size: 'prominent' as const })}
-                  testID="no-show-button"
-                />
-              ) : null}
-            </View>
+      <AppShell padded={false} testID="corrida-screen">
+        <MapFrame
+          mapAccessibilityLabel={arrivedMapLabel}
+          mapBackground={
+            <RideRouteMap
+              points={enRoutePoints}
+              accessibilityLabel={arrivedMapLabel}
+              attributionOffsetBottom={panelHeight + 8}
+              fitPadding={fitPadding}
+              testID="corrida-mapa-mapbox"
+            />
           }
-          testID="corrida-screen"
+          topContent={
+            <>
+              <NetworkBanner testID="corrida-network-banner" />
+              <RideTopBar label="Embarque" address={pickupAddress} neighborhood={pickupNeighborhood} onMore={handleMoreOptions} testID="corrida-topo" />
+            </>
+          }
+          onPanelHeightChange={setPanelHeight}
+          onTopHeightChange={setTopHeight}
+          phaseKey="arrived"
+          footer={
+            loading ? undefined : (
+              <View style={styles.footer} testID="corrida-footer">
+                <PrimaryButton
+                  flat
+                  label="Iniciar corrida"
+                  onPress={handleStart}
+                  loading={startLoading}
+                  disabled={rateLimited || code.length < 4 || offline}
+                  accessibilityLabel={offline ? 'Iniciar corrida, indisponível: sem conexão' : 'Iniciar corrida'}
+                  testID="start-ride-button"
+                />
+                {showNoShow ? (
+                  <SecondaryButton
+                    flat
+                    label="Passageiro não apareceu"
+                    onPress={handleOpenNoShowDialog}
+                    {...(height < 640 ? {} : { size: 'prominent' as const })}
+                    testID="no-show-button"
+                  />
+                ) : null}
+              </View>
+            )
+          }
+          testID="corrida-frame"
         >
-          <NetworkBanner testID="corrida-network-banner" />
           {loading ? (
             <View style={styles.loading} testID="corrida-carregando">
               <LoadingSkeleton variant="line" width={160} />
@@ -679,28 +812,33 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
             </View>
           ) : (
             <>
-              {passengerRow}
-
+              {/* "Aguardando há X" vivia no `support` do `PanelScreen` — some junto com ele na troca pro
+                  `MapFrame` (sem título/apoio próprio); vira uma legenda normal aqui dentro do painel. */}
+              <Text style={styles.arrivedWaiting} testID="corrida-aguardando">
+                Aguardando há {formatElapsedClock(elapsedSinceArrival)}
+              </Text>
               {/* D-12: o PIN de embarque aparece SEMPRE no estado "chegou" (ficha M08 §2/§5), e antes dos endereços: é o que
-                  falta para a corrida começar. `inputRef` é pra onde o foco vai quando a resposta é "código incorreto".
-                  `placeholder` próprio (não o padrão "0000" do `CodeInput`): o código simulado TAMBÉM é "0000", e o campo
-                  vazio "sugerindo" a resposta certa era um achado real da Íris. */}
+                  falta para a corrida começar. Destaque da tela (docs/visual-seis-regras.md §1, "Embarque → código
+                  digitado"): `PickupCodeField` mostra os dígitos em 48, nunca com um "0000" sugerindo a resposta certa
+                  (achado real da Íris) — os espaços vazios ficam com "-" (nunca "·": vira tofu na Plus Jakarta Sans,
+                  fora do charset — ver `licoes-tipografia-plus-jakarta-sans.md`), nunca um dígito. `inputRef` é pra onde o
+                  foco vai quando a resposta é "código incorreto". */}
               <View testID="corrida-codigo-embarque">
-                <CodeInput
-                  label="Código de embarque"
+                <PickupCodeField
                   length={4}
                   value={code}
                   onChangeText={(text) => {
                     setCode(text);
                     setCodeError(undefined); // qualquer edição nova limpa o erro anterior, como um campo normal
                   }}
-                  placeholder="••••"
                   error={Boolean(codeError)}
                   inputRef={codeInputRef}
-                  testID="corrida-codigo-input"
+                  testID="corrida-codigo"
                   {...(codeError ? { errorMessage: codeError } : { helperText: 'Peça o código ao passageiro.' })}
                 />
               </View>
+
+              {passengerRow}
 
               {actionAlert}
               {rateLimited ? (
@@ -708,23 +846,10 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
                   <SecondaryButton flat label="Ir para o suporte" onPress={handleSupport} testID="corrida-bloqueado-suporte" />
                 </InlineAlert>
               ) : null}
-
-              <PanelGroup testID="corrida-cartao-passageira">
-                <TripPointRow
-                  icon={<Circle size={14} color={tokens.color.map.pickup} fill={tokens.color.map.pickup} />}
-                  label="Embarque"
-                  value={pickupFull}
-                />
-                <TripPointRow
-                  icon={<MapPin size={18} color={tokens.color.map.destination} strokeWidth={1.75} />}
-                  label="Destino"
-                  value={destinationLabel}
-                />
-              </PanelGroup>
               {mockBadge}
             </>
           )}
-        </PanelScreen>
+        </MapFrame>
 
         <MoreOptionsSheet
           visible={moreOptionsVisible}
@@ -734,22 +859,37 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           testID="corrida-mais-opcoes"
         />
         {cancelDialogElement}
-      </>
+      </AppShell>
     );
   }
 
   const tripMapLabel = `Mapa do embarque até ${destinationLabel}`;
+  // O número que manda na tela (docs/visual-seis-regras.md §1): minutos até o ponto, em 48 — mesma
+  // ideia do trecho até o embarque, acima.
+  const tripEtaMinutesValue = isMock ? Math.round(MOCK_TRIP_DURATION_S / 60) : remaining !== null ? Math.round(remaining.durationRemainingS / 60) : null;
+  const tripDistanceLabel = isMock
+    ? formatDistanceKm(MOCK_TRIP_DISTANCE_M)
+    : remaining !== null
+      ? formatRemainingDistance(remaining.distanceRemainingM)
+      : null;
+  const tripHeroLabel = isMock ? 'Corrida em andamento' : remaining !== null ? 'Até o destino' : 'Até o destino, em linha reta';
+  // "Finalizar corrida" na cor da marca (docs/visual-seis-regras.md, "Botões na cor da marca",
+  // 31/12/2026): cheia quando está SOZINHA (rodapé do modo navegação — é a única ação ali, não tem
+  // por que ficar contornada); contornada quando divide o rodapé com "Navegar até o destino" (essa
+  // sim a ação esperada enquanto ainda não começou a seguir a rota).
+  const finishButtonProps = {
+    label: 'Finalizar corrida',
+    onPress: () => setFinishDialogVisible(true),
+    disabled: offline,
+    size: 'prominent' as const,
+    accessibilityLabel: offline ? 'Finalizar corrida, indisponível: sem conexão' : 'Finalizar corrida',
+    testID: 'finish-ride-button',
+  };
   const finishButton = (
-    <SecondaryButton
-      flat
-      label="Finalizar corrida"
-      icon={<Check size={20} color={theme.role.textPrimary} strokeWidth={1.75} />}
-      onPress={() => setFinishDialogVisible(true)}
-      disabled={offline}
-      size="prominent"
-      accessibilityLabel={offline ? 'Finalizar corrida, indisponível: sem conexão' : 'Finalizar corrida'}
-      testID="finish-ride-button"
-    />
+    <SecondaryButton flat icon={<Check size={20} color={theme.role.ctaBackground} strokeWidth={1.75} />} {...finishButtonProps} />
+  );
+  const finishButtonPrimary = (
+    <PrimaryButton flat icon={<Check size={20} color={theme.role.ctaText} strokeWidth={1.75} />} {...finishButtonProps} />
   );
   const finishDialog = (
     <ConfirmDialog
@@ -782,10 +922,16 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
               recenterSignal={recenterSignal}
               accessibilityLabel={tripMapLabel}
               attributionOffsetBottom={panelHeight + 8}
+              fitPadding={fitPadding}
               testID="corrida-mapa-navegacao"
             />
           }
-          mapFloatingControls={showRecenter ? <RecenterButton onPress={handleRecenter} testID="corrida-recentralizar" /> : undefined}
+          mapFloatingControls={
+            <View style={styles.navFloatingControls}>
+              <VoiceToggleButton muted={voiceMuted} onPress={toggleVoiceMuted} testID="corrida-voz" />
+              {showRecenter ? <RecenterButton onPress={handleRecenter} testID="corrida-recentralizar" /> : null}
+            </View>
+          }
           topContent={
             <>
               <NetworkBanner testID="corrida-network-banner" />
@@ -795,19 +941,19 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           onPanelHeightChange={setPanelHeight}
           onTopHeightChange={setTopHeight}
           phaseKey="in_progress-navegando"
-          footer={
-            <NavigationFooter
-              etaMs={navEtaMs}
-              durationRemainingS={remaining?.durationRemainingS ?? null}
-              distanceRemainingM={remaining?.distanceRemainingM ?? null}
-              onExit={handleExitNavigation}
-              actionButton={finishButton}
-              testID="corrida-navegacao-rodape"
-            />
-          }
           testID="corrida-frame"
         >
-          <>{mockBadge}</>
+          {/* Mesma razão do bloco en_route-navegando acima: sem `footer` separado, `NavigationFooter`
+              é o único `children` — evita a peça principal do `MapFrame` nascer vazia. */}
+          <NavigationFooter
+            etaMs={navEtaMs}
+            durationRemainingS={remaining?.durationRemainingS ?? null}
+            distanceRemainingM={remaining?.distanceRemainingM ?? null}
+            onExit={handleExitNavigation}
+            actionButton={finishButtonPrimary}
+            badge={mockBadge}
+            testID="corrida-navegacao-rodape"
+          />
         </MapFrame>
         <MoreOptionsSheet
           visible={moreOptionsVisible}
@@ -866,18 +1012,31 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           </View>
         ) : (
           <>
-            <View style={styles.headline}>
-              <Text style={styles.support}>{isMock ? 'Corrida em andamento' : remaining !== null ? 'Até o destino' : 'Até o destino, em linha reta'}</Text>
-              <Text style={styles.title} accessibilityRole="header" testID="corrida-distancia-destino">
-                {isMock
-                  ? `${formatPickupEta(MOCK_TRIP_DURATION_S)} · ${formatDistanceKm(MOCK_TRIP_DISTANCE_M)}`
-                  : remaining !== null
-                    ? `${formatPickupEta(remaining.durationRemainingS)} · ${formatRemainingDistance(remaining.distanceRemainingM)}`
-                    : destinationDistanceM === null
-                      ? 'Buscando a sua posição…'
-                      : formatStraightLine(destinationDistanceM)}
-              </Text>
-            </View>
+            {tripEtaMinutesValue !== null ? (
+              <HeroMetric
+                label={`${tripHeroLabel}${tripDistanceLabel ? ` · ${tripDistanceLabel}` : ''}`}
+                value={tripEtaMinutesValue <= 0 ? '<1' : String(tripEtaMinutesValue)}
+                unit="min"
+                testID="corrida-distancia-destino"
+              />
+            ) : (
+              <HeroMetric
+                label={tripHeroLabel}
+                value={destinationDistanceM === null ? 'Buscando a sua posição…' : formatStraightLine(destinationDistanceM)}
+                testID="corrida-distancia-destino"
+              />
+            )}
+            {/* Mesmo limiar do trecho "en_route" acima — mesma colisão com a atribuição do Mapbox em janela baixa. */}
+            {height >= 640 ? (
+              <RouteProgressBar
+                originLabel="Embarque"
+                originKind="passenger"
+                destinationLabel={destinationLabel}
+                destinationKind="destination"
+                progress={routeProgress}
+                testID="corrida-trajeto"
+              />
+            ) : null}
             <RideAddress label="Destino" address={destinationLabel} />
             {passengerRow}
             {devEstado === 'sem-permissao' ? (
@@ -916,11 +1075,11 @@ function actionErrorMessage(kind: string): string {
 }
 
 const styles = StyleSheet.create({
-  loading: { gap: theme.spacing['3'] },
-  footer: { gap: theme.spacing['3'] },
-  headline: { gap: 2 },
-  support: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  title: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), ...tabularNums, letterSpacing: -0.4 },
-  passengerRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
+  // Grade de 8 (docs/visual-seis-regras.md §2) — era 12.
+  loading: { gap: theme.spacing['4'] },
+  footer: { gap: theme.spacing['4'] },
+  arrivedWaiting: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), ...tabularNums },
+  navFloatingControls: { alignItems: 'flex-end', gap: theme.spacing['2'] },
+  passengerRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'] },
   passengerName: { flex: 1, color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
 });

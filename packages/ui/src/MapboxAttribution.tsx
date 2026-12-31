@@ -44,8 +44,12 @@ const TEXT_PATH =
 const VIEWBOX_WIDTH = 88;
 const VIEWBOX_HEIGHT = 23;
 const ASPECT_RATIO = VIEWBOX_WIDTH / VIEWBOX_HEIGHT;
-/** Altura visual do logo — próxima da caixa do texto `caption` ao lado, sem ampliar nem reduzir o traço oficial. */
-const LOGO_HEIGHT = 16;
+/** Altura visual do logo. Subido de 16 pra 20 (achado do dono em zoom, 31/12/2026: o compasso e o
+ *  "mapbox" pareciam colados) — só ESCALA o desenho oficial inteiro, proporcionalmente, sem tocar
+ *  em cor/forma/espaçamento interno do SVG (que são do Mapbox, "You may not style the logo"); a
+ *  folga entre o compasso e a palavra já existe no artboard original, só ficava pequena demais
+ *  nos 16px de antes. */
+const LOGO_HEIGHT = 20;
 
 /** Reprodução fiel do SVG oficial (ver nota do módulo) — nenhum `fill`/`stroke` aqui é "estilo nosso". */
 // `white`/`black` em vez do HEX equivalente (igual ao SVG original): são as cores LITERAIS e
@@ -56,24 +60,30 @@ const LOGO_HEIGHT = 16;
 function MapboxLogoMark() {
   return (
     <Svg width={LOGO_HEIGHT * ASPECT_RATIO} height={LOGO_HEIGHT} viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}>
+      {/* fillRule="evenodd" em TUDO que usa os dois paths: o SVG oficial do Mapbox declara
+          `fill-rule='evenodd'` na raiz (node_modules/mapbox-gl/dist/mapbox-gl.css, data URI do
+          `.mapboxgl-ctrl-logo`) — sem isso, react-native-svg usa o padrão `nonzero`, que preenche
+          o MIOLO das letras com contorno fechado (a, p, b, o) e o buraco do compasso em vez de
+          vazá-los (achado do dono em zoom, 31/12/2026: letras e círculo "cheios"). Não é redesenho
+          nem estilo nosso — é reproduzir o atributo que o próprio arquivo oficial já tinha. */}
       <Defs>
-        <Path id="mapboxAttributionIcon" d={LOGO_PATH} />
-        <Path id="mapboxAttributionText" d={TEXT_PATH} />
+        <Path id="mapboxAttributionIcon" d={LOGO_PATH} fillRule="evenodd" />
+        <Path id="mapboxAttributionText" d={TEXT_PATH} fillRule="evenodd" />
         <Mask id="mapboxAttributionClip">
           <Rect x={0} y={0} width={VIEWBOX_WIDTH} height={VIEWBOX_HEIGHT} fill="white" />
-          <Use href="#mapboxAttributionIcon" fill="black" />
-          <Use href="#mapboxAttributionText" fill="black" />
+          <Use href="#mapboxAttributionIcon" fill="black" fillRule="evenodd" />
+          <Use href="#mapboxAttributionText" fill="black" fillRule="evenodd" />
         </Mask>
       </Defs>
       {/* Contorno (30% preto) recortado pela máscara acima — é o que deixa o traço legível sobre qualquer fundo. */}
       <G opacity={0.3} stroke="black" strokeWidth={3} fill="none">
         <Circle cx={11.5} cy={11.5} r={9.25} mask="url(#mapboxAttributionClip)" />
-        <Use href="#mapboxAttributionText" mask="url(#mapboxAttributionClip)" />
+        <Use href="#mapboxAttributionText" mask="url(#mapboxAttributionClip)" fillRule="evenodd" />
       </G>
       {/* Preenchimento (90% branco) — a cor nunca muda, em nenhum tema. */}
       <G opacity={0.9} fill="white">
-        <Use href="#mapboxAttributionIcon" />
-        <Use href="#mapboxAttributionText" />
+        <Use href="#mapboxAttributionIcon" fillRule="evenodd" />
+        <Use href="#mapboxAttributionText" fillRule="evenodd" />
       </G>
     </Svg>
   );

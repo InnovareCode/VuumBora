@@ -89,6 +89,22 @@ cabeçalho). O IP pode aparecer nos registros do servidor (ver seção 6).
 | Tentativas de login e cadastro (identificador e IP, ambos em HMAC) | limitar tentativas e proteger a conta | `login_attempts` | `apps/api/migrations/0011_create_auth_tokens_and_logs.sql:175-192` |
 | Registro de acesso (evento, conta, aparelho, IP em HMAC, família do navegador ou app) | segurança e investigação de fraude | `access_log` | `apps/api/migrations/0011_create_auth_tokens_and_logs.sql:229-244` |
 
+**Entrar com o Google (opcional, só no app do passageiro).** Quem escolhe "Continuar
+com o Google" nos autoriza a receber do Google o nome, o e-mail e um identificador
+da conta Google. Não recebemos a senha do Google, a foto não é guardada e não temos
+acesso a e-mails, contatos ou arquivos.
+
+| Dado | Para quê | Onde fica | Fonte no código |
+|---|---|---|---|
+| Identificador da conta Google e e-mail no momento do vínculo | reconhecer a conta nas próximas entradas | `account_federated_identities`; apagado quando a conta é excluída | `apps/api/migrations/0059_create_google_sign_in.sql` |
+| Nome informado pelo Google | preencher o cadastro; a pessoa pode corrigir | `accounts.full_name` | `apps/api/src/services/google-auth-service.ts` |
+| Pedidos temporários de entrada (identificador e e-mail, quando ainda não há conta) | concluir o cadastro ou o vínculo com segurança | `google_auth_challenges`; valem no máximo 15 minutos | migração 0059 |
+
+Quem entra só com o Google não tem senha no VuumBora. Se o e-mail já tiver conta com
+senha, pedimos a senha antes de unir os dois acessos. [REVISAR COM O ADVOGADO: texto
+novo de 31/12/2026, ainda não publicado. A entrada com Google não está ativa em
+produção.]
+
 **Não guardamos na conta:** CPF, documentos, endereço, dados bancários e
 localização. [REVISAR COM O ADVOGADO: confirmar que não há outro campo, como
 foto de perfil, antes da publicação.]
@@ -165,9 +181,10 @@ Não vendemos dados pessoais. Compartilhamos apenas o necessário com:
 |---|---|---|---|
 | Servidor de hospedagem (Easypanel, em servidor do dono; [A CONFIRMAR: se o servidor e a conta são da Innovare Code ou da pessoa do dono]) | todos os dados das seções 2.1 a 2.6 | operar o serviço | ativo |
 | Provedor de envio de e-mail (SMTP do domínio do controlador) | e-mail do destinatário e o conteúdo do aviso (código, aviso de troca de senha) | enviar códigos e avisos | ativo. [A DEFINIR PELO DONO: nome do provedor, a confirmar] |
+| Google (entrada com a conta Google) | o pedido de entrada feito pela pessoa e os dados técnicos do aparelho que o próprio Google coleta nessa tela | confirmar a identidade de quem escolhe entrar com o Google | previsto no app do passageiro, **ainda não ativo em produção**. [REVISAR COM O ADVOGADO] |
 | Google Fonts | endereço IP e dados técnicos do navegador, ao abrir o site | carregar a fonte do site | ativo no site. [A DEFINIR PELO DONO: ver seção 7] |
 | Mapbox | coordenadas para desenhar o mapa e calcular a rota, sem nome; e dados técnicos da sessão de mapa (telemetria do próprio SDK, enviada a `events.mapbox.com`) | mapa, rota e medição de uso do SDK pelo fornecedor | **ativo** no app do passageiro desde 03/12/2026. [REVISAR COM O ADVOGADO: a telemetria do SDK não tem como ser desligada na versão web em uso — ver pendência 28] |
-| Expo (notificações push) | token do aparelho e texto da notificação | avisar corridas e eventos | previsto, ainda não implementado |
+| Google Firebase (avisos no celular) | token do aparelho e texto do aviso | avisar corridas e eventos com o app fechado | implementado, **ainda não ativo em produção** (revisto em 31/12/2026: o envio é direto pelo Firebase, sem a Expo). [REVISAR COM O ADVOGADO] |
 | Provedor de pagamento | dados de pagamento necessários | cobrar e repassar | [A DEFINIR PELO DONO] |
 | Autoridades públicas | dados quando houver ordem legal | cumprir a lei | quando exigido |
 
@@ -245,8 +262,8 @@ A rotina de retenção roda como tarefa diária, com credencial própria do banc
 
 ## 10. Transferência internacional
 
-10.1. Alguns serviços ficam fora do Brasil: Google Fonts (já ativo no site), Mapbox
-e Expo (previstos). Quando um dado sair do Brasil, mandamos só o necessário.
+10.1. Alguns serviços ficam fora do Brasil: Google Fonts (já ativo no site), Mapbox,
+Google Firebase e a entrada com a conta Google (previstos). Quando um dado sair do Brasil, mandamos só o necessário.
 
 10.2. [REVISAR COM O ADVOGADO: base para a transferência (art. 33 da LGPD), como
 cláusulas-padrão ou país com nível adequado, e se é preciso informar a ANPD.]

@@ -20,16 +20,28 @@ import { dragProgress, nextCollapsedAfterRelease } from './collapsePanelGesture'
 
 /** Margem do painel até as bordas (já seguras, `AppShell padded={false}` dentro da `SafeAreaView`) — ficha §1. */
 const PANEL_EDGE = theme.spacing['2'];
+/**
+ * Vão ENTRE as peças de vidro flutuantes (docs/visual-seis-regras.md §5, pedido do dono em
+ * 31/12/2026: "o cartão grande vira duas ou três peças... separadas por 8"). Quando há `footer`, ele
+ * vira uma peça de vidro PRÓPRIA (preço/ação), abaixo da peça principal (número e trajeto) — nunca
+ * dentro do mesmo retângulo.
+ */
+const PANEL_GAP = theme.spacing['2'];
 /** Margem dos controles flutuantes do topo — ficha §1 ("margem 16"). */
 const TOP_EDGE = theme.spacing['4'];
 /**
  * Teto da área que ROLA dentro do painel — o painel tem a altura do conteúdo (ficha §1), mas sem
- * teto um painel muito alto cobriria o mapa inteiro. Mesma proporção já usada pelas molduras que
- * este componente substitui (`RideMapLayout`/`RouteMapBanner`: mapa ~45% da janela, painel o
- * resto) — a ação principal (`footer`) fica DEPOIS da rolagem, nunca dentro dela, e por isso nunca
- * é cortada por este teto.
+ * teto um painel muito alto cobriria o mapa inteiro. A ação principal (`footer`) fica DEPOIS da
+ * rolagem, nunca dentro dela, e por isso nunca é cortada por este teto.
+ *
+ * Janela baixa usa um teto menor (31/12/2026): em P05 a 320×568, com 0,55 o painel passava da área que o
+ * `clampFitPadding` reserva para o mapa, e passageiro e carros nasciam atrás dele. Em janela normal o teto
+ * continua 0,55: com 0,38 em todas, a forma de pagamento da P05 sumia da primeira vista em 390×844.
  */
 const PANEL_SCROLL_MAX_RATIO = 0.55;
+const PANEL_SCROLL_MAX_RATIO_SHORT = 0.38;
+/** Mesmo corte de janela baixa das telas (`shortWindow`). */
+const SHORT_WINDOW_HEIGHT = 700;
 /** Menor área de rolagem do painel: com letra enorme em tela pequena, topo e painel não cabem juntos e ela ainda precisa existir. */
 const PANEL_SCROLL_MIN = 120;
 /** Janela tão baixa só existe com zoom ou letra de ~200%: aí o painel deixa uma faixa livre para os créditos e o botão do mapa. */
@@ -149,9 +161,16 @@ export const MapFrame = memo(function MapFrame(props: MapFrameProps) {
 
   // O painel nunca passa por cima dos controles do topo: com zoom ou letra de 200% o teto proporcional sozinho os cobria.
   const mapStrip = windowHeight < CRAMPED_WINDOW_HEIGHT ? MAP_STRIP_HEIGHT : theme.spacing['2'];
+  // Com `footer`, ele agora é uma peça própria (§5): soma o vão extra entre as duas peças (`PANEL_GAP`).
   const freeHeight =
-    (rootHeight || windowHeight) - (topHeight > 0 ? TOP_EDGE + topHeight : 0) - mapStrip - PANEL_EDGE - HANDLE_HEIGHT - footerHeight;
-  const scrollMaxHeight = Math.min(Math.round(windowHeight * PANEL_SCROLL_MAX_RATIO), Math.max(freeHeight, PANEL_SCROLL_MIN));
+    (rootHeight || windowHeight) -
+    (topHeight > 0 ? TOP_EDGE + topHeight : 0) -
+    mapStrip -
+    PANEL_EDGE -
+    HANDLE_HEIGHT -
+    footerHeight -
+    (!collapsible && footer ? PANEL_GAP : 0);
+  const scrollMaxHeight = Math.min(Math.round(windowHeight * (windowHeight < SHORT_WINDOW_HEIGHT ? PANEL_SCROLL_MAX_RATIO_SHORT : PANEL_SCROLL_MAX_RATIO)), Math.max(freeHeight, PANEL_SCROLL_MIN));
 
   const reducedMotion = useReducedMotion();
   const panelShift = useRef(new Animated.Value(PANEL_ENTER_RISE)).current;
@@ -177,6 +196,19 @@ export const MapFrame = memo(function MapFrame(props: MapFrameProps) {
     if (reducedMotion) panelShift.setValue(0);
   }, [reducedMotion, panelShift]);
 
+  // Total ocupado de baixo para cima (quem enquadra pinos/atribuição do Mapbox mede DAQUI, não só da peça
+  // principal): com `footer`, ele é uma peça de vidro separada, abaixo desta — soma a altura dela + o vão.
+  // Num EFFECT (não dentro do `onLayout`): a peça principal e a do rodapé medem a SI MESMAS em momentos
+  // diferentes, e o fechamento (closure) de `handlePanelLayout` capturava `footerHeight` do render em que
+  // foi criado — quando a peça principal mede antes da do rodapé (comum: ela não depende do rodapé pra
+  // mudar de tamanho, então só mede UMA vez), essa captura ficava presa em 0 para sempre, e a atribuição do
+  // Mapbox subia de menos do que devia e ficava atrás do painel (achado real, captura 31/12/2026).
+  useEffect(() => {
+    if (collapsible) return; // o recolhível reporta a própria altura via `handle*BodyLayout`, abaixo.
+    onPanelHeightChange?.(panelHeight + (footer ? footerHeight + PANEL_GAP : 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `onPanelHeightChange` é `setState` do chamador (estável); incluir recriaria o efeito sem necessidade.
+  }, [collapsible, panelHeight, footerHeight, footer]);
+
   function handlePanelLayout(event: LayoutChangeEvent) {
     const height = Math.round(event.nativeEvent.layout.height);
     // Só a fase move o painel: um aviso que aparece no meio do conteúdo (rede caiu) não pode balançar a tela. Encolher
@@ -190,13 +222,18 @@ export const MapFrame = memo(function MapFrame(props: MapFrameProps) {
     }
     lastHeight.current = height;
     setPanelHeight(height);
-    onPanelHeightChange?.(height);
   }
 
   function handleTopLayout(event: LayoutChangeEvent) {
     const height = Math.round(event.nativeEvent.layout.height);
     setTopHeight(height);
     onTopHeightChange?.(height);
+  }
+
+  /** A peça de vidro do `footer` (só existe fora do `collapsible`, ver JSX) — o total combinado é
+   * reportado pelo `useEffect` acima, não aqui (ver o comentário dele). */
+  function handleFooterPieceLayout(event: LayoutChangeEvent) {
+    setFooterHeight(Math.round(event.nativeEvent.layout.height));
   }
 
   // --- Recolhimento (só existe de verdade quando `collapsible`) ---------------------------------
@@ -338,7 +375,13 @@ export const MapFrame = memo(function MapFrame(props: MapFrameProps) {
       ) : null}
 
       {mapFloatingControls ? (
-        <View style={[styles.mapFloatingLayer, { bottom: panelHeight + PANEL_EDGE + theme.spacing['3'] }]} pointerEvents="box-none">
+        <View
+          style={[
+            styles.mapFloatingLayer,
+            { bottom: panelHeight + (!collapsible && footer ? footerHeight + PANEL_GAP : 0) + PANEL_EDGE + theme.spacing['2'] },
+          ]}
+          pointerEvents="box-none"
+        >
           {mapFloatingControls}
         </View>
       ) : null}
@@ -384,25 +427,36 @@ export const MapFrame = memo(function MapFrame(props: MapFrameProps) {
           )}
         </Animated.View>
       ) : (
-        <Animated.View
-          style={[styles.panel, { transform: [{ translateY: panelShift }] }]}
-          onLayout={handlePanelLayout}
-          testID={testID ? `${testID}-panel` : undefined}
-        >
-          {/* Sem `collapsible` a alça não recolhe nada — some em vez de prometer o que não faz (pedido do dono, 30/12/2026).
-              O espaço dela fica como vão em branco: a mesma respiração de sempre entre o topo do painel e o conteúdo. */}
-          <View style={styles.handleSpacer} accessibilityElementsHidden importantForAccessibility="no" />
-          <ScrollView style={{ maxHeight: scrollMaxHeight }} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-            <FadeIn key={phaseKey} rise={0} style={styles.phase}>
-              {children}
-            </FadeIn>
-          </ScrollView>
+        <>
+          {/* Peça PRINCIPAL (docs/visual-seis-regras.md §5): número e trajeto — rola por dentro se precisar. Quando há
+              `footer`, ele vira peça própria abaixo (nunca o mesmo retângulo): o vão `PANEL_GAP` empurra esta peça para
+              cima da peça do rodapé. */}
+          <Animated.View
+            style={[styles.panel, { transform: [{ translateY: panelShift }] }, footer ? { bottom: PANEL_EDGE + footerHeight + PANEL_GAP } : null]}
+            onLayout={handlePanelLayout}
+            testID={testID ? `${testID}-panel` : undefined}
+          >
+            {/* Sem `collapsible` a alça não recolhe nada — some em vez de prometer o que não faz (pedido do dono, 30/12/2026).
+                O espaço dela fica como vão em branco: a mesma respiração de sempre entre o topo do painel e o conteúdo. */}
+            <View style={styles.handleSpacer} accessibilityElementsHidden importantForAccessibility="no" />
+            <ScrollView style={{ maxHeight: scrollMaxHeight }} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+              <FadeIn key={phaseKey} rise={0} style={styles.phase}>
+                {children}
+              </FadeIn>
+            </ScrollView>
+          </Animated.View>
+          {/* Peça(s) do RODAPÉ (preço/ação) — vidro PRÓPRIO, separado da principal por `PANEL_GAP` (8), sempre visível
+              (nunca dentro da rolagem de cima). */}
           {footer ? (
-            <View style={styles.footer} onLayout={(event) => setFooterHeight(Math.round(event.nativeEvent.layout.height))}>
+            <Animated.View
+              style={[styles.footerPiece, { transform: [{ translateY: panelShift }] }]}
+              onLayout={handleFooterPieceLayout}
+              testID={testID ? `${testID}-footer` : undefined}
+            >
               {footer}
-            </View>
+            </Animated.View>
           ) : null}
-        </Animated.View>
+        </>
       )}
     </View>
   );
@@ -418,7 +472,8 @@ const styles = StyleSheet.create({
     top: TOP_EDGE,
     left: TOP_EDGE,
     right: TOP_EDGE,
-    gap: theme.spacing['3'],
+    // Grade de 8 (docs/visual-seis-regras.md §2) — era 12.
+    gap: theme.spacing['2'],
   },
   mapFloatingLayer: {
     position: 'absolute',
@@ -434,8 +489,26 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.color.overlay.glassPanel,
     // Chapado, sem sombra (proposta aprovada 30/12/2026, "sem... brilho nem sombra... também no
     // painel") — o vidro quase opaco (`glassPanel`) já separa o painel do mapa por cor, sem precisar
-    // de elevação.
+    // de elevação. Borda superior clara de 1px (docs/visual-seis-regras.md §5).
+    borderTopWidth: 1,
+    borderTopColor: theme.role.edgeTop,
     overflow: 'hidden',
+  },
+  // Peça de vidro PRÓPRIA do `footer` (§5: "pastilhas menores... separadas por 8") — mesmo tratamento do painel
+  // principal, só que ancorada na borda de baixo; o painel principal sobe `footerHeight + PANEL_GAP` para abrir vão.
+  footerPiece: {
+    position: 'absolute',
+    left: PANEL_EDGE,
+    right: PANEL_EDGE,
+    bottom: PANEL_EDGE,
+    borderRadius: tokens.radius.panel,
+    backgroundColor: tokens.color.overlay.glassPanel,
+    borderTopWidth: 1,
+    borderTopColor: theme.role.edgeTop,
+    overflow: 'hidden',
+    paddingHorizontal: theme.spacing['4'],
+    paddingVertical: theme.spacing['4'],
+    gap: theme.spacing['2'],
   },
   handle: {
     alignSelf: 'center',

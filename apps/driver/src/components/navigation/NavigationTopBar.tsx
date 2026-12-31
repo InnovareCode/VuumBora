@@ -77,7 +77,9 @@ const styles = StyleSheet.create({
   },
   mainRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
   texts: { flex: 1, gap: 2 },
-  distance: { color: theme.role.textPrimary, ...textStyle('bold', 'title'), letterSpacing: -0.3 },
+  // Era `title` (22, fora da escala de 4 tamanhos — docs/visual-seis-regras.md §3); `heading` (28) casa com o
+  // relógio do rodapé de navegação (`NavigationFooter.etaClock`).
+  distance: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), letterSpacing: -0.3 },
   street: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'], paddingTop: theme.spacing['1'], borderTopWidth: 1, borderTopColor: theme.role.border },
   nextText: { flex: 1, color: theme.role.textSecondary, ...textStyle('regular', 'small') },

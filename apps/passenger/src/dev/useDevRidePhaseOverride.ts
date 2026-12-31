@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import type { TripStatus } from '@vuumbora/domain';
+import type { GeoPoint, TripStatus } from '@vuumbora/domain';
 import { MOCK_SAVED_PLACES } from '../data/mockPlaces';
 import { MOCK_ASSIGNED_DRIVER } from '../data/mockDriverAssignment';
 import { buildMockReceipt } from '../data/mockTripReceipt';
@@ -47,6 +47,13 @@ const MOCK_ASSIGNED_DRIVER_PICKUP_ETA: Record<'driver_assigned' | 'driver_en_rou
  *  domínio: isto é um atalho de CAPTURA, não uma simulação de regra de negócio. */
 const DEV_PICKUP_CODE = '4821';
 
+/** Ponto entre `a` e `b` em linha reta, na fração `t` (sem recorte) — mesma ideia de
+ *  `interpolate` em `corrida.tsx` (ali é local ao arquivo, não exportada); duplicada aqui
+ *  de propósito, é 2 linhas e só serve a este atalho de captura. */
+function devInterpolate(a: GeoPoint, b: GeoPoint, t: number): GeoPoint {
+  return { latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t };
+}
+
 function applyDevPhase(phase: DevRidePhaseParam): void {
   // SÓ existe `control` em modo mock (M5/C9) — `useDevRidePhaseOverride` já devolve antes de chamar
   // isto em `http` (ver o `useEffect` abaixo), este `return` é só o cinto-e-suspensório do TS.
@@ -56,15 +63,29 @@ function applyDevPhase(phase: DevRidePhaseParam): void {
       return; // já é o estado logo depois de `requestRide()` + `stopRideSimulation()`
     case 'driver_assigned':
     case 'driver_en_route':
-    case 'driver_arrived':
+    case 'driver_arrived': {
+      // `driverPoint`/`routeLine`: sem isto o mapa mostrava só os ícones, sem a linha até o
+      // embarque (achado do dono, 31/12/2026 — "falta a linha da rota do motorista até o
+      // passageiro"). O simulador REAL (`rideSimulator.ts`) preenche os dois juntos a cada posição
+      // nova (`driverLocationUpdate`); este atalho pula os timers dele e por isso precisa fabricar
+      // os dois aqui — mesma extrapolação "vem de fora" que `corrida.tsx` já usa pro ÍCONE do carro
+      // (`interpolate(destino, origem, 1.15)`), só que agora também vira a `routeLine` exibida.
+      const { origin, destination } = useRideRequestStore.getState();
+      const originPoint = origin?.point;
+      const destinationPoint = destination?.point;
+      const driverPoint =
+        phase !== 'driver_arrived' && originPoint && destinationPoint ? devInterpolate(destinationPoint, originPoint, 1.15) : originPoint;
       useRideRequestStore.setState({
         phase,
         assignedDriver: MOCK_ASSIGNED_DRIVER,
         // Atalho de captura: código fixo no formato do contrato (D-12, 4 algarismos).
         pickupCode: DEV_PICKUP_CODE,
         pickupEtaMinutes: MOCK_ASSIGNED_DRIVER_PICKUP_ETA[phase],
+        driverPoint,
+        routeLine: phase !== 'driver_arrived' && driverPoint && originPoint ? [driverPoint, originPoint] : undefined,
       });
       return;
+    }
     case 'in_progress':
       useRideRequestStore.setState({
         phase: 'in_progress',

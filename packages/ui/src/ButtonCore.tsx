@@ -21,7 +21,7 @@ import { PressableScale, type PressableScaleRenderState } from './PressableScale
 import { glyphStyle, textStyle } from './typography';
 import { focusRingLayerStyle, NO_BROWSER_OUTLINE, useKeyboardFocusRing } from './useFocusRing';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'neutral';
 /** `prominent` força a altura de CTA principal (56pt, 52 com janela curta) em qualquer variante — §15: "Recusar e Aceitar da mesma altura" (M6). `primary` já é `prominent` por padrão. */
 export type ButtonSize = 'default' | 'prominent';
 
@@ -33,6 +33,15 @@ const OVERLAY_LOCATIONS = gradientLocations(theme.gradient.surfaceOverlay);
 // Fundo tingido do botão "danger" (auditoria A3: "rgba(208,42,56,.10)") — calculado a
 // partir do token, nunca um HEX literal (ver colorAlpha.ts).
 const DANGER_TINT = withAlpha(theme.role.dangerFill, 0.1);
+
+// Mesma ideia para o "secondary" na cor da marca (docs/visual-seis-regras.md, "Botões na cor da
+// marca", 31/12/2026): toque dá um lavado de amarelo bem fraco, nunca um fundo cinza.
+const SECONDARY_TINT = withAlpha(theme.role.ctaBackground, 0.12);
+
+// "neutral" (docs/visual-seis-regras.md, "Botões na cor da marca", 31/12/2026: "Google neutro" —
+// é a única ação da tela que não pode levar a cor da marca, porque o logo colorido do Google JÁ é
+// a identidade visual exigida pelas diretrizes dele). Toque dá um lavado neutro, não amarelo.
+const NEUTRAL_TINT = withAlpha(theme.role.textPrimary, 0.06);
 
 // Anel de foco de teclado, FORA do botão com vão de 2pt: separa o botão do fundo escuro sem tocar no rótulo, na borda de
 // contorno nem no gradiente. O contorno padrão do navegador some no WebKit (1,08:1) — ver `useFocusRing.ts`.
@@ -95,20 +104,41 @@ interface VisualState {
 }
 
 function getVisualState(variant: ButtonVariant, pressed: boolean, disabled: boolean, error: boolean, flat: boolean): VisualState {
-  // secondary E danger são contorno (direção de arte §3.1): desabilitado, os dois caem
-  // no mesmo tratamento neutro (borda + fundo surfaceElevated), sem cor de ação.
-  const hasOutline = variant === 'secondary' || variant === 'danger';
-
+  // danger é o único contorno que ainda vira neutro ao desabilitar — cancelar/recusar apagado não
+  // precisa "quase parecer a ação principal" (docs/visual-seis-regras.md, "Botões na cor da marca").
   if (disabled) {
+    if (variant === 'danger') {
+      return {
+        text: theme.role.textMuted,
+        borderColor: flat ? 'transparent' : theme.role.borderControl,
+        borderTopColor: flat ? 'transparent' : theme.role.borderControl,
+        borderWidth: flat ? 0 : 1.5,
+        ctaGradient: false,
+        overlayGradient: false,
+        flatBackground: theme.role.surfaceElevated,
+      };
+    }
+    if (variant === 'neutral') {
+      return {
+        text: theme.role.textMuted,
+        borderColor: theme.role.border,
+        borderTopColor: theme.role.border,
+        borderWidth: 1.5,
+        ctaGradient: false,
+        overlayGradient: false,
+        flatBackground: undefined,
+      };
+    }
+    // "O mesmo amarelo apagado, com o texto ainda legível, nunca cinza solto" — primary (fundo
+    // apagado, texto navy de sempre) e secondary (contorno e texto apagados, sem fundo).
     return {
-      text: theme.role.textMuted,
-      borderColor: hasOutline && !flat ? theme.role.borderControl : 'transparent',
-      borderTopColor: hasOutline && !flat ? theme.role.borderControl : 'transparent',
-      borderWidth: hasOutline && !flat ? 1.5 : 0,
-      // CTA desabilitado: gradient.surfaceOverlay, sem rim nem sombra (spec §4/§9 item 3).
+      text: variant === 'primary' ? theme.role.ctaText : theme.role.ctaMuted,
+      borderColor: variant === 'secondary' ? theme.role.ctaMuted : 'transparent',
+      borderTopColor: variant === 'secondary' ? theme.role.ctaMuted : 'transparent',
+      borderWidth: variant === 'secondary' ? 1.5 : 0,
       ctaGradient: false,
-      overlayGradient: variant === 'primary' && !flat,
-      flatBackground: hasOutline || flat ? theme.role.surfaceElevated : undefined,
+      overlayGradient: false,
+      flatBackground: variant === 'primary' ? theme.role.ctaMuted : undefined,
     };
   }
 
@@ -126,15 +156,29 @@ function getVisualState(variant: ButtonVariant, pressed: boolean, disabled: bool
         flatBackground: pressed ? theme.role.ctaBackgroundPressed : flat ? theme.role.ctaBackground : undefined,
       };
     case 'secondary':
+      // "Botões na cor da marca" (31/12/2026): borda e texto no amarelo da paleta, sem fundo cinza —
+      // vale sobre a régua antiga (contorno neutro + gradiente sutil de superfície).
+      return {
+        text: error ? theme.role.textPrimary : theme.role.ctaBackground,
+        borderColor: error ? theme.role.dangerFill : theme.role.ctaBackground,
+        borderTopColor: error ? theme.role.dangerFill : theme.role.ctaBackground,
+        borderWidth: 1.5,
+        ctaGradient: false,
+        overlayGradient: false,
+        flatBackground: pressed && !error ? SECONDARY_TINT : undefined,
+      };
+    case 'neutral':
+      // Contorno e texto neutros (cinza), sem a cor da marca — é o logo colorido do Google que dá
+      // identidade ao botão, não a paleta do app. Toque: lavado neutro bem fraco (`NEUTRAL_TINT`),
+      // igual ideia do "secondary", só que sem amarelo.
       return {
         text: theme.role.textPrimary,
-        borderColor: error ? theme.role.dangerFill : flat ? 'transparent' : theme.role.edgeBottom,
-        borderTopColor: error ? theme.role.dangerFill : flat ? 'transparent' : theme.role.edgeTop,
-        borderWidth: flat && !error ? 0 : 1.5,
+        borderColor: theme.role.border,
+        borderTopColor: theme.role.border,
+        borderWidth: 1.5,
         ctaGradient: false,
-        overlayGradient: !pressed && !flat,
-        // `flat` mora sobre o painel (`surface`): pressionado escurece para `screen`, senão sumiria no fundo.
-        flatBackground: flat ? (pressed ? theme.role.screen : theme.role.surfaceElevated) : pressed ? theme.role.surface : undefined,
+        overlayGradient: false,
+        flatBackground: pressed ? NEUTRAL_TINT : undefined,
       };
     case 'danger':
       // Direção de arte §3.1: cancelar não é a ação principal da tela — contorno

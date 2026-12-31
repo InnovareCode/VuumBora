@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { InlineAlert, SecondaryButton, theme } from '@vuumbora/ui';
+import { InlineAlert, NeutralButton, theme } from '@vuumbora/ui';
 import { messageForCancelled } from '../../auth/googleSignInNativeOutcome';
 import { googleSignInPort } from '../../auth/googleSignInPort';
 import { useGoogleAuthFlowStore } from '../../auth/googleAuthFlowStore';
@@ -78,7 +78,7 @@ export function GoogleSignInButton({ testID = 'google-signin-button' }: GoogleSi
 
   return (
     <View style={styles.root}>
-      <SecondaryButton
+      <NeutralButton
         flat
         label="Continuar com o Google"
         icon={<GoogleGlyph size={18} />}

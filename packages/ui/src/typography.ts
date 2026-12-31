@@ -50,11 +50,17 @@ export function textStyleForSize(weight: TextWeightKey, fontSize: number): TextS
 }
 
 /**
- * Obrigatório em todo valor que muda na tela: preço, ETA, distância, placa, horário,
- * contador (docs/tipografia.md). Sem isso, o dígito muda de largura a cada troca e o
- * número "dança". Combine com `textStyle`: `{ ...textStyle('bold', 'title'), ...tabularNums }`.
+ * Achado do dono em 31/12/2026 (`.scratch-visual/prova-fonte.png`): o recurso OpenType
+ * `tabular-nums` troca o "1" da Plus Jakarta Sans por uma variante com base (serifa),
+ * que destoa de todo "1" escrito sem o recurso — a fonte passa a "parecer duas". Por
+ * isso `tabularNums` NÃO pede mais `tabular-nums` (fica um `fontVariant` vazio, de
+ * propósito: existe só pra quem já espalhou `...tabularNums` pelo código não precisar
+ * tirar o import). A largura fixa de bloco que isto dava deixou de existir — quem tem
+ * um contador que muda a cada segundo reserva a LARGURA MÍNIMA DO BLOCO (`minWidth`
+ * medido no texto mais largo esperado), não mais a largura de cada dígito. Ver
+ * docs/tipografia.md.
  */
-export const tabularNums: TextStyle = { fontVariant: ['tabular-nums'] };
+export const tabularNums: TextStyle = { fontVariant: [] };
 
 /**
  * fontSize + lineHeight explícito + fontWeight — para glifo/símbolo decorativo

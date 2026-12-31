@@ -141,5 +141,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: theme.role.textPrimary, ...textStyle('bold', 'caption'), fontSize: 10, lineHeight: 12 },
+  // Fonte da marca (docs/visual-seis-regras.md "identidade própria") — sem sobrescrever fontSize/
+  // lineHeight do `textStyle`: a escala de 4 tamanhos (§3) não tem o 10 que havia aqui antes.
+  badgeText: { color: theme.role.textPrimary, ...textStyle('bold', 'caption') },
 });

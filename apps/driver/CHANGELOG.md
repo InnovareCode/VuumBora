@@ -2,6 +2,25 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.3.0 (31/12/2026)
+
+### Novidades
+- A navegação fala as manobras, com botão para silenciar.
+- Novo visual das telas de corrida: um número em destaque por tela, mais respiro, o painel em camadas de vidro, o
+  trajeto numa linha só (com o carrinho na posição real) e o código de embarque em destaque.
+- A oferta de corrida mostra o ganho bem maior, com o embarque e o destino já num mapa de verdade.
+- Valor alto (acima de R$ 999) não quebra mais o número em destaque da oferta e da corrida finalizada.
+- A tela de embarque e a de corrida finalizada agora mostram um mapa de verdade com os pontos da
+  corrida, do mesmo jeito que as telas de "a caminho" e "em corrida".
+- Na navegação, o carrinho e o destino não ficam mais escondidos atrás da barra do topo nem do painel
+  de baixo em aparelhos de tela menor.
+- Na navegação, a instrução de "chegada" não fala mais "Você chegou" enquanto ainda falta distância —
+  mostra "Siga até o embarque"/"Siga até o destino" até chegar de verdade.
+- O título de "Corrida finalizada" não quebra mais em duas linhas em aparelhos de tela baixa.
+
+### Correções
+- O carregamento do painel inicial não mostra mais uma barra cinza vazando para fora da tela.
+
 ## 0.2.1 (31/12/2026)
 
 ### Correções

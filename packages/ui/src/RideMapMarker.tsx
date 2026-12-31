@@ -6,17 +6,17 @@ import vehicleSource from '../assets/map/vehicle.png';
 
 export type RideMarkerKind = 'passenger' | 'destination' | 'driver' | 'nearby';
 
-/** Desenhada numa grade de 36×52. */
-const PERSON = { width: 34, height: 49 };
-/** Maior que os outros: é o que a pessoa acompanha. Tamanho nativo do recorte (`tools/brand-assets/map-vehicle.py`). */
-const VEHICLE = { width: 76, height: 66 };
-/** Carros livres por perto: a mesma marca, menor, para não disputar com o passageiro nem com o motorista da corrida. */
-const NEARBY = { width: 46, height: 40 };
+/** Desenhada numa grade de 36×52. Exportado para o mapa web (`rideMapMarkerSvg.ts`) rasterizar o MESMO desenho — não mexa aqui sem conferir lá. */
+export const PERSON = { width: 34, height: 49 };
+/** Maior que os outros: é o que a pessoa acompanha. Tamanho nativo do recorte (`tools/brand-assets/map-vehicle.py`). Exportado — ver nota do `PERSON`. */
+export const VEHICLE = { width: 76, height: 66 };
+/** Carros livres por perto: a mesma marca, menor, para não disputar com o passageiro nem com o motorista da corrida. Exportado — ver nota do `PERSON`. */
+export const NEARBY = { width: 46, height: 40 };
 
 /** Ponta do alfinete dentro do recorte: é ela que marca a posição, não o meio da imagem. */
 const VEHICLE_ANCHOR = { x: 0.61, y: 0.9 };
-/** Menor que a pessoa e que o carro (dono, 30/12/2026: com 44 ficou grande demais). Desenhada numa grade de 44×48. */
-const FLAG = { width: 26, height: 28 };
+/** Menor que a pessoa e que o carro (dono, 30/12/2026: com 44 ficou grande demais). Desenhada numa grade de 44×48. Exportado — ver nota do `PERSON`. */
+export const FLAG = { width: 26, height: 28 };
 
 export const MARKER_ANCHOR: Record<RideMarkerKind, { readonly x: number; readonly y: number }> = {
   passenger: { x: 18 / 36, y: 46 / 52 },
@@ -39,15 +39,15 @@ export const RideMapMarker = memo(function RideMapMarker({ kind }: { readonly ki
   return <HailingPerson />;
 });
 
-/** Tronco, pernas e braços como traços grossos: `[caminho, espessura]`. O contorno é o mesmo desenho, mais grosso, por baixo. */
-const LIMBS = [
+/** Tronco, pernas e braços como traços grossos: `[caminho, espessura]`. O contorno é o mesmo desenho, mais grosso, por baixo. Exportado — ver nota do `PERSON`. */
+export const LIMBS = [
   ['M18 20V29', 11],
   ['M15.3 30L14.6 44', 5],
   ['M20.7 30L21.4 44', 5],
   ['M12.6 18.5L9 29', 4],
   ['M23.4 18.5L30 8.5', 4],
 ] as const;
-const OUTLINE = 3;
+export const OUTLINE = 3;
 
 /** De corpo inteiro, com o anel do chão igual ao do carro: é ele que marca o ponto de embarque. */
 function HailingPerson() {

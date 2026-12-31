@@ -63,14 +63,18 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     right: 0,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    paddingHorizontal: 3,
+    // Largura MÍNIMA fixa (não largura fixa): "9+" (2 caracteres) precisa da mesma folga que "5" (1), e a letra do
+    // sistema a 200% não pode ficar presa numa altura travada — por isso `minHeight`, nunca `height`.
+    minWidth: 18,
+    minHeight: 18,
+    borderRadius: theme.radius.pill,
+    paddingHorizontal: theme.spacing['1'],
     backgroundColor: theme.role.dangerFill,
     alignItems: 'center',
     justifyContent: 'center',
     pointerEvents: 'none',
   },
-  badgeText: { color: theme.role.textPrimary, fontSize: 10, lineHeight: 12, fontWeight: theme.typography.weight.bold },
+  // Era `fontSize`/`fontWeight` crus (fonte do SISTEMA, não a da marca) — `textStyle` traz a Plus Jakarta Sans e
+  // prende o tamanho em `caption` (12), dentro da escala de 4 tamanhos (docs/visual-seis-regras.md §3).
+  badgeText: { color: theme.role.textPrimary, ...textStyle('bold', 'caption') },
 });

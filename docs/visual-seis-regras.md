@@ -40,6 +40,17 @@ Ordem do dono em 31/12/2026: funcional, intuitiva, robusta, profissional e, **ac
 
 Beleza não compra defeito: tela bonita que falha em outra linha também volta.
 
+## Certo em qualquer celular
+
+Ordem do dono em 31/12/2026: os apps têm de ser 100% responsivos e aparecer certos em qualquer celular. Vale para toda tela, nos dois apps.
+
+- **Tamanhos conferidos**: 320x568, 360x640, 360x800, 390x844, 412x915 e 430x932, mais um dobrável aberto (673x841).
+- **Letra do aparelho** em 100%, 130% e 200%: nada cortado nem sobreposto; o que não couber rola.
+- **Botão principal sempre visível**, sem rolar, inclusive com o teclado aberto.
+- **Recorte da câmera e barra de gestos**: nada importante atrás deles, com navegação por gestos e por três botões.
+- **Mapa**: origem, destino e carrinho dentro da área visível, descontados o topo, o painel e o tamanho do ícone.
+- **Sem medida fixa de tela**: largura, altura e posição saem do espaço disponível. Tela larga ganha largura máxima no painel, não conteúdo esticado.
+
 ## Botões na cor da marca
 
 Pedido do dono em 31/12/2026: botões dos apps no amarelo da paleta. Vale sobre a regra antiga de um único botão amarelo por tela.

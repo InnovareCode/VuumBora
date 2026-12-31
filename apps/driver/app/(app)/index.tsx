@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Linking } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { AppShell, BottomTabBar, InlineAlert, MapFrame, MockBadge, NetworkBanner, SecondaryButton, theme, tokens } from '@vuumbora/ui';
 import { buildDriverTabs } from '../../src/navigation/driverTabs';
 import { DriverHeader } from '../../src/components/home/DriverHeader';
@@ -15,7 +16,7 @@ import { canGoOnline, loadErrorSummary, notStartedSummary, summarizeVerification
 import { useDriverName } from '../../src/identity/useDriverName';
 import { useSession } from '../../src/session/SessionProvider';
 import { onDriverTrackingFailure, setDriverAvailability } from '../../src/ride/driverRideClient';
-import { useDriverPosition } from '../../src/ride/activeRideStore';
+import { setDriverFix, useDriverPosition } from '../../src/ride/activeRideStore';
 import { useDriverForcedOffline, useDriverOnlineStatus } from '../../src/ride/driverOnlineStore';
 import { setHomePanelCollapsed, useHomePanelCollapsed } from '../../src/components/home/homePanelStore';
 
@@ -52,6 +53,7 @@ const NO_POINTS: [] = [];
  * continua ausente, em vez de uma cidade inventada.
  */
 export default function DriverHomeScreen() {
+  const { devSimularGps } = useLocalSearchParams<{ devSimularGps?: string }>();
   const { mode: sessionMode } = useSession();
   const driverName = useDriverName();
   const { view } = useOnboarding();
@@ -73,6 +75,23 @@ export default function DriverHomeScreen() {
   const mayGoOnline = view.status === 'ready' && canGoOnline(view.verification);
   const isOnline = mayGoOnline && onlineStatus === 'online';
   const dailySummary = useDailySummary(isOnline);
+
+  // Só para a ferramenta de qualidade-tela fotografar o carrinho com a logomarca no mapa do início —
+  // em mock, ficar online nunca liga GPS de verdade (por desenho: `driverLocationPort` só roda em
+  // http, F06), então sem isto o mapa fica sempre sem pino nenhum (achado da conferência, 31/12/2026).
+  // Mesmo ponto fixo de sempre (`NATAL` + deslocamento pequeno), nunca um GPS real fingido.
+  useEffect(() => {
+    if (!__DEV__ || devSimularGps !== '1' || !isOnline) return undefined;
+    setDriverFix({
+      point: { latitude: NATAL.latitude + 0.004, longitude: NATAL.longitude - 0.003 },
+      heading: 35,
+      speedMps: 0,
+      accuracyM: 12,
+      at: new Date().toISOString(),
+      mocked: true,
+    });
+    return () => setDriverFix(null);
+  }, [devSimularGps, isOnline]);
 
   const position = useDriverPosition();
   const latitude = isOnline ? position?.latitude : undefined;

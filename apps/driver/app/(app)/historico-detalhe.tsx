@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
-import { Circle, Clock, MapPin, TriangleAlert } from 'lucide-react-native';
-import { ErrorState, ListRow, LoadingSkeleton, MockBadge, PanelGroup, PanelScreen, StatusBadge, formatBRL, theme, textStyle, tabularNums } from '@vuumbora/ui';
+import { Clock, TriangleAlert } from 'lucide-react-native';
+import { ErrorState, ListRow, LoadingSkeleton, MockBadge, PanelGroup, PanelScreen, RouteMarkerIcon, StatusBadge, formatBRL, theme, textStyle, tabularNums } from '@vuumbora/ui';
 import { TripPointRow } from '../../src/components/history/TripPointRow';
 import {
   formatTripDateLabel,
@@ -82,12 +82,12 @@ export default function DriverTripHistoryDetailScreen() {
 
       <PanelGroup testID="historico-detalhe-trajeto-card">
         <TripPointRow
-          icon={<Circle size={14} color={theme.color.map.pickup} fill={theme.color.map.pickup} />}
+          icon={<RouteMarkerIcon kind="passenger" size={18} />}
           label="Embarque"
           value={entry.pickup.neighborhood}
         />
         <TripPointRow
-          icon={<MapPin size={18} color={theme.color.map.destination} strokeWidth={1.75} />}
+          icon={<RouteMarkerIcon kind="destination" size={18} />}
           label="Destino"
           value={entry.destination.neighborhood}
         />

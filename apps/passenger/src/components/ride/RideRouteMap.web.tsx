@@ -2,7 +2,17 @@ import { memo, useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import { theme, tokens, clampFitPadding, MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE } from '@vuumbora/ui';
+import {
+  theme,
+  tokens,
+  clampFitPadding,
+  MAP_FIRST_LABEL_LAYER_ID,
+  VUUMBORA_MAP_STYLE,
+  RIDE_MARKER_IMAGE_URI,
+  RIDE_MARKER_POINT_SIZE,
+  RIDE_MARKER_ICON_OFFSET,
+  type RideMarkerKind,
+} from '@vuumbora/ui';
 import type { RideRouteLinePoint, RideRouteMapProps } from './RideRouteMap';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
@@ -11,8 +21,9 @@ const SINGLE_POINT_ZOOM = 15;
 const EMPTY_CENTER_ZOOM = 12;
 const ROUTE_LINE_SOURCE_ID = 'ride-route-line';
 const POINTS_SOURCE_ID = 'ride-points';
-/** Mesmo diâmetro do ponto do mapa nativo (`DOT_SIZE`/2) e mesma borda da cor da tela. */
+/** Mesmo diâmetro do ponto do mapa nativo (`DOT_SIZE`/2): só para o ponto SEM `kind` — hoje nenhum, rede de segurança. */
 const DOT_RADIUS = 8;
+const ALL_MARKER_KINDS: readonly RideMarkerKind[] = ['passenger', 'destination', 'driver', 'nearby'];
 
 function lineStringFrom(line: readonly RideRouteLinePoint[]): GeoJSON.Feature<GeoJSON.LineString> {
   return {
@@ -23,21 +34,54 @@ function lineStringFrom(line: readonly RideRouteLinePoint[]): GeoJSON.Feature<Ge
 }
 
 /**
- * Pontos como CAMADA do mapa (fonte GeoJSON + `circle`), não `mapboxgl.Marker`.
+ * Garante as três imagens da marca (`RIDE_MARKER_IMAGE_URI`) carregadas no mapa, uma vez só por
+ * `id` (`map.hasImage`). `pixelRatio` deixa o `icon-size: 1` da camada já sair do tamanho certo em
+ * ponto (igual ao nativo), sem precisar saber o pixel nativo de cada imagem de antemão.
+ */
+function ensureMarkerImages(map: mapboxgl.Map) {
+  for (const kind of ALL_MARKER_KINDS) {
+    if (map.hasImage(kind)) continue;
+    map.loadImage(RIDE_MARKER_IMAGE_URI[kind], (error, image) => {
+      if (error || !image || map.hasImage(kind)) return;
+      map.addImage(kind, image, { pixelRatio: image.width / RIDE_MARKER_POINT_SIZE[kind].width });
+    });
+  }
+}
+
+/**
+ * Pontos como CAMADA do mapa (fonte GeoJSON + `circle`/`symbol`), não `mapboxgl.Marker`.
  *
  * O `Marker` é um elemento do DOM que o mapbox-gl reposiciona a cada quadro e, nesse caminho, lê a
  * névoa/terreno do estilo (`Marker._evaluateOpacity` → `Map._queryFogOpacity`). Medido no fluxo real
  * P01→P04→P05 em 03/12/2026: ali ele estoura `Cannot read properties of undefined (reading 'get')`
  * DENTRO do `addTo(map)`, a exceção sobe pelo nosso código e os pontos somem — a tela ficava com o
- * mapa certo e NENHUM pino. A camada `circle` não passa por esse caminho, e ainda deixa o web igual
- * ao nativo, que já desenha círculos (`PointAnnotation` com uma `View` redonda), não gotas.
+ * mapa certo e NENHUM pino. `circle`/`symbol` não passam por esse caminho.
+ *
+ * Os três ícones da marca (`kind`) viram `symbol` com `icon-image`, a MESMA imagem do nativo (ver
+ * `rideMapMarkerSvg.ts`) — achado do dono em 31/12/2026: a captura do web saía com bolinhas no
+ * lugar da pessoa/bandeira/carrinho. Um ponto sem `kind` (nenhum hoje, rede de segurança) continua
+ * no `circle` liso de antes.
  */
 function applyPoints(map: mapboxgl.Map, points: RideRouteMapProps['points']) {
+  ensureMarkerImages(map);
   const data: GeoJSON.FeatureCollection<GeoJSON.Point> = {
     type: 'FeatureCollection',
     features: points.map((point) => ({
       type: 'Feature',
-      properties: { cor: point.color },
+      // `kind` OMITIDO (não `null`) quando ausente: `['has','kind']` sÓ decide certo entre `circle`
+      // (ponto sem ícone da marca) e `symbol` (com) se a chave não existir — `null` ainda conta como
+      // "tem". `iconOffset` já somado aqui (base do tipo + `nudge` em pixel do ponto, se houver) —
+      // mais simples que compor os dois dentro de uma expressão do estilo.
+      properties: point.kind
+        ? {
+            cor: point.color,
+            kind: point.kind,
+            iconOffset: [
+              RIDE_MARKER_ICON_OFFSET[point.kind][0] + (point.nudge?.x ?? 0),
+              RIDE_MARKER_ICON_OFFSET[point.kind][1] + (point.nudge?.y ?? 0),
+            ],
+          }
+        : { cor: point.color },
       geometry: { type: 'Point', coordinates: [point.coordinate.longitude, point.coordinate.latitude] },
     })),
   };
@@ -51,11 +95,27 @@ function applyPoints(map: mapboxgl.Map, points: RideRouteMapProps['points']) {
     id: `${POINTS_SOURCE_ID}-dot`,
     type: 'circle',
     source: POINTS_SOURCE_ID,
+    filter: ['!', ['has', 'kind']],
     paint: {
       'circle-radius': DOT_RADIUS,
       'circle-color': ['get', 'cor'],
       'circle-stroke-width': 2,
       'circle-stroke-color': theme.role.screen,
+    },
+  });
+  map.addLayer({
+    id: `${POINTS_SOURCE_ID}-icon`,
+    type: 'symbol',
+    source: POINTS_SOURCE_ID,
+    filter: ['has', 'kind'],
+    layout: {
+      'icon-image': ['get', 'kind'],
+      'icon-size': 1,
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      // Já vem somado (base do tipo + `nudge` do ponto, se houver) da `properties.iconOffset`
+      // montada em `applyPoints` — mais simples que compor os dois com `match`/`literal` aqui.
+      'icon-offset': ['get', 'iconOffset'],
     },
   });
 }
@@ -97,6 +157,27 @@ function applyRouteLine(map: mapboxgl.Map, routeLine: readonly RideRouteLinePoin
 }
 
 /** Aplica pinos + linha de rota + câmera no mapa já pronto (estilo carregado). Única função que toca o mapa de verdade, chamada tanto pelo efeito de criação (quando o estilo carrega depois do 1º ponto) quanto pelo efeito de atualização (quando `points`/`routeLine` mudam com o mapa já pronto). */
+/**
+ * Gancho de prova, SÓ em desenvolvimento no web (igual a `__vuumboraGeo`/`__vuumboraRide`):
+ * `window.__vuumboraMapFit` expõe, depois de cada `fitBounds`, a posição em TELA (pixel) de cada
+ * ponto pedido e o padding (já clampado) usado — a mesma conta que decide se "origem, destino e
+ * carrinho" (docs/visual-seis-regras.md, "Certo em qualquer celular") ficam atrás do topo/painel.
+ * Sem isto, provar a posição de um marcador exigiria ler pixel de screenshot: os três ícones são
+ * uma camada WebGL (`map.addLayer`, não `new mapboxgl.Marker()`) — não têm elemento de DOM próprio
+ * pra medir com `getBoundingClientRect()` (achado real da varredura responsiva, 31/12/2026).
+ */
+function exporForProva(map: mapboxgl.Map, points: RideRouteMapProps['points'], padding: { top: number; bottom: number; left: number; right: number }) {
+  if (!__DEV__) return;
+  const hooks = globalThis as { __vuumboraMapFit?: { padding: typeof padding; pontos: ReadonlyArray<{ id: string; kind: string | undefined; fit: boolean; x: number; y: number }> } };
+  hooks.__vuumboraMapFit = {
+    padding,
+    pontos: points.map((point) => {
+      const projetado = map.project([point.coordinate.longitude, point.coordinate.latitude]);
+      return { id: point.id, kind: point.kind, fit: point.fit !== false, x: projetado.x, y: projetado.y };
+    }),
+  };
+}
+
 function applyRouteState(
   map: mapboxgl.Map,
   points: RideRouteMapProps['points'],
@@ -117,10 +198,10 @@ function applyRouteState(
     height: container.clientHeight,
   });
 
-  // `color` (não um `element` feito à mão com `document.createElement`): este app não tem a
-  // lib DOM habilitada no `tsconfig` (canário deliberado contra código web colar em arquivo
-  // nativo, ver `tsconfig.json`) — o pino padrão do Mapbox GL JS, só tingido pela cor do
-  // token, evita precisar dela.
+  // `map.loadImage`/`map.addImage` em `ensureMarkerImages` (chamado por `applyPoints`) também não
+  // precisam de `document.createElement`/`Image` — o app não tem a lib DOM habilitada no `tsconfig`
+  // (canário deliberado contra código web colar em arquivo nativo, ver `tsconfig.json`): a decodificação
+  // da imagem acontece DENTRO do `mapbox-gl` (seu próprio `.d.ts`), nunca no nosso código.
   applyPoints(map, points);
   applyRouteLine(map, routeLine);
 
@@ -139,6 +220,7 @@ function applyRouteState(
       // o mapa "fica vazio" por um instante.
       ...(maxZoomLevel !== undefined ? { maxZoom: maxZoomLevel } : {}),
     });
+    exporForProva(map, points, padding);
   } else if (allCoords.length === 1) {
     map.jumpTo({ center: [allCoords[0]!.longitude, allCoords[0]!.latitude], zoom: SINGLE_POINT_ZOOM, ...(fitPadding ? { padding: { ...padding } } : {}) });
   }

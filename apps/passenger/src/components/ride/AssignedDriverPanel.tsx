@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { MockBadge, SurfaceRaised, theme, textStyle, tabularNums } from '@vuumbora/ui';
+import { HeroMetric, MockBadge, RouteProgressBar, useRouteProgress, theme, textStyle, tabularNums } from '@vuumbora/ui';
 import { DriverInfoCard } from '../assignedDriver/DriverInfoCard';
 import type { AssignedDriverInfo } from '../../data/mockDriverAssignment';
 import { formatDistanceM } from '../../geo/geoFormat';
@@ -14,6 +14,10 @@ export interface AssignedDriverPanelProps {
   readonly pickupEtaMinutes?: number | undefined;
   /** Metros que faltam até o embarque (posição real); ausente = não aparece. */
   readonly pickupDistanceM?: number | undefined;
+  /** Endereço de embarque (rótulo da ponta direita do trajeto); ausente = o trajeto não aparece. */
+  readonly pickupAddress?: string | undefined;
+  /** Id da corrida — só para resetar a base do `useRouteProgress` quando o trecho de embarque muda. */
+  readonly tripId?: string | undefined;
   readonly waitingSeconds: number;
   /** `passengerRide.mode === 'mock'` (M5/C9) — só então o motorista é de demonstração; em `http` é real. */
   readonly simulated: boolean;
@@ -32,8 +36,10 @@ const SUBPHASE_LABEL: Record<AssignedDriverSubphase, string> = {
   driver_arrived: 'Seu motorista chegou',
 };
 
-function headline(subphase: AssignedDriverSubphase, driver: AssignedDriverInfo, pickupEtaMinutes: number | undefined): string {
-  if (subphase === 'driver_arrived') return `Confira a placa ${driver.plate}`;
+// Sem código de embarque disponível (fallback raro): o valor grande não repete a placa — ela já
+// está na pastilha do `DriverInfoCard`, logo abaixo (achado do dono, 31/12/2026: "placa duas vezes").
+function headline(subphase: AssignedDriverSubphase, pickupEtaMinutes: number | undefined): string {
+  if (subphase === 'driver_arrived') return 'Chegou';
   if (pickupEtaMinutes === undefined) return 'Chegando ao embarque';
   if (pickupEtaMinutes <= 0) return 'Chega em menos de 1 min';
   return `Chega em ${pickupEtaMinutes} min`;
@@ -61,38 +67,55 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
   driver,
   pickupEtaMinutes,
   pickupDistanceM,
+  pickupAddress,
+  tripId,
   waitingSeconds,
   embarkCode,
   simulated,
   testID,
 }: AssignedDriverPanelProps) {
+  const arrived = subphase === 'driver_arrived';
+  const distanceSuffix = !arrived && pickupDistanceM !== undefined ? ` · a ${formatDistanceM(pickupDistanceM)} de você` : '';
+  // Trajeto em uma linha (docs/visual-seis-regras.md): a base zera a cada trecho de embarque
+  // (tripId muda a cada corrida); some na chegada (a barra cheia não ajudaria em nada ali).
+  const pickupProgress = useRouteProgress(pickupDistanceM ?? null, tripId ? `${tripId}:pickup` : null);
+
   return (
     <View style={styles.content} testID={testID}>
-      <Text style={styles.subphase}>
-        {SUBPHASE_LABEL[subphase]}
-        {subphase !== 'driver_arrived' && pickupDistanceM !== undefined ? ` · a ${formatDistanceM(pickupDistanceM)} de você` : ''}
-      </Text>
-      <Text style={styles.headline} accessibilityRole="header">
-        {headline(subphase, driver, pickupEtaMinutes)}
-      </Text>
+      {/* O número que manda na tela (docs/visual-seis-regras.md §1): minutos até chegar — e, na
+          chegada, o código de embarque (é o que a pessoa precisa resolver primeiro, achado da
+          Íris onda 4: o cartão do motorista, já visto nas subfases anteriores, pode ficar mais
+          abaixo sem prejuízo). */}
+      {arrived && embarkCode ? (
+        <HeroMetric
+          label={SUBPHASE_LABEL.driver_arrived}
+          value={embarkCode.split('').join('  ')}
+          valueAccessibilityLabel={`Código de embarque ${embarkCode.split('').join(' ')}`}
+          footnote={<Text style={styles.embarkHint}>Diga ao motorista antes de entrar no carro.</Text>}
+          testID="embark-code-hero"
+        />
+      ) : (
+        <HeroMetric
+          label={`${SUBPHASE_LABEL[subphase]}${distanceSuffix}`}
+          value={arrived ? headline(subphase, pickupEtaMinutes) : pickupEtaMinutes === undefined ? '—' : pickupEtaMinutes <= 0 ? '<1' : String(pickupEtaMinutes)}
+          {...(!arrived && pickupEtaMinutes !== undefined ? { unit: 'min' } : {})}
+          testID="pickup-eta-hero"
+        />
+      )}
 
-      {/* O código vem ANTES do cartão do motorista (achado da Íris, onda 4): é o que a pessoa
-          precisa resolver assim que o motorista chega — o cartão (já visto nas subfases
-          anteriores) pode ficar mais abaixo, até fora da dobra, sem prejuízo. */}
-      {subphase === 'driver_arrived' && embarkCode ? (
-        <SurfaceRaised style={styles.embarkCard} testID="embark-code-card">
-          <Text style={styles.embarkLabel}>Seu código de embarque</Text>
-          <Text style={styles.embarkCode} accessibilityLabel={`Código de embarque ${embarkCode.split('').join(' ')}`}>
-            {embarkCode.split('').join('  ')}
-          </Text>
-          <Text style={styles.embarkHint}>Diga ao motorista antes de entrar no carro.</Text>
-        </SurfaceRaised>
-      ) : null}
-
-      {subphase === 'driver_arrived' ? (
+      {arrived ? (
         <Text style={styles.waiting}>
           Aguardando você há <Text style={tabularNums}>{formatElapsedClock(waitingSeconds)}</Text>
         </Text>
+      ) : pickupAddress ? (
+        <RouteProgressBar
+          originLabel="Motorista"
+          destinationLabel={pickupAddress}
+          destinationKind="passenger"
+          destinationLines={2}
+          progress={pickupProgress}
+          testID="pickup-route-progress"
+        />
       ) : null}
 
       <DriverInfoCard driver={driver} testID="assigned-driver-card" />
@@ -103,20 +126,8 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
 });
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['3'] },
-  subphase: { color: theme.role.textSecondary, ...textStyle('medium', 'caption') },
-  headline: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), ...tabularNums },
+  // Grade de 8 (docs/visual-seis-regras.md §2) — era 12.
+  content: { gap: theme.spacing['4'] },
   waiting: { color: theme.role.textSecondary, ...textStyle('regular', 'caption') },
-  embarkCard: {
-    alignItems: 'center',
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderTopColor: theme.role.edgeTop,
-    borderColor: theme.role.edgeBottom,
-    padding: theme.spacing['4'],
-    gap: theme.spacing['1'],
-  },
-  embarkLabel: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  embarkCode: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), ...tabularNums, letterSpacing: 2 },
-  embarkHint: { color: theme.role.textSecondary, ...textStyle('regular', 'caption'), textAlign: 'center' },
+  embarkHint: { color: theme.role.textSecondary, ...textStyle('regular', 'caption') },
 });

@@ -2,10 +2,16 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
-## Em preparação
+## 0.3.0 (31/12/2026)
 
 ### Novidades
-- Entrar e se cadastrar com a conta Google.
+- Entrar e se cadastrar com a conta Google, com um botão próprio (neutro, sem a cor da marca).
+- Novo visual das telas de corrida, categoria, confirmação, histórico e perfil: um número em destaque por tela, trajeto em uma linha com o motorista se movendo de verdade, mais respiro, o painel em camadas de vidro e os botões na cor da marca.
+
+### Correções
+- A linha da rota do motorista até o embarque aparece desde o momento em que ele é designado, não só depois.
+- O ícone do motorista não cobre mais o da pessoa quando os dois chegam ao mesmo ponto.
+- O mapa enquadra melhor os ícones em telas pequenas (320×568), sem amontoar.
 
 ## 0.2.1 (31/12/2026)
 

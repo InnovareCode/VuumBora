@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Car, Circle, Clock, HelpCircle, MapPin } from 'lucide-react-native';
+import { Car, Clock, HelpCircle } from 'lucide-react-native';
 import type { PassengerTripHistoryEntry, TripDriverSummary } from '@vuumbora/api-client/passenger';
 import {
   ErrorState,
@@ -10,11 +10,11 @@ import {
   NetworkBanner,
   PanelGroup,
   PanelScreen,
+  RouteMarkerIcon,
   StatusBadge,
   tabularNums,
   theme,
   textStyle,
-  tokens,
   type StatusBadgeVariant,
 } from '@vuumbora/ui';
 import { formatDistanceM, formatDurationS } from '../../src/geo/geoFormat';
@@ -149,13 +149,13 @@ function TripReceiptCard({ entry: trip, fromMock }: { readonly entry: PassengerT
 
       <PanelGroup>
         <TripDetailRow
-          icon={<Circle size={14} color={tokens.color.map.pickup} fill={tokens.color.map.pickup} />}
+          icon={<RouteMarkerIcon kind="passenger" size={18} />}
           label="Origem"
           value={trip.origin.address}
           testID="trip-detail-origin"
         />
         <TripDetailRow
-          icon={<MapPin size={18} color={tokens.color.map.destination} strokeWidth={1.75} />}
+          icon={<RouteMarkerIcon kind="destination" size={18} />}
           label="Destino"
           value={trip.destination.address}
           testID="trip-detail-destination"
@@ -199,6 +199,7 @@ const styles = StyleSheet.create({
   total: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing['2'], paddingTop: theme.spacing['2'] },
   totalText: { gap: 2 },
   totalLabel: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  totalValue: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), ...tabularNums },
+  // O número que manda na tela (docs/visual-seis-regras.md §1): o valor da corrida, em 48.
+  totalValue: { color: theme.role.textPrimary, ...textStyle('bold', 'hero'), ...tabularNums },
   mockRow: { flexDirection: 'row' },
 });

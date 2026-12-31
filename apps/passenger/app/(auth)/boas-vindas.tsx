@@ -122,7 +122,8 @@ const styles = StyleSheet.create({
   },
   panelCompact: { gap: theme.spacing['2'], paddingTop: theme.spacing['4'] },
   headline: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), letterSpacing: -0.4 },
-  headlineCompact: textStyle('bold', 'title'),
+  // Escala de 4 tamanhos (docs/visual-seis-regras.md §3) — era 'title' (22, fora da escala nova).
+  headlineCompact: textStyle('bold', 'body'),
   promise: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   actionsCompact: { gap: theme.spacing['2'], marginTop: theme.spacing['1'] },
   googleBlock: { gap: theme.spacing['3'], marginTop: theme.spacing['1'] },

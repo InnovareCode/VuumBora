@@ -1,7 +1,7 @@
 import { memo, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput as RNTextInput, View } from 'react-native';
-import { ArrowUpDown, ChevronRight, Circle, MapPin } from 'lucide-react-native';
-import { theme, textStyle, tokens, focusRingStyle, useKeyboardFocusRing } from '@vuumbora/ui';
+import { ArrowUpDown, ChevronRight } from 'lucide-react-native';
+import { RouteMarkerIcon, theme, textStyle, focusRingStyle, useKeyboardFocusRing } from '@vuumbora/ui';
 
 // O <input> web ganharia o anel padrão do navegador (retângulo branco por cima do texto) além
 // do destaque próprio do campo — mesma técnica do `InputCore` (`packages/ui/src/InputCore.tsx`).
@@ -29,9 +29,9 @@ export interface RouteInputCardProps {
 
 /**
  * Cartão único de origem+destino (C-07/C-17 e pedido local da ficha P04, §4: "componente local
- * RouteInputCard"). Marcadores: origem = círculo `map.pickup` (verde), destino = pino
- * `map.destination` (vermelho) — nunca mais o disco amarelo/pino `warning` que a auditoria
- * apontou (`docs/padrao-premium-telas.md` §4, defeito de consistência).
+ * RouteInputCard"). Marcadores: os mesmos três ícones do mapa (`RouteMarkerIcon`/`RideMapMarker`) —
+ * pessoa na origem, bandeira no destino (docs/visual-seis-regras.md, "o que não pode se perder",
+ * 31/12/2026: nunca mais ponto, alfinete ou outro desenho).
  *
  * Não reaproveita `InputCore`/`TextInput` de propósito: aqueles têm rótulo próprio + 52pt de
  * campo cada um (dois blocos separados), e a ficha pede UM cartão com os dois campos dentro,
@@ -44,7 +44,7 @@ export const RouteInputCard = memo(function RouteInputCard({ origin, destination
     <View style={styles.card} testID={testID}>
       <RouteFieldRow
         {...origin}
-        icon={<Circle size={14} color={tokens.color.map.pickup} fill={tokens.color.map.pickup} />}
+        icon={<RouteMarkerIcon kind="passenger" size={16} />}
         accessibilityLabel={origin.editable === false ? 'Origem: sua localização atual. Tocar para alterar' : 'Origem'}
         testID={testID ? `${testID}-origin` : undefined}
       />
@@ -67,7 +67,7 @@ export const RouteInputCard = memo(function RouteInputCard({ origin, destination
 
       <RouteFieldRow
         {...destination}
-        icon={<MapPin size={16} color={tokens.color.map.destination} strokeWidth={1.75} />}
+        icon={<RouteMarkerIcon kind="destination" size={16} />}
         accessibilityLabel="Destino"
         testID={testID ? `${testID}-destination` : undefined}
       />

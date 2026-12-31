@@ -162,7 +162,8 @@ const styles = StyleSheet.create({
     padding: theme.spacing['5'],
     gap: theme.spacing['3'],
   },
-  title: { color: theme.role.textPrimary, ...textStyle('bold', 'subtitle') },
+  // Escala de 4 tamanhos (docs/visual-seis-regras.md §3) — era 'subtitle' (18, fora da escala nova).
+  title: { color: theme.role.textPrimary, ...textStyle('bold', 'body') },
   list: { flexGrow: 0 },
   listContent: { gap: theme.spacing['2'] },
   caption: { color: theme.role.textMuted, ...textStyle('regular', 'small'), marginTop: theme.spacing['1'] },

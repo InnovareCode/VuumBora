@@ -28,6 +28,13 @@ export interface RideRoutePoint {
   readonly kind?: RideMarkerKind;
   /** `false`: aparece, mas não move o enquadramento (os carros próximos). */
   readonly fit?: boolean;
+  /**
+   * Pequeno deslocamento EM PIXELS (nunca em coordenada geográfica — a posição real não muda) só
+   * pra separar dois ícones que caem exatamente um em cima do outro (ex. "chegou": motorista e
+   * embarque no mesmo ponto). Ordem do dono, 31/12/2026: "sem falsear a posição de forma
+   * relevante — deslocamento em pixels só quando se sobrepõem". `undefined`: sem ajuste.
+   */
+  readonly nudge?: { readonly x: number; readonly y: number };
 }
 
 export interface RideRouteLinePoint {
@@ -191,7 +198,9 @@ export const RideRouteMap = memo(function RideRouteMap({
         {points.map((point) =>
           point.kind ? (
             <MarkerView key={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]} allowOverlap anchor={MARKER_ANCHOR[point.kind]}>
-              <RideMapMarker kind={point.kind} />
+              <View style={point.nudge ? { transform: [{ translateX: point.nudge.x }, { translateY: point.nudge.y }] } : undefined}>
+                <RideMapMarker kind={point.kind} />
+              </View>
             </MarkerView>
           ) : (
             <PointAnnotation key={point.id} id={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]}>

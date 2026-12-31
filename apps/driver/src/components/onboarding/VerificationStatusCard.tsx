@@ -32,7 +32,7 @@ export interface VerificationStatusCardProps {
 /**
  * O cartão de status do cadastro (M04 §2): ocupa o lugar do "Você está offline · Ficar online" da Home enquanto o
  * motorista não pode dirigir, e abre a análise. `SurfaceRaised`, ícone 24 em pastilha tingida pelo tom, título
- * `subtitle`, frase `small` e a ação como `SecondaryButton` — o CTA amarelo "Ficar online" só existe no aprovado.
+ * `body`, frase `small` e a ação como `SecondaryButton` — o CTA amarelo "Ficar online" só existe no aprovado.
  * Sem `numberOfLines`: título e frase quebram linha (motivo de recusa vem do servidor e pode ser longo).
  */
 export const VerificationStatusCard = memo(function VerificationStatusCard({
@@ -75,8 +75,16 @@ export function VerificationStatusCardSkeleton({ testID }: { readonly testID?: s
   return (
     <View style={styles.card} testID={testID} accessibilityLabel="Carregando o estado do seu cadastro">
       <View style={styles.header}>
-        <LoadingSkeleton variant="block" width={44} height={44} />
-        <LoadingSkeleton variant="line" width={180} />
+        {/* `LoadingSkeleton` embrulha SEMPRE num `View` de `width:'100%'` (do próprio `width`/`height` que
+            se passa pro retângulo visível) — lado a lado numa `row`, os dois brigam pela largura inteira
+            (o Yoga não encolhe filho com largura explícita por padrão) e o segundo some da viewport.
+            Achado real em M05 (`?devCenario=carregando`), ver `bug_loadingskeleton_row_sem_flex_wrap`. */}
+        <View style={styles.iconBox}>
+          <LoadingSkeleton variant="block" width={44} height={44} />
+        </View>
+        <View style={styles.titleSkeleton}>
+          <LoadingSkeleton variant="line" width={180} />
+        </View>
       </View>
       <LoadingSkeleton variant="line" lines={2} />
     </View>
@@ -87,6 +95,9 @@ const styles = StyleSheet.create({
   card: { gap: theme.spacing['3'] },
   header: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
   iconBox: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, minWidth: 0, color: theme.role.textPrimary, ...textStyle('bold', 'subtitle') },
+  titleSkeleton: { flex: 1, minWidth: 0 },
+  // Era `subtitle` (18, fora da escala de 4 tamanhos — docs/visual-seis-regras.md §3); `body` (16) é o mesmo
+  // tamanho que outros títulos de cartão do app (ex. nome do passageiro em `corrida.tsx`).
+  title: { flex: 1, minWidth: 0, color: theme.role.textPrimary, ...textStyle('bold', 'body') },
   message: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
 });

@@ -1,10 +1,9 @@
 import { memo, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { MockBadge, theme, textStyle, tabularNums } from '@vuumbora/ui';
+import { StyleSheet, View } from 'react-native';
+import { HeroMetric, MockBadge, RouteProgressBar, theme } from '@vuumbora/ui';
 import { DriverInfoCard } from '../assignedDriver/DriverInfoCard';
-import { TripProgressBar } from '../trip/TripProgressBar';
 import type { AssignedDriverInfo } from '../../data/mockDriverAssignment';
-import { formatClockTime, formatEtaMinutes } from '../../utils/time';
+import { formatClockTime } from '../../utils/time';
 
 const CLOCK_REFRESH_MS = 10_000;
 
@@ -14,6 +13,8 @@ export interface InProgressPanelProps {
   /** `undefined` em modo `http` (M5/C9): nenhum sinal real de posição/distância percorrida nesta fatia. */
   readonly tripProgressPercent?: number | undefined;
   readonly tripEtaMinutes?: number | undefined;
+  /** `passengerRide.mode === 'mock'` (M5/C9) — só então o progresso é de demonstração. */
+  readonly simulated: boolean;
   readonly testID?: string;
 }
 
@@ -25,15 +26,17 @@ export interface InProgressPanelProps {
  * baixo da dobra a 320 (Íris, portão da onda 4). "Compartilhar viagem" continua fora até existir
  * `POST /v1/trips/:id/share` (S4).
  *
- * N2 é "{hh:mm} · em {n} min" (ficha §2: "a hora de chegada ANTES dos minutos" — na viagem a
- * pessoa planeja pela hora, só depois confere o andamento pelos minutos). A revisão da Íris
- * (onda 4, 048b4dd) apontou que uma versão anterior só mostrava os minutos, contra a ficha.
+ * N2 era "{hh:mm} · em {n} min" numa linha só (ficha §2, revisão da Íris onda 4, 048b4dd: "a hora
+ * ANTES dos minutos"). Pedido do dono em 31/12/2026 (`docs/visual-seis-regras.md` §1, "um número
+ * manda na tela") supera: a hora vira a linha curta de cima e o minuto (o que muda a cada
+ * instante) ganha o 48 — a informação da hora não sumiu, só trocou de posição.
  */
 export const InProgressPanel = memo(function InProgressPanel({
   driver,
   destinationAddress,
   tripProgressPercent,
   tripEtaMinutes,
+  simulated,
   testID,
 }: InProgressPanelProps) {
   const chegando = tripEtaMinutes !== undefined && tripEtaMinutes <= 0;
@@ -44,38 +47,41 @@ export const InProgressPanel = memo(function InProgressPanel({
     return () => clearInterval(timer);
   }, []);
   const arrivalClock = tripEtaMinutes === undefined || chegando ? undefined : formatClockTime(new Date(now + tripEtaMinutes * 60_000));
+  // O número que manda na tela (docs/visual-seis-regras.md §1): minutos até o destino, em 48.
+  // A hora de chegada (N2 antigo: "hora ANTES dos minutos") vira a linha curta de cima — o minuto
+  // continua sendo o dado que muda a cada instante, por isso é ele quem ganha o 48.
+  const heroLabel = arrivalClock ? `Chegada ao destino · ${arrivalClock}` : 'Chegada ao destino';
+  const heroValue = chegando ? 'Chegando' : tripEtaMinutes !== undefined ? String(tripEtaMinutes) : '—';
 
   return (
     <View style={styles.content} testID={testID}>
-      <Text style={styles.caption}>Chegada ao destino</Text>
-      <Text style={styles.headline} accessibilityRole="header">
-        {chegando ? 'Chegando ao destino' : arrivalClock && tripEtaMinutes !== undefined ? `${arrivalClock} · em ${formatEtaMinutes(tripEtaMinutes)}` : '—'}
-      </Text>
-      <Text style={styles.destination} numberOfLines={2}>
-        {destinationAddress ?? 'destino'}
-      </Text>
+      <HeroMetric
+        label={heroLabel}
+        value={heroValue}
+        {...(!chegando && tripEtaMinutes !== undefined ? { unit: 'min' } : {})}
+        testID="in-progress-hero"
+      />
 
       <DriverInfoCard driver={driver} variant="compact" testID="assigned-driver-compact-card" />
 
-      {/* Sem sinal real de posição/progresso ainda (modo `http`, M5/C9): nada fabricado — a barra e o
-          selo "simulado" só existem quando o progresso É de demonstração (modo mock). */}
-      {tripProgressPercent !== undefined ? (
-        <>
-          <TripProgressBar
-            percent={tripProgressPercent}
-            accessibilityLabel={`Progresso da viagem até ${destinationAddress ?? 'o destino'}, ${Math.round(tripProgressPercent)}%`}
-            testID="trip-progress-bar"
-          />
-          <MockBadge label="trajeto e posição simulados" testID="in-progress-mock-badge" />
-        </>
-      ) : null}
+      {/* Trajeto em uma linha (docs/visual-seis-regras.md): sempre visível — sem sinal real de
+          progresso (modo `http`, M5/C9) a barra fica parada e sem carrinho (`progress={null}`),
+          nunca inventado. O selo "simulado" só aparece quando É de fato demonstração. */}
+      <RouteProgressBar
+        originLabel="Embarque"
+        originKind="passenger"
+        destinationLabel={destinationAddress ?? 'Destino'}
+        destinationKind="destination"
+        destinationLines={2}
+        progress={tripProgressPercent !== undefined ? tripProgressPercent / 100 : null}
+        testID="trip-route-progress"
+      />
+      {simulated && tripProgressPercent !== undefined ? <MockBadge label="trajeto e posição simulados" testID="in-progress-mock-badge" /> : null}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['3'] },
-  caption: { color: theme.role.textSecondary, ...textStyle('medium', 'caption') },
-  headline: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), ...tabularNums },
-  destination: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  // Grade de 8 (docs/visual-seis-regras.md §2) — era 12.
+  content: { gap: theme.spacing['4'] },
 });

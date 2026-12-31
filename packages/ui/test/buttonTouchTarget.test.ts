@@ -41,7 +41,10 @@ describe('ButtonCore: a view sob o dedo não some ao apertar', () => {
       it(`${variant}${flat ? ' flat' : ''}`, () => {
         const up = markup({ variant, flat }, false);
         const down = markup({ variant, flat }, true);
-        if (variant !== 'danger' && !flat) assert.notEqual(up, down, 'o botão deveria trocar o fundo: sem isso o teste não prova nada');
+        // `secondary` (docs/visual-seis-regras.md, "Botões na cor da marca", 31/12/2026) nunca mais troca de
+        // elemento ao apertar — fundo sempre `View` (sem `LinearGradient` de superfície) — então este fake,
+        // que só vê a ÁRVORE e não `style`, não tem como marcar diferença nenhuma; é o esperado, não um furo.
+        if (variant !== 'danger' && variant !== 'secondary' && !flat) assert.notEqual(up, down, 'o botão deveria trocar o fundo: sem isso o teste não prova nada');
         assert.equal(touchable(up), touchable(down));
         assert.ok(!touchable(up).includes('Finalizar'), 'o rótulo não pode ser o alvo do toque');
       });

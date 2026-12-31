@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Bell, Menu } from 'lucide-react-native';
-import { GlassIconButton, theme } from '@vuumbora/ui';
+import { GlassIconButton, theme, textStyleForSize, tabularNums } from '@vuumbora/ui';
 
 export interface HomeHeaderProps {
   readonly notificationCount?: number;
@@ -47,13 +47,20 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 4,
     right: 4,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
+    // 18, não 16 (achado do dono, 31/12/2026): com a fonte certa (abaixo) "9+" não cabia mais no
+    // raio de 16 sem apertar — e o contador trocava de largura (8/13/18...) conforme o número,
+    // "pulando" ao lado do sino. Fixo em 18 pra 1 ou 2 algarismos, sempre a MESMA largura.
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
     paddingHorizontal: 3,
     backgroundColor: theme.role.dangerFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: theme.role.textPrimary, fontSize: 10, lineHeight: 12, fontWeight: theme.typography.weight.bold },
+  // `textStyleForSize` (não `fontSize`/`fontWeight` soltos): sem isto o número do contador saía na
+  // fonte do SISTEMA, não na Plus Jakarta Sans da marca — destoava de todo outro número do app
+  // (achado do dono em zoom, 31/12/2026). `tabularNums`: dígitos de largura igual, o mesmo motivo
+  // do `minWidth` fixo acima — sem isto "1" e "9" teriam larguras diferentes dentro do badge.
+  badgeText: { color: theme.role.textPrimary, ...textStyleForSize('bold', 10), ...tabularNums },
 });

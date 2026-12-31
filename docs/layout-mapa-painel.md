@@ -10,10 +10,12 @@ estado, decisões do dono) continuam valendo.
 1. **Moldura.** O mapa ocupa a tela inteira, atrás de tudo. Controles flutuam no topo (margem 16). Embaixo, um painel único a 8 das
    bordas, raio 36, alça de 36×4, conteúdo com 16 de respiro. O painel tem a altura do conteúdo e rola se não couber; a ação
    principal fica sempre visível.
-2. **Hierarquia.** Cada painel tem um título (28), uma linha de apoio (16, `textSecondary`) e no máximo um botão amarelo. O que
-   não ajuda a tarefa da tela desce ou sai.
-3. **Cor.** Base azul-escura da paleta. Amarelo só em botão principal, item selecionado e rota. Sem gradiente decorativo e sem
-   brilho; botão principal chapado em `ctaBackground`. Só tokens, nenhuma cor nova.
+2. **Hierarquia.** Cada painel tem um título (28), uma linha de apoio (16, `textSecondary`) e ~~no máximo um botão amarelo~~ —
+   revogado em 31/12/2026, ver `visual-seis-regras.md` "Botões na cor da marca": agora pode haver um botão cheio em amarelo E um
+   contornado em amarelo lado a lado (a ação de apoio, não mais cinza). O que não ajuda a tarefa da tela desce ou sai.
+3. **Cor.** Base azul-escura da paleta. Amarelo em botão principal, botão de apoio (contorno), item selecionado e rota — não é
+   mais só o principal (`visual-seis-regras.md` "Botões na cor da marca", 31/12/2026). Sem gradiente decorativo e sem brilho; botão
+   principal chapado em `ctaBackground`. Só tokens, nenhuma cor nova.
 4. **Ícones.** Lucide, traço 1.75, na cor do texto. Sem emoji. Toque mínimo de 44.
 5. **Espaços.** 8, 16, 24, 32 e 48; 4 só dentro de um grupo.
 6. **Letras.** Plus Jakarta Sans em quatro tamanhos: 28, 16, 14 e 12. Hierarquia por tamanho e cor antes de peso.
@@ -28,7 +30,8 @@ estado, decisões do dono) continuam valendo.
 - **Escolher o carro:** voltar e destino no topo; preço grande, distância, tempo e pagamento em linha; categorias lado a lado;
   "Continuar".
 - **Buscando, motorista a caminho e viagem:** a mesma moldura. Com motorista, a placa aparece grande, em bloco claro, e nunca fica
-  escondida. "Ligar 190" e "Cancelar corrida" lado a lado, sem amarelo.
+  escondida — só na pastilha do motorista, nunca repetida em outra linha (`visual-seis-regras.md`, 31/12/2026). "Ligar 190" e
+  "Cancelar corrida" lado a lado, ~~sem amarelo~~ — "Ligar 190" ganhou contorno amarelo em 31/12/2026 ("Botões na cor da marca").
 - Avisos de demonstração (`MockBadge`, tarifa de teste) continuam obrigatórios.
 
 - **Telas sem mapa:** `PanelScreen` de `@vuumbora/ui`: voltar em disco, título 28 (na linha do voltar quando a janela tem menos de

@@ -1,9 +1,9 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Car, Circle, MapPin } from 'lucide-react-native';
+import { Car } from 'lucide-react-native';
 import { SLOW_DRIVER_SEARCH_SECONDS, type Place } from '@vuumbora/domain';
 import type { FareQuote, RideCategory } from '@vuumbora/api-client/passenger';
-import { InlineAlert, LinkButton, MockBadge, MoneyText, PrimaryButton, theme, textStyle, tabularNums, tokens } from '@vuumbora/ui';
+import { HeroMetric, InlineAlert, LinkButton, MockBadge, MoneyText, PrimaryButton, RouteMarkerIcon, theme, textStyle } from '@vuumbora/ui';
 import { RouteSummaryRow } from '../confirmation/RouteSummaryRow';
 import { categoryName } from '../../utils/rideQuoteFormatting';
 import { formatElapsedClock } from '../../utils/time';
@@ -112,13 +112,10 @@ export const SearchingPanel = memo(function SearchingPanel({
 
   return (
     <View style={styles.content} testID={testID}>
-      <Text style={styles.title} accessibilityRole="header">
-        Procurando motorista
-      </Text>
+      {/* O número que manda na tela (docs/visual-seis-regras.md §1): tempo de espera, em 48. */}
+      <HeroMetric label="Procurando motorista" value={formatElapsedClock(elapsedSeconds)} testID="searching-hero" />
       <Text style={styles.support}>
         {slow ? 'Está demorando mais que o normal. Você pode continuar esperando ou cancelar.' : 'Avisamos assim que alguém aceitar.'}
-        {'  ·  '}
-        <Text style={tabularNums}>há {formatElapsedClock(elapsedSeconds)}</Text>
       </Text>
 
       {driverCancelledNotice ? (
@@ -127,14 +124,14 @@ export const SearchingPanel = memo(function SearchingPanel({
 
       <View style={styles.card} testID="searching-summary-card">
         <RouteSummaryRow
-          icon={<Circle size={14} color={tokens.color.map.pickup} fill={tokens.color.map.pickup} />}
+          icon={<RouteMarkerIcon kind="passenger" size={18} />}
           label="Origem"
           value={origin?.address ?? 'Sua localização atual'}
           testID="searching-origin"
         />
         <View style={styles.divider} />
         <RouteSummaryRow
-          icon={<MapPin size={16} color={tokens.color.map.destination} fill={tokens.color.map.destination} strokeWidth={1.5} />}
+          icon={<RouteMarkerIcon kind="destination" size={18} />}
           label="Destino"
           value={destination?.address ?? 'Não definido'}
           testID="searching-destination"
@@ -158,15 +155,14 @@ export const SearchingPanel = memo(function SearchingPanel({
 });
 
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing['3'] },
-  // Título(28)/apoio(16) do painel (`docs/layout-mapa-painel.md` §2) — era `title`(22)/`small`(14).
-  title: { color: theme.role.textPrimary, ...textStyle('bold', 'heading') },
+  // Grade de 8 (docs/visual-seis-regras.md §2) — era 12.
+  content: { gap: theme.spacing['4'] },
   support: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
-  card: { gap: theme.spacing['3'] },
+  card: { gap: theme.spacing['2'] },
   divider: { height: 1, backgroundColor: theme.role.border },
   categoryRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'] },
   categoryName: { flex: 1, color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
-  outcome: { gap: theme.spacing['3'], alignItems: 'stretch' },
+  outcome: { gap: theme.spacing['4'], alignItems: 'stretch' },
   outcomeTitle: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), textAlign: 'center' },
   outcomeSupport: { color: theme.role.textSecondary, ...textStyle('regular', 'body'), textAlign: 'center' },
 });

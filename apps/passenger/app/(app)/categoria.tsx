@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
-import { ArrowRight, ChevronLeft, Circle, CreditCard, MapPinned } from 'lucide-react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ArrowRight, ChevronLeft, CreditCard, MapPinned } from 'lucide-react-native';
 import { isQuoteExpired } from '@vuumbora/domain';
 import {
   GlassIconButton,
@@ -10,10 +10,12 @@ import {
   ListRow,
   LoadingSkeleton,
   MapboxAttribution,
+  MARKER_FIT_MARGIN,
   MockBadge,
   MoneyText,
   NetworkBanner,
   PrimaryButton,
+  RouteMarkerIcon,
   SectionHeader,
   VehicleIllustration,
   theme,
@@ -39,6 +41,9 @@ import { useSession } from '../../src/session/SessionProvider';
 import { selectedFareQuote, useRideRequestStore } from '../../src/store/useRideRequestStore';
 import { categoryDescription, categoryName, formatQuotePrice } from '../../src/utils/rideQuoteFormatting';
 
+/** Ver comentário de `fitPadding` mais abaixo — ausente em `apps/driver` (só 1 marcador lá). */
+const NEARBY_SPREAD_BUFFER = theme.spacing['10'];
+
 /**
  * P05 — Categoria e preço (`docs/fichas-de-tela/P05-categoria-e-orcamento.md`), na moldura "mapa e
  * painel" (`docs/layout-mapa-painel.md`, aprovada pelo dono em 30/12/2026): `MapFrame` substitui o
@@ -61,6 +66,16 @@ export default function CategoryScreen() {
 
   const { signOut } = useSession();
   const online = useNetworkStatus();
+  // "Certo em qualquer celular" (docs/visual-seis-regras.md): em 320×568 o painel sozinho (preço +
+  // carro + categorias + rodapé) passa de 400px — alto demais pra também sobrar área de mapa visível
+  // pro enquadramento (câmera não tem como abrir espaço que o painel ocupa). O selo da categoria
+  // (carro OU ícone de fallback) é decoração — a categoria já tem nome por extenso ali do lado;
+  // sacrificá-lo SÓ na janela curta devolve espaço pro mapa sem perder informação. Tirar os DOIS (não
+  // só o carro): achado de medição — o ícone de 56px sozinho cabe ao lado do preço sem o "carro desce
+  // de linha" (comentário de `priceRow` mais abaixo) entrar em ação, e aí sobra só 204px pro preço
+  // de 48px, estreito demais pra "R$ 20,40" e o número quebra NO MEIO do algarismo.
+  const { height: windowHeight } = useWindowDimensions();
+  const shortWindow = windowHeight < 700;
   const origin = useRideRequestStore((state) => state.origin);
   const destination = useRideRequestStore((state) => state.destination);
   const categoryId = useRideRequestStore((state) => state.categoryId);
@@ -81,6 +96,7 @@ export default function CategoryScreen() {
   /** Quantas vezes "Continuar" foi tocado sem categoria: cada toque remonta o aviso, e o leitor de tela o anuncia de novo. */
   const [chooseNudges, setChooseNudges] = useState(0);
   const [panelHeight, setPanelHeight] = useState(0);
+  const [topHeight, setTopHeight] = useState(0);
 
   const selectedQuote = selectedFareQuote({ fareQuotes, categoryId });
   const selectedPayment = PAYMENT_METHODS.find((method) => method.id === paymentMethodId);
@@ -163,16 +179,25 @@ export default function CategoryScreen() {
   const mapAccessibilityLabel = `Mapa. Rota de ${origin?.address ?? 'Origem não definida'} até ${destination?.address ?? 'Destino não definido'}${routeDescription ? `, ${routeDescription}` : ''}.`;
   const routeLine: readonly RideRouteLinePoint[] | undefined =
     quoteStatus === 'ready' && quoteRoute?.polyline ? decodePolyline(quoteRoute.polyline).filter((_, index, arr) => arr.length > 1) : undefined;
-  // Enquadramento dos pinos (ficha §8: "entre o topo e o painel", longe dele e do topo) — a altura
-  // REAL do painel, medida por `MapFrame`, mais a margem dela até a borda (`PANEL_EDGE`=8) e uma
-  // folga extra: medido (Playwright, 320×568) que sem essa folga o pino verde encostava no painel
-  // e o azul nascia atrás do balão do topo (achado do dono, 30/12/2026).
+  // Enquadramento dos pinos (ficha §8: "entre o topo e o painel", longe dele e do topo) — altura
+  // REAL medida (`onTopHeightChange`/`onPanelHeightChange` do `MapFrame`, não um chute de spacing)
+  // mais `MARKER_FIT_MARGIN`: a folga que falta pra conta de altura de CHROME sozinha não cortar o
+  // ícone, que se desenha ACIMA/ABAIXO do ponto geográfico (mesmo padrão já usado em
+  // `apps/driver/app/(app)/corrida.tsx`). Achado do dono em zoom, 31/12/2026, 320×568: mesmo com o
+  // painel/balão medidos, pessoa e carro ainda nasciam atrás do painel.
+  //
+  // `NEARBY_SPREAD_BUFFER`: diferença real pro `corrida.tsx` do motorista — lá só existe UM
+  // marcador (o próprio veículo), com posição EXATA. Aqui `nearby` (`useNearbyDrivers`, `fit:false`
+  // de propósito — não pode mandar no zoom) são carros reais a até ~1km da origem, fora da conta de
+  // enquadramento. `MARKER_FIT_MARGIN` sozinho não garante espaço pra eles: dá folga pro TAMANHO do
+  // desenho, não pro RAIO em que a decoração pode cair. Mais zoom-out (padding extra) encolhe em
+  // pixel qualquer distância real, inclusive a desse raio — é a única alavanca disponível sem tirar
+  // o `fit:false` deles (decisão de 30/12/2026, carro não pode sacudir o enquadramento).
   const fitPadding = {
-    // Abaixo da pílula do destino (16 de margem + 44 dela + a altura da pessoa, que fica em pé sobre o ponto).
-    top: theme.spacing['4'] + theme.layout.touchTarget + theme.spacing['10'],
-    bottom: panelHeight + theme.spacing['2'] + theme.spacing['10'],
-    left: theme.spacing['8'],
-    right: theme.spacing['8'],
+    top: topHeight + MARKER_FIT_MARGIN.top,
+    bottom: panelHeight + MARKER_FIT_MARGIN.bottom + NEARBY_SPREAD_BUFFER,
+    left: MARKER_FIT_MARGIN.left,
+    right: MARKER_FIT_MARGIN.right,
   };
   const selectedVisual = selectedQuote ? categoryVisual(selectedQuote.categorySlug) : undefined;
 
@@ -191,6 +216,7 @@ export default function CategoryScreen() {
           />
         }
         onPanelHeightChange={setPanelHeight}
+        onTopHeightChange={setTopHeight}
         topContent={
           // Voltar e destino NUM balão só (proposta aprovada 30/12/2026: "destino em pílula no
           // topo, ao lado do voltar") — antes eram 2 elementos separados (botão flutuante + pílula
@@ -203,9 +229,20 @@ export default function CategoryScreen() {
             >
               <ChevronLeft size={22} color={theme.role.textPrimary} strokeWidth={2.25} />
             </GlassIconButton>
-            <View style={styles.destinationPill}>
-              <Circle size={10} color={tokens.color.map.destination} fill={tokens.color.map.destination} strokeWidth={0} />
-              <Text style={styles.destinationText} numberOfLines={1}>
+            <View style={[styles.destinationPill, shortWindow ? undefined : styles.destinationPillWrap]}>
+              {/* Bandeira, não ponto solto (ordem do dono, 31/12/2026: destino é SEMPRE a bandeira
+                  — achado dele mesmo na captura, a pílula ainda tinha o pontinho vermelho antigo).
+                  3 linhas fora da janela curta (achado da varredura responsiva, 31/12/2026): endereço
+                  de verdade corta em 1 linha em TODOS os 7 tamanhos da regra, até no dobrável de 673.
+                  Em janela curta (achado do dono, mesma data): o endereço some pra 1 linha de novo —
+                  aqui o espaço do topo é mais crítico que o texto inteiro do destino, que também
+                  aparece por extenso no cartão "Confirmar corrida" (P06) logo depois.
+                  `alignItems:'flex-start'` (`destinationPillWrap`) só entra com múltiplas linhas, pra
+                  bandeira acompanhar a 1ª linha, não o centro do bloco. */}
+              <View style={styles.destinationPillIcon}>
+                <RouteMarkerIcon kind="destination" size={16} />
+              </View>
+              <Text style={styles.destinationText} numberOfLines={shortWindow ? 1 : 3}>
                 {destination?.address ?? 'Destino não definido'}
               </Text>
             </View>
@@ -243,12 +280,21 @@ export default function CategoryScreen() {
         {quoteStatus === 'ready' && selectedQuote ? (
           <View style={styles.priceRow}>
             <View style={styles.priceBlock}>
+              {/* O número que manda na tela (docs/visual-seis-regras.md §1): o preço, em 48 — exceto
+                  em janela curta (achado do dono, 31/12/2026, 320×568): com as 2 opções de categoria
+                  já mostrando nome+preço cada uma, repetir em 48 só pra decidir o carro era luxo que
+                  empurrava as próprias opções pra fora da 1ª vista. "Preço grande sem repetir... ou
+                  menor" — fica em `heading` (28, ainda um degrau da escala de 4, não hero) e perde a
+                  descrição da categoria embaixo dele (também já está no nome do cartão). */}
               <MoneyText
                 value={selectedQuote.priceCents / 100}
-                size="heading"
+                label="Preço"
+                size={shortWindow ? 'heading' : 'hero'}
                 testID="category-selected-price"
               />
-              <Text style={styles.priceCategoryName}>{categoryDescription(selectedQuote.categorySlug, categoryInfo) ?? categoryName(selectedQuote.categorySlug, categoryInfo)}</Text>
+              {shortWindow ? null : (
+                <Text style={styles.priceCategoryName}>{categoryDescription(selectedQuote.categorySlug, categoryInfo) ?? categoryName(selectedQuote.categorySlug, categoryInfo)}</Text>
+              )}
               {quoteRoute ? (
                 <View style={styles.metaRow}>
                   <View style={styles.metaItem}>
@@ -266,7 +312,7 @@ export default function CategoryScreen() {
                 </View>
               ) : null}
             </View>
-            {selectedVisual?.vehicleVariant ? (
+            {shortWindow ? null : selectedVisual?.vehicleVariant ? (
               <View style={styles.vehicleStage}>
                 <VehicleIllustration variant={selectedVisual.vehicleVariant} width={96} style={styles.vehicleImage} />
               </View>
@@ -404,10 +450,16 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.xl,
     paddingHorizontal: theme.spacing['3'],
     backgroundColor: tokens.color.overlay.glassOnMap,
+    paddingVertical: theme.spacing['2'],
     borderWidth: 1,
     borderColor: theme.role.border,
   },
   destinationText: { flex: 1, color: theme.role.textPrimary, ...textStyle('medium', 'small') },
+  // Com o endereço em 2 linhas, a bandeira acompanha a 1ª linha (centralizar no bloco todo ficaria
+  // flutuando no meio do texto). `marginTop` pequeno: ícone de 16 contra uma linha de ~18-20 de
+  // altura, pra alinhar com o topo do GLIFO (não da caixa de linha, que tem um pouco de leading).
+  destinationPillWrap: { alignItems: 'flex-start' },
+  destinationPillIcon: { marginTop: 2 },
   // Quebra: com letra de 200% o carro desce para a linha de baixo em vez de espremer o preço.
   priceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing['3'] },
   priceIconBox: {
@@ -421,7 +473,11 @@ const styles = StyleSheet.create({
   // O PNG do carro tem fundo preto opaco: `screen` sobre um fundo da cor do painel apaga o preto sem precisar de imagem nova.
   vehicleStage: { backgroundColor: theme.role.surface, isolation: 'isolate' },
   vehicleImage: { mixBlendMode: 'screen' },
-  priceBlock: { flexGrow: 1, flexShrink: 1, flexBasis: 140, gap: theme.spacing['1'] },
+  // flexBasis/minWidth em 190 (não mais 140): o preço virou hero (48, era heading/28 quando os
+  // 140 foram medidos) — sem o piso, o flexShrink espremia o "R$ 20,40" até quebrar no meio do
+  // número (achado real na captura 320x568). O comentário do priceRow ainda vale: é o carro que
+  // desce de linha quando não cabe, nunca o preço que encolhe abaixo do piso.
+  priceBlock: { flexGrow: 1, flexShrink: 1, flexBasis: 190, minWidth: 190, gap: theme.spacing['1'] },
   priceCategoryName: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing['4'], marginTop: theme.spacing['1'] },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['1'], maxWidth: '100%' },

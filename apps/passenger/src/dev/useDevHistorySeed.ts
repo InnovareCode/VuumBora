@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { uuid } from 'expo';
-import type { TripStatus } from '@vuumbora/domain';
+import type { Place, TripStatus } from '@vuumbora/domain';
 import { MOCK_SAVED_PLACES } from '../data/mockPlaces';
 import { MOCK_ASSIGNED_DRIVER } from '../data/mockDriverAssignment';
 import { passengerRide } from '../ride/passengerRideClient';
@@ -43,16 +43,22 @@ export function useDevSeedParam(): boolean {
   return __DEV__ && devSeed === '1';
 }
 
-async function seedCompletedTrip(): Promise<string | undefined> {
+/**
+ * `destinationOverride`/`categoryIndex`: usados por `useDevHistoryListSeed.ts` (P11, lista do
+ * histórico) pra variar o destino (nome comprido) e pegar a categoria de MAIOR valor do mock
+ * ('conforto', única outra `enabled:true` além da padrão) — sem isso, as 2 viagens de semente
+ * ficariam idênticas e não provariam nada sobre texto longo/valor alto na lista.
+ */
+export async function seedCompletedTrip(destinationOverride?: Place, categoryIndex = 0): Promise<string | undefined> {
   // SÓ existe `control` em modo mock (M5/C9) — em `http` não há como fabricar uma corrida sem o
   // despacho real responder, então `?devSeed=1` simplesmente não teria efeito nesta tela.
   if (passengerRide.mode !== 'mock') return undefined;
-  const destination = MOCK_SAVED_PLACES[2];
+  const destination = destinationOverride ?? MOCK_SAVED_PLACES[2];
   if (!destination) return undefined;
 
   const quoted = await passengerRide.port.quote({ origin: devSampleOrigin(), destination });
   if (!quoted.ok) return undefined;
-  const category = quoted.data.categories[0];
+  const category = quoted.data.categories[categoryIndex] ?? quoted.data.categories[0];
   if (!category) return undefined;
 
   const requested = await passengerRide.port.request({ quoteId: category.quoteId, paymentMethodId: 'test' }, uuid.v4());

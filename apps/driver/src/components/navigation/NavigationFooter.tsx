@@ -13,9 +13,15 @@ export interface NavigationFooterProps {
   /**
    * "Cheguei ao embarque" (en_route) ou o que abre o diálogo de "Finalizar corrida" (in_progress) — EXATAMENTE
    * o mesmo botão de largura cheia de sempre (`corrida.tsx` é o dono do rótulo/loading); nunca encolhido para
-   * caber ao lado de outra coisa — é a mesma lição do achado do dono em "Cheguei"/"Navegar" trocando de lugar.
+   * caber ao lado de outra coisa — é a mesma lição do achado da conferência em "Cheguei"/"Navegar" trocando de lugar.
    */
   readonly actionButton: ReactNode;
+  /**
+   * Selo de demonstração (`MockBadge`), quando existe — dentro deste rodapé, não numa peça de vidro
+   * própria flutuando sozinha sobre o mapa (achado da conferência, 31/12/2026: "pílula só com a etiqueta de
+   * demonstração" era um CARTÃO A MAIS, separado do rodapé de verdade).
+   */
+  readonly badge?: ReactNode;
   readonly testID?: string;
 }
 
@@ -25,9 +31,10 @@ export interface NavigationFooterProps {
  * ícone pequeno ao lado da hora (não um botão de largura cheia disputando espaço com a ação da fase): a ação
  * da fase continua EXATAMENTE do tamanho de sempre, em 320 px.
  */
-export const NavigationFooter = memo(function NavigationFooter({ etaMs, durationRemainingS, distanceRemainingM, onExit, actionButton, testID }: NavigationFooterProps) {
+export const NavigationFooter = memo(function NavigationFooter({ etaMs, durationRemainingS, distanceRemainingM, onExit, actionButton, badge, testID }: NavigationFooterProps) {
   return (
     <View style={styles.root} testID={testID}>
+      {badge}
       <View style={styles.etaRow}>
         {etaMs !== null && durationRemainingS !== null && distanceRemainingM !== null ? (
           <View style={styles.etaTexts} testID={testID ? `${testID}-eta` : undefined}>

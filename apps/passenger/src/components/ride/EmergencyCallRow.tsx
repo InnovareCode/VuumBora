@@ -11,8 +11,9 @@ export interface EmergencyCallRowProps {
   readonly tripId?: TripId | undefined;
   /**
    * `true`: botão compacto (`docs/layout-mapa-painel.md`, "Ligar 190 e Cancelar corrida lado a
-   * lado, sem amarelo") para ficar ao lado do botão de cancelar no rodapé do painel — em vez da
-   * linha de lista cheia (`ListRow`), usada nas demais telas.
+   * lado") para ficar ao lado do botão de cancelar no rodapé do painel — em vez da linha de lista
+   * cheia (`ListRow`), usada nas demais telas. Contorno amarelo desde `docs/visual-seis-regras.md`,
+   * "Botões na cor da marca" (31/12/2026) — revoga o "sem amarelo" de quando foi decidido (PP-11).
    */
   readonly compact?: boolean;
   readonly testID?: string;
@@ -54,7 +55,7 @@ export const EmergencyCallRow = memo(function EmergencyCallRow({ tripId, compact
         <SecondaryButton
           flat
           label={`Ligar ${EMERGENCY_PHONE}`}
-          icon={<Phone size={18} color={theme.role.textPrimary} strokeWidth={1.75} />}
+          icon={<Phone size={18} color={theme.role.ctaBackground} strokeWidth={1.75} />}
           onPress={() => void handlePress()}
           accessibilityLabel={`Ligar ${EMERGENCY_PHONE}, abre o discador`}
           // Preenchimento reduzido: ao lado de "Cancelar corrida" numa metade de 320px, o padrão

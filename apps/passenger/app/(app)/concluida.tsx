@@ -264,7 +264,8 @@ const styles = StyleSheet.create({
   },
   fare: { gap: 2, paddingTop: theme.spacing['2'] },
   fareLabel: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  fareValue: { color: theme.role.textPrimary, ...textStyle('bold', 'heading'), ...tabularNums },
+  // O número que manda na tela (docs/visual-seis-regras.md §1): o preço da corrida, em 48.
+  fareValue: { color: theme.role.textPrimary, ...textStyle('bold', 'hero'), ...tabularNums },
   badgeRow: { flexDirection: 'row', marginTop: theme.spacing['2'] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: theme.role.border },
   ratingSection: { width: '100%', alignItems: 'center', gap: theme.spacing['3'] },

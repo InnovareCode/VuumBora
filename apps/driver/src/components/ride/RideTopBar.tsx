@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { MoreHorizontal } from 'lucide-react-native';
-import { CRAMPED_WINDOW_HEIGHT, GlassIconButton, theme, textStyle, tokens } from '@vuumbora/ui';
+import { CRAMPED_WINDOW_HEIGHT, GlassIconButton, RouteMarkerIcon, theme, textStyle, tokens } from '@vuumbora/ui';
 
 export interface RideTopBarProps {
   /** Para onde o motorista está indo agora. */
@@ -50,7 +50,9 @@ function AddressText({ label, address, neighborhood }: AddressProps) {
   return (
     <>
         <View style={styles.labelRow}>
-          <View style={[styles.dot, { backgroundColor: label === 'Embarque' ? tokens.color.map.pickup : tokens.color.map.destination }]} />
+          {/* Os mesmos ícones do mapa (docs/visual-seis-regras.md, "o que não pode se perder"), não
+              mais um ponto colorido: passageiro no embarque, bandeira no destino. */}
+          <RouteMarkerIcon kind={label === 'Embarque' ? 'passenger' : 'destination'} size={16} />
           <Text style={styles.label}>
             {neighborhood ? `${label} · ${neighborhood}` : label}
           </Text>
@@ -86,7 +88,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.color.overlay.glassOnMap,
   },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'] },
-  dot: { width: 10, height: 10, borderRadius: 5 },
   label: { flex: 1, color: theme.role.textSecondary, ...textStyle('regular', 'caption') },
   address: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
 });

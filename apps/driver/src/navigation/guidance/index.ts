@@ -18,6 +18,7 @@ export type { RouteGeometry, StepRange } from './routeGeometry';
 export { createGuidanceEngine } from './guidanceEngine';
 export type { GuidanceEngine, GuidanceSpeech, GuidanceState, GuidanceStepView } from './guidanceEngine';
 export { etaAtMs } from './eta';
-export { instructionsOf, type Instruction } from './instruction';
+export { arrivalAwareBannerPrimary, instructionsOf, type DriverRouteLeg, type Instruction } from './instruction';
 export { maneuverIconSpec, type ManeuverIconKind, type ManeuverIconSpec } from './maneuverIcon';
+export { createVoiceGuide, maneuverClip, type VoiceClip, type VoiceGuide } from './voiceGuide';
 export { navigationZoom, navigationCameraPadding, NAVIGATION_PITCH_DEG, type CameraPadding } from './camera';

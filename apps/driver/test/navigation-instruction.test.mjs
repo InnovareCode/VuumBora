@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { instructionsOf } from '../src/navigation/guidance/instruction.ts';
+import { arrivalAwareBannerPrimary, instructionsOf } from '../src/navigation/guidance/instruction.ts';
 
 const passo = (index, type, modifier, primary) => ({ index, step: { maneuver: { type, ...(modifier ? { modifier } : {}) }, banner: { primary } } });
 const partida = passo(0, 'depart', undefined, 'Avenida Maranguape');
@@ -21,4 +21,17 @@ test('perto da curva, anuncia também a manobra depois dela', () => {
 test('último trecho mostra a chegada', () => {
   assert.equal(instructionsOf({ currentStep: curva, nextStep: chegada, followingStep: null, distanceToManeuverM: 90 }).current.maneuver.type, 'arrive');
   assert.equal(instructionsOf({ currentStep: chegada, nextStep: null, followingStep: null, distanceToManeuverM: 0 }).current.maneuver.type, 'arrive');
+});
+
+test('antes de chegar de verdade, a manobra de chegada mostra "siga até", não "você chegou"', () => {
+  assert.equal(arrivalAwareBannerPrimary({ type: 'arrive' }, 'Você chegou', false, 'pickup'), 'Siga até o embarque');
+  assert.equal(arrivalAwareBannerPrimary({ type: 'arrive' }, 'Você chegou', false, 'destination'), 'Siga até o destino');
+});
+
+test('ao chegar de verdade (raio de chegada do motor), mostra o banner real da Mapbox', () => {
+  assert.equal(arrivalAwareBannerPrimary({ type: 'arrive' }, 'Você chegou', true, 'pickup'), 'Você chegou');
+});
+
+test('manobra que não é chegada nunca é trocada, chegado ou não', () => {
+  assert.equal(arrivalAwareBannerPrimary({ type: 'turn', modifier: 'right' }, 'Rua Serra Negra', false, 'pickup'), 'Rua Serra Negra');
 });
