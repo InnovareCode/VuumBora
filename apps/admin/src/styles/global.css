@@ -98,6 +98,8 @@
 
   /* Família — substitui o `font-sans` padrão do Tailwind pela fonte do dono. */
   --font-sans: var(--font-family-base);
+  /* Uma fonte só no painel inteiro (dono, 31/12/2026): `font-mono`, `<code>` e `<pre>` usam a mesma da marca. */
+  --font-mono: var(--font-family-base);
 
   /* Largura máxima de conteúdo (docs/padrao-layout-admin.md §2/§4.1) — vira max-w-focus/form/detail/list.
      Lido de --layout-desktop-content-* (tokens.css); nome do alias DIFERENTE do token de origem (mesma
@@ -184,7 +186,6 @@
     color: var(--role-text-primary);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    font-variant-numeric: tabular-nums;
   }
 
   h1,

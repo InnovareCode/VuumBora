@@ -107,7 +107,7 @@ export function RecoveryCodesPanel({
       >
         {codes.map((code, index) => (
           <li key={code} className="flex items-baseline gap-2 text-small">
-            <span className="w-5 shrink-0 text-right text-caption tabular-nums text-text-muted" aria-hidden="true">
+            <span className="w-5 shrink-0 text-right text-caption text-text-muted" aria-hidden="true">
               {index + 1}.
             </span>
             <code className="select-all font-mono text-small font-semibold tracking-wider text-text">{code}</code>

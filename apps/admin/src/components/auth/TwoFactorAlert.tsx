@@ -28,7 +28,7 @@ export function TwoFactorAlert({
         <p className="mt-1">
           <span className="sr-only">{waitAnnouncement(initial)}</span>
           <span aria-hidden="true">
-            Tente de novo em <strong className="tabular-nums">{formatWaitLabel(remaining, initial)}</strong>
+            Tente de novo em <strong>{formatWaitLabel(remaining, initial)}</strong>
           </span>
         </p>
       )}

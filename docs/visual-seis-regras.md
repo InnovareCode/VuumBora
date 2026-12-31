@@ -28,6 +28,29 @@ tela. Antes de entregar uma tela, conferir:
 - **Nada genérico**: sem emoji como ícone, sem imagem de banco e sem ícone padrão de biblioteca no lugar de um que já é nosso.
 - **Voz da marca**: os sons aprovados ("VuumBoraaa"), a Voz 1 e textos curtos, em português do dia a dia.
 
+## O que aprova uma tela
+
+Ordem do dono em 31/12/2026: funcional, intuitiva, robusta, profissional e, **acima de tudo, bonita**. Todas as respostas têm de ser sim:
+
+- **Bonita:** dá vontade de mostrar para alguém? Equilíbrio, respiro, alinhamento e um ponto focal; sem vazio sobrando nem bloco espremido.
+- **Funcional:** a tarefa da tela se resolve sem rolar nem procurar.
+- **Intuitiva:** em 3 segundos se sabe onde está e qual é o próximo toque.
+- **Robusta:** aguenta nome comprido, valor alto, sem internet, carregando, vazio, 320x568 e letra em 200%.
+- **Profissional:** nada desalinhado, cortado, repetido ou com cara de rascunho.
+
+Beleza não compra defeito: tela bonita que falha em outra linha também volta.
+
+## Botões na cor da marca
+
+Pedido do dono em 31/12/2026: botões dos apps no amarelo da paleta. Vale sobre a regra antiga de um único botão amarelo por tela.
+
+- **Ação que faz a tela andar** (Navegar, Cheguei, Iniciar, Finalizar, Aceitar, Confirmar): fundo `#FFCC00`, texto `#0C111B`.
+- **Duas ações juntas**: a principal cheia; a de apoio com borda e texto `#FFCC00`, sem fundo cinza.
+- **Desativado**: o mesmo amarelo apagado, com o texto ainda legível, nunca cinza solto.
+- **Cancelar, recusar e excluir**: seguem no vermelho da paleta, para ninguém tocar por engano.
+- **Continuar com o Google**: segue neutro, pelas regras de marca do Google.
+- Toda cor sai dos tokens. Nenhum tom de amarelo fora da paleta. O amarelo continua fora de texto corrido e de enfeite.
+
 ## O número de cada tela
 
 | Passageiro | Destaque | Motorista | Destaque |

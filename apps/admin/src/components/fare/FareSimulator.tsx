@@ -145,9 +145,9 @@ export function FareSimulator({ draft, categoryNames }: { readonly draft: FareTa
                 <tr key={`${row.routeIndex}-${row.categorySlug}-${i}`} className="border-b border-border last:border-0">
                   <td className="px-4 py-3 align-middle text-text-secondary">{rows[row.routeIndex]?.label || `Rota ${row.routeIndex + 1}`}</td>
                   <td className="px-4 py-3 align-middle font-semibold text-text">{categoryNames[row.categorySlug] ?? row.categorySlug}</td>
-                  <td className="px-4 py-3 align-middle font-mono tabular-nums text-text">{formatCentsBRL(row.passengerPriceCents)}</td>
-                  <td className="px-4 py-3 align-middle font-mono tabular-nums text-text-secondary">{formatCentsBRL(row.driverEarningsCents.fee20)}</td>
-                  <td className="px-4 py-3 align-middle font-mono tabular-nums text-text-secondary">{formatCentsBRL(row.driverEarningsCents.fee25)}</td>
+                  <td className="px-4 py-3 align-middle font-mono text-text">{formatCentsBRL(row.passengerPriceCents)}</td>
+                  <td className="px-4 py-3 align-middle font-mono text-text-secondary">{formatCentsBRL(row.driverEarningsCents.fee20)}</td>
+                  <td className="px-4 py-3 align-middle font-mono text-text-secondary">{formatCentsBRL(row.driverEarningsCents.fee25)}</td>
                 </tr>
               ))}
             </tbody>

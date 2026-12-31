@@ -55,7 +55,7 @@ export function NavLink({
       {typeof badge === 'number' && badge > 0 && (
         <span
           className={cn(
-            'min-w-[22px] rounded-full px-1.5 py-0.5 text-center text-[10px] font-black tabular-nums',
+            'min-w-[22px] rounded-full px-1.5 py-0.5 text-center text-[10px] font-black',
             sidebar ? 'bg-cta text-on-cta' : 'bg-cta/15 text-text',
           )}
           aria-label={`${badge} item(ns) aguardando`}

@@ -49,7 +49,7 @@ export const TotpField = forwardRef<HTMLInputElement, CommonProps>(
         aria-invalid={invalid ? true : undefined}
         aria-describedby={describedBy}
         disabled={disabled}
-        className="font-mono text-subtitle font-semibold tracking-[0.35em] tabular-nums"
+        className="font-mono text-subtitle font-semibold tracking-[0.35em]"
       />
       {hint && <p className="text-caption text-text-muted">{hint}</p>}
     </div>

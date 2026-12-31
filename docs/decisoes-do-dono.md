@@ -1009,6 +1009,9 @@ manter Plus Jakarta Sans nos apps (tem algarismos tabulares para preço, tempo e
 **PP-1 — decidido pelo dono em 22/11/2026:** apps e painel com **Plus Jakarta Sans**; o site continua com **Poppins** ("no app
 diferente do site"). Vale para todas as fichas de tela e para o portão de qualidade (algarismos tabulares em todo número que muda).
 
+**Confirmado pelo dono em 31/12/2026:** segue assim: Plus Jakarta Sans nos apps e no painel, Poppins no site. Muda só o algarismo tabular,
+que sai de uso: ele troca o desenho do "1" e parece outra fonte (`docs/tipografia.md`). No painel, `font-mono` também usa a fonte da marca.
+
 ---
 
 ## Decisões do dono em 22/11/2026 (noite), respondidas de uma vez

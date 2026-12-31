@@ -69,7 +69,7 @@ export function SessionUnavailable({ problem, onRetry }: { readonly problem: Api
           <p className="text-small font-medium text-text-secondary">
             <span className="sr-only">Aguarde alguns segundos antes de tentar de novo.</span>
             <span aria-hidden="true">
-              Tente de novo em <strong className="tabular-nums">{remaining} s</strong>
+              Tente de novo em <strong>{remaining} s</strong>
             </span>
           </p>
         )}
