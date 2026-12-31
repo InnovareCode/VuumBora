@@ -2,6 +2,13 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.3.3 (31/12/2026)
+
+### Correções
+- A rota da origem ao destino continua no mapa enquanto o app procura motorista.
+- Ao mudar a origem, dá para voltar a "Usar minha localização atual" com um toque.
+- O destaque do campo de endereço acompanha os cantos do cartão.
+
 ## 0.3.2 (31/12/2026)
 
 ### Correções

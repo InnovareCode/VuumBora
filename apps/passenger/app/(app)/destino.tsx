@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, StyleSheet, Text, TextInput as RNTextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Map as MapIcon, MapPin, SearchX } from 'lucide-react-native';
+import { LocateFixed, Map as MapIcon, MapPin, SearchX } from 'lucide-react-native';
 import type { Place } from '@vuumbora/domain';
 import type { GeoSearchResult, LatLng } from '@vuumbora/api-client/passenger';
 import {
@@ -28,7 +28,7 @@ import { SEARCH_MAX_LENGTH, useAddressSearch } from '../../src/destination/useAd
 import { useDevGeoParams } from '../../src/dev/devGeo';
 import { CURRENT_LOCATION_LABEL, placeFromSearchResult, placePoint } from '../../src/geo/geoFormat';
 import { describeGeoProblem } from '../../src/geo/geoProblems';
-import { isLocationPending, useCurrentLocationPlace, useLocationStore } from '../../src/location/useLocationStore';
+import { isLocationPending, type LocationStatus, useCurrentLocationPlace, useLocationStore } from '../../src/location/useLocationStore';
 import { useSession } from '../../src/session/SessionProvider';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
 
@@ -42,6 +42,12 @@ interface PinRequest {
 }
 
 const MAX_RECENT = 3;
+
+/** Por que a posição não veio, na própria linha "Usar minha localização atual". */
+const LOCATION_PROBLEM: Partial<Record<LocationStatus, string>> = {
+  denied: 'Libere a localização para o VuumBora nas configurações do celular.',
+  error: 'Não achamos sua localização. Toque para tentar de novo.',
+};
 
 function addRecent(recent: readonly Place[], place: Place): readonly Place[] {
   const withoutDuplicate = recent.filter((item) => item.address !== place.address);
@@ -71,6 +77,7 @@ export default function DestinationScreen() {
 
   const locationStatus = useLocationStore((state) => state.status);
   const position = useLocationStore((state) => state.position);
+  const relocate = useLocationStore((state) => state.relocate);
   const ensureLocationStarted = useLocationStore((state) => state.ensureStarted);
   const currentPlace = useCurrentLocationPlace();
 
@@ -163,6 +170,20 @@ export default function DestinationScreen() {
     setActiveField('origin');
   }
 
+  /** Volta a origem para a posição do aparelho, com leitura nova. O destino igual a ela (depois de trocar os dois) sai do campo. */
+  function handleUseCurrentLocation() {
+    Keyboard.dismiss();
+    setOriginMode('current');
+    setCustomOrigin(undefined);
+    setOriginQuery('');
+    if (destinationPlace?.label === CURRENT_LOCATION_LABEL) {
+      setDestinationPlace(undefined);
+      setDestinationQuery('');
+    }
+    setActiveField('destination');
+    relocate();
+  }
+
   /** Lugar já confirmado (salvo, recente ou saído do pino) no campo ativo. */
   const applyConfirmedPlace = useCallback(
     (field: ActiveField, place: Place) => {
@@ -212,7 +233,7 @@ export default function DestinationScreen() {
     setOriginQuery(nextOriginQuery);
     setDestinationPlace(nextDestination);
     setDestinationQuery(nextDestination?.address ?? '');
-    setActiveField(nextDestination ? 'destination' : 'origin');
+    setActiveField(nextOrigin ? 'destination' : 'origin');
   }
 
   function handleSearchProblemAction() {
@@ -303,6 +324,18 @@ export default function DestinationScreen() {
       }
       testID="destination-screen"
     >
+        {activeField === 'origin' && originMode === 'custom' && locationStatus !== 'unavailable' ? (
+          <ListRow
+            bare
+            icon={<LocateFixed size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+            label="Usar minha localização atual"
+            {...(LOCATION_PROBLEM[locationStatus] ? { value: LOCATION_PROBLEM[locationStatus], valueLines: 3 } : {})}
+            onPress={handleUseCurrentLocation}
+            accessibilityLabel="Usar minha localização atual como origem"
+            testID="use-current-location-row"
+          />
+        ) : null}
+
         {/* N6: o pino está SEMPRE disponível, inclusive quando a busca não acha ou falha. */}
         <ListRow
           bare

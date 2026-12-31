@@ -267,6 +267,7 @@ export default function RideScreen() {
           mapBackground={
             <RideRouteMap
               points={[...nearby, ...buildPoints(originPoint, destinationPoint)]}
+              routeLine={quoteLine}
               accessibilityLabel={`Mapa da rota de ${origin?.address ?? 'sua localização atual'} até ${destination?.address ?? 'o destino'}`}
               attributionOffsetBottom={panelHeight + 8}
               fitPadding={fitPadding}

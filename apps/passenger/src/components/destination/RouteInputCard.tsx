@@ -180,23 +180,26 @@ function EditableRow({
 }
 
 // Dentro do cartão: anel por FORA, sem cortar nas bordas do cartão (as linhas não têm padding próprio).
-const FOCUS_RING = focusRingStyle('outside', theme.radius.md);
+const CARD_INSET = theme.spacing['1'];
+// Canto concêntrico ao do cartão: o destaque do campo fica dentro dele, sem quina para fora.
+const ROW_RADIUS = theme.radius.xxl - CARD_INSET;
+const FOCUS_RING = focusRingStyle('outside', ROW_RADIUS);
 
 const styles = StyleSheet.create({
   card: {
     backgroundColor: theme.role.surface,
     borderRadius: theme.radius.xxl,
     paddingHorizontal: theme.spacing['3'],
-    paddingVertical: theme.spacing['1'],
+    paddingVertical: CARD_INSET,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing['3'],
     minHeight: 52,
-    borderRadius: theme.radius.md,
-    marginHorizontal: -theme.spacing['3'],
-    paddingHorizontal: theme.spacing['3'],
+    borderRadius: ROW_RADIUS,
+    marginHorizontal: -theme.spacing['2'],
+    paddingHorizontal: theme.spacing['2'],
   },
   rowFocused: { backgroundColor: theme.role.input },
   iconBox: { width: 24, alignItems: 'center', justifyContent: 'center' },
