@@ -433,7 +433,8 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
     // Defensivo (não devia acontecer em `completed`): sem `tripId`, não há corrida pra avaliar no servidor.
     if (!tripId) return 'error';
     const result = await passengerRide.port.rate(tripId, { stars, ...(favorite !== undefined ? { favorite } : {}) }, uuid.v4());
-    if (!result.ok) return 'error';
+    // Já avaliada: uma tentativa anterior chegou ao servidor e só a resposta se perdeu.
+    if (!result.ok && result.error.code !== 'already_rated') return 'error';
     set({
       rating: { stars, ...(trimmed ? { comment: trimmed } : {}) },
       ratingSubmitted: true,

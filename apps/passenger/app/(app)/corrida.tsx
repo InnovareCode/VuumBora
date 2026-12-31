@@ -408,7 +408,10 @@ export default function RideScreen() {
                     ),
                   ]
                 : []),
-              ...(!simulated && driverPoint && subphase !== 'driver_arrived' ? [vehiclePoint(driverPoint, true)] : []),
+              // Na chegada o carro fica no mapa, ao lado da pessoa, sem mexer no enquadramento.
+              ...(!simulated && driverPoint
+                ? [subphase === 'driver_arrived' ? vehiclePoint(driverPoint, false, ARRIVED_VEHICLE_NUDGE) : vehiclePoint(driverPoint, true)]
+                : []),
             ]}
             // O caminho por onde o motorista vem; some na chegada.
             routeLine={subphase === 'driver_arrived' ? undefined : liveLine}

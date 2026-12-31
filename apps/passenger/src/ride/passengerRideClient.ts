@@ -25,8 +25,7 @@
  * **`realtime` só existe em `http`** — a conexão de tempo real (`RealtimeConnection<never>`,
  * `@vuumbora/api-client/trip`) que o adaptador usa por dentro do `subscribe`. O `connect()`/`close()` é
  * disparado pelo `SessionProvider` (entrar/sair da sessão) — nunca aqui, neste módulo, que só monta a
- * conexão. `rate()`/`share()` HTTP respondem `503 not_implemented_yet` (sem rota real ainda, C11/C12): a
- * P10 já trata isso como `'error'` (ver `useRideRequestStore.submitRating`), nunca finge sucesso.
+ * conexão. `rate()` fala com o servidor; `share()` responde `503 not_implemented_yet` e nenhuma tela o usa.
  */
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';

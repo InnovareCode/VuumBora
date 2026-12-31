@@ -2,6 +2,14 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.3.1 (31/12/2026)
+
+### Correções
+- A avaliação da corrida e o motorista favorito agora chegam ao servidor.
+- Mudar o tamanho da letra do celular no meio da corrida não leva mais de volta ao início.
+- O carrinho continua no mapa, ao lado de você, quando o motorista chega.
+- O campo de comentário da avaliação saiu, porque o servidor ainda não guarda esse texto.
+
 ## 0.3.0 (31/12/2026)
 
 ### Novidades

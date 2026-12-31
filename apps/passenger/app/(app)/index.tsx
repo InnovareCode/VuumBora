@@ -17,6 +17,7 @@ import { useDevGeoParams } from '../../src/dev/devGeo';
 import { seedResumableTrip } from '../../src/dev/useDevResumeSeed';
 import { useAccountSummary } from '../../src/identity/useAccountSummary';
 import { useCurrentLocationPlace, useLocationStore } from '../../src/location/useLocationStore';
+import { hasLiveRide } from '../../src/store/resumeGuard';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
 import { useSession } from '../../src/session/SessionProvider';
 
@@ -75,6 +76,10 @@ export default function PassengerHomeScreen() {
   useEffect(() => {
     if (hasCheckedResume.current) return;
     hasCheckedResume.current = true;
+    if (hasLiveRide(useRideRequestStore.getState().phase)) {
+      router.replace('/corrida');
+      return;
+    }
     async function run() {
       if (__DEV__ && devResume === '1') await seedResumableTrip();
       const resumed = await resumeActiveTrip();

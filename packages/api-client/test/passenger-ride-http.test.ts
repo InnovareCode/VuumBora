@@ -198,13 +198,26 @@ describe('createPassengerRideHttpAdapter: fio (método, caminho, Idempotency-Key
   });
 });
 
-describe('createPassengerRideHttpAdapter: rate()/share() — sem rota real ainda (C11/C12)', () => {
-  test('os dois devolvem 503 estruturado, nunca fingem sucesso, e NUNCA chamam a rede', async () => {
+describe('createPassengerRideHttpAdapter: rate() e share()', () => {
+  test('rate(): POST na rota do servidor, com chave e favorito; resposta sem `data` é sucesso', async () => {
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true } }));
+    const result = await createPassengerRideHttpAdapter(options(impl)).rate('t1' as TripId, { stars: 5, favorite: true }, 'k1');
+    assert.deepEqual(result, { ok: true, data: undefined, origin: 'real' });
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/trips/t1/rating');
+    assert.equal(calls[0]!.method, 'POST');
+    assert.equal(calls[0]!.headers['Idempotency-Key'], 'k1');
+    assert.deepEqual(calls[0]!.body, { stars: 5, favorite: true });
+  });
+
+  test('rate(): corrida já avaliada chega como conflito com o motivo', async () => {
+    const { impl } = fakeFetch(() => ({ status: 409, body: { ok: false, error: { code: 'already_rated', message: 'Esta corrida já foi avaliada.' } } }));
+    const result = await createPassengerRideHttpAdapter(options(impl)).rate('t1' as TripId, { stars: 5 }, 'k1');
+    assert.ok(!result.ok && result.error.kind === 'conflict' && result.error.code === 'already_rated');
+  });
+
+  test('share(): 503 estruturado, sem chamar a rede (nenhuma tela usa)', async () => {
     const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: {} } }));
-    const port = createPassengerRideHttpAdapter(options(impl));
-    const rated = await port.rate('t1' as TripId, { stars: 5 }, 'k1');
-    const shared = await port.share('t1' as TripId, 'k2');
-    assert.deepEqual(!rated.ok && rated.error, { kind: 'unavailable', retryable: true, code: 'not_implemented_yet' });
+    const shared = await createPassengerRideHttpAdapter(options(impl)).share('t1' as TripId, 'k2');
     assert.deepEqual(!shared.ok && shared.error, { kind: 'unavailable', retryable: true, code: 'not_implemented_yet' });
     assert.equal(calls.length, 0);
   });

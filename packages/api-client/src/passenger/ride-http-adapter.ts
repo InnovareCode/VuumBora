@@ -12,9 +12,8 @@
  * de chamadas por minuto é o MESMO do despacho, caminho crítico — ver JSDoc de
  * `CategoryQuote.pickupEtaRangeS`).
  *
- * `rate()`/`share()` (avaliação, favorito, link compartilhado) **não têm rota real ainda** (fatias C11/
- * C12, confirmado: nenhuma rota `/rating`, `/favorite-driver`, `/share` existe em `apps/api/src/trips/**`
- * hoje) — devolvem `503 unavailable` estruturado, nunca fingem sucesso nem inventam dado.
+ * `rate()` fala com `apps/api/src/trips/relation-route.ts`. `share()` ainda não é usado por nenhuma tela e segue
+ * devolvendo `503 unavailable` estruturado: nunca finge sucesso nem inventa dado.
  */
 import type { Money, Place, TripId, TripStatus } from '@vuumbora/domain';
 import { createAuthedRequester, type AuthedHttpOptions } from '../http/authed-requester';
@@ -46,7 +45,7 @@ export interface PassengerRideHttpOptions extends PassengerGeoHttpOptions {
 
 const FIELDS = fieldsOfCatalog(PASSENGER_TRIP_ERRORS);
 
-/** `503`, nunca fingindo sucesso — ver JSDoc do arquivo (C11/C12 sem rota real ainda). */
+/** `503`, nunca fingindo sucesso (só `share()`, ver JSDoc do arquivo). */
 function notYetAvailable(): { readonly ok: false; readonly error: ApiError } {
   return failWith({ kind: 'unavailable', retryable: true, code: 'not_implemented_yet' });
 }
@@ -242,7 +241,17 @@ export function createPassengerRideHttpAdapter(options: PassengerRideHttpOptions
       return request({ method: 'GET', path: `/v1/trips${qs ? `?${qs}` : ''}`, fields: FIELDS, parse: parseHistoryPage });
     },
 
-    rate: (_tripId: TripId, _input: RateTripInput, _idempotencyKey: string) => Promise.resolve(notYetAvailable()),
+    async rate(tripId: TripId, input: RateTripInput, idempotencyKey: string): Promise<Result<void>> {
+      const result = await request({
+        method: 'POST',
+        path: `/v1/trips/${encodeURIComponent(tripId)}/rating`,
+        body: { stars: input.stars, ...(input.favorite !== undefined ? { favorite: input.favorite } : {}) },
+        fields: FIELDS,
+        parse: () => true, // o servidor responde sem `data`
+        headers: { 'Idempotency-Key': idempotencyKey },
+      });
+      return result.ok ? { ok: true, data: undefined, origin: result.origin } : result;
+    },
     share: (_tripId: TripId, _idempotencyKey: string): Promise<Result<TripShareLink>> => Promise.resolve(notYetAvailable()),
 
     subscribe: subscriber.subscribe,

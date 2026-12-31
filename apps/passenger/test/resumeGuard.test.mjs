@@ -8,7 +8,7 @@
 // Roda com: npm test --workspace=apps/passenger  (node --import tsx --test).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canResumeActiveTrip } from '../src/store/resumeGuard.ts';
+import { canResumeActiveTrip, hasLiveRide } from '../src/store/resumeGuard.ts';
 
 const FASES_NAO_DRAFT = [
   'quoted',
@@ -42,4 +42,9 @@ test('resume não pisa numa corrida local já em andamento (corrida de microtask
   const faseQuandoARespostaVolta = 'searching_driver';
   assert.equal(canResumeActiveTrip(faseNoDisparo), true, '1ª checagem (no disparo): draft deixa seguir');
   assert.equal(canResumeActiveTrip(faseQuandoARespostaVolta), false, '2ª checagem (pós-resposta): não pisa na corrida que já começou');
+});
+
+test('hasLiveRide: só as fases vivas levam a Home de volta para a corrida', () => {
+  const vivas = ['requested', 'searching_driver', 'driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress'];
+  for (const fase of ['draft', ...FASES_NAO_DRAFT]) assert.equal(hasLiveRide(fase), vivas.includes(fase), fase);
 });

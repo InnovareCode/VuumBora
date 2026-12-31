@@ -64,7 +64,7 @@ no meio da fase aberta, a menos que o dono peça ou que seja defeito que impeça
 | **1. Apps 0.3.0** (em curso) | Visual novo, certo em qualquer celular, voz da navegação, entrada com Google na homologação | A Íris aprova e os dois APKs chegam ao dono |
 | **2. Teste do dono** | Ele testa os dois apps do zero; a equipe só corrige o que ele apontar, sem função nova | Ele diz que os apps estão bons |
 | **3. Produção pronta** | Trabalhador das corridas, chave dos avisos, backup fora do servidor, limpezas diárias de dados, mensagem à Mapbox | Uma corrida completa funciona em produção, com backup restaurado em teste |
-| **4. Funções que faltam** | Modo claro, conversa entre passageiro e motorista, lugares salvos, documentos do motorista (depende do armazenamento), tarifa definitiva (valores do dono) | Cada função aprovada pela Íris e vista pelo dono |
+| **4. Funções que faltam** | Modo claro, conversa entre passageiro e motorista, lugares salvos, documentos do motorista (depende do armazenamento), tarifa definitiva (valores do dono), comentário na avaliação e aviso de emergência ligado ao servidor (a rota existe, o app ainda não a chama) | Cada função aprovada pela Íris e vista pelo dono |
 | **5. Pagamento** | Pix e cartão, repasse ao motorista | Uma corrida paga e repassada em ambiente de teste do provedor escolhido |
 | **6. Abertura ao público** | Advogado (decisão do dono: no final), textos publicados, entrada com Google em produção, exigências de Natal, loja do Google e depois iPhone | Cadastro aberto |
 

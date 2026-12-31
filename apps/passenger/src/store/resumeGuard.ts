@@ -16,3 +16,13 @@ import type { PassengerTripPhase } from '@vuumbora/domain/passenger';
 export function canResumeActiveTrip(phase: PassengerTripPhase): boolean {
   return phase === 'draft';
 }
+
+const LIVE_PHASES: ReadonlySet<PassengerTripPhase> = new Set(['requested', 'searching_driver', 'driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress']);
+
+/**
+ * Corrida viva na memória do app. O Android recria a tela quando a pessoa muda o tamanho da letra: a memória sobrevive,
+ * a navegação recomeça na Home, e a Home precisa voltar para `/corrida` em vez de oferecer um pedido novo.
+ */
+export function hasLiveRide(phase: PassengerTripPhase): boolean {
+  return LIVE_PHASES.has(phase);
+}

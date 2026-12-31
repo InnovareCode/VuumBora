@@ -195,7 +195,8 @@ export default function TripCompletedScreen() {
                 />
               </View>
             ) : null}
-            {stars > 0 ? (
+            {/* O servidor ainda não guarda comentário: no app real o campo jogaria fora o texto da pessoa. */}
+            {simulated && stars > 0 ? (
               <TextInput
                 label="Comentário (opcional)"
                 value={comment}
