@@ -2,7 +2,7 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
-## Em preparação
+## 1.2.0 (31/12/2026)
 
 ### Novidades
 - Os e-mails para passageiros e motoristas (código de verificação, redefinição de senha, pacote de
