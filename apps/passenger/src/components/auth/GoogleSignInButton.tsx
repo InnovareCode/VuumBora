@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { InlineAlert, SecondaryButton, theme } from '@vuumbora/ui';
+import { messageForCancelled } from '../../auth/googleSignInNativeOutcome';
 import { googleSignInPort } from '../../auth/googleSignInPort';
 import { useGoogleAuthFlowStore } from '../../auth/googleAuthFlowStore';
 import { describeGoogleSignInError } from '../../identity/googleAuthErrors';
@@ -22,7 +23,8 @@ export interface GoogleSignInButtonProps {
  * (`googleSignInPort`, mock ou nativa) -> manda o `idToken` + `nonce` para `identity.googleSignIn`.
  * Três desfechos: `signed_in` (a sessão já foi adotada; a guarda de `app/_layout.tsx` troca de tela
  * sozinha — este componente não navega), `signup_required` ("Falta pouco") e `link_required` ("Você
- * já tem conta"). Cancelou o seletor: volta para onde estava, SEM aviso (seção 1). Sem conta Google
+ * já tem conta"). Cancelou o seletor: volta para onde estava, SEM aviso (seção 1);
+ * falha de rede, de Play Services ou desconhecida tem aviso próprio. Sem conta Google
  * no aparelho: aviso explicando (no real, o próprio Android já ofereceria adicionar uma).
  */
 export function GoogleSignInButton({ testID = 'google-signin-button' }: GoogleSignInButtonProps) {
@@ -44,6 +46,8 @@ export function GoogleSignInButton({ testID = 'google-signin-button' }: GoogleSi
     const picked = await googleSignInPort.signIn(nonceResult.data.nonce);
     if (picked.status === 'cancelled') {
       setSubmitting(false);
+      const message = messageForCancelled(picked.reason);
+      if (message) setError((previous) => ({ message, attempt: (previous?.attempt ?? 0) + 1 }));
       return;
     }
     if (picked.status === 'no_account') {

@@ -1,15 +1,14 @@
 /**
- * Contrato de MODO da porta do seletor de contas do Google (fatia L1, `docs/plano-login-google.md`) + stub que o
- * bundler NUNCA deveria realmente carregar — MESMO desenho de `src/identity/mode.ts` (ver lá o porquê de ser troca de
- * MÓDULO, não um `if` em runtime).
+ * Contrato de MODO da porta do seletor de contas do Google (fatias L1 + L0, `docs/plano-login-google.md`) + stub
+ * que o bundler NUNCA deveria realmente carregar — MESMO desenho de `src/identity/mode.ts` (ver lá o porquê de ser
+ * troca de MÓDULO, não um `if` em runtime).
  *
  * `googleSignInPort.ts` importa `./googleSignInPortMode`, e o `metro.config.js` deste app intercepta esse pedido
  * específico e o redireciona para `./googleSignInPortMode.mock` (desenvolvimento) ou `./googleSignInPortMode.native`
- * (preview/produção) — nunca os dois. Hoje só o MOCK existe de verdade: a fatia L0 (spike com
- * `react-native-nitro-google-signin`, §4 do plano) ainda não rodou, então `googleSignInPortMode.native.ts` é só a
- * INTERFACE (lança ao ser chamado) — "NÃO instale biblioteca nativa nesta fatia" (escopo da L1). Isso é seguro porque
- * `GOOGLE_SIGN_IN_ENABLED` (`src/config/featureFlags.ts`) já está desligado fora do modo mock: o botão não aparece,
- * então a porta nativa nunca é chamada de verdade.
+ * (preview/produção) — nunca os dois. Desde a fatia L0, `googleSignInPortMode.native.ts` fala de verdade com o
+ * Credential Manager via `react-native-nitro-google-signin` — mas só é chamado quando `GOOGLE_SIGN_IN_ENABLED`
+ * (`src/config/featureFlags.ts`) está ligado, o que exige `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` configurada. Sem essa
+ * variável, o botão não aparece e a porta nativa nunca é chamada de verdade.
  */
 
 /**
@@ -19,8 +18,14 @@
  */
 export type GoogleSignInOutcome =
   | { readonly status: 'success'; readonly idToken: string }
-  /** A pessoa fechou o seletor sem escolher conta: a tela volta para onde estava, sem aviso (seção 1 do plano). */
-  | { readonly status: 'cancelled' }
+  /**
+   * A pessoa fechou o seletor sem escolher conta (`reason: 'user'`, o único caso que o mock produz) — a tela
+   * volta para onde estava, sem aviso (seção 1 do plano). As outras causas são falhas e têm aviso próprio
+   * (`messageForCancelled`): Play Services ausente/antigo (`no_play_services`), rede interrompida no meio
+   * (`network`) e qualquer outro erro do Credential Manager (`unknown`, ex.: SHA-1/client ID errado).
+   * `reason` ausente equivale a `'user'`.
+   */
+  | { readonly status: 'cancelled'; readonly reason?: 'user' | 'no_play_services' | 'network' | 'unknown' }
   /** Nenhuma conta Google no aparelho. No real, o próprio Android oferece adicionar uma; o mock só avisa. */
   | { readonly status: 'no_account' };
 

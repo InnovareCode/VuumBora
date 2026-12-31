@@ -14,15 +14,23 @@ import { Platform } from 'react-native';
 export const SOCIAL_SIGN_IN_ENABLED = false;
 
 /**
- * Login/cadastro com Google, só Android (`docs/plano-login-google.md`). Fatia L1: só o MODO MOCK está pronto
- * (`src/auth/googleSignInPort.ts`) — o escolhedor de contas é simulado, sem Credential Manager (isso é a L0,
- * ainda não rodou) e sem as credenciais do dono (D0: client ID Web + as 3 SHA-1, seção 6 do plano). Por isso o
- * botão só aparece em desenvolvimento: `__DEV__` cobre os dois perfis (`preview` e `production` saem com
- * `__DEV__ === false`), então "desligado por padrão em preview/produção" é automático, não um valor a lembrar de
- * trocar por perfil. Quando a L0 e o D0 estiverem prontos, trocar esta linha (não lançar o mock implícito).
+ * Login/cadastro com Google, só Android (`docs/plano-login-google.md`). Fatias L0 (biblioteca de verdade,
+ * `src/auth/googleSignInPortMode.native.ts`, `react-native-nitro-google-signin`) e L1 (telas/mock) prontas; falta
+ * só D0 — o dono configurar `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` no ambiente de cada perfil (EAS: development,
+ * preview, production — seção 6 do plano).
+ *
+ * Em DESENVOLVIMENTO o botão continua aparecendo mesmo sem a variável (`__DEV__` isolado): o `metro.config.js`
+ * deste app troca `./googleSignInPortMode` por `.mock` em TODO perfil `development`, então o escolhedor simulado
+ * nunca precisa de credencial real — é o que a Íris e a Lyra usam para provar o fluxo sem aparelho (`app.config.ts`:
+ * alvo web "habilitado só para preview/screenshot").
+ *
+ * Em PREVIEW/PRODUÇÃO (onde o metro aponta para `.native`, de verdade) o botão só liga quando a variável existe —
+ * sem ela, continua exatamente como hoje (desligado), porque `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` ainda não é
+ * configurada em nenhum ambiente do EAS. Esta linha troca sozinha quando o dono configurar a variável lá: não há
+ * um 2º lugar para lembrar de ligar.
+ *
  * Escondido no iOS: Apple exige "Entrar com a Apple" como alternativa equivalente antes de oferecer Google
- * (plano §5) — Android não tem essa exigência. O alvo web conta como Android aqui de propósito: ele só existe
- * para screenshot/revisão em desenvolvimento (`app.config.ts`: "habilitado só para preview/screenshot"), nunca
- * vai à loja, e é onde a Íris e a Lyra provam o fluxo sem precisar de um aparelho Android físico.
+ * (plano §5) — Android não tem essa exigência.
  */
-export const GOOGLE_SIGN_IN_ENABLED = __DEV__ && Platform.OS !== 'ios';
+export const GOOGLE_SIGN_IN_ENABLED =
+  Platform.OS !== 'ios' && (__DEV__ || Boolean(process.env['EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID']));
