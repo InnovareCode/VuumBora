@@ -100,6 +100,15 @@ describe('createDriverJourneyHttpAdapter', () => {
     assert.ok(off.ok && off.data.phase === 'offline');
     assert.deepEqual(calls[0]!.body, { online: false });
   });
+
+  test('availability() lê o estado do servidor; motivo desconhecido vira null, forma errada é erro', async () => {
+    const read = async (data: unknown) => createDriverJourneyHttpAdapter(options(fakeFetch(() => ({ status: 200, body: { ok: true, data } })).impl)).availability();
+    const forced = await read({ phase: 'offline', reason: 'missed_offers' });
+    assert.deepEqual(forced.ok && forced.data, { phase: 'offline', reason: 'missed_offers' });
+    const unknown = await read({ phase: 'offline', reason: 'motivo_novo' });
+    assert.deepEqual(unknown.ok && unknown.data, { phase: 'offline', reason: null });
+    assert.equal((await read({ reason: 'missed_offers' })).ok, false);
+  });
 });
 
 describe('createDocumentUploadHttpAdapter', () => {

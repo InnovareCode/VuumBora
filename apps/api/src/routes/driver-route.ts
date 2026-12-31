@@ -7,6 +7,7 @@
  *   GET  /v1/driver/verification             estado do cadastro e a lista vigente          → DriverVerification
  *   POST /v1/driver/documents/upload-url     URL assinada de envio (≤ 300 s)               → { documentId, uploadUrl, method, headers, expiresAt }
  *   POST /v1/driver/documents/:id/submit     confirma o envio (o servidor confere o objeto) → { status: 'submitted' }
+ *   GET  /v1/driver/availability             o servidor ainda o considera online?         → { phase, reason }
  *   PUT  /v1/driver/availability             só a REGRA de ficar online no M3              → { phase }
  *
  * Contrato do app: `packages/api-client/src/driver/onboarding-types.ts` (catálogo `DRIVER_ONBOARDING_ERRORS` e
@@ -34,7 +35,7 @@ import type { DocumentStorageSetup } from '../lib/document-storage-config.js';
 import { rateLimitKey } from '../lib/ip-bucket.js';
 import type { LegalConfig } from '../lib/legal-config.js';
 import * as service from '../services/driver-onboarding-service.js';
-import { setAvailabilityPersisted } from '../dispatch/availability-service.js';
+import { readAvailability, setAvailabilityPersisted } from '../dispatch/availability-service.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import { contextOf } from './auth-http.js';
 
@@ -237,6 +238,14 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
       return ok(reply, { status: 'submitted' as const });
     } catch (err) {
       return internalFailure(request, reply, err, 'driver_document_submit_failed_internal');
+    }
+  });
+
+  app.get('/v1/driver/availability', { ...limit(), ...driverOnly }, async (request, reply) => {
+    try {
+      return ok(reply, await readAvailability(pool, request.authAccount!.accountId));
+    } catch (err) {
+      return internalFailure(request, reply, err, 'driver_availability_read_failed_internal');
     }
   });
 

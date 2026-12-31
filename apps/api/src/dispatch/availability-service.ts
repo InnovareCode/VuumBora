@@ -10,7 +10,7 @@
 import type { Pool } from 'pg';
 import { availabilityConflict } from '../domain/driver-onboarding.js';
 import { availabilityBlockers } from '../repositories/driver-repository.js';
-import { hasPendingOfferForDriver, upsertDriverOnlineState, upsertDriverPresence } from './repository.js';
+import { findDriverOnlineState, hasPendingOfferForDriver, upsertDriverOnlineState, upsertDriverPresence } from './repository.js';
 
 export type AvailabilityOutcome =
   | { readonly kind: 'ok'; readonly phase: 'online' | 'offline' }
@@ -18,6 +18,18 @@ export type AvailabilityOutcome =
   | { readonly kind: 'driver_not_approved' | 'document_expired' | 'under_review' }
   /** §9 (acréscimo C5): desligar com uma oferta de corrida pendente é recusado — responda a oferta primeiro. */
   | { readonly kind: 'offer_pending' };
+
+export interface AvailabilitySnapshot {
+  readonly phase: 'online' | 'offline';
+  /** Por que o SERVIDOR o tirou do ar; `null` quando está online ou nunca ligou. */
+  readonly reason: 'missed_offers' | 'document_expired' | 'suspended' | null;
+}
+
+/** Leitura para o app descobrir que foi desligado sem ter pedido (ofertas perdidas, documento vencido, suspensão). */
+export async function readAvailability(pool: Pool, driverId: string): Promise<AvailabilitySnapshot> {
+  const state = await findDriverOnlineState(pool, driverId);
+  return state?.online ? { phase: 'online', reason: null } : { phase: 'offline', reason: state?.offlineReason ?? null };
+}
 
 export interface AvailabilityPoint {
   readonly latitude: number;

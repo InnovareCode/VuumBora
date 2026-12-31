@@ -215,6 +215,7 @@ const ALL_ROUTES: readonly ['GET' | 'POST' | 'PUT', string][] = [
   ['GET', '/v1/driver/verification'],
   ['POST', '/v1/driver/documents/upload-url'],
   ['POST', `/v1/driver/documents/${randomUUID()}/submit`],
+  ['GET', '/v1/driver/availability'],
   ['PUT', '/v1/driver/availability'],
 ];
 
@@ -746,6 +747,16 @@ describe('PUT /v1/driver/availability (driver_availability_blockers)', () => {
     const reply = await call('PUT', '/v1/driver/availability', { token: (await newDriver('none')).token, body: { online: false } });
     assert.equal(reply.status, 200, reply.raw);
     assert.deepEqual(reply.body.data, { phase: 'offline' });
+  });
+
+  test('GET diz a verdade do servidor: nunca ligou, online, e desligado por ofertas perdidas (com o motivo)', async () => {
+    const driver = await approvedDriver();
+    const read = async () => (await call('GET', '/v1/driver/availability', { token: driver.token })).body.data;
+    assert.deepEqual(await read(), { phase: 'offline', reason: null });
+    await call('PUT', '/v1/driver/availability', { token: driver.token, body: { online: true, point: POINT } });
+    assert.deepEqual(await read(), { phase: 'online', reason: null });
+    await owner.query(`UPDATE driver_online_state SET online = FALSE, offline_reason = 'missed_offers' WHERE driver_id = $1`, [driver.accountId]);
+    assert.deepEqual(await read(), { phase: 'offline', reason: 'missed_offers' });
   });
 
   test('400 invalid_body: ligar sem ponto, coordenada fora do intervalo, online não booleano', async () => {

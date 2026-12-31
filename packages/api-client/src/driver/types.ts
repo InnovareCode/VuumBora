@@ -41,6 +41,14 @@ export interface DriverJourneyPort {
    * senão ela fica presa até vencer sozinha (até 15 s) com o motorista já invisível para o passageiro.
    */
   setAvailability(input: DriverAvailabilityInput): Promise<Result<{ readonly phase: DriverPhase }>>;
+  /** `GET /v1/driver/availability`: o servidor pode ter tirado o motorista do ar sozinho (N20); é por aqui que o app descobre. */
+  availability(): Promise<Result<DriverAvailabilitySnapshot>>;
+}
+
+export interface DriverAvailabilitySnapshot {
+  readonly phase: DriverPhase;
+  /** Só com `phase: 'offline'`; `null` = não foi o servidor quem desligou (ou motivo que este app não conhece). */
+  readonly reason: DriverAvailabilityEvent['reason'] | null;
 }
 
 /** Provisório — valores finais saem no M6 (decisão 15). */

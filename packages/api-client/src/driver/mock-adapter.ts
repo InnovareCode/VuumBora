@@ -63,6 +63,7 @@ import type {
   DeclineReason,
   DriverAvailabilityInput,
   DriverCancelReason,
+  DriverAvailabilitySnapshot,
   DriverJourneyPort,
   DriverLocationPort,
   DriverOfferPort,
@@ -611,6 +612,10 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
     return succeed({ phase });
   }
 
+  async function availability(): Promise<Result<DriverAvailabilitySnapshot>> {
+    return succeed({ phase, reason: null });
+  }
+
   async function sendLocations(fixes: readonly LocationFix[]): Promise<Result<void>> {
     receivedLocations.push(...fixes);
     return succeed(undefined);
@@ -695,7 +700,7 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
   return {
     offerPort: { accept, decline, subscribeOffers, current: currentOffer },
     tripPort: { status, current, subscribe, arrived, start, complete, cancel },
-    journeyPort: { setAvailability },
+    journeyPort: { setAvailability, availability },
     locationPort: { sendLocations },
     historyPort: { history },
     preferencesPort,

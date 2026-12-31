@@ -22,7 +22,7 @@ import { NETWORK_ERROR } from '../identity/errors';
 import { fieldsOfCatalog, type FieldByCode } from '../server-error';
 import { failWith, succeed } from '../trip/result';
 import type { DocumentRequirement, DriverDocumentSummary, DriverVehicleInput } from '../documents/types';
-import type { DriverAvailabilityInput, DriverJourneyPort } from './types';
+import type { DriverAvailabilityInput, DriverAvailabilitySnapshot, DriverJourneyPort } from './types';
 import {
   DRIVER_AVAILABILITY_ERRORS,
   DRIVER_ONBOARDING_ERRORS,
@@ -201,6 +201,17 @@ export function createDriverOnboardingHttpAdapter(options: DriverHttpOptions): D
 export function createDriverJourneyHttpAdapter(options: DriverHttpOptions): DriverJourneyPort {
   const request = createAuthedRequester(options, 'createDriverJourneyHttpAdapter');
   return {
+    availability: () =>
+      request<DriverAvailabilitySnapshot>({
+        method: 'GET',
+        path: '/v1/driver/availability',
+        fields: AVAILABILITY_FIELDS,
+        parse: (data) => {
+          if (!isRecord(data) || (data['phase'] !== 'online' && data['phase'] !== 'offline')) return null;
+          const reason = data['reason'];
+          return { phase: data['phase'], reason: reason === 'missed_offers' || reason === 'document_expired' || reason === 'suspended' ? reason : null };
+        },
+      }),
     setAvailability: (input: DriverAvailabilityInput) =>
       request<{ readonly phase: DriverPhase }>({
         method: 'PUT',

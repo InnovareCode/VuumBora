@@ -101,6 +101,7 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'POST /v1/driver/documents/upload-url': { kind: 'account-exempt', reason: 'envio de documento do cadastro: não cria compromisso com passageiro' },
   'POST /v1/driver/documents/:id/submit': { kind: 'account-exempt', reason: 'confirmação do envio de documento do cadastro: não cria compromisso com passageiro' },
   // Ficar ONLINE é o compromisso: o portão vale para `online: true` (ficar offline nunca é bloqueado, R7: `onlyWhen`).
+  'GET /v1/driver/availability': { kind: 'account-exempt', reason: 'leitura do próprio estado online: não cria compromisso' },
   'PUT /v1/driver/availability': { kind: 'account-gated' },
   // Geografia e cotação do passageiro (M4, fatias G3/G4): o compromisso é PEDIR a corrida (POST /v1/trips, M5), que consome a
   // cotação e entra aqui como `account-gated`. Buscar, ver a área e saber o preço não comprometem ninguém.

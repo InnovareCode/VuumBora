@@ -439,6 +439,16 @@ export async function upsertDriverOnlineState(client: PoolClient, driverId: stri
   return { online: row.online, consecutiveMissedOffers: row.consecutive_missed_offers, offlineReason: row.offline_reason };
 }
 
+/** O estado persistido, só leitura; `null` = nunca ligou. */
+export async function findDriverOnlineState(db: Queryable, driverId: string): Promise<Pick<DriverOnlineStateRow, 'online' | 'offlineReason'> | null> {
+  const result = await db.query<{ online: boolean; offline_reason: DriverOnlineStateRow['offlineReason'] }>(
+    `SELECT online, offline_reason FROM driver_online_state WHERE driver_id = $1`,
+    [driverId],
+  );
+  const row = result.rows[0];
+  return row ? { online: row.online, offlineReason: row.offline_reason } : null;
+}
+
 /** Posição "agora" do motorista (§5) — usada para exibir distância/ETA até o embarque numa oferta já existente (resposta de `accept`/`current()`), sem gastar outra chamada à Matrix (`haversineEstimate` já basta para exibição). */
 export async function findDriverPresence(db: Queryable, driverId: string): Promise<{ readonly lat: number; readonly lng: number } | null> {
   const result = await db.query<{ lat: number; lng: number }>(`SELECT lat, lng FROM driver_presence WHERE driver_id = $1`, [driverId]);

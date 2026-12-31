@@ -11,6 +11,7 @@ export type {
   DeclineReason,
   DriverAvailabilityInput,
   DriverCancelReason,
+  DriverAvailabilitySnapshot,
   DriverJourneyPort,
   DriverLocationPort,
   DriverOfferPort,
