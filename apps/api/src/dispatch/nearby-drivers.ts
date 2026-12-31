@@ -4,6 +4,7 @@
  *   - posição na grade de ~330 m (`CELL_DEG`), nunca a real, e um carro por célula (a resposta não conta motoristas);
  *   - nada que identifique ou permita ligar uma resposta à outra: sem id, nome, placa, categoria ou direção; ordem da grade;
  *   - busca só no raio da cotação (`supply_radius_km`), a partir da célula de ~1 km do pedido, com cache de 30 s;
+ *   - com menos de `minCells` pontos na região não aparece NENHUM: o carro sozinho seria um motorista acompanhável;
  *   - as categorias de nicho não entram na consulta nem aparecem na resposta.
  * Quem chama limita por conta. Nunca vai para log.
  */
@@ -15,6 +16,8 @@ import { findCandidates, findDispatchSettings } from './repository.js';
 
 const CELL_DEG = 0.003;
 const MAX_CARS = 8;
+/** Mínimo de pontos DIFERENTES (não de motoristas: três na mesma célula continuam sendo uma posição só). */
+export const MIN_CELLS_TO_SHOW = 3;
 const CACHE_TTL_MS = 30_000;
 const CACHE_MAX_ENTRIES = 2_000;
 /** Categoria comum: todo motorista aprovado atende, então o filtro é "está livre", sem dizer mais nada sobre ele. */
@@ -26,7 +29,7 @@ export interface NearbyDrivers {
 
 const snap = (value: number): number => Number((Math.round(value / CELL_DEG) * CELL_DEG).toFixed(3));
 
-export function createNearbyDrivers(pool: Pool, now?: () => number): NearbyDrivers {
+export function createNearbyDrivers(pool: Pool, now?: () => number, minCells: number = MIN_CELLS_TO_SHOW): NearbyDrivers {
   const cache = new TtlCache<readonly LatLng[]>(CACHE_TTL_MS, CACHE_MAX_ENTRIES, now);
 
   async function load(cityCode: string, center: LatLng): Promise<readonly LatLng[]> {
@@ -46,6 +49,7 @@ export function createNearbyDrivers(pool: Pool, now?: () => number): NearbyDrive
       const cell = { lat: snap(driver.lat), lng: snap(driver.lng) };
       return [`${cell.lat},${cell.lng}`, cell] as const;
     }));
+    if (cells.size < minCells) return [];
     return [...cells.values()].sort((a, b) => a.lat - b.lat || a.lng - b.lng);
   }
 

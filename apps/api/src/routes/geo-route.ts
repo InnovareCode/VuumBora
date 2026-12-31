@@ -40,7 +40,7 @@ import { isUuid } from '../domain/driver-onboarding.js';
 import { isQuoteId, parseQuoteBody } from '../domain/quote-input.js';
 import { makeRequireAccount } from '../hooks/require-account.js';
 import { requirePassengerAccount } from '../hooks/require-passenger-account.js';
-import { createNearbyDrivers } from '../dispatch/nearby-drivers.js';
+import { createNearbyDrivers, MIN_CELLS_TO_SHOW } from '../dispatch/nearby-drivers.js';
 import { createSupplyEstimator } from '../dispatch/estimate-supply.js';
 import { AccountRateLimiter } from '../lib/account-rate-limit.js';
 import { GeoDailyBudget, withDailyBudget } from '../lib/geo-budget.js';
@@ -181,7 +181,8 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
   let lastSnapshot: { readonly config: GeoConfig; readonly provider: GeoProvider | null } = { config: setup.config, provider: setup.provider };
   let bundle = buildBundle(lastSnapshot.config, lastSnapshot.provider);
   // Fora do pacote: não usam o Mapbox, então trocar a configuração não zera cota nem cache.
-  const nearbyDrivers = createNearbyDrivers(db, setup.now);
+  // Homologação (a mesma trava da tarifa de teste, sempre desligada em produção) tem um ou dois motoristas: mostra a partir de um.
+  const nearbyDrivers = createNearbyDrivers(db, setup.now, config.allowTestFares ? 1 : MIN_CELLS_TO_SHOW);
   const nearbyLimiters = [new AccountRateLimiter(NEARBY_PER_MINUTE, 60_000, clock), new AccountRateLimiter(NEARBY_PER_DAY, DAY_MS, clock)];
 
   /** O "pacote" atual — relê `setup.runtime` (se houver) e reconstrói só quando o snapshot mudou de verdade. */

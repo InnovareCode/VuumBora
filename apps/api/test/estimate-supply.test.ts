@@ -204,7 +204,7 @@ async function estimateWidth(origin: { lat: number; lng: number }, pool: pg.Pool
 describe('carros próximos no mapa: noção de oferta, nunca a posição de alguém', () => {
   test('posição na grade (nunca a real), um carro por célula, nada além de lat/lng, e cache de 30s', async () => {
     let clock = 0;
-    const nearby = createNearbyDrivers(apiPool, () => clock);
+    const nearby = createNearbyDrivers(apiPool, () => clock, 1);
     const origin = freshOrigin();
     const at = { lat: origin.lat + 0.00123, lng: origin.lng + 0.00077 };
     const a = await driverWithVehicle('perto-a');
@@ -226,6 +226,17 @@ describe('carros próximos no mapa: noção de oferta, nunca a posição de algu
     assert.equal((await nearby.near('natal', origin)).length, 1, 'dentro dos 30s vale o cache');
     clock = 30_001;
     assert.deepEqual(await nearby.near('natal', origin), []);
+  });
+
+  test('padrão: dois pontos na região não mostram ninguém (mesmo com três motoristas); o terceiro ponto mostra os três', async () => {
+    const origin = freshOrigin();
+    for (const [label, dLat] of [['min-a', 0], ['min-b', 0], ['min-c', 0.009]] as const) {
+      await goOnlineAt((await driverWithVehicle(label)).driverId, origin.lat + dLat, origin.lng);
+    }
+    assert.deepEqual(await createNearbyDrivers(apiPool).near('natal', origin), []);
+    assert.equal((await createNearbyDrivers(apiPool, undefined, 1).near('natal', origin)).length, 2, 'pré-condição: havia dois pontos');
+    await goOnlineAt((await driverWithVehicle('min-d')).driverId, origin.lat - 0.009, origin.lng);
+    assert.equal((await createNearbyDrivers(apiPool).near('natal', origin)).length, 3);
   });
 });
 
