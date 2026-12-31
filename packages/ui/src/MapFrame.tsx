@@ -1,8 +1,22 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import {
+  Animated,
+  Easing,
+  PanResponder,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type GestureResponderEvent,
+  type LayoutChangeEvent,
+  type PanResponderGestureState,
+} from 'react-native';
 import { theme, tokens } from '@vuumbora/tokens';
 import { FadeIn } from './FadeIn';
 import { useReducedMotion } from './useReducedMotion';
+import { useKeyboardFocusRing, focusRingStyle } from './useFocusRing';
+import { dragProgress, nextCollapsedAfterRelease } from './collapsePanelGesture';
 
 /** Margem do painel até as bordas (já seguras, `AppShell padded={false}` dentro da `SafeAreaView`) — ficha §1. */
 const PANEL_EDGE = theme.spacing['2'];
@@ -21,32 +35,48 @@ const PANEL_SCROLL_MIN = 120;
 /** Janela tão baixa só existe com zoom ou letra de ~200%: aí o painel deixa uma faixa livre para os créditos e o botão do mapa. */
 export const CRAMPED_WINDOW_HEIGHT = 480;
 const MAP_STRIP_HEIGHT = theme.layout.touchTarget + theme.spacing['3'];
-/** Alça com as margens dela (`styles.handle`). */
+/** Alça com as margens dela (`styles.handle`) — slot DECORATIVO, usado quando `collapsible` é falso. */
 const HANDLE_HEIGHT = theme.layout.sheetHandleHeight + theme.spacing['3'] + theme.spacing['1'];
 /** Quanto o painel sobe na primeira vez que aparece. */
 const PANEL_ENTER_RISE = theme.spacing['6'];
 /** A medida nova chega logo depois da troca de fase; passado isso, a altura mudou por outro motivo. */
 const PHASE_LAYOUT_WINDOW_MS = 400;
 const PANEL_EASE = Easing.bezier(...theme.motion.easing.out);
+/** Abre/fecha o painel recolhível com a MESMA curva de "painel inferior abre/fecha" do token (`duration.panel`). */
+const SHEET_EASE = Easing.bezier(...theme.motion.easing.inOut);
 const USE_NATIVE_DRIVER = Platform.OS !== 'web';
+/**
+ * Alvo de toque da alça quando ela vira botão (recolher/expandir) — maior que `theme.layout.touchTarget`
+ * (44) por pedido explícito do dono para esta interação. `hitSlop` sozinho não basta (RNW não cresce o
+ * retângulo medido, ver memória `bug_touch_target_hitslop_insuficiente`): o próprio elemento mede 48.
+ */
+const HANDLE_TOUCH_TARGET = 48;
+/** Slot da alça quando ela é tocável — maior que o decorativo (`HANDLE_HEIGHT`) para caber o alvo de 48. */
+const HANDLE_INTERACTIVE_HEIGHT = Math.max(HANDLE_TOUCH_TARGET, HANDLE_HEIGHT);
+/** Abaixo disso, um toque na alça é tratado como TOQUE (alterna), não como arrasto. */
+const COLLAPSE_TAP_SLOP = 6;
+/** Velocidade (px/ms) acima da qual o solte decide pela direção do gesto, mesmo sem cruzar a metade do caminho. */
+const COLLAPSE_FLING_VELOCITY = 0.5;
+/** Altura do corpo recolhido antes da primeira medição real (1ª vez que a pessoa recolhe nesta sessão). */
+const DEFAULT_COLLAPSED_BODY_HEIGHT = theme.layout.touchTarget + theme.spacing['4'];
 
-export interface MapFrameProps {
+interface MapFrameBaseProps {
   /** Descreve o que o mapa mostra de verdade — repassado para a camada do mapa (`accessibilityRole="image"`). */
   readonly mapAccessibilityLabel: string;
   /** `RideRouteMap` (ou o próprio "Mapa indisponível" dele sem token) — nunca remontado entre fases por quem chama. */
   readonly mapBackground: ReactNode;
   /** Controles flutuantes do topo (menu+busca+sino, voltar+destino...) — ficha §1/§4: margem 16, vidro `glassOnMap`. */
   readonly topContent?: ReactNode;
-  /** Conteúdo do painel que PODE rolar (título, avisos, cartões) — ficha §2. */
+  /** Conteúdo do painel que PODE rolar (título, avisos, cartões) — ficha §2. Some quando o painel está recolhido. */
   readonly children: ReactNode;
-  /** Ação fixa do painel, sempre visível (ficha §1: "a ação principal fica sempre visível"). */
+  /** Ação fixa do painel, sempre visível (ficha §1: "a ação principal fica sempre visível"). Some quando recolhido. */
   readonly footer?: ReactNode;
   /**
    * Botão(ões) flutuantes sobre o MAPA (ex. "centralizar no meu local") — ancorados no canto
    * inferior direito, erguidos por cima do painel (a altura REAL dele, medida por dentro).
    */
   readonly mapFloatingControls?: ReactNode;
-  /** Altura REAL do painel (handle + rolagem visível + rodapé) — para quem enquadra pinos (ficha §8). */
+  /** Altura REAL do painel (alça + conteúdo visível no momento — recolhido ou não) — para quem enquadra pinos (ficha §8). */
   readonly onPanelHeightChange?: (height: number) => void;
   /** Altura REAL dos controles do topo — mesmo motivo acima, lado de cima do mapa. */
   readonly onTopHeightChange?: (height: number) => void;
@@ -59,6 +89,32 @@ export interface MapFrameProps {
 }
 
 /**
+ * Recolhimento do painel — desligado por padrão (as 4 telas de corrida continuam exatamente como
+ * eram). Quando ligado, a alça vira um botão de verdade (arrasta OU toca) e a pessoa que chama
+ * decide o que cabe recolhido (`collapsedContent`) — ex.: só o estado e a chave, na Home do
+ * motorista. Controlado por fora (`collapsed`/`onCollapsedChange`) de propósito: "a escolha dura
+ * enquanto o app está aberto" é um fato que sobrevive a esta tela remontar (troca de aba), então
+ * mora num estado compartilhado de quem chama, não aqui dentro.
+ */
+type MapFrameCollapseProps =
+  | {
+      readonly collapsible?: false;
+      readonly collapsed?: never;
+      readonly onCollapsedChange?: never;
+      readonly collapsedContent?: never;
+    }
+  | {
+      readonly collapsible: true;
+      /** Estado de fora — ver nota do tipo acima. */
+      readonly collapsed: boolean;
+      readonly onCollapsedChange: (collapsed: boolean) => void;
+      /** O que o painel mostra recolhido (ex.: só título+chave) — sem rolagem, sem rodapé. */
+      readonly collapsedContent: ReactNode;
+    };
+
+export type MapFrameProps = MapFrameBaseProps & MapFrameCollapseProps;
+
+/**
  * Moldura única dos apps para telas com mapa (`docs/layout-mapa-painel.md`, aprovado pelo
  * dono em 30/12/2026): mapa em tela cheia atrás de tudo, controles flutuantes no topo, painel único
  * flutuante embaixo (8 das bordas, raio 36, alça 36×4). Substitui `RideMapLayout` (corrida),
@@ -68,18 +124,23 @@ export interface MapFrameProps {
  * Não decide hierarquia de conteúdo (título/subtítulo/botão amarelo, ficha §2): isso é de quem
  * monta `children`/`footer`. Só resolve a CHAPA: tamanho, vidro, raio, rolagem.
  */
-export const MapFrame = memo(function MapFrame({
-  mapAccessibilityLabel,
-  mapBackground,
-  topContent,
-  children,
-  footer,
-  mapFloatingControls,
-  onPanelHeightChange,
-  onTopHeightChange,
-  phaseKey = 'panel',
-  testID,
-}: MapFrameProps) {
+export const MapFrame = memo(function MapFrame(props: MapFrameProps) {
+  const {
+    mapAccessibilityLabel,
+    mapBackground,
+    topContent,
+    children,
+    footer,
+    mapFloatingControls,
+    onPanelHeightChange,
+    onTopHeightChange,
+    phaseKey = 'panel',
+    testID,
+    collapsible = false,
+    collapsed = false,
+    onCollapsedChange,
+    collapsedContent,
+  } = props;
   const { height: windowHeight } = useWindowDimensions();
   const [panelHeight, setPanelHeight] = useState(0);
   const [rootHeight, setRootHeight] = useState(0);
@@ -96,13 +157,15 @@ export const MapFrame = memo(function MapFrame({
   const panelShift = useRef(new Animated.Value(PANEL_ENTER_RISE)).current;
   const lastHeight = useRef(0);
   const phaseChangedAt = useRef(0);
+  const { focusVisible, focusProps } = useKeyboardFocusRing();
 
   function settlePanel() {
     Animated.timing(panelShift, {
       toValue: 0,
       duration: theme.motion.duration.panel,
       easing: PANEL_EASE,
-      useNativeDriver: USE_NATIVE_DRIVER,
+      // Painel que recolhe anima a altura em JS na MESMA view: misturar com o driver nativo derruba o app no Android.
+      useNativeDriver: USE_NATIVE_DRIVER && !collapsible,
     }).start();
   }
 
@@ -136,6 +199,132 @@ export const MapFrame = memo(function MapFrame({
     onTopHeightChange?.(height);
   }
 
+  // --- Recolhimento (só existe de verdade quando `collapsible`) ---------------------------------
+  const [expandedBodyHeight, setExpandedBodyHeight] = useState(0);
+  const [collapsedBodyHeight, setCollapsedBodyHeight] = useState(DEFAULT_COLLAPSED_BODY_HEIGHT);
+  const [activeCollapsed, setActiveCollapsed] = useState(collapsed);
+  const collapseAnim = useRef(new Animated.Value(collapsed ? 1 : 0)).current;
+  const collapsedRef = useRef(collapsed);
+  const progressRef = useRef(collapsed ? 1 : 0);
+  const expandedBodyHeightRef = useRef(expandedBodyHeight);
+  const collapsedBodyHeightRef = useRef(collapsedBodyHeight);
+  const dragMoved = useRef(false);
+  const dragStartProgress = useRef(0);
+  expandedBodyHeightRef.current = expandedBodyHeight;
+  collapsedBodyHeightRef.current = collapsedBodyHeight;
+
+  // Toda lógica abaixo lê SEMPRE a última versão via ref — o `PanResponder` é criado uma única vez
+  // (ver `useRef` mais abaixo) e closures antigas não enxergariam estado novo (achado real: sem isto,
+  // arrastar duas vezes usava a altura medida na primeira).
+  const commitCollapseRef = useRef<(next: boolean) => void>(() => {});
+  commitCollapseRef.current = function commitCollapse(next: boolean) {
+    collapsedRef.current = next;
+    setActiveCollapsed(next);
+    const toValue = next ? 1 : 0;
+    const report = () => onPanelHeightChange?.(HANDLE_INTERACTIVE_HEIGHT + (next ? collapsedBodyHeightRef.current : expandedBodyHeightRef.current));
+    if (reducedMotion) {
+      collapseAnim.setValue(toValue);
+      progressRef.current = toValue;
+      report();
+    } else {
+      Animated.timing(collapseAnim, { toValue, duration: theme.motion.duration.panel, easing: SHEET_EASE, useNativeDriver: false }).start(
+        ({ finished }) => {
+          if (finished) report();
+        },
+      );
+    }
+    onCollapsedChange?.(next);
+  };
+
+  useEffect(() => {
+    const id = collapseAnim.addListener(({ value }) => {
+      progressRef.current = value;
+    });
+    return () => collapseAnim.removeListener(id);
+  }, [collapseAnim]);
+
+  // Reabre/recolhe por fora (ex.: um alerta chegou com o painel recolhido) — só reage quando o valor
+  // de fato veio de fora; o próprio gesto já aplicou a animação antes do `onCollapsedChange` ecoar aqui.
+  useEffect(() => {
+    if (!collapsible || collapsed === collapsedRef.current) return;
+    commitCollapseRef.current(collapsed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collapsed, collapsible]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponderCapture: (_evt: GestureResponderEvent, gesture: PanResponderGestureState) => Math.abs(gesture.dy) > 2,
+      onPanResponderGrant: () => {
+        dragMoved.current = false;
+        dragStartProgress.current = progressRef.current;
+      },
+      onPanResponderMove: (_evt: GestureResponderEvent, gesture: PanResponderGestureState) => {
+        if (Math.abs(gesture.dy) > COLLAPSE_TAP_SLOP || Math.abs(gesture.dx) > COLLAPSE_TAP_SLOP) dragMoved.current = true;
+        const distance = expandedBodyHeightRef.current - collapsedBodyHeightRef.current;
+        const next = dragProgress(dragStartProgress.current, gesture.dy, distance);
+        progressRef.current = next;
+        collapseAnim.setValue(next);
+      },
+      onPanResponderRelease: (_evt: GestureResponderEvent, gesture: PanResponderGestureState) => {
+        commitCollapseRef.current(
+          nextCollapsedAfterRelease({
+            dragMoved: dragMoved.current,
+            progress: progressRef.current,
+            velocityY: gesture.vy,
+            currentlyCollapsed: collapsedRef.current,
+            flingVelocity: COLLAPSE_FLING_VELOCITY,
+          }),
+        );
+      },
+      // Outro responder (ex.: rolagem) tomou o gesto no meio do arrasto: interrompe e assenta no lado
+      // mais perto, em vez de deixar a alça num meio-termo parado.
+      onPanResponderTerminate: () => {
+        commitCollapseRef.current(progressRef.current > 0.5);
+      },
+    }),
+  ).current;
+
+  function handleExpandedBodyLayout(event: LayoutChangeEvent) {
+    const height = Math.round(event.nativeEvent.layout.height);
+    const grew = height - lastHeight.current;
+    if (lastHeight.current === 0) {
+      settlePanel();
+    } else if (grew > 0 && !reducedMotion && Date.now() - phaseChangedAt.current < PHASE_LAYOUT_WINDOW_MS) {
+      panelShift.setValue(grew);
+      settlePanel();
+    }
+    lastHeight.current = height;
+    setExpandedBodyHeight(height);
+    if (!collapsedRef.current) onPanelHeightChange?.(HANDLE_INTERACTIVE_HEIGHT + height);
+  }
+
+  function handleCollapsedBodyLayout(event: LayoutChangeEvent) {
+    const height = Math.round(event.nativeEvent.layout.height);
+    setCollapsedBodyHeight(height);
+    if (collapsedRef.current) onPanelHeightChange?.(HANDLE_INTERACTIVE_HEIGHT + height);
+  }
+
+  function handleHandleKeyPress(event: { key: string; preventDefault: () => void }) {
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      commitCollapseRef.current(!collapsedRef.current);
+    }
+  }
+
+  // `onKeyDown` existe no react-native-web mas não no tipo de `View` do react-native — mesmo recurso
+  // já usado em `ConsentCheckbox`/`ListRow` (ver ali o porquê).
+  const handleKeyDownProps = Platform.OS === 'web' ? ({ onKeyDown: handleHandleKeyPress } as object) : {};
+
+  const hasMeasuredExpanded = expandedBodyHeight > 0;
+  const collapseHeightAnim = Animated.add(
+    HANDLE_INTERACTIVE_HEIGHT,
+    collapseAnim.interpolate({
+      inputRange: [0, 1],
+      outputRange: [Math.max(expandedBodyHeight, 1), Math.max(collapsedBodyHeight, 1)],
+    }),
+  );
+
   return (
     <View style={styles.root} testID={testID} onLayout={(event) => setRootHeight(Math.round(event.nativeEvent.layout.height))}>
       <View style={StyleSheet.absoluteFill} accessibilityRole="image" accessibilityLabel={mapAccessibilityLabel}>
@@ -154,30 +343,72 @@ export const MapFrame = memo(function MapFrame({
         </View>
       ) : null}
 
-      <Animated.View
-        style={[styles.panel, { transform: [{ translateY: panelShift }] }]}
-        onLayout={handlePanelLayout}
-        testID={testID ? `${testID}-panel` : undefined}
-      >
-        <View style={styles.handle} accessibilityElementsHidden importantForAccessibility="no" />
-        <ScrollView
-          style={{ maxHeight: scrollMaxHeight }}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
+      {collapsible ? (
+        <Animated.View
+          style={[styles.panel, { transform: [{ translateY: panelShift }] }, hasMeasuredExpanded ? { height: collapseHeightAnim } : null]}
+          testID={testID ? `${testID}-panel` : undefined}
         >
-          <FadeIn key={phaseKey} rise={0} style={styles.phase}>
-            {children}
-          </FadeIn>
-        </ScrollView>
-        {footer ? (
-          <View style={styles.footer} onLayout={(event) => setFooterHeight(Math.round(event.nativeEvent.layout.height))}>
-            {footer}
+          <View
+            {...panResponder.panHandlers}
+            {...focusProps}
+            {...handleKeyDownProps}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={activeCollapsed ? 'Expandir painel' : 'Recolher painel'}
+            // RNW ignora `accessibilityState` (ver memória `bug_rnw_accessibilitystate_nao_vira_aria`) — `aria-expanded`
+            // direto é o que de fato vira atributo no DOM.
+            aria-expanded={!activeCollapsed}
+            onAccessibilityTap={() => commitCollapseRef.current(!collapsedRef.current)}
+            style={[styles.handleTouchArea, focusVisible ? FOCUS_RING : null]}
+            testID={testID ? `${testID}-handle` : undefined}
+          >
+            <View style={styles.handle} />
           </View>
-        ) : null}
-      </Animated.View>
+          {activeCollapsed ? (
+            <View style={styles.collapsedBody} onLayout={handleCollapsedBodyLayout}>
+              {collapsedContent}
+            </View>
+          ) : (
+            <View onLayout={handleExpandedBodyLayout}>
+              <ScrollView style={{ maxHeight: scrollMaxHeight }} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+                <FadeIn key={phaseKey} rise={0} style={styles.phase}>
+                  {children}
+                </FadeIn>
+              </ScrollView>
+              {footer ? (
+                <View style={styles.footer} onLayout={(event) => setFooterHeight(Math.round(event.nativeEvent.layout.height))}>
+                  {footer}
+                </View>
+              ) : null}
+            </View>
+          )}
+        </Animated.View>
+      ) : (
+        <Animated.View
+          style={[styles.panel, { transform: [{ translateY: panelShift }] }]}
+          onLayout={handlePanelLayout}
+          testID={testID ? `${testID}-panel` : undefined}
+        >
+          {/* Sem `collapsible` a alça não recolhe nada — some em vez de prometer o que não faz (pedido do dono, 30/12/2026).
+              O espaço dela fica como vão em branco: a mesma respiração de sempre entre o topo do painel e o conteúdo. */}
+          <View style={styles.handleSpacer} accessibilityElementsHidden importantForAccessibility="no" />
+          <ScrollView style={{ maxHeight: scrollMaxHeight }} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+            <FadeIn key={phaseKey} rise={0} style={styles.phase}>
+              {children}
+            </FadeIn>
+          </ScrollView>
+          {footer ? (
+            <View style={styles.footer} onLayout={(event) => setFooterHeight(Math.round(event.nativeEvent.layout.height))}>
+              {footer}
+            </View>
+          ) : null}
+        </Animated.View>
+      )}
     </View>
   );
 });
+
+const FOCUS_RING = focusRingStyle('inside', theme.radius.pill);
 
 const styles = StyleSheet.create({
   // O painel entra vindo de baixo: sem isto a parte ainda fora da tela criaria rolagem no navegador.
@@ -212,9 +443,18 @@ const styles = StyleSheet.create({
     height: theme.layout.sheetHandleHeight,
     borderRadius: theme.radius.pill,
     backgroundColor: theme.role.borderControl,
-    marginTop: theme.spacing['3'],
-    marginBottom: theme.spacing['1'],
   },
+  // Alvo de toque real da alça tocável (48×48, pedido do dono) — o traço visível continua 36×4 (`styles.handle`),
+  // centralizado dentro de uma área maior (ver memória `bug_touch_target_hitslop_insuficiente`: `hitSlop` não basta).
+  handleTouchArea: {
+    alignSelf: 'center',
+    minWidth: HANDLE_TOUCH_TARGET,
+    minHeight: HANDLE_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // Mesmo vão vertical do `styles.handle` com as margens que tinha (12+4+4), sem nada visível.
+  handleSpacer: { height: HANDLE_HEIGHT },
   scrollContent: {
     paddingHorizontal: theme.spacing['4'],
     paddingBottom: theme.spacing['4'],
@@ -225,5 +465,9 @@ const styles = StyleSheet.create({
     paddingTop: theme.spacing['3'],
     paddingBottom: theme.spacing['4'],
     gap: theme.spacing['3'],
+  },
+  collapsedBody: {
+    paddingHorizontal: theme.spacing['4'],
+    paddingBottom: theme.spacing['4'],
   },
 });

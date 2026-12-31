@@ -28,6 +28,8 @@ const config: ExpoConfig = {
   android: {
     // Confirmado pelo dono em 22/11/2026 (DN-07).
     package: 'com.vuumbora.driver',
+    // Projeto do Firebase (avisos com o app fechado). O arquivo fica fora do Git: sem ele o app compila igual, sem push.
+    ...(process.env['GOOGLE_SERVICES_FILE'] ? { googleServicesFile: process.env['GOOGLE_SERVICES_FILE'] } : {}),
     // Camada de frente 1024×1024 com o conteúdo dentro do círculo seguro de 66dp (de 108dp).
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
@@ -78,7 +80,16 @@ const config: ExpoConfig = {
         microphonePermission: false,
       },
     ],
-    // Toque de corrida nova (src/ride/useOfferAlert.ts): só toca com o app aberto; nada de microfone nem serviço de áudio.
+    // Aviso de corrida nova com qualquer app na frente (src/ride/offerNotifier.ts).
+    [
+      'expo-notifications',
+      {
+        icon: './assets/notification-icon.png',
+        color: tokens.color.brand.yellow.$value,
+        sounds: ['./assets/sounds/corrida_nova.mp3'],
+      },
+    ],
+    // Toque da tela da oferta, com o app aberto (src/ride/useOfferAlert.ts); nada de microfone nem serviço de áudio.
     ['expo-audio', { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: false }],
     // Posição do motorista (F06, docs/plano-m5.md §5): só "durante o uso" — NUNCA "sempre"/em segundo
     // plano (decisão jurídica em aberto, ver src/location/driverLocationPort.ts). No Android, a captura

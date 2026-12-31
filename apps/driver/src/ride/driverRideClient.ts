@@ -4,6 +4,7 @@ import {
   createDriverJourneyHttpAdapter,
   createDriverLocationHttpAdapter,
   createDriverOfferHttpAdapter,
+  createDriverSummaryHttpAdapter,
   createDriverTripHistoryHttpAdapter,
   createDriverTripHttpAdapter,
   createLocationSender,
@@ -11,6 +12,7 @@ import {
   type DriverJourneyPort,
   type DriverLocationPort,
   type DriverOfferPort,
+  type DriverSummaryPort,
   type DriverTripHistoryPort,
   type DriverTripPort,
   type DriverTripSnapshot,
@@ -26,7 +28,8 @@ import { mockDriverTripHistoryPort } from '../components/history/tripHistoryMock
 import { identity } from '../identity/identityClient';
 import { driverLocationPort } from '../location/driverLocationPort';
 import type { DriverPositionFix, DriverTrackingStartResult } from '../location/driverLocationPort.types';
-import { getActiveTripId, setActiveTripId, setDriverPosition } from './activeRideStore';
+import { shouldForwardNavigationFix } from '../navigation/navigationLocationPolicy';
+import { getActiveTripId, setActiveTripId, setDriverFix } from './activeRideStore';
 import { setDriverForcedOffline, setDriverOnlineState } from './driverOnlineStore';
 import { createLocationQueueStorage } from './locationQueueStorage';
 import { createOnlineReconciler } from './onlineReconciler';
@@ -36,6 +39,9 @@ import { createActionKeys, type RidePhase } from './rideTripModel';
 /** M5 §5: 10 s online sem corrida, 5 s em corrida (atribuída) — nunca o contrário. */
 const ONLINE_LOCATION_INTERVAL_MS = 10_000;
 const TRIP_LOCATION_INTERVAL_MS = 5_000;
+/** F4: só no MODO NAVEGAÇÃO (`setDriverNavigationActive`) — câmera e motor de guiamento leem TODAS as leituras; o
+ * envio ao servidor continua represado em `TRIP_LOCATION_INTERVAL_MS` (`shouldForwardNavigationFix`). */
+const NAV_LOCATION_INTERVAL_MS = 1_000;
 
 /**
  * Cliente ÚNICO da corrida do motorista (onda 4, M06-M10; C10 ligou a oferta, o liga/desliga e,
@@ -160,6 +166,7 @@ interface HttpRide {
   readonly offerPort: DriverOfferPort;
   readonly tripPort: DriverTripPort;
   readonly historyPort: DriverTripHistoryPort;
+  readonly summaryPort: DriverSummaryPort;
   readonly journeyPort: DriverJourneyPort;
   readonly locationPort: DriverLocationPort;
   readonly realtime: RealtimeConnection<never>;
@@ -174,6 +181,7 @@ function createHttpRide(baseUrl: string, allowInsecureHttpValue: boolean | undef
   attachClockOffsetListener(realtime);
   const tripPort = createDriverTripHttpAdapter({ baseUrl, appVersion, session: identity.session, connection: realtime, ...insecure });
   const historyPort = createDriverTripHistoryHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
+  const summaryPort = createDriverSummaryHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const offerPort = createDriverOfferHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const journeyPort = createDriverJourneyHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const locationPort = createDriverLocationHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
@@ -193,7 +201,7 @@ function createHttpRide(baseUrl: string, allowInsecureHttpValue: boolean | undef
       }
     },
   });
-  return { offerPort, tripPort, historyPort, journeyPort, locationPort, realtime, locationSender };
+  return { offerPort, tripPort, historyPort, summaryPort, journeyPort, locationPort, realtime, locationSender };
 }
 
 const httpRide: HttpRide | null = RIDE_MODE.mode === 'http' ? createHttpRide(RIDE_MODE.baseUrl, RIDE_MODE.allowInsecureHttp) : null;
@@ -222,6 +230,11 @@ export function getDriverTripPort(): DriverTripPort {
 /** Histórico (M12). **mock**: corridas de exemplo fixas, não as da sessão simulada. */
 export function getDriverTripHistoryPort(): DriverTripHistoryPort {
   return httpRide ? httpRide.historyPort : mockDriverTripHistoryPort;
+}
+
+/** Resumo de hoje (Home). */
+export function getDriverSummaryPort(): DriverSummaryPort {
+  return httpRide ? httpRide.summaryPort : getMockRide().summaryPort;
 }
 
 /**
@@ -430,16 +443,45 @@ export function endActiveTrip(): void {
   currentOffer = null;
   assigned = null;
   setActiveTripId(null);
+  navigationActive = false; // defensivo: a tela deveria ter chamado `setDriverNavigationActive(false)` antes de sair, mas a corrida pode acabar (cancelada pelo passageiro) com o modo navegação ainda ligado.
+  lastNavForwardAtMs = 0;
   notifyDriverTripPhaseChanged(false);
 }
 
 /** `true` só enquanto a captura contínua (http) está ligada — guarda local, nunca reflete o mock. */
 let trackingOnline = false;
 
+/** `true` só durante o MODO NAVEGAÇÃO (F4) — ver `setDriverNavigationActive`. */
+let navigationActive = false;
+/** Última vez que um fix foi de fato repassado ao `LocationSender` em modo navegação — zerado a cada troca de modo. */
+let lastNavForwardAtMs = 0;
+
 function handleLocationFix(fix: DriverPositionFix): void {
   if (!trackingOnline) return; // leitura que chegou depois de parar
-  setDriverPosition(fix.point);
+  setDriverFix(fix);
+  if (navigationActive) {
+    // GPS a 1 s (`NAV_LOCATION_INTERVAL_MS`) alimenta `setDriverFix` acima a cada leitura (câmera e motor de
+    // guiamento) — mas só repassa ao servidor no ritmo de sempre, nunca 5x mais: "sem aumentar os envios" (F4).
+    const now = Date.now();
+    if (!shouldForwardNavigationFix(now, lastNavForwardAtMs, TRIP_LOCATION_INTERVAL_MS)) return;
+    lastNavForwardAtMs = now;
+  }
   httpRide?.locationSender.enqueue(fix);
+}
+
+/**
+ * Liga/desliga o MODO NAVEGAÇÃO (F4, `docs/plano-navegacao-no-app.md` §3) — troca a captura contínua para
+ * `NAV_LOCATION_INTERVAL_MS` (1 s) sem mudar o ritmo de envio ao servidor (ver `handleLocationFix`). Fora de
+ * uma corrida (`!trackingOnline`) é no-op: quem liga a captura de novo (`startLocationTracking`) decide o
+ * intervalo certo na hora. Mock (`!httpRide`): no-op — não há GPS real para acelerar. Chamar com `false` ao
+ * sair da tela de navegação é OBRIGATÓRIO: sem isso a captura continua em 1 s pelo resto da corrida (bateria).
+ */
+export function setDriverNavigationActive(active: boolean): void {
+  if (!httpRide || navigationActive === active) return;
+  navigationActive = active;
+  lastNavForwardAtMs = 0;
+  if (!trackingOnline) return;
+  startLocationTracking(active ? NAV_LOCATION_INTERVAL_MS : TRIP_LOCATION_INTERVAL_MS);
 }
 
 /**
@@ -488,7 +530,9 @@ function startLocationTracking(intervalMs: number): void {
  */
 export function stopDriverLocationTracking(): void {
   trackingOnline = false;
-  setDriverPosition(null);
+  navigationActive = false; // mesmo motivo do `endActiveTrip`: nunca um modo navegação "ligado" sobrevivendo à captura parada.
+  lastNavForwardAtMs = 0;
+  setDriverFix(null);
   void driverLocationPort.stopTracking();
 }
 

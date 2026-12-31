@@ -25,6 +25,17 @@ export function formatDistanceKm(distanceM: number): string {
   return `${(distanceM / 1000).toFixed(1).replace('.', ',')} km`;
 }
 
+/**
+ * Distância RESTANTE da rota real (F2/F4) — abaixo de 1 km mostra metros arredondados à dezena ("80 m"), nunca
+ * "0,0 km": achado do dono testando no aparelho (30/12/2026), perto do embarque o painel mostrava "menos de 1
+ * min · 0,0 km". Acima de 1 km, os mesmos "4,8 km" de `formatDistanceKm`. Usado nas duas fases (M07/M09) e no
+ * modo navegação (F4) — em qualquer lugar que mostre `remaining.distanceRemainingM`.
+ */
+export function formatRemainingDistance(distanceM: number): string {
+  if (distanceM < 1000) return `${Math.max(10, Math.round(distanceM / 10) * 10)} m`;
+  return formatDistanceKm(distanceM);
+}
+
 /** "12 min" — duração EXATA da viagem já atribuída (M07/M09). */
 export function formatDurationMin(durationS: number): string {
   return `${Math.max(1, Math.round(durationS / 60))} min`;
@@ -38,6 +49,11 @@ export function formatTripDistanceRange(range: NumericRange): string {
 /** "15–20 min" — faixa PP-12 (`RideOffer.tripDurationS`). */
 export function formatTripDurationRange(range: NumericRange): string {
   return `${range.min / 60}–${range.max / 60} min`;
+}
+
+/** Hora local "HH:mm" (F4, chegada prevista no modo navegação) — exibição apenas, mesmo formato do passageiro (`src/utils/time.ts`). */
+export function formatClockTime(date: Date): string {
+  return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
 
 /** "2:14" — tempo decorrido (M08, "Aguardando há {m:ss}"), nunca negativo. */

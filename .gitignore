@@ -41,3 +41,7 @@ site-cine/revisao/
 
 # Rascunho de agente (capturas, scripts de reproducao): nunca versionado — o repo e PUBLICO.
 scratchpad/
+
+# Firebase: o repositorio e publico; config do app e chave de conta de servico ficam so nesta maquina e no servidor.
+google-services.json
+*firebase-adminsdk*.json

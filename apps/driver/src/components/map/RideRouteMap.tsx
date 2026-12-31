@@ -1,7 +1,8 @@
-import { memo, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, LineLayer, MapView, MarkerView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
 import { theme, tokens, fitCamera, type FitPadding, VUUMBORA_MAP_STYLE_JSON, RideMapMarker, MARKER_ANCHOR, useReducedMotion, type RideMarkerKind } from '@vuumbora/ui';
+import { navigationZoom, navigationCameraPadding, NAVIGATION_PITCH_DEG } from '../../navigation/guidance';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);
@@ -16,6 +17,9 @@ const DOT_SIZE = 16;
 const HANDS_ON_MS = 10_000;
 /** A posição chega a cada poucos segundos: a câmera desliza até a nova, em vez de pular. */
 const FOLLOW_MS = 600;
+/** F4 (modo navegação): o GPS chega a cada 1 s (`NAV_LOCATION_INTERVAL_MS`) — um pouco menos que isso, para a
+ * animação terminar antes da leitura seguinte (nunca duas animações se atropelando). */
+const NAV_FOLLOW_MS = 900;
 const ROUTE_LINE_SOURCE_ID = 'ride-route-line';
 /** Depois do logo (~88 pt de largura a partir de 8): com 40 o "i" nascia em cima dele. */
 const ATTRIBUTION_LEFT = 100;
@@ -74,6 +78,18 @@ export interface RideRouteMapProps {
   readonly follow?: boolean;
   /** Onde a câmera fica enquanto não há ponto nenhum (sem posição ainda): a cidade, sem pino inventado. */
   readonly emptyCenter?: { readonly latitude: number; readonly longitude: number } | undefined;
+  /**
+   * MODO NAVEGAÇÃO (F4, `docs/plano-navegacao-no-app.md` §3) — substitui o enquadramento norte-para-cima de
+   * `follow`/`fitCamera` por uma câmera inclinada, no rumo do carro, com ele no terço de baixo da tela (zoom
+   * varia com a velocidade, `navigationZoom`). `undefined`: câmera de sempre, nada muda. Arrastar o mapa SOLTA
+   * a câmera até `recenterSignal` mudar (nunca os `HANDS_ON_MS` de `follow` — aqui a pessoa decide quando
+   * voltar, via "Recentralizar") — `onCameraReleased` avisa quem chama para mostrar esse botão.
+   */
+  readonly navCamera?: { readonly point: { readonly latitude: number; readonly longitude: number }; readonly bearingDeg: number; readonly speedMps?: number } | undefined;
+  /** Disparado uma vez a cada vez que a pessoa toca o mapa em modo navegação (nunca enquanto a câmera já está solta). */
+  readonly onCameraReleased?: () => void;
+  /** Incremente para a câmera voltar a seguir `navCamera` depois de solta (botão "Recentralizar"). */
+  readonly recenterSignal?: number;
   readonly testID?: string;
 }
 
@@ -105,6 +121,9 @@ export const RideRouteMap = memo(function RideRouteMap({
   maxZoomLevel,
   follow = false,
   emptyCenter,
+  navCamera,
+  onCameraReleased,
+  recenterSignal,
   testID,
 }: RideRouteMapProps) {
   // Rede de segurança (ficha, "camada ausente não pode derrubar o mapa"): `@rnmapbox/maps` não dá
@@ -114,17 +133,19 @@ export const RideRouteMap = memo(function RideRouteMap({
   // observado rodando de verdade (sem device/emulador neste ambiente).
   const [styleFallback, setStyleFallback] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const reducedMotion = useReducedMotion();
 
   const hasLine = (routeLine?.length ?? 0) > 1;
   const coordinates = [...points.map((point) => point.coordinate), ...(hasLine ? routeLine! : [])];
   // `fitCamera`, não o `bounds` da biblioteca: no Android ele calcula com a folga antiga e os pinos saem da tela.
-  const fitted = fitCamera({
-    coordinates,
-    size,
-    padding: fitPadding ?? { top: PADDING, bottom: PADDING, left: PADDING, right: PADDING },
-    maxZoom: maxZoomLevel ?? (coordinates.length === 1 ? SINGLE_POINT_ZOOM : MAX_FIT_ZOOM),
-  });
-  const reducedMotion = useReducedMotion();
+  const fitted = navCamera
+    ? undefined // modo navegação: a câmera abaixo decide tudo, `fitCamera` nem entra em jogo.
+    : fitCamera({
+        coordinates,
+        size,
+        padding: fitPadding ?? { top: PADDING, bottom: PADDING, left: PADDING, right: PADDING },
+        maxZoom: maxZoomLevel ?? (coordinates.length === 1 ? SINGLE_POINT_ZOOM : MAX_FIT_ZOOM),
+      });
   const touchedAt = useRef(0);
   const shown = useRef(fitted);
   const camera = follow && shown.current && Date.now() - touchedAt.current < HANDS_ON_MS ? shown.current : fitted;
@@ -133,6 +154,30 @@ export const RideRouteMap = memo(function RideRouteMap({
   // Mesma referência enquanto a câmera não muda: um array novo a cada render recentraria o mapa que a pessoa arrastou.
   const [longitude, latitude] = camera?.center ?? [];
   const center = useMemo(() => (longitude !== undefined && latitude !== undefined ? [longitude, latitude] : undefined), [longitude, latitude]);
+
+  // Modo navegação: solta a câmera ao primeiro toque (nunca os `HANDS_ON_MS` de `follow` — aqui é indefinido até
+  // "Recentralizar"). `navShown` reseta sozinho quando `navCamera` vira `undefined` (saiu do modo): reentrar
+  // começa sempre seguindo, nunca "solto" por um estado velho.
+  const [navReleased, setNavReleased] = useState(false);
+  const navShown = useRef(false);
+  if (!navCamera && navShown.current) navShown.current = false;
+  const navGlide = !reducedMotion && navShown.current;
+  if (navCamera) navShown.current = true;
+  useEffect(() => {
+    if (recenterSignal === undefined) return;
+    setNavReleased(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só o SINAL de recentralizar importa, não a função/identidade de quem chama.
+  }, [recenterSignal]);
+  // Saiu do modo navegação (`navCamera` virou `undefined`): a PRÓXIMA entrada começa seguindo, nunca "solta" de uma saída anterior.
+  useEffect(() => {
+    if (!navCamera) setNavReleased(false);
+  }, [navCamera]);
+  // `Camera.padding` do `@rnmapbox/maps` usa `padding{Top,Bottom,Left,Right}` — outra forma da MESMA folga que
+  // `navigationCameraPadding` devolve (convenção `top/bottom/left/right`, igual a `FitPadding`).
+  const navPadding = useMemo(() => {
+    const padding = navigationCameraPadding(size);
+    return { paddingTop: padding.top, paddingBottom: padding.bottom, paddingLeft: padding.left, paddingRight: padding.right };
+  }, [size.width, size.height]);
 
   if (!token) {
     return (
@@ -154,7 +199,13 @@ export const RideRouteMap = memo(function RideRouteMap({
       accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}
       testID={testID}
-      onTouchStart={() => { touchedAt.current = Date.now(); }}
+      onTouchStart={() => {
+        touchedAt.current = Date.now();
+        if (navCamera && !navReleased) {
+          setNavReleased(true);
+          onCameraReleased?.();
+        }
+      }}
       onTouchEnd={() => { touchedAt.current = Date.now(); }}
       onLayout={(event) => setSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
     >
@@ -170,8 +221,23 @@ export const RideRouteMap = memo(function RideRouteMap({
         logoPosition={attributionCorner === 'top-right' ? { top: 8, right: 40 } : { bottom: 8 + attributionOffsetBottom, left: 8 }}
         attributionPosition={attributionCorner === 'top-right' ? { top: 8, right: 8 } : { bottom: 8 + attributionOffsetBottom, left: ATTRIBUTION_LEFT }}
       >
-        {/* Sem ponto ainda (posição não resolvida): nenhum centro inventado. Folga zerada: ela já está no centro e no zoom. */}
-        {camera && center ? (
+        {/*
+          Modo navegação (F4): SEM `Camera` nenhum enquanto `navReleased` — é assim que "arrastar solta a câmera"
+          funciona (o `@rnmapbox/maps` só reposiciona quando este componente manda; parar de mandar deixa o
+          gesto da pessoa em paz até "Recentralizar" religar via `recenterSignal`).
+        */}
+        {navCamera && !navReleased ? (
+          <Camera
+            centerCoordinate={[navCamera.point.longitude, navCamera.point.latitude]}
+            zoomLevel={navigationZoom(navCamera.speedMps)}
+            heading={navCamera.bearingDeg}
+            pitch={NAVIGATION_PITCH_DEG}
+            padding={navPadding}
+            animationMode="easeTo"
+            animationDuration={navGlide ? NAV_FOLLOW_MS : 0}
+          />
+        ) : /* Sem ponto ainda (posição não resolvida): nenhum centro inventado. Folga zerada: ela já está no centro e no zoom. */
+        camera && center ? (
           <Camera centerCoordinate={center} zoomLevel={camera.zoom} padding={NO_PADDING} animationMode="easeTo" animationDuration={glide ? FOLLOW_MS : 0} />
         ) : emptyCenter && coordinates.length === 0 ? (
           <Camera centerCoordinate={[emptyCenter.longitude, emptyCenter.latitude]} zoomLevel={EMPTY_CENTER_ZOOM} animationDuration={0} />

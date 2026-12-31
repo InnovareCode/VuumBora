@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { CircleX, Headphones, Siren } from 'lucide-react-native';
+import { CircleX, Headphones, Map, Siren } from 'lucide-react-native';
 import { ListRow, PanelGroup, SecondaryButton, theme, tokens, withAlpha } from '@vuumbora/ui';
 
 export interface MoreOptionsSheetProps {
@@ -11,6 +11,12 @@ export interface MoreOptionsSheetProps {
   /** PP-11: "Ligar 190" — só onde a ficha pede (M09). */
   readonly onEmergencyCall?: () => void;
   readonly onSupport: () => void;
+  /**
+   * F4: reserva do modo navegação — abre o Waze/Google Maps (`openNavigation`). "Navegar" virou a entrada do
+   * modo DENTRO do app (`docs/plano-navegacao-no-app.md` §3, "vira opção secundária... vai para Mais opções");
+   * omitido = linha não aparece (ex.: sem endereço ainda carregado).
+   */
+  readonly onOpenExternalNav?: () => void;
   readonly testID?: string;
 }
 
@@ -27,6 +33,7 @@ export const MoreOptionsSheet = memo(function MoreOptionsSheet({
   onCancelRide,
   onEmergencyCall,
   onSupport,
+  onOpenExternalNav,
   testID,
 }: MoreOptionsSheetProps) {
   return (
@@ -37,6 +44,14 @@ export const MoreOptionsSheet = memo(function MoreOptionsSheet({
           <PanelGroup>
             {onEmergencyCall ? (
               <ListRow bare tone="danger" icon={<Siren size={20} color={theme.role.danger} strokeWidth={1.75} />} label="Ligar 190" onPress={onEmergencyCall} />
+            ) : null}
+            {onOpenExternalNav ? (
+              <ListRow
+                bare
+                icon={<Map size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+                label="Abrir no Waze ou Google Maps"
+                onPress={onOpenExternalNav}
+              />
             ) : null}
             <ListRow bare icon={<Headphones size={20} color={theme.role.textSecondary} strokeWidth={1.75} />} label="Suporte" onPress={onSupport} />
             {onCancelRide ? (

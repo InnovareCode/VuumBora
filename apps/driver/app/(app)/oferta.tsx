@@ -218,7 +218,8 @@ export default function RideOfferScreen() {
     setAcceptNetworkError(false);
     setAccepting(true);
     void acceptCurrentOffer().then((result) => {
-      setAccepting(false);
+      // Aceita, segue "aceitando" até a tela trocar: soltar aqui religava o toque por um instante.
+      if (!result.ok) setAccepting(false);
       if (result.ok) {
         notifyDriverTripPhaseChanged(true); // M5 §5: a captura de posição passa a 5 s durante a corrida.
         router.replace('/corrida');

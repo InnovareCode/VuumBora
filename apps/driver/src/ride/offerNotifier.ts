@@ -1,0 +1,46 @@
+/**
+ * Aviso de corrida nova pelo sistema do Android: aparece e toca com qualquer app na frente. Enquanto o motorista está
+ * online o serviço de localização mantém este app vivo, então o aviso é local; com o app fechado, só o push remoto (C13).
+ */
+import { Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
+
+/** O canal guarda som, volume e vibração, e não muda depois de criado (mudou, `id` novo). O push do servidor usa o mesmo `id`. */
+const CHANNEL_ID = 'corrida-nova';
+const NOTIFICATION_ID = 'corrida-nova';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+});
+
+/** Canal e permissão, pedidos quando o motorista fica online. Recusada, só resta o toque da tela da oferta (`useOfferAlert.ts`). */
+export async function prepareOfferNotifications(): Promise<void> {
+  if (Platform.OS === 'android') {
+    // O canal vem antes: no Android 13+ o sistema só pergunta quando já existe um.
+    await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+      name: 'Corrida nova',
+      // O toque aprovado (`offer.wav`) repetido por 14 s, quase o prazo da oferta (`tools/brand-assets/ride-sounds.py`).
+      sound: 'corrida_nova.mp3',
+      // Volume de alarme, que quase ninguém deixa no zero. Android novo troca pelo de notificação e respeita o silencioso.
+      audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION },
+      vibrationPattern: Array.from({ length: 7 }, () => [800, 500, 200, 500]).flat(),
+      importance: Notifications.AndroidImportance.MAX,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    });
+  }
+  const current = await Notifications.getPermissionsAsync();
+  if (!current.granted && current.canAskAgain) await Notifications.requestPermissionsAsync();
+}
+
+export async function showOfferNotification(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  await Notifications.scheduleNotificationAsync({
+    identifier: NOTIFICATION_ID,
+    content: { title: 'Corrida nova!', body: 'Toque para ver e aceitar antes que o tempo acabe.', sound: 'corrida_nova.mp3' },
+    trigger: Platform.OS === 'android' ? { channelId: CHANNEL_ID } : null,
+  });
+}
+
+export async function clearOfferNotification(): Promise<void> {
+  if (Platform.OS !== 'web') await Notifications.dismissNotificationAsync(NOTIFICATION_ID);
+}

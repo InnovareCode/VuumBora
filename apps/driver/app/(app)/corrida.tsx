@@ -29,14 +29,20 @@ import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import { TripPointRow } from '../../src/components/history/TripPointRow';
 import { MoreOptionsButton, RideAddress, RideTopBar } from '../../src/components/ride/RideTopBar';
 import { MoreOptionsSheet } from '../../src/components/ride/MoreOptionsSheet';
+import { NavigationTopBar, type NavigationTopBarState } from '../../src/components/navigation/NavigationTopBar';
+import { NavigationFooter } from '../../src/components/navigation/NavigationFooter';
+import { RecenterButton } from '../../src/components/navigation/RecenterButton';
 import { useElapsedSeconds } from '../../src/components/ride/useElapsedSeconds';
 import { openEmergencyCall } from '../../src/support/openSupportChannel';
 import { openNavigation } from '../../src/navigation/openNavigation';
-import { getRideMode, getServerClockOffsetMs } from '../../src/ride/driverRideClient';
-import { useDriverPosition } from '../../src/ride/activeRideStore';
+import { etaAtMs, instructionsOf } from '../../src/navigation/guidance';
+import { isGpsStale } from '../../src/navigation/navigationLocationPolicy';
+import { getRideMode, getServerClockOffsetMs, setDriverNavigationActive } from '../../src/ride/driverRideClient';
+import { useDriverFix } from '../../src/ride/activeRideStore';
 import { straightLineMeters, type RidePhase } from '../../src/ride/rideTripModel';
 import { useActiveTrip } from '../../src/ride/useActiveTrip';
-import { formatDistanceKm, formatElapsedClock, formatPickupDistance, formatPickupEta } from '../../src/utils/offerFormat';
+import { useDriverRouteNavigation } from '../../src/navigation/useDriverRouteNavigation';
+import { formatDistanceKm, formatElapsedClock, formatPickupDistance, formatPickupEta, formatRemainingDistance } from '../../src/utils/offerFormat';
 
 /** Código deliberadamente ERRADO (≠ do que `driverRideClient` configura), só para as simulações de dev abaixo. */
 const DEV_WRONG_PICKUP_CODE = '1111';
@@ -55,6 +61,9 @@ const MOCK_TRIP_DISTANCE_M = 4800;
 const LONG_PASSENGER_NAME = 'Maria Aparecida dos Santos Costa';
 const LONG_PICKUP_ADDRESS = 'Rua Doutor José Gonçalves, 1580, Bloco B, Apto 302';
 const LONG_DESTINATION_LABEL = 'Shopping Midway Mall, Av. Bernardo Vieira';
+
+/** Até esta distância do traço (m), o desvio é erro de GPS e a câmera anda sobre a rota. */
+const ON_ROUTE_CAMERA_M = 25;
 
 /**
  * M07+M08+M09 — a corrida depois do aceite, numa rota só com estados (PP-10, decidido pelo Atlas
@@ -100,7 +109,53 @@ export default function RideInProgressScreen() {
 
   const isMock = getRideMode() === 'mock';
   const { trip, phase, end, loadFailed, reload, arrived, start, complete, cancel } = useActiveTrip(forcedPhase);
-  const position = useDriverPosition();
+  const fix = useDriverFix();
+  const position = fix?.point ?? null;
+  // F2 (`docs/plano-navegacao-no-app.md`): o trecho com rota é o mesmo que decide o alvo do mapa — embarque
+  // em `en_route`, destino em `in_progress`. Fora disso (`arrived`, sem corrida) não há rota (nem tela de mapa).
+  const routeLeg = phase === 'en_route' ? 'pickup' : phase === 'in_progress' ? 'destination' : null;
+  const { routeLine, remaining, guidance, routeStatus } = useDriverRouteNavigation(trip?.tripId ?? null, routeLeg, fix);
+
+  // F4 (`docs/plano-navegacao-no-app.md` §3): modo navegação — câmera inclinada, faixa de instrução, GPS a 1 s.
+  // `navigationMode` nunca sobrevive à troca de trecho (embarque → destino é OUTRA rota, outra navegação).
+  const [navigationMode, setNavigationMode] = useState(false);
+  const [showRecenter, setShowRecenter] = useState(false);
+  const [recenterSignal, setRecenterSignal] = useState(0);
+  useEffect(() => {
+    setNavigationMode(false);
+    setShowRecenter(false);
+  }, [routeLeg]);
+  useEffect(() => {
+    setDriverNavigationActive(navigationMode);
+  }, [navigationMode]);
+  useEffect(() => () => setDriverNavigationActive(false), []); // sai da tela com o modo ligado: nunca deixa o GPS preso em 1 s.
+
+  // GPS a cada 1 s em modo navegação já faz este componente redesenhar no mesmo ritmo (o `fix` muda); o
+  // temporizador aqui é só para "sem leitura nova" aparecer MESMO se o GPS parar de vir (sensor mudo).
+  const [navNow, setNavNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!navigationMode) return undefined;
+    const timer = setInterval(() => setNavNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [navigationMode]);
+  const gpsStale = navigationMode && isGpsStale(fix, navNow);
+  // Fora do traço, a câmera segue o carro de verdade: presa ao ponto projetado, ele saía da tela até a rota nova chegar.
+  const onRoute = guidance !== null && guidance.distanceFromRouteM <= ON_ROUTE_CAMERA_M ? guidance : null;
+  const headingDeg = onRoute?.bearingDeg ?? fix?.heading ?? guidance?.bearingDeg ?? 0;
+  const navCameraPoint = onRoute?.projected ?? position;
+  const navCamera = navigationMode && navCameraPoint ? { point: navCameraPoint, bearingDeg: headingDeg, ...(fix?.speedMps !== undefined ? { speedMps: fix.speedMps } : {}) } : undefined;
+  const navTopState: NavigationTopBarState | null =
+    routeStatus === 'unavailable'
+      ? { tone: 'info', message: 'Sem rota calculada. Siga pelo pino no mapa.' }
+      : offline
+        ? { tone: 'warning', message: 'Sem internet: a rota não será recalculada.' }
+        : gpsStale
+          ? { tone: 'warning', message: 'Sem sinal de GPS.' }
+          : null;
+  const instructions = guidance ? instructionsOf(guidance) : null;
+  const navCurrentManeuver = guidance && instructions ? { ...instructions.current, distanceToManeuverM: guidance.distanceToManeuverM } : null;
+  const navNextManeuver = instructions?.following ?? null;
+  const navEtaMs = remaining !== null ? etaAtMs(Date.now(), remaining.durationRemainingS) : null;
 
   const [moreOptionsVisible, setMoreOptionsVisible] = useState(false);
   const [cancelDialog, setCancelDialog] = useState<'cancel' | 'no_show' | null>(devEstado === 'cancelando' ? 'cancel' : null);
@@ -263,6 +318,27 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
     setNavError(!result.ok);
   }
 
+  // F4: "Navegar" entra no modo navegação DENTRO do app — o app externo (`handleNavigateToPickup`/
+  // `handleNavigateToDestination`, acima) virou a reserva do "Mais opções" (`docs/plano-navegacao-no-app.md` §3).
+  function handleEnterNavigation() {
+    setShowRecenter(false);
+    setNavigationMode(true);
+  }
+
+  function handleExitNavigation() {
+    setNavigationMode(false);
+    setShowRecenter(false);
+  }
+
+  function handleCameraReleased() {
+    setShowRecenter(true);
+  }
+
+  function handleRecenter() {
+    setShowRecenter(false);
+    setRecenterSignal((value) => value + 1);
+  }
+
   async function handleArrived() {
     if (arrivingLoading || offline) return;
     setActionError(null);
@@ -406,14 +482,17 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
   );
 
   if (phase === 'en_route') {
+    // F4: "Navegar" entra no modo navegação DENTRO do app (nunca mais abre outro app direto) — mesma posição
+    // SEMPRE (achado do dono, 30/12/2026: perto do embarque "Cheguei"/"Navegar" trocavam de lugar e o dedo que
+    // ia num acertava o outro). Só o DESTAQUE (cor/tamanho) muda com `nearPickup`, nunca a ordem.
     const navigateButton = nearPickup ? (
-      <SecondaryButton flat label="Navegar até o embarque" onPress={() => void handleNavigateToPickup()} size="prominent" testID="navigate-pickup-button" />
+      <SecondaryButton flat label="Navegar até o embarque" onPress={handleEnterNavigation} size="prominent" testID="navigate-pickup-button" />
     ) : (
       <PrimaryButton
         flat
         label="Navegar até o embarque"
         icon={<Navigation size={20} color={theme.role.ctaText} strokeWidth={1.75} />}
-        onPress={() => void handleNavigateToPickup()}
+        onPress={handleEnterNavigation}
         testID="navigate-pickup-button"
       />
     );
@@ -431,6 +510,64 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
       />
     );
     const mapLabel = `Mapa até o embarque em ${pickupAddress}`;
+    const moreOptionsSheet = (
+      <MoreOptionsSheet
+        visible={moreOptionsVisible}
+        onClose={() => setMoreOptionsVisible(false)}
+        onCancelRide={handleOpenCancelDialog}
+        onSupport={handleSupport}
+        onOpenExternalNav={() => void handleNavigateToPickup()}
+        testID="corrida-mais-opcoes"
+      />
+    );
+    if (navigationMode) {
+      return (
+        <AppShell padded={false} testID="corrida-screen">
+          <MapFrame
+            mapAccessibilityLabel={mapLabel}
+            mapBackground={
+              <RideRouteMap
+                points={enRoutePoints}
+                routeLine={routeLine}
+                navCamera={navCamera}
+                onCameraReleased={handleCameraReleased}
+                recenterSignal={recenterSignal}
+                accessibilityLabel={mapLabel}
+                attributionOffsetBottom={panelHeight + 8}
+                testID="corrida-mapa-navegacao"
+              />
+            }
+            mapFloatingControls={showRecenter ? <RecenterButton onPress={handleRecenter} testID="corrida-recentralizar" /> : undefined}
+            topContent={
+              <>
+                <NetworkBanner testID="corrida-network-banner" />
+                <NavigationTopBar current={navCurrentManeuver} next={navNextManeuver} state={navTopState} onMore={handleMoreOptions} testID="corrida-navegacao-topo" />
+              </>
+            }
+            onPanelHeightChange={setPanelHeight}
+            onTopHeightChange={setTopHeight}
+            phaseKey="en_route-navegando"
+            footer={
+              <NavigationFooter
+                etaMs={navEtaMs}
+                durationRemainingS={remaining?.durationRemainingS ?? null}
+                distanceRemainingM={remaining?.distanceRemainingM ?? null}
+                onExit={handleExitNavigation}
+                actionButton={arrivedButton}
+                testID="corrida-navegacao-rodape"
+              />
+            }
+            testID="corrida-frame"
+          >
+            <>
+              {mockBadge}
+            </>
+          </MapFrame>
+          {moreOptionsSheet}
+          {cancelDialogElement}
+        </AppShell>
+      );
+    }
     return (
       <AppShell padded={false} testID="corrida-screen">
         <MapFrame
@@ -438,6 +575,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           mapBackground={
             <RideRouteMap
               points={enRoutePoints}
+              routeLine={routeLine}
               follow
               accessibilityLabel={mapLabel}
               attributionOffsetBottom={panelHeight + 8}
@@ -456,10 +594,9 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           phaseKey="en_route"
           footer={
             loading ? undefined : (
-              // A ação da vez em cima: longe, navegar; perto do embarque, avisar que chegou.
               <>
-                {nearPickup ? arrivedButton : navigateButton}
-                {nearPickup ? navigateButton : arrivedButton}
+                {navigateButton}
+                {arrivedButton}
               </>
             )
           }
@@ -475,9 +612,11 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
               <Text style={styles.title} accessibilityRole="header" testID="corrida-eta">
                 {isMock
                   ? `${formatPickupEta(MOCK_PICKUP_ETA_S)} · ${formatDistanceKm(pickupDistanceM ?? 0)}`
-                  : pickupDistanceM === null
-                    ? 'Buscando a sua posição…'
-                    : `${formatStraightLine(pickupDistanceM)} em linha reta`}
+                  : remaining !== null
+                    ? `${formatPickupEta(remaining.durationRemainingS)} · ${formatRemainingDistance(remaining.distanceRemainingM)}`
+                    : pickupDistanceM === null
+                      ? 'Buscando a sua posição…'
+                      : `${formatStraightLine(pickupDistanceM)} em linha reta`}
               </Text>
               <RideAddress label="Embarque" address={pickupAddress} neighborhood={pickupNeighborhood} />
               {passengerRow}
@@ -495,13 +634,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           )}
         </MapFrame>
 
-        <MoreOptionsSheet
-          visible={moreOptionsVisible}
-          onClose={() => setMoreOptionsVisible(false)}
-          onCancelRide={handleOpenCancelDialog}
-          onSupport={handleSupport}
-          testID="corrida-mais-opcoes"
-        />
+        {moreOptionsSheet}
         {cancelDialogElement}
       </AppShell>
     );
@@ -606,6 +739,88 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
   }
 
   const tripMapLabel = `Mapa do embarque até ${destinationLabel}`;
+  const finishButton = (
+    <SecondaryButton
+      flat
+      label="Finalizar corrida"
+      icon={<Check size={20} color={theme.role.textPrimary} strokeWidth={1.75} />}
+      onPress={() => setFinishDialogVisible(true)}
+      disabled={offline}
+      size="prominent"
+      accessibilityLabel={offline ? 'Finalizar corrida, indisponível: sem conexão' : 'Finalizar corrida'}
+      testID="finish-ride-button"
+    />
+  );
+  const finishDialog = (
+    <ConfirmDialog
+      visible={finishDialogVisible}
+      title="Finalizar a corrida?"
+      description={
+        farFromDestination && destinationDistanceM !== null
+          ? `Confirme a chegada ao destino. Você está a ${formatStraightLine(destinationDistanceM)} do destino, em linha reta.`
+          : 'Confirme a chegada ao destino.'
+      }
+      confirmLabel="Finalizar"
+      cancelLabel="Voltar"
+      loading={finishLoading}
+      onConfirm={() => void handleConfirmFinish()}
+      onCancel={() => setFinishDialogVisible(false)}
+      testID="corrida-finalizar-dialog"
+    />
+  );
+  if (navigationMode) {
+    return (
+      <AppShell padded={false} testID="corrida-screen">
+        <MapFrame
+          mapAccessibilityLabel={tripMapLabel}
+          mapBackground={
+            <RideRouteMap
+              points={inProgressPoints}
+              routeLine={routeLine}
+              navCamera={navCamera}
+              onCameraReleased={handleCameraReleased}
+              recenterSignal={recenterSignal}
+              accessibilityLabel={tripMapLabel}
+              attributionOffsetBottom={panelHeight + 8}
+              testID="corrida-mapa-navegacao"
+            />
+          }
+          mapFloatingControls={showRecenter ? <RecenterButton onPress={handleRecenter} testID="corrida-recentralizar" /> : undefined}
+          topContent={
+            <>
+              <NetworkBanner testID="corrida-network-banner" />
+              <NavigationTopBar current={navCurrentManeuver} next={navNextManeuver} state={navTopState} onMore={handleMoreOptions} testID="corrida-navegacao-topo" />
+            </>
+          }
+          onPanelHeightChange={setPanelHeight}
+          onTopHeightChange={setTopHeight}
+          phaseKey="in_progress-navegando"
+          footer={
+            <NavigationFooter
+              etaMs={navEtaMs}
+              durationRemainingS={remaining?.durationRemainingS ?? null}
+              distanceRemainingM={remaining?.distanceRemainingM ?? null}
+              onExit={handleExitNavigation}
+              actionButton={finishButton}
+              testID="corrida-navegacao-rodape"
+            />
+          }
+          testID="corrida-frame"
+        >
+          <>{mockBadge}</>
+        </MapFrame>
+        <MoreOptionsSheet
+          visible={moreOptionsVisible}
+          onClose={() => setMoreOptionsVisible(false)}
+          onEmergencyCall={handleEmergencyCall}
+          onSupport={handleSupport}
+          onOpenExternalNav={() => void handleNavigateToDestination()}
+          testID="corrida-mais-opcoes"
+        />
+        {finishDialog}
+      </AppShell>
+    );
+  }
   return (
     <AppShell padded={false} testID="corrida-screen">
       <MapFrame
@@ -613,6 +828,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
         mapBackground={
           <RideRouteMap
             points={inProgressPoints}
+            routeLine={routeLine}
             follow
             accessibilityLabel={tripMapLabel}
             attributionOffsetBottom={panelHeight + 8}
@@ -635,19 +851,10 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
               flat
               label="Navegar até o destino"
               icon={<Navigation size={20} color={theme.role.ctaText} strokeWidth={1.75} />}
-              onPress={() => void handleNavigateToDestination()}
+              onPress={handleEnterNavigation}
               testID="navigate-destination-button"
             />
-            <SecondaryButton
-              flat
-              label="Finalizar corrida"
-              icon={<Check size={20} color={theme.role.textPrimary} strokeWidth={1.75} />}
-              onPress={() => setFinishDialogVisible(true)}
-              disabled={offline}
-              size="prominent"
-              accessibilityLabel={offline ? 'Finalizar corrida, indisponível: sem conexão' : 'Finalizar corrida'}
-              testID="finish-ride-button"
-            />
+            {finishButton}
           </>
         }
         testID="corrida-frame"
@@ -660,13 +867,15 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
         ) : (
           <>
             <View style={styles.headline}>
-              <Text style={styles.support}>{isMock ? 'Corrida em andamento' : 'Até o destino, em linha reta'}</Text>
+              <Text style={styles.support}>{isMock ? 'Corrida em andamento' : remaining !== null ? 'Até o destino' : 'Até o destino, em linha reta'}</Text>
               <Text style={styles.title} accessibilityRole="header" testID="corrida-distancia-destino">
                 {isMock
                   ? `${formatPickupEta(MOCK_TRIP_DURATION_S)} · ${formatDistanceKm(MOCK_TRIP_DISTANCE_M)}`
-                  : destinationDistanceM === null
-                    ? 'Buscando a sua posição…'
-                    : formatStraightLine(destinationDistanceM)}
+                  : remaining !== null
+                    ? `${formatPickupEta(remaining.durationRemainingS)} · ${formatRemainingDistance(remaining.distanceRemainingM)}`
+                    : destinationDistanceM === null
+                      ? 'Buscando a sua posição…'
+                      : formatStraightLine(destinationDistanceM)}
               </Text>
             </View>
             <RideAddress label="Destino" address={destinationLabel} />
@@ -688,23 +897,10 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
         onClose={() => setMoreOptionsVisible(false)}
         onEmergencyCall={handleEmergencyCall}
         onSupport={handleSupport}
+        onOpenExternalNav={() => void handleNavigateToDestination()}
         testID="corrida-mais-opcoes"
       />
-      <ConfirmDialog
-        visible={finishDialogVisible}
-        title="Finalizar a corrida?"
-        description={
-          farFromDestination && destinationDistanceM !== null
-            ? `Confirme a chegada ao destino. Você está a ${formatStraightLine(destinationDistanceM)} do destino, em linha reta.`
-            : 'Confirme a chegada ao destino.'
-        }
-        confirmLabel="Finalizar"
-        cancelLabel="Voltar"
-        loading={finishLoading}
-        onConfirm={() => void handleConfirmFinish()}
-        onCancel={() => setFinishDialogVisible(false)}
-        testID="corrida-finalizar-dialog"
-      />
+      {finishDialog}
     </AppShell>
   );
 }

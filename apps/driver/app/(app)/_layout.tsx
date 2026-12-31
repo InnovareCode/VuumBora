@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { ConsentChecking } from '../../src/components/legal/ConsentChecking';
 import { ConsentReacceptScreen } from '../../src/components/legal/ConsentReacceptScreen';
@@ -8,6 +9,7 @@ import { useActiveTripId } from '../../src/ride/activeRideStore';
 import { useDriverOnlineStatus } from '../../src/ride/driverOnlineStore';
 import { useAvailabilityWatch } from '../../src/ride/useAvailabilityWatch';
 import { useScreenAwake } from '../../src/utils/useScreenAwake';
+import { prepareOfferNotifications } from '../../src/ride/offerNotifier';
 import { useOfferNotifications } from '../../src/ride/useOfferNotifications';
 
 /**
@@ -29,6 +31,9 @@ export default function AppLayout() {
   const online = useDriverOnlineStatus() === 'online';
   const inTrip = useActiveTripId() !== null;
   useScreenAwake(online || inTrip);
+  useEffect(() => {
+    if (online) void prepareOfferNotifications().catch(() => undefined);
+  }, [online]);
   useAvailabilityWatch(online && !inTrip);
   useActiveTripNavigation(gate.status === 'clear');
 

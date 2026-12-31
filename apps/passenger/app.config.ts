@@ -25,6 +25,8 @@ const config: ExpoConfig = {
   android: {
     // Confirmado pelo dono em 22/11/2026 (DN-07).
     package: 'com.vuumbora.passenger',
+    // Projeto do Firebase (avisos com o app fechado). O arquivo fica fora do Git: sem ele o app compila igual, sem push.
+    ...(process.env['GOOGLE_SERVICES_FILE'] ? { googleServicesFile: process.env['GOOGLE_SERVICES_FILE'] } : {}),
     // Camada de frente 1024×1024 com o conteúdo dentro do círculo seguro de 66dp (de 108dp).
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',

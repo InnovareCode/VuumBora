@@ -3,6 +3,7 @@ corrida nova (motorista, feito para repetir) e motorista chegou (campainha, duas
 O de corrida aceita (`corrida_aceita.wav`) NÃO sai daqui: é a voz "VuumBoraaaa" escolhida pelo dono em 30/12/2026.
 Rodar da raiz do repositório: python tools/brand-assets/ride-sounds.py
 """
+import subprocess
 import wave
 import numpy as np
 
@@ -31,3 +32,6 @@ for path, (seconds, notes) in SOUNDS.items():
         out.setsampwidth(2)
         out.setframerate(RATE)
         out.writeframes(pcm.tobytes())
+
+# O aviso do sistema toca uma vez só: o mesmo toque emendado por 14 s, quase o prazo da oferta. MP3, que ocupa pouco no app.
+subprocess.run(['ffmpeg', '-v', 'error', '-y', '-stream_loop', '6', '-i', 'apps/driver/assets/sounds/offer.wav', '-b:a', '48k', 'apps/driver/assets/sounds/corrida_nova.mp3'], check=True)

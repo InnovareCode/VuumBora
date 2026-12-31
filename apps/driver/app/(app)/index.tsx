@@ -7,7 +7,7 @@ import { OnlineToggle, OnlineToggleButton } from '../../src/components/home/Onli
 import { forcedOfflineMessage, onlineToggleErrorMessage, type OnlineToggleErrorInfo } from '../../src/components/home/onlineToggleError';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import { DailySummarySection } from '../../src/components/home/DailySummarySection';
-import { formatOnlineDuration, useOnlineDurationSeconds } from '../../src/components/home/useOnlineDuration';
+import { useDailySummary } from '../../src/components/home/useDailySummary';
 import { VerificationStatusCard, VerificationStatusCardSkeleton } from '../../src/components/onboarding/VerificationStatusCard';
 import { useOnboarding } from '../../src/onboarding/useOnboarding';
 import { useSummaryAction } from '../../src/onboarding/useSummaryAction';
@@ -17,6 +17,7 @@ import { useSession } from '../../src/session/SessionProvider';
 import { onDriverTrackingFailure, setDriverAvailability } from '../../src/ride/driverRideClient';
 import { useDriverPosition } from '../../src/ride/activeRideStore';
 import { useDriverForcedOffline, useDriverOnlineStatus } from '../../src/ride/driverOnlineStore';
+import { setHomePanelCollapsed, useHomePanelCollapsed } from '../../src/components/home/homePanelStore';
 
 /** Cidade onde o app opera: é o que o mapa mostra enquanto não há posição (offline, sem permissão), sem pino nenhum. */
 const NATAL = { latitude: -5.8127, longitude: -35.2107 };
@@ -45,7 +46,7 @@ const NO_POINTS: [] = [];
  * e "92%" FIXOS no código, visíveis mesmo em `sessionMode !== 'mock'` — um selo "dados de exemplo" avisava,
  * mas não existe endpoint de ganhos (M11), corridas ou avaliação, então inventar um número (mesmo com selo)
  * não é honesto. Ganhos/corridas/avaliação agora são `PLACEHOLDER` ('—') até existir API real; "Taxa de
- * aceitação" virou "Tempo online hoje" (D-17), medido de verdade no dispositivo (`useOnlineDurationSeconds`);
+ * aceitação" virou "Tempo online hoje" (D-17), contado no servidor (`useDailySummary`);
  * a cidade do mapa ilustrativo segue sem aparecer (ninguém chama `geoPort.reverse` com o ponto do GPS
  * ainda — `driverLocationPort`, F06, só manda o ponto para o despacho) — sem ela, o chip de cidade
  * continua ausente, em vez de uma cidade inventada.
@@ -60,6 +61,9 @@ export default function DriverHomeScreen() {
   // toda vez, mesmo com o servidor ainda dizendo que o motorista está online.
   const onlineStatus = useDriverOnlineStatus();
   const forcedOffline = useDriverForcedOffline();
+  // "A escolha dura enquanto o app está aberto" (pedido do dono, 30/12/2026) — fica fora desta tela
+  // (`homePanelStore.ts`), porque trocar de aba e voltar REMONTA a Home (ver o arquivo do store).
+  const panelCollapsed = useHomePanelCollapsed();
   const [togglingOnline, setTogglingOnline] = useState(false);
   const [toggleError, setToggleError] = useState<OnlineToggleErrorInfo | null>(null);
   const [toggleErrorAttempt, setToggleErrorAttempt] = useState(0);
@@ -68,7 +72,7 @@ export default function DriverHomeScreen() {
 
   const mayGoOnline = view.status === 'ready' && canGoOnline(view.verification);
   const isOnline = mayGoOnline && onlineStatus === 'online';
-  const onlineSeconds = useOnlineDurationSeconds(isOnline);
+  const dailySummary = useDailySummary(isOnline);
 
   const position = useDriverPosition();
   const latitude = isOnline ? position?.latitude : undefined;
@@ -97,6 +101,12 @@ export default function DriverHomeScreen() {
       setLastToggleIntent(true);
     });
   }, []);
+
+  // Alerta ou erro reabrem o painel recolhido (pedido do dono): com o painel minimizado ninguém via
+  // "o servidor te desligou" ou "falhou ao ligar" até reabrir à mão.
+  useEffect(() => {
+    if (toggleError || forcedOffline) setHomePanelCollapsed(false);
+  }, [toggleError, forcedOffline]);
 
   // C10/F06: `PUT /v1/driver/availability` real (`driverRideClient`) — a chave e o CTA não mudam
   // otimisticamente (MOTORISTA.md): só comitam o novo estado depois da confirmação (aqui, síncrona
@@ -181,6 +191,10 @@ export default function DriverHomeScreen() {
         onTopHeightChange={setTopHeight}
         phaseKey={mayGoOnline ? (isOnline ? 'online' : 'offline') : view.status}
         {...(mayGoOnline ? { footer: <OnlineToggleButton online={isOnline} loading={togglingOnline} onToggle={handleToggleOnline} /> } : {})}
+        collapsible
+        collapsed={panelCollapsed}
+        onCollapsedChange={setHomePanelCollapsed}
+        collapsedContent={renderStatus()}
         testID="home-frame"
       >
         {renderStatus()}
@@ -196,7 +210,7 @@ export default function DriverHomeScreen() {
         {forcedOffline && !toggleError ? (
           <InlineAlert tone="warning" message={forcedOfflineMessage(forcedOffline.reason)} testID="forced-offline" />
         ) : null}
-        <DailySummarySection onlineTimeLabel={formatOnlineDuration(onlineSeconds)} />
+        <DailySummarySection {...dailySummary} />
         {sessionMode === 'mock' ? (
           <MockBadge label="acesso simulado, sem autenticação real" testID="simulated-access-badge" />
         ) : null}
