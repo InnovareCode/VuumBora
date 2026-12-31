@@ -7,6 +7,16 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 31/12/2026 (noite): apps 0.3.x com o visual novo e e-mails com a marca
+
+- **Passageiro 0.3.4 e motorista 0.3.1** gerados para o dono testar. Íris aprovou o passageiro 0.3.1 e o motorista 0.3.0;
+  o que veio depois foi conferido no celular virtual contra a homologação (rota na busca, chegada, viagem, teclado,
+  título fora da barra do topo, passageiro cancelando com o motorista a caminho).
+- **Servidor 1.2.1 só na homologação:** e-mails com a marca, aprovados pelo dono no iPhone e no Android.
+- **Falta provar:** abrir o app tocando no aviso de corrida, internet caindo no meio da corrida e entrada com Google.
+- **Para a próxima versão:** no Android, o destaque do campo de destino aparece com cantos retos (`RouteInputCard.tsx`);
+  app reaberto durante a busca fica sem a linha da rota até o aceite.
+
 ## Estado em 30/12/2026 (noite): histórico do motorista pelo servidor
 
 - FT-05 aprovada pela Íris (navegador, API e banco reais). Período e ordem do histórico usam o FIM da corrida.
