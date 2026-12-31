@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## Em preparação
+
+### Novidades
+- Entrar e se cadastrar com a conta Google.
+
 ## 0.2.1 (31/12/2026)
 
 ### Correções
