@@ -46,6 +46,24 @@ export const DRIVER_TRIP_ERRORS = {
 
 export type DriverTripErrorCode = keyof typeof DRIVER_TRIP_ERRORS;
 
+/**
+ * F1 (navegação do motorista, `docs/plano-navegacao-no-app.md` §2) — `POST /v1/driver/trips/:id/route`.
+ * Catálogo PRÓPRIO (não `DRIVER_TRIP_ERRORS` acima): `not_found`/`invalid_body` aqui falam de ROTA de
+ * navegação, e `trip_state`/`invalid_position`/`route_unavailable` só existem nesta rota.
+ */
+export const DRIVER_ROUTE_NAVIGATION_ERRORS = {
+  invalid_body: { status: 400, message: 'Dados inválidos.' },
+  invalid_position: { status: 400, message: 'Posição inválida.', field: 'position' },
+  not_driver_account: { status: 403, message: 'Esta conta não é de motorista.' },
+  not_found: { status: 404, message: 'Corrida não encontrada.' },
+  trip_state: { status: 409, message: 'Esta corrida não está numa fase com rota para mostrar.' },
+  rate_limited: { status: 429, message: 'Muitas chamadas seguidas. Aguarde um pouco.' },
+  route_unavailable: { status: 503, message: 'Não conseguimos calcular a rota agora.' },
+  unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
+} as const satisfies ErrorCatalog;
+
+export type DriverRouteNavigationErrorCode = keyof typeof DRIVER_ROUTE_NAVIGATION_ERRORS;
+
 /** `apps/api/src/dispatch/offer-route.ts` — `GET /v1/driver/offers/current`, `/accept`, `/decline`. */
 export const DISPATCH_OFFER_ERRORS = {
   invalid_body: { status: 400, message: 'Dados inválidos.' },

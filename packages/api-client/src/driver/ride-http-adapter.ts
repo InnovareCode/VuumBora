@@ -20,9 +20,16 @@ import type { Result } from '../index';
 import { fieldsOfCatalog } from '../server-error';
 import { createTripRealtimeSubscriber } from '../trip/realtime-subscription';
 import type { RealtimeConnection, TripHistoryPage } from '../trip/types';
-import { DISPATCH_OFFER_ERRORS, DRIVER_TRIP_ERRORS } from '../trip/trip-errors';
+import { DISPATCH_OFFER_ERRORS, DRIVER_ROUTE_NAVIGATION_ERRORS, DRIVER_TRIP_ERRORS } from '../trip/trip-errors';
 import type {
+  DriverManeuver,
+  DriverManeuverModifier,
+  DriverManeuverType,
   DriverOfferPort,
+  DriverRoute,
+  DriverRouteInput,
+  DriverRouteStep,
+  DriverRouteVoiceInstruction,
   DriverStartTripInput,
   DriverTripHistoryEntry,
   DriverTripHistoryInput,
@@ -39,6 +46,7 @@ export interface DriverTripHttpOptions extends AuthedHttpOptions {
 
 const TRIP_FIELDS = fieldsOfCatalog(DRIVER_TRIP_ERRORS);
 const OFFER_FIELDS = fieldsOfCatalog(DISPATCH_OFFER_ERRORS);
+const ROUTE_NAV_FIELDS = fieldsOfCatalog(DRIVER_ROUTE_NAVIGATION_ERRORS);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -135,6 +143,63 @@ function parseDriverHistoryPage(value: unknown): TripHistoryPage<DriverTripHisto
   return { items, ...(isText(nextCursor) ? { nextCursor } : {}) };
 }
 
+function parseManeuver(value: unknown): DriverManeuver | null {
+  if (!isRecord(value) || !isText(value['type']) || !isFiniteNumber(value['bearingAfter'])) return null;
+  const location = value['location'];
+  if (!isRecord(location) || !isFiniteNumber(location['lat']) || !isFiniteNumber(location['lng'])) return null;
+  const modifier = value['modifier'];
+  const exit = value['exit'];
+  return {
+    type: value['type'] as DriverManeuverType,
+    ...(isText(modifier) ? { modifier: modifier as DriverManeuverModifier } : {}),
+    ...(isFiniteNumber(exit) ? { exit } : {}),
+    location: { lat: location['lat'], lng: location['lng'] },
+    bearingAfter: value['bearingAfter'],
+  };
+}
+
+function parseBanner(value: unknown): { readonly primary: string; readonly secondary?: string } | null {
+  if (!isRecord(value) || !isText(value['primary'])) return null;
+  const secondary = value['secondary'];
+  return { primary: value['primary'], ...(isText(secondary) ? { secondary } : {}) };
+}
+
+function parseVoiceInstructions(value: unknown): DriverRouteVoiceInstruction[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: DriverRouteVoiceInstruction[] = [];
+  for (const raw of value) {
+    if (!isRecord(raw) || !isFiniteNumber(raw['atDistanceM']) || !isText(raw['text'])) return null;
+    out.push({ atDistanceM: raw['atDistanceM'], text: raw['text'] });
+  }
+  return out;
+}
+
+function parseDriverRouteStep(value: unknown): DriverRouteStep | null {
+  if (!isRecord(value) || !isFiniteNumber(value['distanceM']) || !isFiniteNumber(value['durationS'])) return null;
+  const street = value['street'];
+  if (street !== null && !isText(street)) return null;
+  const maneuver = parseManeuver(value['maneuver']);
+  const banner = parseBanner(value['banner']);
+  const voice = parseVoiceInstructions(value['voice']);
+  const range = value['geometryRange'];
+  if (!maneuver || !banner || !voice || !Array.isArray(range) || range.length !== 2 || !isFiniteNumber(range[0]) || !isFiniteNumber(range[1])) return null;
+  return { maneuver, street, distanceM: value['distanceM'], durationS: value['durationS'], geometryRange: [range[0], range[1]], banner, voice };
+}
+
+function parseDriverRoute(value: unknown): DriverRoute | null {
+  if (!isRecord(value) || (value['leg'] !== 'pickup' && value['leg'] !== 'destination')) return null;
+  if (!isFiniteNumber(value['distanceM']) || !isFiniteNumber(value['durationS']) || !isText(value['polyline']) || !isText(value['issuedAt'])) return null;
+  const rawSteps = value['steps'];
+  if (!Array.isArray(rawSteps)) return null;
+  const steps: DriverRouteStep[] = [];
+  for (const rawStep of rawSteps) {
+    const step = parseDriverRouteStep(rawStep);
+    if (!step) return null;
+    steps.push(step);
+  }
+  return { leg: value['leg'], distanceM: value['distanceM'], durationS: value['durationS'], polyline: value['polyline'], steps, issuedAt: value['issuedAt'] };
+}
+
 function parseRideOffer(value: unknown): RideOffer | null {
   if (!isRecord(value) || !isText(value['offerId']) || !isText(value['tripId']) || !isText(value['expiresAt']) || !isText(value['categoryId'])) return null;
   const payout = parseMoney(value['estimatedPayout']);
@@ -199,6 +264,15 @@ export function createDriverTripHttpAdapter(options: DriverTripHttpOptions): Dri
         headers: { 'Idempotency-Key': idempotencyKey },
       }),
     subscribe: subscriber.subscribe,
+    route: (tripId: TripId, input: DriverRouteInput) =>
+      request<DriverRoute | null>({
+        method: 'POST',
+        path: `/v1/driver/trips/${encodeURIComponent(tripId)}/route`,
+        body: { position: input.position, ...(input.bearing !== undefined ? { bearing: input.bearing } : {}), reason: input.reason },
+        fields: ROUTE_NAV_FIELDS,
+        parse: parseDriverRoute,
+        nullable: true,
+      }),
   };
 }
 

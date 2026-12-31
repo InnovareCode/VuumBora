@@ -78,5 +78,16 @@ export function withDailyBudget(provider: GeoProvider, budget: GeoDailyBudget): 
       guard('directions');
       return provider.directions(origin, destination);
     },
+    // F1 (navegação do motorista): mesmo motor `directions` do teto — só existe quando o provider de baixo
+    // também tem (ver comentário do método em `lib/mapbox.ts`); senão fica ausente, e quem chama trata como
+    // "sem suporte" (503), nunca como erro de rede.
+    ...(provider.directionsWithSteps
+      ? {
+          async directionsWithSteps(origin, destination) {
+            guard('directions');
+            return provider.directionsWithSteps!(origin, destination);
+          },
+        }
+      : {}),
   };
 }

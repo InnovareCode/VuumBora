@@ -414,6 +414,70 @@ describe('C1 — ações do motorista depois do aceite', () => {
   });
 });
 
+describe('tripPort.route — F1 (navegação do motorista, docs/plano-navegacao-no-app.md §2)', () => {
+  async function accepted() {
+    const mock = fresh();
+    const offer = mock.control.offer({ pickup: PICKUP, destination: DESTINATION, categoryId: 'vuumbora', estimatedPayout: PAYOUT });
+    const result = await mock.offerPort.accept(offer, 'acc-route');
+    assert.ok(result.ok);
+    return { mock, tripId: offer.tripId };
+  }
+
+  test('driver_en_route: leg pickup, rota plausível (2 passos, depart->arrive) rumo ao EMBARQUE', async () => {
+    const { mock, tripId } = await accepted(); // accept() já avança pro sistema para driver_en_route
+    const result = await mock.tripPort.route(tripId, { position: { lat: -5.82, lng: -35.22 }, reason: 'initial' });
+    assert.ok(result.ok);
+    if (!result.ok) return;
+    assert.ok(result.data, 'tem rota a mostrar em driver_en_route');
+    assert.equal(result.data!.leg, 'pickup');
+    assert.equal(result.data!.steps.length, 2);
+    assert.equal(result.data!.steps[0]!.maneuver.type, 'depart');
+    assert.equal(result.data!.steps[1]!.maneuver.type, 'arrive');
+    assert.ok(result.data!.polyline.length > 0);
+    // O alvo é o EMBARQUE, nunca o destino, antes de "Iniciar".
+    assert.equal(result.data!.steps[1]!.maneuver.location.lat, PICKUP.point.latitude);
+    assert.equal(result.data!.steps[1]!.maneuver.location.lng, PICKUP.point.longitude);
+  });
+
+  test('driver_arrived: null — nada a mostrar (chegou)', async () => {
+    const { mock, tripId } = await accepted();
+    await mock.tripPort.arrived(tripId, 'k1');
+    const result = await mock.tripPort.route(tripId, { position: { lat: -5.79, lng: -35.21 }, reason: 'resume' });
+    assert.deepEqual(result, { ok: true, data: null, origin: 'mock' });
+  });
+
+  test('in_progress: leg muda para destination — o alvo agora é o DESTINO, nunca mais o embarque', async () => {
+    const { mock, tripId } = await accepted();
+    await mock.tripPort.arrived(tripId, 'k1');
+    await mock.tripPort.start(tripId, { pickupCode: PICKUP_CODE }, 'k2');
+    const result = await mock.tripPort.route(tripId, { position: { lat: -5.8, lng: -35.2 }, reason: 'initial' });
+    assert.ok(result.ok);
+    if (!result.ok) return;
+    assert.equal(result.data!.leg, 'destination');
+    assert.equal(result.data!.steps[1]!.maneuver.location.lat, DESTINATION.point.latitude);
+    assert.equal(result.data!.steps[1]!.maneuver.location.lng, DESTINATION.point.longitude);
+  });
+
+  test('completed: 409 trip_state — fase terminal não tem rota', async () => {
+    const { mock, tripId } = await accepted();
+    await mock.tripPort.arrived(tripId, 'k1');
+    await mock.tripPort.start(tripId, { pickupCode: PICKUP_CODE }, 'k2');
+    await mock.tripPort.complete(tripId, {}, 'k3');
+    const result = await mock.tripPort.route(tripId, { position: { lat: -5.8, lng: -35.2 }, reason: 'initial' });
+    assert.ok(!result.ok);
+    if (result.ok) return;
+    assert.deepEqual(result.error, { kind: 'conflict', reason: 'trip_state', code: 'trip_state' });
+  });
+
+  test('A3: corrida alheia (ou inexistente) é SEMPRE 404 not_found — nunca 403, nunca revela a fase', async () => {
+    const stranger = fresh();
+    const result = await stranger.tripPort.route('nao-e-minha' as TripId, { position: { lat: -5.8, lng: -35.2 }, reason: 'initial' });
+    assert.ok(!result.ok);
+    if (result.ok) return;
+    assert.deepEqual(result.error, { kind: 'not_found' });
+  });
+});
+
 describe('D-12 — start EXIGE o código de embarque (decisão do dono, 22/11/2026)', () => {
   async function arrivedTrip(options: { readonly nextPickupCode?: () => string } = {}) {
     const mock = createMockDriverRidePort({ clock: () => 0, ...options });

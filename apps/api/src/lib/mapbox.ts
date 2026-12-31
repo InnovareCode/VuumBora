@@ -53,6 +53,45 @@ export interface DrivingRoute {
   readonly polyline: string;
 }
 
+/** Manobra de um passo, já validada na FORMA (o vocabulário é traduzido por `domain/driver-route-steps.ts`). */
+export interface RawManeuver {
+  readonly type: string;
+  readonly modifier?: string;
+  readonly exit?: number;
+  readonly location: LatLng;
+  readonly bearingAfter: number;
+}
+
+export interface RawBannerInstruction {
+  readonly primary: string;
+  readonly secondary?: string;
+}
+
+export interface RawVoiceInstruction {
+  readonly atDistanceM: number;
+  readonly text: string;
+}
+
+/** Um passo (`steps=true`), com a forma ainda da Mapbox (tipo/modificador em inglês) — F1, navegação do motorista. */
+export interface RawDirectionsStep {
+  readonly maneuver: RawManeuver;
+  /** Nome da via (`step.name`), ou `null` quando a Mapbox não informa. */
+  readonly street: string | null;
+  readonly distanceM: number;
+  readonly durationS: number;
+  /** Polilinha PRÓPRIA deste passo (precisão 5) — a Mapbox reparte o trecho todo quando `steps=true`. */
+  readonly geometry: string;
+  /** `null` quando a Mapbox não manda banner para este passo (nunca visto, mas o chamador não deve supor que sempre há um). */
+  readonly banner: RawBannerInstruction | null;
+  readonly voice: readonly RawVoiceInstruction[];
+}
+
+export interface DrivingRouteWithSteps {
+  readonly distanceM: number;
+  readonly durationS: number;
+  readonly steps: readonly RawDirectionsStep[];
+}
+
 export type GeoProviderFailure = 'timeout' | 'network' | 'http_status' | 'bad_response' | 'no_route' | 'budget_exhausted';
 
 export class GeoProviderError extends Error {
@@ -70,6 +109,13 @@ export interface GeoProvider {
   forward(engine: ForwardEngine, request: ForwardRequest): Promise<GeoSearchResult[]>;
   reverse(point: LatLng): Promise<ReverseResult>;
   directions(origin: LatLng, destination: LatLng): Promise<DrivingRoute>;
+  /**
+   * F1 (navegação do motorista, 30/12/2026): a MESMA rota, com manobras (`steps=true`, `banner_instructions`,
+   * `voice_instructions`, `roundabout_exits`, `language=pt-BR`). OPCIONAL de propósito: busca, cotação e a rota
+   * ao vivo do passageiro (`directions`) não precisam disto, e deixar opcional evita que os fakes de `GeoProvider`
+   * já existentes em outras fatias/testes (que não conhecem este método) parem de compilar.
+   */
+  directionsWithSteps?(origin: LatLng, destination: LatLng): Promise<DrivingRouteWithSteps>;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -105,6 +151,25 @@ export function reverseUrl(point: LatLng, token: string): string {
 export function directionsUrl(profile: DirectionsProfile, origin: LatLng, destination: LatLng, token: string): string {
   const points = `${coordinate(origin.lng)},${coordinate(origin.lat)};${coordinate(destination.lng)},${coordinate(destination.lat)}`;
   const params = new URLSearchParams({ alternatives: 'false', geometries: 'polyline', overview: 'full', steps: 'false', access_token: token });
+  return `${MAPBOX_API_ORIGIN}${DIRECTIONS_PATH}/${profile}/${points}?${params.toString()}`;
+}
+
+/**
+ * F1 (navegação do motorista): a MESMA chamada, com manobras. Sem `overview` de propósito — o chamador
+ * reconstrói o polilinha a partir dos passos (`domain/driver-route-steps.ts`), nunca lê o da rota inteira.
+ */
+export function directionsWithStepsUrl(profile: DirectionsProfile, origin: LatLng, destination: LatLng, token: string): string {
+  const points = `${coordinate(origin.lng)},${coordinate(origin.lat)};${coordinate(destination.lng)},${coordinate(destination.lat)}`;
+  const params = new URLSearchParams({
+    alternatives: 'false',
+    geometries: 'polyline',
+    steps: 'true',
+    banner_instructions: 'true',
+    voice_instructions: 'true',
+    roundabout_exits: 'true',
+    language: 'pt-BR',
+    access_token: token,
+  });
   return `${MAPBOX_API_ORIGIN}${DIRECTIONS_PATH}/${profile}/${points}?${params.toString()}`;
 }
 
@@ -256,6 +321,70 @@ export function parseDirections(body: unknown): DrivingRoute {
   return { distanceM: distance, durationS: duration, polyline: geometry };
 }
 
+function maneuverOf(raw: unknown): RawManeuver | null {
+  if (!isRecord(raw)) return null;
+  const type = raw['type'];
+  const location = raw['location'];
+  if (typeof type !== 'string' || type === '' || !Array.isArray(location) || location.length !== 2) return null;
+  const [lng, lat] = location as unknown[];
+  if (typeof lng !== 'number' || typeof lat !== 'number' || !validPoint({ lat, lng })) return null;
+  const modifier = typeof raw['modifier'] === 'string' ? raw['modifier'] : undefined;
+  const exit = typeof raw['exit'] === 'number' && Number.isFinite(raw['exit']) ? raw['exit'] : undefined;
+  const bearingAfter = typeof raw['bearing_after'] === 'number' && Number.isFinite(raw['bearing_after']) ? raw['bearing_after'] : 0;
+  return { type, ...(modifier ? { modifier } : {}), ...(exit !== undefined ? { exit } : {}), location: { lat, lng }, bearingAfter };
+}
+
+function bannerOf(raw: unknown): RawBannerInstruction | null {
+  if (!Array.isArray(raw) || raw.length === 0 || !isRecord(raw[0])) return null;
+  const first = raw[0];
+  const primaryObj = first['primary'];
+  const primary = isRecord(primaryObj) ? text(primaryObj['text']) : undefined;
+  if (!primary) return null;
+  const secondaryObj = first['secondary'];
+  const secondary = isRecord(secondaryObj) ? text(secondaryObj['text']) : undefined;
+  return { primary, ...(secondary ? { secondary } : {}) };
+}
+
+function voiceOf(raw: unknown): RawVoiceInstruction[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RawVoiceInstruction[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) continue;
+    const atDistanceM = entry['distanceAlongGeometry'];
+    const announcement = text(entry['announcement']);
+    if (typeof atDistanceM === 'number' && Number.isFinite(atDistanceM) && announcement) out.push({ atDistanceM, text: announcement });
+  }
+  return out;
+}
+
+/** F1 (navegação do motorista): a MESMA validação defensiva de `parseDirections`, mais os passos. */
+export function parseDirectionsWithSteps(body: unknown): DrivingRouteWithSteps {
+  if (!isRecord(body)) throw new GeoProviderError('bad_response');
+  if (body['code'] !== 'Ok') throw new GeoProviderError('no_route');
+  const routes = body['routes'];
+  const route = Array.isArray(routes) ? routes[0] : undefined;
+  if (!isRecord(route)) throw new GeoProviderError('no_route');
+  const { distance, duration, legs } = route;
+  if (typeof distance !== 'number' || !Number.isFinite(distance) || distance < 0) throw new GeoProviderError('bad_response');
+  if (typeof duration !== 'number' || !Number.isFinite(duration) || duration < 0) throw new GeoProviderError('bad_response');
+  const leg = Array.isArray(legs) ? legs[0] : undefined;
+  if (!isRecord(leg) || !Array.isArray(leg['steps'])) throw new GeoProviderError('bad_response');
+
+  const steps: RawDirectionsStep[] = [];
+  for (const rawStep of leg['steps'] as unknown[]) {
+    if (!isRecord(rawStep)) throw new GeoProviderError('bad_response');
+    const maneuver = maneuverOf(rawStep['maneuver']);
+    const geometry = rawStep['geometry'];
+    const stepDistance = rawStep['distance'];
+    const stepDuration = rawStep['duration'];
+    if (!maneuver || typeof geometry !== 'string' || geometry.length === 0 || geometry.length > MAX_POLYLINE_LENGTH) throw new GeoProviderError('bad_response');
+    if (typeof stepDistance !== 'number' || !Number.isFinite(stepDistance) || stepDistance < 0) throw new GeoProviderError('bad_response');
+    if (typeof stepDuration !== 'number' || !Number.isFinite(stepDuration) || stepDuration < 0) throw new GeoProviderError('bad_response');
+    steps.push({ maneuver, street: text(rawStep['name']) ?? null, distanceM: stepDistance, durationS: stepDuration, geometry, banner: bannerOf(rawStep['bannerInstructions']), voice: voiceOf(rawStep['voiceInstructions']) });
+  }
+  return { distanceM: distance, durationS: duration, steps };
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Transporte
 // ---------------------------------------------------------------------------------------------------------------------
@@ -323,6 +452,10 @@ export function createMapboxProvider(options: MapboxProviderOptions): GeoProvide
       // "Sem rota" pode vir como 200 com `code: NoRoute` ou como 4xx com o mesmo corpo: os dois viram `no_route`.
       const body = await getJson(directionsUrl(options.profile, origin, destination, options.token), (status) => (status >= 200 && status < 300) || status === 422 || status === 404);
       return parseDirections(body);
+    },
+    async directionsWithSteps(origin, destination) {
+      const body = await getJson(directionsWithStepsUrl(options.profile, origin, destination, options.token), (status) => (status >= 200 && status < 300) || status === 422 || status === 404);
+      return parseDirectionsWithSteps(body);
     },
   };
 }

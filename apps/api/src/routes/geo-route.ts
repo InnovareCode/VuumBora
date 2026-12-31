@@ -40,9 +40,12 @@ import { isUuid } from '../domain/driver-onboarding.js';
 import { isQuoteId, parseQuoteBody } from '../domain/quote-input.js';
 import { makeRequireAccount } from '../hooks/require-account.js';
 import { requirePassengerAccount } from '../hooks/require-passenger-account.js';
+import { requireDriverAccount } from '../hooks/require-driver-account.js';
 import { createNearbyDrivers, MIN_CELLS_TO_SHOW } from '../dispatch/nearby-drivers.js';
 import { createSupplyEstimator } from '../dispatch/estimate-supply.js';
 import { AccountRateLimiter } from '../lib/account-rate-limit.js';
+import { parseDriverRouteBody } from '../domain/driver-route-request.js';
+import { buildDriverRoute } from '../domain/driver-route-steps.js';
 import { GeoDailyBudget, withDailyBudget } from '../lib/geo-budget.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
 import type { GeoConfig } from '../lib/geo-config.js';
@@ -50,7 +53,9 @@ import type { GeoRuntime } from '../lib/geo-runtime.js';
 import { rateLimitKey } from '../lib/ip-bucket.js';
 import { GeoProviderError, type GeoProvider } from '../lib/mapbox.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
+import { TripLegCounter } from '../lib/trip-leg-counter.js';
 import { UPSTREAM_FAILURE_STATUS } from '../lib/upstream-failure.js';
+import { isNearBox, FALLBACK_BBOX } from '../domain/geo-search.js';
 import { createGeoService, GEO_CITY_CODE, type GeoService } from '../services/geo-service.js';
 import { createQuoteService, type QuoteService } from '../services/quote-service.js';
 import { getLatestTripLocation } from '../realtime/location-query.js';
@@ -82,6 +87,29 @@ export const GEO_ROUTE_ERRORS: Readonly<Record<GeoErrorCode, { readonly status: 
 ) as Record<GeoErrorCode, { readonly status: number; readonly message: string }>;
 
 /**
+ * F1 (navegação do motorista): catálogo PRÓPRIO (não `ERRORS`/`GEO_ROUTE_ERRORS` acima) — mesmos códigos
+ * `rate_limited`/`route_unavailable`/`unavailable` do resto do arquivo (mesmo SENTIDO), mas `not_found` e
+ * `invalid_body` aqui falam de CORRIDA, não de cotação, e `trip_state`/`invalid_position` são só desta rota.
+ */
+const DRIVER_NAV_ERRORS = {
+  invalid_body: [400, 'Dados inválidos.'],
+  invalid_position: [400, 'Posição inválida.'],
+  not_driver_account: [403, 'Esta conta não é de motorista.'],
+  not_found: [404, 'Corrida não encontrada.'],
+  trip_state: [409, 'Esta corrida não está numa fase com rota para mostrar.'],
+  rate_limited: [429, 'Muitas chamadas seguidas. Aguarde um pouco.'],
+  route_unavailable: [UPSTREAM_FAILURE_STATUS, 'Não conseguimos calcular a rota agora.'],
+  unavailable: [503, 'Serviço indisponível no momento.'],
+} as const satisfies Record<string, readonly [number, string]>;
+
+export type DriverNavErrorCode = keyof typeof DRIVER_NAV_ERRORS;
+
+/** O catálogo do servidor desta rota, para o teste conferir contra o do `api-client`. */
+export const DRIVER_ROUTE_NAV_ERRORS: Readonly<Record<DriverNavErrorCode, { readonly status: number; readonly message: string }>> = Object.fromEntries(
+  Object.entries(DRIVER_NAV_ERRORS).map(([code, [status, message]]) => [code, { status, message }]),
+) as Record<DriverNavErrorCode, { readonly status: number; readonly message: string }>;
+
+/**
  * `geo_unavailable` sem token configurado ou com o teto diário esgotado: a recusa é da casa, não falha do Mapbox.
  * Status e `code` são os mesmos (ver `lib/upstream-failure.ts`); quem separa os dois casos é o log.
  */
@@ -93,6 +121,23 @@ const TRIP_ROUTE_PER_MINUTE = 6;
 const TRIP_ROUTE_PER_DAY = 200;
 /** Daqui para cima, o que resta do teto diário de rotas fica para a cotação: sem ela ninguém pede corrida. */
 const TRIP_ROUTE_BUDGET_SHARE = 0.8;
+
+/**
+ * F1 (navegação do motorista, `docs/plano-navegacao-no-app.md` §2): por motorista, 6/min e 300/dia (a mesma
+ * folga de `TRIP_ROUTE_PER_MINUTE/_DAY` acima — o app só repete ao sair da rota ou religar, não em laço).
+ */
+const DRIVER_ROUTE_PER_MINUTE = 6;
+const DRIVER_ROUTE_PER_DAY = 300;
+/**
+ * Fatia PRÓPRIA do teto diário de Directions, separada da do passageiro (`TRIP_ROUTE_BUDGET_SHARE`, acima):
+ * as duas são tetos INDEPENDENTES sobre o MESMO contador (`GeoDailyBudget`, motor `directions`) — não uma
+ * partição exata — porque o objetivo de cada uma é só "este caminho sozinho não pode estourar o dia", não
+ * reservar uma fatia fixa. 0.5 deixa folga para cotação E para a tela do passageiro sem depender de quem
+ * chamou primeiro.
+ */
+const DRIVER_ROUTE_BUDGET_SHARE = 0.5;
+/** Por corrida e trecho (`tripId|leg`): no máximo 15 `reroute` — não é limite de tempo, é limite de TENTATIVAS no trecho. */
+const DRIVER_ROUTE_MAX_REROUTES_PER_LEG = 15;
 
 /** Carros próximos: o app pergunta 3 vezes por minuto com o mapa aberto. A folga é curta para varrer a cidade sair caro. */
 const NEARBY_PER_MINUTE = 6;
@@ -110,6 +155,13 @@ function refuse(request: FastifyRequest, reply: FastifyReply, event: string, cod
 function ok<T>(reply: FastifyReply, data: T): Success<T> {
   reply.code(200);
   return { ok: true, data };
+}
+
+/** `refuse` acima, só que para o catálogo PRÓPRIO desta rota (`DRIVER_NAV_ERRORS`). */
+function refuseDriverNav(request: FastifyRequest, reply: FastifyReply, event: string, code: DriverNavErrorCode, status: number = DRIVER_NAV_ERRORS[code][0]): Failure {
+  request.log.info({ event, reason: code });
+  reply.code(status);
+  return { ok: false, error: { code, message: DRIVER_NAV_ERRORS[code][1] } };
 }
 
 function internalFailure(request: FastifyRequest, reply: FastifyReply, err: unknown, event: string): Failure {
@@ -145,6 +197,12 @@ interface GeoBundle {
   readonly tripRouteLimiters: readonly AccountRateLimiter[];
   /** Ainda há teto diário para o caminho da corrida, sem mexer na reserva da cotação. */
   readonly tripRouteAllowed: () => boolean;
+  /** F1: por motorista (6/min, 300/dia). */
+  readonly driverRouteLimiters: readonly AccountRateLimiter[];
+  /** F1: ainda há a fatia própria do teto diário (`DRIVER_ROUTE_BUDGET_SHARE`). */
+  readonly driverRouteAllowed: () => boolean;
+  /** F1: no máximo 15 `reroute` por (corrida, trecho). */
+  readonly driverRerouteCounter: TripLegCounter;
 }
 
 const PRIVATE_PATHS = ['/v1/geo/', '/v1/quotes'];
@@ -174,6 +232,9 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
       quoteLimiters: [...windows(config.quotesPerMinute, config.quotesPerDay), new AccountRateLimiter(config.quoteSupplyProbePerMinute, 60_000, clock)],
       tripRouteLimiters: windows(TRIP_ROUTE_PER_MINUTE, TRIP_ROUTE_PER_DAY),
       tripRouteAllowed: () => budget.usage().directions < config.dailyBudget.directions * TRIP_ROUTE_BUDGET_SHARE,
+      driverRouteLimiters: windows(DRIVER_ROUTE_PER_MINUTE, DRIVER_ROUTE_PER_DAY),
+      driverRouteAllowed: () => budget.usage().directions < config.dailyBudget.directions * DRIVER_ROUTE_BUDGET_SHARE,
+      driverRerouteCounter: new TripLegCounter(DRIVER_ROUTE_MAX_REROUTES_PER_LEG),
     };
   }
 
@@ -214,12 +275,14 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
     };
     for (const url of ['/v1/geo/search', '/v1/geo/reverse', '/v1/geo/nearby-drivers', '/v1/service-area', '/v1/categories', '/v1/quotes/:id', '/v1/trips/:id/route']) app.get(url, limit(), down);
     app.post('/v1/quotes', limit(), down);
+    app.post('/v1/driver/trips/:id/route', limit(), down);
     return;
   }
 
   const requireAccount = makeRequireAccount(authConfig);
   const anyAccount = { preHandler: [requireAccount] };
   const passengerOnly = { preHandler: [requireAccount, requirePassengerAccount] };
+  const driverOnly = { preHandler: [requireAccount, requireDriverAccount] };
 
   /** Confere TODAS as janelas da conta e só então consome uma chamada em cada; recusada = 429 com `Retry-After`. */
   function overLimit(request: FastifyRequest, reply: FastifyReply, limiters: readonly AccountRateLimiter[], event: string): Failure | null {
@@ -370,6 +433,57 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
         return refuse(request, reply, 'trip_route_refused', 'route_unavailable', err.reason === 'budget_exhausted' ? GEO_NOT_CONFIGURED_STATUS : ERRORS.route_unavailable[0]);
       }
       return internalFailure(request, reply, err, 'trip_route_failed_internal');
+    }
+  });
+
+  /**
+   * F1 (navegação do motorista, `docs/plano-navegacao-no-app.md` §2): rota com manobras em pt-BR, para o
+   * app guiar o motorista como um Waze próprio. Mora aqui (e não em `trips/driver-trip-route.ts`) pela MESMA
+   * razão da rota do passageiro logo acima: gasta a fatia própria do MESMO teto diário de Directions
+   * (`DRIVER_ROUTE_BUDGET_SHARE`). Calculada na hora, nunca guardada nem registrada em log (termos do
+   * Mapbox) — o log só leva `event`, `tripId`, `leg`, `reason` e o resultado.
+   *
+   * Ordem de checagem (igual ao contrato): 404 (dono/id) → 409 (fase sem rota) → 400 `invalid_body`/
+   * `invalid_position` → 429 (por motorista, e por corrida+trecho no `reroute`) → 503.
+   */
+  app.post<{ Params: { id: string } }>('/v1/driver/trips/:id/route', { ...limit(), ...driverOnly }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const tripId = request.params.id;
+    if (!isUuid(tripId)) return refuseDriverNav(request, reply, 'driver_route_refused', 'not_found');
+    try {
+      const trip = await getTripById(db, tripId);
+      if (!trip || !isTripVisibleTo(trip, 'driver', request.authAccount!.accountId)) return refuseDriverNav(request, reply, 'driver_route_refused', 'not_found');
+
+      const leg = trip.status === 'driver_assigned' || trip.status === 'driver_en_route' ? 'pickup' : trip.status === 'in_progress' ? 'destination' : null;
+      if (trip.status === 'driver_arrived') return ok(reply, null);
+      if (!leg) return refuseDriverNav(request, reply, 'driver_route_refused', 'trip_state');
+      const target = leg === 'pickup' ? trip.origin : trip.destination;
+
+      const input = parseDriverRouteBody(request.body);
+      if (!input) return refuseDriverNav(request, reply, 'driver_route_refused', 'invalid_body');
+      const { geo, provider, driverRouteLimiters, driverRouteAllowed, driverRerouteCounter } = await currentBundle();
+      const area = await geo.serviceArea();
+      if (!isNearBox(input.position, area ? area.bbox : FALLBACK_BBOX)) return refuseDriverNav(request, reply, 'driver_route_refused', 'invalid_position');
+
+      const legKey = `${trip.id}|${leg}`;
+      const rerouteBlocked = input.reason === 'reroute' && !driverRerouteCounter.check(legKey);
+      const limited = rerouteBlocked ? refuseDriverNav(request, reply, 'driver_route_refused', 'rate_limited') : overLimit(request, reply, driverRouteLimiters, 'driver_route_refused');
+      if (limited) return limited;
+      if (input.reason === 'reroute') driverRerouteCounter.take(legKey);
+
+      if (!provider?.directionsWithSteps || !driverRouteAllowed()) return refuseDriverNav(request, reply, 'driver_route_refused', 'route_unavailable', GEO_NOT_CONFIGURED_STATUS);
+      const raw = await provider.directionsWithSteps({ lat: input.position.lat, lng: input.position.lng }, { lat: target.lat, lng: target.lng });
+      const route = buildDriverRoute(raw, leg, new Date(clock()).toISOString());
+      request.log.info({ event: 'driver_route_issued', tripId: trip.id, leg, reason: input.reason, result: route ? 'ok' : 'empty' });
+      return ok(reply, route);
+    } catch (err) {
+      if (err instanceof GeoProviderError) {
+        request.log.warn({ event: 'geo_provider_failed', engine: 'directions', reason: err.reason });
+        return refuseDriverNav(request, reply, 'driver_route_refused', 'route_unavailable', err.reason === 'budget_exhausted' ? GEO_NOT_CONFIGURED_STATUS : DRIVER_NAV_ERRORS.route_unavailable[0]);
+      }
+      request.log.error({ event: 'driver_route_failed_internal', ...describeErrorForLog(err) });
+      reply.code(503);
+      return { ok: false, error: { code: 'unavailable', message: DRIVER_NAV_ERRORS.unavailable[1] } };
     }
   });
 }

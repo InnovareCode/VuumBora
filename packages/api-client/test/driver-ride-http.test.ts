@@ -10,7 +10,7 @@ import type { RideOffer } from '@vuumbora/domain/driver';
 import { createDriverLocationHttpAdapter } from '../src/driver/location-http-adapter';
 import { createDriverOfferHttpAdapter, createDriverTripHistoryHttpAdapter, createDriverTripHttpAdapter } from '../src/driver/ride-http-adapter';
 import { catalogError } from '../src/server-error';
-import { DISPATCH_OFFER_ERRORS, DRIVER_TRIP_ERRORS } from '../src/trip/trip-errors';
+import { DISPATCH_OFFER_ERRORS, DRIVER_ROUTE_NAVIGATION_ERRORS, DRIVER_TRIP_ERRORS } from '../src/trip/trip-errors';
 import type { RealtimeConnection } from '../src/trip/types';
 
 interface Seen { readonly url: string; readonly method: string; readonly headers: Record<string, string>; readonly body: unknown }
@@ -99,6 +99,61 @@ describe('createDriverTripHttpAdapter: erros e fio', () => {
   test('current(): `data: null` (sem corrida atribuída) é sucesso', async () => {
     const { impl } = fakeFetch(() => ({ status: 200, body: { ok: true, data: null } }));
     const result = await createDriverTripHttpAdapter(options(impl)).current();
+    assert.deepEqual(result, { ok: true, data: null, origin: 'real' });
+  });
+
+  test('route() — F1: cada código de DRIVER_ROUTE_NAVIGATION_ERRORS vira o MESMO ApiError do mock', async () => {
+    for (const [code, entry] of Object.entries(DRIVER_ROUTE_NAVIGATION_ERRORS)) {
+      const { impl } = fakeFetch(() => ({ status: entry.status, body: { ok: false, error: { code, message: entry.message } } }));
+      const result = await createDriverTripHttpAdapter(options(impl)).route('trip-1' as TripId, { position: { lat: -5.81, lng: -35.2 }, reason: 'initial' });
+      assert.deepEqual(!result.ok && result.error, catalogError(DRIVER_ROUTE_NAVIGATION_ERRORS, code as keyof typeof DRIVER_ROUTE_NAVIGATION_ERRORS), code);
+    }
+  });
+
+  test('route() — F1: POST com o corpo certo (bearing só quando presente) e a rota inteira (maneuver/banner/voz/geometryRange)', async () => {
+    const route = {
+      leg: 'pickup',
+      distanceM: 1200,
+      durationS: 180,
+      polyline: '_p~iF~ps|U_ulLnnqC',
+      issuedAt: '2026-12-30T10:00:00-03:00',
+      steps: [
+        {
+          maneuver: { type: 'depart', location: { lat: -5.81, lng: -35.2 }, bearingAfter: 90 },
+          street: 'Avenida Prudente de Morais',
+          distanceM: 600,
+          durationS: 90,
+          geometryRange: [0, 1],
+          banner: { primary: 'Siga em frente' },
+          voice: [{ atDistanceM: 600, text: 'Siga em frente na Avenida Prudente de Morais' }],
+        },
+        {
+          maneuver: { type: 'turn', modifier: 'right', location: { lat: -5.805, lng: -35.205 }, bearingAfter: 180 },
+          street: null,
+          distanceM: 600,
+          durationS: 90,
+          geometryRange: [1, 2],
+          banner: { primary: 'Vire à direita', secondary: 'em 200 m' },
+          voice: [{ atDistanceM: 200, text: 'Vire à direita em 200 metros' }],
+        },
+      ],
+    };
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: route } }));
+    const result = await createDriverTripHttpAdapter(options(impl)).route('trip-1' as TripId, {
+      position: { lat: -5.81, lng: -35.2 },
+      bearing: 90,
+      reason: 'reroute',
+    });
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/driver/trips/trip-1/route');
+    assert.equal(calls[0]!.method, 'POST');
+    assert.deepEqual(calls[0]!.body, { position: { lat: -5.81, lng: -35.2 }, bearing: 90, reason: 'reroute' });
+    assert.deepEqual(result, { ok: true, data: route, origin: 'real' });
+  });
+
+  test('route() — F1: sem bearing no corpo quando omitido; `data: null` (ex.: driver_arrived) é sucesso', async () => {
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: null } }));
+    const result = await createDriverTripHttpAdapter(options(impl)).route('trip-1' as TripId, { position: { lat: -5.81, lng: -35.2 }, reason: 'resume' });
+    assert.deepEqual(calls[0]!.body, { position: { lat: -5.81, lng: -35.2 }, reason: 'resume' });
     assert.deepEqual(result, { ok: true, data: null, origin: 'real' });
   });
 });

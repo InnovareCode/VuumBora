@@ -32,8 +32,14 @@ export { createRealtimeConnection } from './realtime-http';
 export type { RealtimeHttpOptions, RealtimeSocketFactory, RealtimeSocketLike } from './realtime-http';
 export { createTripRealtimeSubscriber } from './realtime-subscription';
 export type { TripRealtimeSubscriberOptions, TripStatusSnapshot } from './realtime-subscription';
-export { DISPATCH_LOCATION_ERRORS, DISPATCH_OFFER_ERRORS, DRIVER_TRIP_ERRORS, PASSENGER_TRIP_ERRORS } from './trip-errors';
-export type { DispatchLocationErrorCode, DispatchOfferErrorCode, DriverTripErrorCode, PassengerTripErrorCode } from './trip-errors';
+export { DISPATCH_LOCATION_ERRORS, DISPATCH_OFFER_ERRORS, DRIVER_ROUTE_NAVIGATION_ERRORS, DRIVER_TRIP_ERRORS, PASSENGER_TRIP_ERRORS } from './trip-errors';
+export type {
+  DispatchLocationErrorCode,
+  DispatchOfferErrorCode,
+  DriverRouteNavigationErrorCode,
+  DriverTripErrorCode,
+  PassengerTripErrorCode,
+} from './trip-errors';
 export {
   acceptConflict,
   availabilityConflict,

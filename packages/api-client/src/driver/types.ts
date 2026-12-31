@@ -112,6 +112,68 @@ export interface DriverStartTripInput {
 }
 
 /**
+ * F1 (navegação do motorista, `docs/plano-navegacao-no-app.md` §2) — rota com manobras em pt-BR.
+ * Vocabulário FECHADO (tradução do Mapbox no servidor; o app nunca vê `type`/`modifier` em inglês).
+ */
+export type DriverManeuverType = 'turn' | 'fork' | 'roundabout' | 'merge' | 'arrive' | 'depart' | 'continue' | 'uturn';
+export type DriverManeuverModifier = 'uturn' | 'sharp_left' | 'left' | 'slight_left' | 'straight' | 'slight_right' | 'right' | 'sharp_right';
+
+export interface DriverRoutePoint {
+  readonly lat: number;
+  readonly lng: number;
+}
+
+export interface DriverManeuver {
+  readonly type: DriverManeuverType;
+  readonly modifier?: DriverManeuverModifier;
+  /** Número da saída da rotatória, quando a manobra é `roundabout`. */
+  readonly exit?: number;
+  readonly location: DriverRoutePoint;
+  readonly bearingAfter: number;
+}
+
+export interface DriverRouteVoiceInstruction {
+  /** pt-BR. Distância ATÉ O FIM DO PASSO (o ponto da manobra) na qual anunciar. */
+  readonly atDistanceM: number;
+  readonly text: string;
+}
+
+export interface DriverRouteStep {
+  readonly maneuver: DriverManeuver;
+  /** Nome da via, ou `null` quando o servidor não tem (rotatória, trecho sem nome...). */
+  readonly street: string | null;
+  readonly distanceM: number;
+  readonly durationS: number;
+  /** Índices (inclusive) deste passo no `polyline` decodificado de `DriverRoute`. */
+  readonly geometryRange: readonly [number, number];
+  readonly banner: { readonly primary: string; readonly secondary?: string };
+  readonly voice: readonly DriverRouteVoiceInstruction[];
+}
+
+export type DriverRouteLeg = 'pickup' | 'destination';
+
+export interface DriverRoute {
+  readonly leg: DriverRouteLeg;
+  readonly distanceM: number;
+  readonly durationS: number;
+  /** Polilinha codificada, precisão 5 (`decodePolyline`, `@vuumbora/domain`). */
+  readonly polyline: string;
+  readonly steps: readonly DriverRouteStep[];
+  /** ISO 8601 — o app descarta a rota ao fim do trecho (termos do Mapbox: nada guardado em disco). */
+  readonly issuedAt: string;
+}
+
+export type DriverRouteReason = 'initial' | 'reroute' | 'resume';
+
+/** Corpo de `POST /v1/driver/trips/:id/route`. */
+export interface DriverRouteInput {
+  readonly position: DriverRoutePoint;
+  /** 0..359, graus. */
+  readonly bearing?: number;
+  readonly reason: DriverRouteReason;
+}
+
+/**
  * Ações do motorista depois do aceite (C1). A passagem `driver_assigned` → `driver_en_route` é do
  * SISTEMA (automática, no aceite) — não existe método para ela aqui; o app não chama nada.
  */
@@ -158,6 +220,19 @@ export interface DriverTripPort extends TripRealtimePort {
    * quando o prazo passar, mesmo padrão do código de embarque em `start`).
    */
   cancel(tripId: TripId, input: { readonly reason?: DriverCancelReason }, idempotencyKey: string): Promise<Result<{ readonly status: TripStatus }>>;
+  /**
+   * `POST /v1/driver/trips/:id/route` (F1, `docs/plano-navegacao-no-app.md` §2): rota com manobras em
+   * pt-BR, calculada na hora a partir da posição ATUAL do motorista — para o app guiar como o Waze,
+   * sem abrir outro app. `null`: nada a mostrar agora (`driver_arrived`, ou o servidor ainda não tem o
+   * que calcular). `409 conflict` (`trip_state`): fase sem rota (corrida não atribuída a este
+   * motorista no momento, ou já terminal — mesma distinção A3 das outras ações: aqui é SEMPRE
+   * `404 not_found`, nunca `403`, quando a corrida não é deste motorista).
+   *
+   * **A geometria até o DESTINO nunca é pedida antes de `in_progress`** — o alvo muda sozinho com
+   * `leg` (embarque até aí; destino só na viagem), espelhando a regra que já vale para a oferta (só
+   * bairro). `400 validation` (`fields.position`): posição fora da área de serviço, com folga.
+   */
+  route(tripId: TripId, input: DriverRouteInput): Promise<Result<DriverRoute | null>>;
 }
 
 /**

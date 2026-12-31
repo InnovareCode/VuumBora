@@ -130,6 +130,8 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'POST /v1/driver/trips/:id/start': { kind: 'account-exempt', reason: 'continuação de corrida já aceita: não é compromisso novo' },
   'POST /v1/driver/trips/:id/complete': { kind: 'account-exempt', reason: 'concluir corrida: nunca bloqueado por aceite pendente (mesmo espírito do comentário do portão)' },
   'POST /v1/driver/trips/:id/cancel': { kind: 'account-exempt', reason: 'cancelar/devolver corrida: nunca bloqueado por aceite pendente' },
+  // F1 (navegação do motorista, `docs/plano-navegacao-no-app.md` §2): guiar numa corrida já aceita não é compromisso novo.
+  'POST /v1/driver/trips/:id/route': { kind: 'account-exempt', reason: 'navegação de uma corrida já aceita: não cria compromisso novo' },
 
   // M5, fatia C11+C12 (avaliação, favorito, SOS, compartilhar): nenhuma dessas cria compromisso NOVO
   // com outra pessoa — todas agem sobre uma corrida que já existe (ou, no caso do SOS, são a saída de

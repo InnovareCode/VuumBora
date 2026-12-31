@@ -32,6 +32,7 @@
  */
 import {
   cancelTrip,
+  encodePolyline,
   isPickupCodeFormat,
   PASSENGER_NO_SHOW_WAIT_SECONDS,
   PICKUP_CODE_LENGTH,
@@ -58,6 +59,8 @@ import {
   succeed,
   validation,
 } from '../trip/result';
+import { catalogError } from '../server-error';
+import { DRIVER_ROUTE_NAVIGATION_ERRORS } from '../trip/trip-errors';
 import type { SafetyPort, TripEvent, TripHistoryPage } from '../trip/types';
 import type {
   DeclineReason,
@@ -71,6 +74,9 @@ import type {
   DriverPreferencesPort,
   DriverRealtimeConnection,
   DriverRealtimeServerEvent,
+  DriverRoute,
+  DriverRouteInput,
+  DriverRouteLeg,
   DriverStartTripInput,
   DriverTripHistoryEntry,
   DriverTripHistoryInput,
@@ -96,6 +102,65 @@ const MAX_HISTORY_LIMIT = 50;
 /** Arredonda para o múltiplo mais próximo de `step` — nunca o valor exato na oferta (recomendação da Nova). */
 function roundToStep(value: number, step: number): number {
   return Math.round(value / step) * step;
+}
+
+const EARTH_RADIUS_M = 6_371_000;
+/** Distância aproximada (haversine) — só para o mock ter números plausíveis, nunca para cálculo real. */
+function approximateDistanceM(a: { readonly lat: number; readonly lng: number }, b: { readonly lat: number; readonly lng: number }): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/**
+ * Rota PLAUSÍVEL (F1, mock): reto da posição do motorista até o alvo, com um ponto intermediário —
+ * 2 passos (`depart` → `arrive`), banner/voz em pt-BR plausíveis. Não é cálculo de rota de verdade
+ * (isso é Mapbox, no servidor); existe só para a Lyra desenhar o modo navegação sem precisar do
+ * `MAPBOX_SERVER_TOKEN` real em desenvolvimento.
+ */
+function buildPlausibleDriverRoute(leg: DriverRouteLeg, position: { readonly lat: number; readonly lng: number }, target: { readonly latitude: number; readonly longitude: number }): DriverRoute {
+  const targetPoint = { lat: target.latitude, lng: target.longitude };
+  const mid = { lat: (position.lat + targetPoint.lat) / 2, lng: (position.lng + targetPoint.lng) / 2 };
+  const points = [
+    { latitude: position.lat, longitude: position.lng },
+    { latitude: mid.lat, longitude: mid.lng },
+    { latitude: targetPoint.lat, longitude: targetPoint.lng },
+  ];
+  const polyline = encodePolyline(points);
+  const totalDistanceM = Math.max(200, Math.round(approximateDistanceM(position, targetPoint)));
+  const halfDistanceM = Math.round(totalDistanceM / 2);
+  const AVERAGE_SPEED_MPS = 8.33; // ~30 km/h, trânsito urbano — só para o mock ter um ETA plausível.
+  const halfDurationS = Math.max(10, Math.round(halfDistanceM / AVERAGE_SPEED_MPS));
+  const destinationNoun = leg === 'pickup' ? 'embarque' : 'destino';
+  return {
+    leg,
+    distanceM: totalDistanceM,
+    durationS: halfDurationS * 2,
+    polyline,
+    issuedAt: new Date().toISOString(),
+    steps: [
+      {
+        maneuver: { type: 'depart', location: { lat: position.lat, lng: position.lng }, bearingAfter: 0 },
+        street: 'Rua de Teste (mock)',
+        distanceM: halfDistanceM,
+        durationS: halfDurationS,
+        geometryRange: [0, 1],
+        banner: { primary: 'Siga em frente' },
+        voice: [{ atDistanceM: halfDistanceM, text: 'Siga em frente' }],
+      },
+      {
+        maneuver: { type: 'arrive', location: { lat: targetPoint.lat, lng: targetPoint.lng }, bearingAfter: 0 },
+        street: null,
+        distanceM: totalDistanceM - halfDistanceM,
+        durationS: halfDurationS,
+        geometryRange: [1, 2],
+        banner: { primary: `Você chegou ao ${destinationNoun}` },
+        voice: [{ atDistanceM: 0, text: `Você chegou ao ${destinationNoun}` }],
+      },
+    ],
+  };
 }
 
 /** Terminal = sem saída na máquina de estados do servidor (completed, cancelled, failed). */
@@ -455,6 +520,22 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
     return succeed(buildSnapshot(currentTripId, found.status, found.seq, found.info));
   }
 
+  /**
+   * `POST /v1/driver/trips/:id/route` (F1). O mock NÃO chama Mapbox nem decide a rua de verdade — ele
+   * devolve uma rota PLAUSÍVEL (reta, 2 passos) para a Lyra ter o que desenhar sem depender do servidor
+   * real (F2). A4/A3 (ownership) e a matriz de fase são as MESMAS do servidor: `driver_arrived` → `null`;
+   * fora de `driver_assigned`/`driver_en_route`/`in_progress` → `409 conflict` (`trip_state`).
+   */
+  async function route(tripId: TripId, input: DriverRouteInput): Promise<Result<DriverRoute | null>> {
+    const found = assignedTripInfo(tripId);
+    if (!found) return failWith(notFound());
+    if (found.status === 'driver_arrived') return succeed(null);
+    const leg: DriverRouteLeg | null = found.status === 'driver_assigned' || found.status === 'driver_en_route' ? 'pickup' : found.status === 'in_progress' ? 'destination' : null;
+    if (!leg) return failWith(catalogError(DRIVER_ROUTE_NAVIGATION_ERRORS, 'trip_state'));
+    const target = leg === 'pickup' ? found.info.pickup.point : found.info.destination.point;
+    return succeed(buildPlausibleDriverRoute(leg, input.position, target));
+  }
+
   function subscribe(tripId: TripId, onEvent: (event: TripEvent) => void): () => void {
     if (store.get(tripId)?.assignedDriverId !== driverId) return () => {}; // A3: não é meu — nada a assinar
     return store.subscribe(tripId, (event) => {
@@ -699,7 +780,7 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
 
   return {
     offerPort: { accept, decline, subscribeOffers, current: currentOffer },
-    tripPort: { status, current, subscribe, arrived, start, complete, cancel },
+    tripPort: { status, current, subscribe, arrived, start, complete, cancel, route },
     journeyPort: { setAvailability, availability },
     locationPort: { sendLocations },
     historyPort: { history },
