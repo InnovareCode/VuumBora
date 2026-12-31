@@ -245,7 +245,9 @@ export const ButtonCore = memo(function ButtonCore({
           );
           return (
             <>
-              {surface}
+              {/* Sem toque próprio: apertar troca o gradiente pelo fundo liso e destrói a view sob o dedo. Dentro de um
+                  `Modal` no Android o "soltou" se perde com ela e o botão não age (30/12/2026, "Finalizar" travado). */}
+              <View pointerEvents="none">{surface}</View>
               {focusVisible ? <View style={FOCUS_RING_LAYER} /> : null}
             </>
           );
