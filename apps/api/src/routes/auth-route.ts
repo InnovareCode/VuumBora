@@ -21,6 +21,9 @@ import * as identity from '../services/identity-service.js';
 import { getConsentStatus } from '../services/legal-service.js';
 import { registerAuthConsentRoutes } from './auth-consent-route.js';
 import { registerAuthRecoveryRoutes } from './auth-recovery-route.js';
+import { registerGoogleAuthRoutes, type GoogleAuthRoutesOptions } from './auth-google-route.js';
+import { findIdentityByAccountId, hasPasswordCredential } from '../repositories/google-auth-repository.js';
+import * as googleAuth from '../services/google-auth-service.js';
 import { consentOutdated, consentUnavailable, contextOf, fail, invalidBody, mailFailureLogger, tooManyAttempts, unavailable } from './auth-http.js';
 
 export interface AuthRoutesOptions {
@@ -28,6 +31,8 @@ export interface AuthRoutesOptions {
   readonly mail?: MailPort | undefined;
   /** Documentos legais (URL base dos textos). Omitido = lê do ambiente; `null` = indisponível (503 `consent_unavailable`). */
   readonly legal?: LegalConfig | null | undefined;
+  /** Login com Google (fatia V1). Omitido = lê `GOOGLE_OAUTH_AUDIENCES` do ambiente e usa as chaves reais do Google. */
+  readonly google?: GoogleAuthRoutesOptions | undefined;
 }
 
 export function registerAuthRoutes(app: FastifyInstance, options: AuthRoutesOptions = {}): void {
@@ -154,6 +159,10 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRoutesOpti
 
   registerAuthRecoveryRoutes(app, config, mail, limits.credentials);
 
+  // Login com Google, só passageiro (fatia V1): resolve a config + o verificador UMA vez e reaproveita no
+  // `delete-account` (§2.3) — nunca duas instâncias de verificador na mesma identidade.
+  const resolvedGoogle = registerGoogleAuthRoutes(app, config, legal, mail, limits.credentials, options.google);
+
   app.post('/v1/auth/refresh', limits.session(), async (request, reply) => {
     const parsed = refreshSchema.safeParse(request.body);
     // Código PRÓPRIO (não o genérico `invalid_body`): é a assinatura que o app lê para saber que o refresh guardado está malformado e a sessão acabou. Um 4xx de
@@ -209,8 +218,36 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRoutesOpti
   app.post('/v1/auth/delete-account', { ...limits.credentials(), preHandler: requireAccount }, async (request, reply) => {
     const parsed = deleteAccountSchema.safeParse(request.body);
     if (!parsed.success) return invalidBody(request, reply, 'auth_delete_account_rejected');
+    const accountId = request.authAccount!.accountId;
+    const ctx = contextOf(request, config);
+
+    // Caminho Google (§2.3): o `sub` tem de ser o do vínculo DESTA conta, token emitido há < 5 min. Sem Google
+    // configurado, a reautenticação por Google falha sempre (nunca `503`: a senha continua funcionando).
+    if ('google' in parsed.data) {
+      const reauth = resolvedGoogle
+        ? await googleAuth.reauthenticateWithGoogle(pool, config, resolvedGoogle.verifier, accountId, parsed.data.google, ctx)
+        : { kind: 'failed' as const };
+      if (reauth.kind !== 'ok') {
+        request.log.info({ event: 'auth_delete_account_failed', reason: 'google_reauth_failed' });
+        // 403 (não 401), mesmo motivo do `wrong_password` abaixo: evita a renovação automática do cliente.
+        return fail(reply, 403, 'reauth_failed', 'Não foi possível confirmar sua conta Google.');
+      }
+      try {
+        const result = await identity.deleteAccountAfterReauth(pool, config, accountId, ctx);
+        if (result.kind === 'account_missing') return fail(reply, 401, 'unauthorized', 'Sessão inválida ou expirada.');
+        if (result.kind === 'active_trip') {
+          request.log.info({ event: 'auth_delete_account_refused', reason: 'active_trip' });
+          return fail(reply, 409, 'active_trip', 'Você não pode excluir a conta com uma corrida em andamento. Finalize ou cancele a corrida antes de excluir.');
+        }
+        request.log.info({ event: 'auth_account_deleted', accountId });
+        return reply.code(200).send({ ok: true, data: { accountDeleted: true } });
+      } catch (err) {
+        return unavailable(request, reply, err, 'auth_delete_account_failed_internal');
+      }
+    }
+
     try {
-      const result = await identity.deleteAccount(pool, config, request.authAccount!.accountId, parsed.data.password, contextOf(request, config));
+      const result = await identity.deleteAccount(pool, config, accountId, parsed.data.password, ctx);
       if (result.kind === 'blocked') {
         request.log.warn({ event: 'auth_delete_account_blocked' });
         return tooManyAttempts(reply, result.retryAfterSeconds);
@@ -253,7 +290,10 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRoutesOpti
       // (o boot já avisou): o app não consegue mostrar reaceite, mas a sessão continua funcionando.
       const status = await getConsentStatus(pool, legal, accountId);
       if (status.kind === 'account_missing') return fail(reply, 401, 'unauthorized', 'Sessão inválida ou expirada.');
-      return reply.code(200).send({ ok: true, data: { ...account, consent: status.kind === 'ok' ? status.status : null } });
+      // signInMethods (login com Google §2.2): o que decide qual confirmação a tela de exclusão mostra.
+      const [hasPassword, googleIdentity] = await Promise.all([hasPasswordCredential(pool, accountId), findIdentityByAccountId(pool, accountId)]);
+      const signInMethods = { password: hasPassword, google: googleIdentity !== null };
+      return reply.code(200).send({ ok: true, data: { ...account, signInMethods, consent: status.kind === 'ok' ? status.status : null } });
     } catch (err) {
       return unavailable(request, reply, err, 'auth_me_failed_internal');
     }

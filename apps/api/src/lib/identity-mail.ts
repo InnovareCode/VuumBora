@@ -64,11 +64,34 @@ export function buildPrivacyExportMail(input: { to: string; fullName: string; ur
 /**
  * Aviso depois de uma redefinição de senha (I-7): quem recebe sabe na hora se a troca não foi dele. NÃO leva
  * código, senha nem link — só o fato, e o que fazer se não foi a própria pessoa.
+ *
+ * `created` (login com Google, `docs/plano-login-google.md` §2.3): a conta não tinha senha antes (era só-Google)
+ * e esta chamada criou a primeira. "Sua senha foi alterada" soaria como invasão para quem nunca teve uma.
  */
-export function buildPasswordChangedMail(input: { to: string; fullName: string }): MailMessage {
+export function buildPasswordChangedMail(input: { to: string; fullName: string; created?: boolean }): MailMessage {
+  const greeting = greetingFor(input.fullName);
+  if (input.created === true) {
+    return {
+      to: input.to,
+      subject: 'Uma senha foi criada para a sua conta VuumBora',
+      text: `${greeting}\n\nVocê entrava no VuumBora só com o Google, e acabou de criar uma senha para esta conta — agora dá para entrar das duas formas.\n\nSe foi você, não precisa fazer nada.\n\nSe NÃO foi você, peça uma redefinição de senha agora, no aplicativo (opção "Esqueci a senha"), e avise o suporte do VuumBora.\n\nEquipe VuumBora`,
+    };
+  }
   return {
     to: input.to,
     subject: 'Sua senha do VuumBora foi alterada',
-    text: `${greetingFor(input.fullName)}\n\nA senha da sua conta do VuumBora acabou de ser alterada e todas as sessões abertas foram encerradas.\n\nSe foi você, não precisa fazer nada.\n\nSe NÃO foi você, peça uma nova redefinição de senha agora, no aplicativo (opção "Esqueci a senha"), e avise o suporte do VuumBora.\n\nEquipe VuumBora`,
+    text: `${greeting}\n\nA senha da sua conta do VuumBora acabou de ser alterada e todas as sessões abertas foram encerradas.\n\nSe foi você, não precisa fazer nada.\n\nSe NÃO foi você, peça uma nova redefinição de senha agora, no aplicativo (opção "Esqueci a senha"), e avise o suporte do VuumBora.\n\nEquipe VuumBora`,
+  };
+}
+
+/**
+ * Aviso de vínculo novo com o Google (login com Google §2.2, `POST /v1/auth/google/link`): enviado em segundo
+ * plano, sem link (não é ação a tomar — é um fato). O titular já provou a senha nesta mesma chamada.
+ */
+export function buildGoogleLinkedMail(input: { to: string; fullName: string }): MailMessage {
+  return {
+    to: input.to,
+    subject: 'O Google foi conectado à sua conta VuumBora',
+    text: `${greetingFor(input.fullName)}\n\nSua conta do VuumBora agora também entra com a sua conta do Google, além da senha de sempre.\n\nSe foi você, não precisa fazer nada.\n\nSe NÃO foi você, troque sua senha agora (opção "Esqueci a senha") e avise o suporte do VuumBora.\n\nEquipe VuumBora`,
   };
 }

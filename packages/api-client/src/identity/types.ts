@@ -62,7 +62,61 @@ export interface AccountWithConsent extends AccountSummary {
   readonly phone: string | null;
   /** `"AAAA-MM-DD"` ou `null` — a conta pode não ter data registrada (passageiro, cadastro anterior a 03/12/2026). */
   readonly birthDate: string | null;
+  /** Login com Google, fatia V1: por quais caminhos esta conta entra hoje. */
+  readonly signInMethods: SignInMethods;
   readonly consent: ConsentStatus | null;
+}
+
+/**
+ * Login com Google, só passageiro (`docs/plano-login-google.md`, fatia V1). O app nunca manda nome/e-mail/"id
+ * do Google" — só o ID token (verificado pelo servidor) e o `nonce` que a API emitiu.
+ */
+export interface GoogleNonce {
+  readonly nonce: string;
+  /** ISO 8601 (UTC). 5 minutos de validade. */
+  readonly expiresAt: string;
+}
+
+export interface GoogleAuthInput {
+  readonly idToken: string;
+  readonly nonce: string;
+}
+
+/** O que a tela mostra depois do seletor de contas do Google, pela conta já logada OU para completar o cadastro/vínculo. */
+export type GoogleSignInOutcome =
+  | { readonly status: 'signed_in'; readonly account: AccountSummary }
+  /** Conta nova: tela "Falta pouco". `profile` é só o que preencher os campos (nome editável, e-mail travado). */
+  | {
+      readonly status: 'signup_required';
+      readonly signupTicket: string;
+      readonly signupTicketExpiresAt: string;
+      readonly profile: { readonly fullName: string; readonly email: string };
+    }
+  /** Já existe conta COM SENHA neste e-mail: tela "Você já tem conta" (pede a senha uma vez). */
+  | { readonly status: 'link_required'; readonly linkTicket: string; readonly linkTicketExpiresAt: string; readonly email: string };
+
+export interface GoogleCompleteInput {
+  /** Pré-preenchido com o nome do Google, editável. */
+  readonly fullName: string;
+  readonly signupTicket: string;
+  /** `"AAAA-MM-DD"`, 18 anos completos. */
+  readonly birthDate: string;
+  readonly phone?: string;
+  readonly termsAccepted: true;
+  readonly privacyAccepted: true;
+  readonly termsVersion: string;
+  readonly privacyVersion: string;
+}
+
+export interface GoogleLinkInput {
+  readonly linkTicket: string;
+  readonly password: string;
+}
+
+/** `GET /me`: por quais caminhos a conta entra hoje — o que decide a confirmação da tela de exclusão. */
+export interface SignInMethods {
+  readonly password: boolean;
+  readonly google: boolean;
 }
 
 /** Os dois tokens da sessão. Datas em ISO 8601 (UTC), como o servidor devolve. */
@@ -156,10 +210,11 @@ export interface ResendOutput {
   readonly resendAfterSeconds: number;
 }
 
-/** `POST /v1/auth/delete-account` — reautentica por senha antes de anonimizar a conta. */
-export interface DeleteAccountInput {
-  readonly password: string;
-}
+/**
+ * `POST /v1/auth/delete-account` — reautentica antes de anonimizar a conta: por senha, OU pelo Google (login com
+ * Google §2.3 — só quem tem o vínculo; o `idToken` tem de ter sido emitido há menos de 5 min).
+ */
+export type DeleteAccountInput = { readonly password: string } | { readonly google: GoogleAuthInput };
 
 export interface DeleteAccountOutput {
   readonly accountDeleted: true;
@@ -198,4 +253,21 @@ export interface IdentityApi {
    * válida); `429 too_many_attempts` com espera própria (par conta+IP, isolada do login).
    */
   deleteAccount(accessToken: string, input: DeleteAccountInput): Promise<Result<DeleteAccountOutput>>;
+
+  /** Login com Google, fatia V1. Sem sessão (o seletor do Android ainda nem abriu). */
+  googleNonce(): Promise<Result<GoogleNonce>>;
+  /**
+   * Verifica o ID token e devolve um dos três desfechos (`GoogleSignInOutcome`). No `signed_in`, a resposta JÁ
+   * TRAZ os tokens (mesma forma de `login`) — é o `IdentityClient` quem os adota e os esconde da tela.
+   */
+  googleAuth(input: GoogleAuthInput): Promise<Result<GoogleAuthPortResult>>;
+  /** Conta nova (sem senha): cria a conta e já abre a sessão. `409 email_taken` = corrida; a tela volta a chamar `googleAuth`. */
+  googleComplete(input: GoogleCompleteInput): Promise<Result<AuthenticatedSession>>;
+  /** Vincula o Google a uma conta com senha já existente (confere a senha) e abre a sessão. `403 wrong_password`. */
+  googleLink(input: GoogleLinkInput): Promise<Result<AuthenticatedSession>>;
 }
+
+/** Nível de porta: no `signed_in` já vêm os tokens (como `login`); o `IdentityClient` os adota e devolve só a conta. */
+export type GoogleAuthPortResult =
+  | ({ readonly status: 'signed_in' } & AuthenticatedSession)
+  | Extract<GoogleSignInOutcome, { readonly status: 'signup_required' | 'link_required' }>;

@@ -71,8 +71,12 @@ function issueAccessToken(config: AuthConfig, accountId: string, familyId: strin
   return signAccessToken(config.jwtSecret, { sub: accountId, sid: familyId }, config.accessTtlSeconds);
 }
 
-/** Abre uma sessão nova (família + primeiro refresh) para a conta. Roda na transação do chamador. */
-async function openSession(
+/**
+ * Abre uma sessão nova (família + primeiro refresh) para a conta. Roda na transação do chamador.
+ * Exportada para o login com Google (`google-auth-service.ts`, fatia V1): mesma família de sessão, mesmo
+ * `device`, nenhuma lógica de token duplicada fora daqui.
+ */
+export async function openSession(
   db: Queryable,
   config: AuthConfig,
   account: AccountSummary,
@@ -394,6 +398,20 @@ export type DeleteAccountResult =
  * DEPOIS do INSERT do pedido desfaz os dois (ROLLBACK), nunca deixa a conta anonimizada sem o registro, ou
  * vice-versa.
  */
+/**
+ * Mesma exclusão de `deleteAccount`, mas para quando o CHAMADOR já reautenticou por outro meio (login com
+ * Google §2.3: `reauthenticateWithGoogle` já conferiu o `sub` e o `iat`) — sem senha, sem pista de bcrypt, sem
+ * espera progressiva própria (não há o que adivinhar: o `sub` já veio cravado pela assinatura do Google).
+ */
+export async function deleteAccountAfterReauth(pool: Pool, config: AuthConfig, accountId: string, ctx: RequestContext): Promise<Exclude<DeleteAccountResult, { kind: 'wrong_password' } | { kind: 'blocked' }>> {
+  const dummyHash = await getDummyHash(config.bcryptCost); // hash DESCARTÁVEL (nunca comparado); o custo só importa no 1º uso do processo
+  const outcome = await deleteAccountAndRecordRequest(pool, accountId, dummyHash);
+  if (outcome === 'not_found') return { kind: 'account_missing' };
+  if (outcome === 'active_trip') return { kind: 'active_trip' };
+  await insertAccessLog(pool, { event: 'account_deleted', accountId, deviceId: null, ...ctx });
+  return { kind: 'ok' };
+}
+
 export async function deleteAccount(pool: Pool, config: AuthConfig, accountId: string, password: string, ctx: RequestContext): Promise<DeleteAccountResult> {
   const dummyHash = await getDummyHash(config.bcryptCost);
   return withBcryptReservation(reserveAppBcrypt(ctx.bcryptOrigin ?? null), (bcrypt) => deleteAccountWithReservation(pool, config, accountId, password, ctx, bcrypt, dummyHash));

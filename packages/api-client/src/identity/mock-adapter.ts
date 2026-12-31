@@ -19,6 +19,29 @@
  * regras brasileiras).
  *
  * Código de verificação do mock: `123456` (configurável). Nunca é aceito pelo servidor real.
+ *
+ * Login com Google, fatia V1 (`docs/plano-login-google.md`): como não há SDK do Google aqui, o `idToken` do mock
+ * NÃO é um JWT de verdade — é um JSON em texto puro, controlado por quem chama (a tela, ou o teste):
+ *
+ *   JSON.stringify({ sub: 'google-sub-qualquer', email: 'pessoa@gmail.com', emailVerified: true, name: 'Fulano', nonce: 'o-nonce-recebido-de-googleNonce' })
+ *
+ * `sub` identifica a "conta Google"; é o que decide `signed_in` (já existe vínculo com este `sub`) x
+ * `link_required` (e-mail já tem conta com senha) x `signup_required` (nenhum dos dois). Forçar cada desfecho:
+ *   - `signed_in`: use o MESMO `sub` de um `googleCompleteSignUp`/`googleLinkAccount` anterior;
+ *   - `email_unverified`: `emailVerified: false`;
+ *   - `invalid_token`: `idToken` que não é JSON válido (ou sem `sub`), `nonce` do JSON ausente/diferente do
+ *     parâmetro `nonce` da chamada (mesma amarração do servidor real: a revisão I-1 exige bater ANTES de
+ *     consumir o desafio — um mismatch aqui NÃO gasta o nonce emitido), OU reenviar um `nonce` já consumido;
+ *   - `provider_not_enabled`: qualquer chamada nestas 4 rotas quando `accountType !== 'passenger'` (o mock do
+ *     motorista recusa todas, como o servidor real nesta fatia).
+ * `issuedAt` (opcional, epoch SEGUNDOS) simula o `iat` do token — só importa para a reautenticação pelo Google no
+ * `delete-account`; omitido, o mock usa "agora". Nenhuma destas chaves soa como um JWT de verdade de propósito:
+ * ninguém deveria confundir com o contrato HTTP real (que verifica a ASSINATURA do Google, nunca um JSON cru).
+ *
+ * Tickets de cadastro/vínculo (`signupTicket`/`linkTicket`) sobrevivem a um erro CORRIGÍVEL (telefone/data
+ * inválidos, aceite desatualizado, senha errada): só são consumidos (removidos do mapa) no sucesso — mesma
+ * correção da revisão I-2/I-3, espelhada aqui para a tela poder testar "corrige e reenvia o MESMO ticket" sem
+ * precisar da API real.
  */
 import { apiErrorFromReply, type ServerReply } from './errors';
 import { LEGAL_VERSION_PATTERN } from './legal';
@@ -31,6 +54,8 @@ import type {
   ConsentStatus,
   CurrentLegal,
   DeleteAccountOutput,
+  GoogleAuthPortResult,
+  GoogleNonce,
   IdentityApi,
   LegalDocumentName,
   LegalDocumentView,
@@ -65,6 +90,12 @@ const LEGAL_DOCUMENTS: readonly LegalDocumentName[] = ['terms', 'privacy'];
 const ACCESS_TTL_MS = 15 * 60 * 1000;
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const CODE_ATTEMPTS = 5;
+/** Login com Google: nonce 5 min, tickets (cadastro/vínculo) 15 min — mesmos tetos do banco real (migração 0059). */
+const GOOGLE_NONCE_TTL_MS = 5 * 60 * 1000;
+const GOOGLE_TICKET_TTL_MS = 15 * 60 * 1000;
+/** `delete-account` pelo Google (§2.3): o `iat` do token fake não pode ter mais que isto (+ folga de relógio). */
+const GOOGLE_REAUTH_MAX_AGE_SECONDS = 5 * 60;
+const GOOGLE_CLOCK_SKEW_TOLERANCE_SECONDS = 60;
 const RESET_FAILURE_CEILING = 10;
 const RESET_LOCK_SECONDS = 24 * 60 * 60;
 const MAX_LOGIN_DELAY_SECONDS = 900;
@@ -91,6 +122,7 @@ function utf8ByteLength(text: string): number {
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string';
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
@@ -127,7 +159,10 @@ interface MockAccount {
   readonly phone: string | null;
   /** `"AAAA-MM-DD"`, a mesma que `checkBirthDate` validou no cadastro (espelha `AccountProfile.birthDate`). */
   readonly birthDate: string;
-  password: string;
+  /** `null` = conta só-Google (login com Google, fatia V1): sem linha de credencial, não entra por senha. */
+  password: string | null;
+  /** `sub` do Google vinculado a esta conta, ou `null`. Único por conta (um Google por conta, como no servidor). */
+  googleSub: string | null;
   verified: boolean;
   verification: CodeState | null;
   reset: CodeState | null;
@@ -170,6 +205,11 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
   const refreshTokens = new Map<string, RefreshRecord>();
   const accessTokens = new Map<string, { familyId: string; accountId: string; expiresAt: number }>();
   const loginFailures = new Map<string, { count: number; lastAt: number }>();
+  // Login com Google (fatia V1): os três desafios de uso único, todos de vida curta e consumidos na 1ª tentativa
+  // (dar certo ou errado), como `consume_google_challenge` no servidor real.
+  const googleNonces = new Map<string, { expiresAt: number }>();
+  const googleSignupTickets = new Map<string, { sub: string; email: string; expiresAt: number }>();
+  const googleLinkTickets = new Map<string, { sub: string; accountId: string; expiresAt: number }>();
   let counter = 0;
 
   const nextId = (): number => {
@@ -349,6 +389,7 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
       phone: normalizedPhone,
       birthDate,
       password,
+      googleSub: null,
       verified: false,
       verification: newCode(),
       reset: null,
@@ -450,6 +491,179 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
     return accept({ ...issueTokens(family.id, account.id), account: summary(account) });
   }
 
+  // ---- login com Google (fatia V1) ----
+
+  interface MockGoogleToken {
+    readonly sub: string;
+    readonly email: string;
+    readonly emailVerified: boolean;
+    readonly name: string | undefined;
+    /** Epoch SEGUNDOS. Omitido no JSON = "agora" (ver o comentário do topo do arquivo). */
+    readonly issuedAt: number;
+    /** Claim `nonce` do JSON fake — o chamador confere contra o `nonce` do parâmetro ANTES de consumir o desafio. */
+    readonly nonce: string | null;
+  }
+
+  /** `idToken` do mock é um JSON cru (nunca um JWT de verdade) — ver o comentário do topo do arquivo. */
+  function parseMockGoogleIdToken(raw: unknown): MockGoogleToken | null {
+    if (!isString(raw) || raw.length === 0 || raw.length > 4096) return null;
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const { sub, email, emailVerified, name, issuedAt, nonce } = parsed;
+      if (!isString(sub) || sub.length < 1 || sub.length > 255) return null;
+      if (!isString(email) || !EMAIL_PATTERN.test(email.trim())) return null;
+      if (typeof emailVerified !== 'boolean') return null;
+      return {
+        sub,
+        email: email.trim().toLowerCase(),
+        emailVerified,
+        name: isString(name) ? name : undefined,
+        issuedAt: typeof issuedAt === 'number' && Number.isFinite(issuedAt) ? issuedAt : Math.floor(clock() / 1000),
+        nonce: isString(nonce) ? nonce : null,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Claim `nonce` do token == `nonce` do parâmetro, ANTES de consumir o desafio (revisão I-1, mesma amarração do servidor real). */
+  function googleNonceClaimMatches(token: MockGoogleToken | null, bodyNonce: unknown): boolean {
+    return token !== null && token.nonce !== null && isString(bodyNonce) && token.nonce === bodyNonce;
+  }
+
+  /** Uso único (dar certo ou errado): o mesmo nonce nunca é aceito duas vezes. */
+  function consumeGoogleNonce(raw: unknown): boolean {
+    if (!isString(raw)) return false;
+    const entry = googleNonces.get(raw);
+    googleNonces.delete(raw);
+    return entry !== undefined && entry.expiresAt > clock();
+  }
+
+  function googleAccountByFederatedSub(sub: string): MockAccount | undefined {
+    for (const account of accounts.values()) {
+      if (!account.deleted && account.googleSub === sub) return account;
+    }
+    return undefined;
+  }
+
+  function requestGoogleNonce(): Outcome<GoogleNonce> {
+    // Nesta fatia só o passageiro usa Google (§2.2/§3.7 do plano); o mock do motorista recusa igual ao servidor.
+    if (accountType !== 'passenger') return reject(403, 'provider_not_enabled', 'O login com Google não está disponível para este tipo de conta.');
+    const nonce = `mock-google-nonce-${nextId()}`;
+    const expiresAt = clock() + GOOGLE_NONCE_TTL_MS;
+    googleNonces.set(nonce, { expiresAt });
+    return accept({ nonce, expiresAt: new Date(expiresAt).toISOString() });
+  }
+
+  /** `POST /v1/auth/google`: verifica o token fake, consome o nonce e decide entre os três desfechos (§2.2). */
+  function continueWithGoogle(raw: Record<string, unknown>): Outcome<GoogleAuthPortResult> {
+    if (accountType !== 'passenger') return reject(403, 'provider_not_enabled', 'O login com Google não está disponível para este tipo de conta.');
+    const { idToken, nonce } = raw;
+    const token = parseMockGoogleIdToken(idToken);
+    // Claim do token == nonce do corpo, ANTES de consumir: um token com nonce trocado/ausente não gasta o desafio.
+    if (!googleNonceClaimMatches(token, nonce)) return reject(401, 'invalid_google_token', 'Não foi possível confirmar sua conta Google. Tente novamente.');
+    const nonceOk = consumeGoogleNonce(nonce);
+    if (!token || !nonceOk) return reject(401, 'invalid_google_token', 'Não foi possível confirmar sua conta Google. Tente novamente.');
+    if (!token.emailVerified) return reject(403, 'google_email_unverified', 'O e-mail da sua conta Google não está verificado.');
+
+    const existing = googleAccountByFederatedSub(token.sub);
+    if (existing) {
+      const family: Family = { id: `family-${nextId()}`, accountId: existing.id, live: true };
+      families.set(family.id, family);
+      return accept({ status: 'signed_in', ...issueTokens(family.id, existing.id), account: summary(existing) });
+    }
+
+    const byEmail = findByIdentifier(token.email);
+    if (byEmail?.verified && byEmail.password !== null) {
+      const linkTicket = `mock-google-link-ticket-${nextId()}`;
+      const expiresAt = clock() + GOOGLE_TICKET_TTL_MS;
+      googleLinkTickets.set(linkTicket, { sub: token.sub, accountId: byEmail.id, expiresAt });
+      return accept({ status: 'link_required', linkTicket, linkTicketExpiresAt: new Date(expiresAt).toISOString(), email: token.email });
+    }
+    // Sem conta, ou conta pendente (nunca verificada): "sem conta" para o Google, que já provou o e-mail.
+    const signupTicket = `mock-google-signup-ticket-${nextId()}`;
+    const expiresAt = clock() + GOOGLE_TICKET_TTL_MS;
+    googleSignupTickets.set(signupTicket, { sub: token.sub, email: token.email, expiresAt });
+    return accept({
+      status: 'signup_required',
+      signupTicket,
+      signupTicketExpiresAt: new Date(expiresAt).toISOString(),
+      profile: { fullName: token.name ?? '', email: token.email },
+    });
+  }
+
+  /** `POST /v1/auth/google/complete`: cria a conta (sem senha, já verificada) + o vínculo, e abre a sessão. */
+  function completeGoogleSignup(raw: Record<string, unknown>): Outcome<AuthenticatedSession> {
+    const { signupTicket, fullName, birthDate, phone, termsAccepted, privacyAccepted, termsVersion, privacyVersion } = raw;
+    if (!isString(signupTicket)) return reject(400, 'ticket_invalid', 'Ticket inválido, vencido ou já usado. Comece de novo pelo botão do Google.');
+    // Só ESPIA (sem consumir): um erro CORRIGÍVEL abaixo (telefone/data/aceite) não pode queimar o ticket — a
+    // consumição de verdade é lá embaixo, no sucesso (ver comentário do topo do arquivo).
+    const ticket = googleSignupTickets.get(signupTicket);
+    if (!ticket || ticket.expiresAt <= clock()) return reject(400, 'ticket_invalid', 'Ticket inválido, vencido ou já usado. Comece de novo pelo botão do Google.');
+
+    if (!isString(fullName) || fullName.trim().length < 1 || fullName.trim().length > 120) return INVALID_BODY();
+    if (phone !== undefined && !isString(phone)) return INVALID_BODY();
+    if (!isString(birthDate) || birthDate.length > 10) return reject(400, 'invalid_birth_date', 'Informe a data de nascimento no formato AAAA-MM-DD.');
+    if (termsAccepted !== true || privacyAccepted !== true) return reject(400, 'consent_required', 'É preciso aceitar os Termos de Uso e a Política de Privacidade.');
+    if (!isString(termsVersion) || !isString(privacyVersion) || !LEGAL_VERSION_PATTERN.test(termsVersion) || !LEGAL_VERSION_PATTERN.test(privacyVersion)) {
+      return reject(400, 'consent_required', 'É preciso aceitar os Termos de Uso e a Política de Privacidade.');
+    }
+    const age = checkBirthDate(birthDate);
+    if (!age.ok) return age;
+    const hasPhone = isString(phone) && phone.trim() !== '';
+    const normalizedPhone = hasPhone ? normalizeBrazilianPhoneForMock(phone) : null;
+    if (hasPhone && !normalizedPhone) return reject(400, 'invalid_phone', 'Telefone inválido.');
+    if (termsVersion !== legal.terms || privacyVersion !== legal.privacy) return outdated();
+
+    // Corrida (§2.2): alguém verificou uma conta com senha neste e-mail entre o ticket e este `complete`.
+    const existing = findByIdentifier(ticket.email);
+    if (existing?.verified) return reject(409, 'email_taken', 'Este e-mail já está cadastrado.');
+    if (existing) accounts.delete(existing.id); // conta pendente é SUBSTITUÍDA, nunca editada (mesmo espírito do cadastro)
+
+    googleSignupTickets.delete(signupTicket); // AGORA sim: só no sucesso (uso único de verdade).
+    const id = nextId();
+    const account: MockAccount = {
+      id: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`,
+      publicId: `VB${String(100000 + id)}`,
+      fullName: fullName.trim(),
+      email: ticket.email,
+      phone: normalizedPhone,
+      birthDate,
+      password: null,
+      googleSub: ticket.sub,
+      verified: true, // o Google já provou o e-mail
+      verification: null,
+      reset: null,
+      resetFailures: 0,
+      accepted: { terms: termsVersion, privacy: privacyVersion },
+      deleted: false,
+    };
+    accounts.set(account.id, account);
+    const family: Family = { id: `family-${nextId()}`, accountId: account.id, live: true };
+    families.set(family.id, family);
+    return accept({ ...issueTokens(family.id, account.id), account: summary(account) });
+  }
+
+  /** `POST /v1/auth/google/link`: confere a senha da conta amarrada ao ticket e, só se ela confere, vincula e abre a sessão. */
+  function linkGoogleAccount(raw: Record<string, unknown>): Outcome<AuthenticatedSession> {
+    const { linkTicket, password } = raw;
+    if (!isString(linkTicket)) return reject(400, 'ticket_invalid', 'Ticket inválido, vencido ou já usado. Comece de novo pelo botão do Google.');
+    // Só ESPIA: senha errada não pode queimar o ticket — a consumição de verdade é lá embaixo, no sucesso.
+    const ticket = googleLinkTickets.get(linkTicket);
+    if (!ticket || ticket.expiresAt <= clock()) return reject(400, 'ticket_invalid', 'Ticket inválido, vencido ou já usado. Comece de novo pelo botão do Google.');
+    if (!isString(password) || password.length < 1 || password.length > 256) return INVALID_BODY();
+
+    const account = accounts.get(ticket.accountId);
+    if (!account || account.deleted) return reject(400, 'ticket_invalid', 'Ticket inválido, vencido ou já usado. Comece de novo pelo botão do Google.');
+    if (password !== account.password) return reject(403, 'wrong_password', 'Senha incorreta.');
+
+    googleLinkTickets.delete(linkTicket); // AGORA sim: só no sucesso (uso único de verdade).
+    account.googleSub = ticket.sub;
+    const family: Family = { id: `family-${nextId()}`, accountId: account.id, live: true };
+    families.set(family.id, family);
+    return accept({ ...issueTokens(family.id, account.id), account: summary(account) });
+  }
+
   function refresh(raw: Record<string, unknown>): Outcome<SessionTokens> {
     const { refreshToken } = raw;
     if (!isString(refreshToken) || refreshToken.length < 20 || refreshToken.length > 200) return INVALID_REFRESH_BODY();
@@ -504,8 +718,23 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
    * caminho do refresh automático, igual `email_not_verified` no login.
    */
   function deleteAccount(account: MockAccount, raw: Record<string, unknown>): Outcome<DeleteAccountOutput> {
+    // Caminho Google (§2.3): o `sub` do token tem de ser o do vínculo DESTA conta, emitido há < 5 min. Sem
+    // espera progressiva própria aqui — mesma simplificação do caminho por senha, documentada acima.
+    if (isRecord(raw['google'])) {
+      const { idToken, nonce } = raw['google'] as Record<string, unknown>;
+      const token = parseMockGoogleIdToken(idToken);
+      // Mesma amarração de `continueWithGoogle`: claim == nonce do corpo ANTES de consumir o desafio.
+      const nonceOk = googleNonceClaimMatches(token, nonce) && consumeGoogleNonce(nonce);
+      const ageSeconds = token ? clock() / 1000 - token.issuedAt : Number.POSITIVE_INFINITY;
+      const fresh = ageSeconds <= GOOGLE_REAUTH_MAX_AGE_SECONDS + GOOGLE_CLOCK_SKEW_TOLERANCE_SECONDS && ageSeconds >= -GOOGLE_CLOCK_SKEW_TOLERANCE_SECONDS;
+      if (!token || !nonceOk || !fresh || token.sub !== account.googleSub) return reject(403, 'reauth_failed', 'Não foi possível confirmar sua conta Google.');
+      account.deleted = true;
+      revokeAccount(account.id);
+      return accept({ accountDeleted: true });
+    }
     const { password } = raw;
     if (!isString(password) || password.length < 1 || password.length > 256) return INVALID_BODY();
+    // Conta sem senha (só-Google) que manda `password`: MESMA resposta (não revela que não há senha, §2.3).
     if (password !== account.password) return reject(403, 'wrong_password', 'Senha incorreta.');
     account.deleted = true;
     revokeAccount(account.id);
@@ -548,6 +777,7 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
               emailVerified: auth.data.verified,
               phone: auth.data.phone,
               birthDate: auth.data.birthDate,
+              signInMethods: { password: auth.data.password !== null, google: auth.data.googleSub !== null },
               consent: consentOf(auth.data),
             })
           : auth;
@@ -562,5 +792,10 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
         const auth = authenticate(accessToken);
         return auth.ok ? deleteAccount(auth.data, asBody(input)) : auth;
       }),
+
+    googleNonce: () => respond(() => requestGoogleNonce()),
+    googleAuth: (input) => respond(() => continueWithGoogle(asBody(input))),
+    googleComplete: (input) => respond(() => completeGoogleSignup(asBody(input))),
+    googleLink: (input) => respond(() => linkGoogleAccount(asBody(input))),
   };
 }

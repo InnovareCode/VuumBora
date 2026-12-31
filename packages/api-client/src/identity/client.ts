@@ -23,6 +23,11 @@ import type {
   DeleteAccountOutput,
   DevicePlatform,
   ForgotPasswordInput,
+  GoogleAuthInput,
+  GoogleCompleteInput,
+  GoogleLinkInput,
+  GoogleNonce,
+  GoogleSignInOutcome,
   IdentityApi,
   LoginInput,
   RegisterInput,
@@ -105,6 +110,18 @@ export interface IdentityClient {
    * desnecessária) deixa a conta e a sessão intactas, numa chamada só, sem repetição automática.
    */
   deleteAccount(input: DeleteAccountInput): Promise<Result<DeleteAccountOutput>>;
+
+  /** Login com Google, fatia V1 (`docs/plano-login-google.md`). Sem sessão. */
+  googleNonce(): Promise<Result<GoogleNonce>>;
+  /**
+   * Verifica o ID token do Google e devolve um dos três desfechos. No `signed_in` a sessão JÁ foi adotada (tokens
+   * gravados antes de devolver, como `login`) — a tela só vê a conta.
+   */
+  googleSignIn(input: GoogleAuthInput): Promise<Result<GoogleSignInOutcome>>;
+  /** Conta nova pelo Google: cria a conta (sem senha) e abre a sessão. */
+  googleCompleteSignUp(input: GoogleCompleteInput): Promise<Result<AccountSummary>>;
+  /** Vincula o Google a uma conta com senha já existente e abre a sessão. */
+  googleLinkAccount(input: GoogleLinkInput): Promise<Result<AccountSummary>>;
 }
 
 const UNKNOWN_APP_VERSION = 'unknown';
@@ -212,6 +229,37 @@ export function createIdentityClient(config: IdentityClientConfig): IdentityClie
       if (!result.ok) return result;
       await controller.endLocal('user'); // o servidor já revogou TODAS as sessões, inclusive esta
       return result;
+    },
+
+    googleNonce: () => api.googleNonce(),
+
+    async googleSignIn(input) {
+      // Mesma ordem do `login`: a sessão guardada tem de estar em memória ANTES do `signed_in` adotar a nova.
+      await controller.restore();
+      const result = await api.googleAuth(input);
+      if (!result.ok) return result;
+      if (result.data.status !== 'signed_in') return succeed(result.data, result.origin);
+      const { account, status, ...tokens } = result.data;
+      await controller.adopt(tokens);
+      return succeed({ status, account }, result.origin);
+    },
+
+    async googleCompleteSignUp(input) {
+      await controller.restore();
+      const result = await api.googleComplete(input);
+      if (!result.ok) return result;
+      const { account, ...tokens } = result.data;
+      await controller.adopt(tokens);
+      return succeed(account, result.origin);
+    },
+
+    async googleLinkAccount(input) {
+      await controller.restore();
+      const result = await api.googleLink(input);
+      if (!result.ok) return result;
+      const { account, ...tokens } = result.data;
+      await controller.adopt(tokens);
+      return succeed(account, result.origin);
     },
   };
 }

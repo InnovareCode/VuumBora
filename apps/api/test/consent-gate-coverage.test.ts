@@ -83,6 +83,12 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'POST /v1/auth/resend-verification': { kind: 'public' },
   'POST /v1/auth/forgot-password': { kind: 'public' },
   'POST /v1/auth/reset-password': { kind: 'public' },
+  // Login com Google, fatia V1 (`docs/plano-login-google.md` §2.2): nenhuma destas 4 rotas tem sessão de conta
+  // ainda (nonce, verificação do ID token, criação/vínculo de conta) — mesma classe de `register`/`login`.
+  'POST /v1/auth/google/nonce': { kind: 'public' },
+  'POST /v1/auth/google': { kind: 'public' },
+  'POST /v1/auth/google/complete': { kind: 'public' },
+  'POST /v1/auth/google/link': { kind: 'public' },
   'GET /v1/auth/me': { kind: 'account-exempt', reason: 'é por aqui que o app descobre o aceite pendente (`consent`); bloqueá-lo escondia a tela de reaceite' },
   'POST /v1/auth/consents': { kind: 'account-exempt', reason: 'é a SAÍDA do aceite pendente (reaceite): nunca pode ser bloqueada por ele' },
   'POST /v1/auth/logout-all': { kind: 'account-exempt', reason: 'encerrar sessões não cria compromisso novo e precisa funcionar com aceite pendente' },

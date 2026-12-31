@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import type { MailMessage, MailPort } from '../../src/lib/mail-port.js';
 import { drainBackgroundTasks } from '../../src/lib/background-tasks.js';
+import type { GoogleAuthRoutesOptions } from '../../src/routes/auth-google-route.js';
 import { pool, startApp, type TestApp } from './harness.js';
 import { BASELINE_VERSION } from './legal-kit.js';
 
@@ -45,9 +46,9 @@ export interface Harness {
   readonly mailbox: FakeMailbox;
 }
 
-export async function startIdentityApp(): Promise<Harness> {
+export async function startIdentityApp(options: { google?: GoogleAuthRoutesOptions } = {}): Promise<Harness> {
   const mailbox = new FakeMailbox();
-  const t = await startApp(undefined, { mail: mailbox });
+  const t = await startApp(undefined, { mail: mailbox, ...(options.google ? { google: options.google } : {}) });
   return { t, mailbox };
 }
 

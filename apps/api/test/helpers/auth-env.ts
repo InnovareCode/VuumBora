@@ -18,3 +18,9 @@ process.env['AUTH_EMAIL_GLOBAL_MAX_PER_HOUR'] = '100000';
 // Onde os textos legais são servidos (só de teste; a API apenas monta o endereço, nada é baixado). A VERSÃO vigente não
 // é configuração: vem do catálogo do banco (helpers/legal-kit.ts publica a versão baseline).
 process.env['LEGAL_DOCUMENTS_BASE_URL'] = 'https://textos.teste.vuumbora.dev/legal';
+// Login com Google (fatia V1): client ID fictício, só para as rotas `/v1/auth/google/*` nascerem "ligadas" no
+// app de teste (em vez do catálogo de 503 `google_unavailable`). Nenhum teste chama o Google de verdade: a
+// verificação do ID token usa SEMPRE um verificador com JWKS LOCAL injetado (`google-id-token-verifier.test.ts`
+// e os testes de rota), nunca `createRemoteJWKSet`. Os testes que precisam do caminho "sem Google configurado"
+// (503) constroem o app com `google: { config: null }`.
+process.env['GOOGLE_OAUTH_AUDIENCES'] = 'teste-cliente-123.apps.googleusercontent.com';

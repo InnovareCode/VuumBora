@@ -22,6 +22,7 @@ import { loadHomologationFlags } from './lib/homologation-flags.js';
 import { createMapboxProvider } from './lib/mapbox.js';
 import { seedDocumentStorageSettingsFromEnvOnce, seedGeoProviderSettingsFromEnvOnce } from './lib/operations-settings-seed.js';
 import { registerAuthRoutes } from './routes/auth-route.js';
+import type { GoogleAuthRoutesOptions } from './routes/auth-google-route.js';
 import { createSmtpMailer } from './services/mailer.js';
 import { registerAdminAuthRoutes } from './routes/admin-auth-route.js';
 import { registerAdminTwoFactorRoutes } from './routes/admin-two-factor-route.js';
@@ -93,6 +94,12 @@ export interface BuildAppOptions {
   readonly rootHooksForTest?: (app: FastifyInstance) => void;
   /** Só os testes: o `fetch` usado pelo teste de conexão do Mapbox (`POST /v1/admin/settings/geo/test`). */
   readonly geoTestFetch?: typeof fetch;
+  /**
+   * Login com Google, fatia V1 (`docs/plano-login-google.md`). Omitido = lê `GOOGLE_OAUTH_AUDIENCES` do
+   * ambiente e usa as chaves reais do Google; os testes passam `config` (inclusive `null`, para provar o
+   * `503 google_unavailable`) e `verifier` (JWKS LOCAL — chaves geradas no próprio teste, nunca a rede).
+   */
+  readonly google?: GoogleAuthRoutesOptions;
 }
 
 /**
@@ -365,7 +372,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     // Documentos legais (M-3): uma leitura da configuração serve ao catálogo público e ao aceite da identidade.
     const legal = loadLegalConfig();
     registerLegalRoutes(instance, legal);
-    registerAuthRoutes(instance, { legal, mail });
+    registerAuthRoutes(instance, { legal, mail, google: options.google });
     // Cadastro do motorista (M3, fatia D4): Bearer de conta `driver`, mesma família pública (sem cookie, sem credentials no CORS).
     registerDriverRoutes(instance, { legal, documents: getDocuments });
     // Busca, área, categorias e cotação do passageiro (M4, fatias G3/G4): Bearer de conta, mesma família pública.

@@ -40,6 +40,13 @@ login, `register`, `verify-email` e `reset-password` (e no login do admin). A re
 > está na seção "Aceite com versão exibida e reaceite" (fim do documento): `GET /v1/legal/current`, `termsVersion`/`privacyVersion`
 > no cadastro, `409 consent_outdated`, `consent` em `GET /me` e `POST /v1/auth/consents`. As variáveis `AUTH_TERMS_VERSION` e
 > `AUTH_PRIVACY_VERSION` foram removidas do código e do `.env.example`; o trecho "versão da configuração" abaixo é histórico (desenho original).
+>
+> **Login com Google, fatia V1 (`docs/plano-login-google.md`) — IMPLEMENTADO na API em 30/12/2026 (Vega), só passageiro, ainda sem
+> validação da Íris/Órion.** Quatro rotas novas (`POST /v1/auth/google/nonce`, `/google`, `/google/complete`, `/google/link`, seção
+> própria abaixo); `GET /me` ganhou `signInMethods: { password, google }`; `POST /delete-account` aceita `{ "google": { idToken, nonce } }`
+> como alternativa a `{ "password" }`; `POST /reset-password` numa conta só-Google (sem senha) agora **cria** a senha em vez de recusar
+> em silêncio. Sem `GOOGLE_OAUTH_AUDIENCES` configurada, só as 4 rotas novas respondem `503 google_unavailable` — o resto do contrato
+> (register/login/etc.) segue normal.
 
 ## Fluxo
 
@@ -124,8 +131,10 @@ verificação); `429` idem. Conta com o **teto cumulativo de falhas** atingido (
 
 `{ "accountType", "email", "code", "newPassword" (8–72 bytes) }` → `200 { passwordChanged: true, sessionsRevoked: true }`.
 Troca a senha e **revoga todas as sessões** (refresh e access tokens caem na hora), atomicamente; o código é de uso único.
-**Não** marca o e-mail como verificado. Depois da troca o servidor envia ao titular o e-mail **"Sua senha do VuumBora foi alterada"**
-(sem código, senha nem link; em segundo plano — falha do envio não desfaz a troca). Erros iguais aos de `/verify-email`
+**Não** marca o e-mail como verificado. Depois da troca o servidor envia ao titular um e-mail: **"Sua senha do VuumBora foi
+alterada"**, ou — numa conta que ainda **não tinha senha** (só-Google, login com Google fatia V1, migração 0060) — **"Uma
+senha foi criada para a sua conta VuumBora"** (a conta passa a ter os dois jeitos de entrar; o Google continua funcionando
+igual). Nos dois casos sem código, senha nem link; em segundo plano — falha do envio não desfaz a troca. Erros iguais aos de `/verify-email`
 (`invalid_code`+`attemptsLeft`, `code_locked`, `code_expired`) e `400 invalid_password`, mais:
 
 - `429 too_many_attempts` + `Retry-After` e `error.retryAfterSeconds: 900` — **11ª conferência do par em 15 min** (finalidade
@@ -169,22 +178,30 @@ Troca a senha e **revoga todas as sessões** (refresh e access tokens caem na ho
   `text/plain` e requisição sem corpo nem `Content-Type`, que nunca chegam a ser um objeto) **não** encerra sessão
   nenhuma (B5, rodada 3c).
 - `POST /logout` `{ refreshToken }` (idempotente); `POST /logout-all` (Bearer) → `{ revokedSessions }`.
-- `POST /delete-account` (Bearer) `{ "password" }` → **exclusão de conta** (item 3 das pendências jurídicas,
+- `POST /delete-account` (Bearer) `{ "password" }` **ou** `{ "google": { "idToken", "nonce" } }` (login com Google, fatia
+  V1 — ver a seção própria) → **exclusão de conta** (item 3 das pendências jurídicas,
   `docs/juridico/pendencias-para-o-advogado.md`). Ver seção própria abaixo.
-- `GET /me` (Bearer) → `{ id, publicId, fullName, accountType, email, emailVerified, phone, consent }` (**`roles` foi removido**).
-  Com a B3 ganhou `consent` (ver o fim do documento); em 30/11/2026 ganhou `email` (string), `emailVerified` (boolean) e
-  `phone` (`string | null` — **`null` explícito quando não há celular cadastrado, nunca `""`**; o cliente trata ausência
-  do campo como resposta fora do contrato). **Dado pessoal, só o DONO da sessão vê o próprio**: nenhuma outra rota
-  (`login`, `register`, `logout-all`, etc.) devolve esses três campos, e o histórico do motorista continua sem contato
-  do passageiro (conferência PP-12). `GET /v1/auth/me` é a ÚNICA fonte deles no contrato dos apps.
+- `GET /me` (Bearer) → `{ id, publicId, fullName, accountType, email, emailVerified, phone, signInMethods, consent }`
+  (**`roles` foi removido**). Com a B3 ganhou `consent` (ver o fim do documento); em 30/11/2026 ganhou `email` (string),
+  `emailVerified` (boolean) e `phone` (`string | null` — **`null` explícito quando não há celular cadastrado, nunca
+  `""`**; o cliente trata ausência do campo como resposta fora do contrato). Em 30/12/2026 (login com Google, fatia V1)
+  ganhou `signInMethods: { password: boolean, google: boolean }` — por quais caminhos a conta entra hoje (uma conta
+  pode ter os dois, ou só um); decide se a tela de exclusão pede senha ou oferece o Google. **Dado pessoal, só o DONO
+  da sessão vê o próprio**: nenhuma outra rota (`login`, `register`, `logout-all`, etc.) devolve esses campos, e o
+  histórico do motorista continua sem contato do passageiro (conferência PP-12). `GET /v1/auth/me` é a ÚNICA fonte
+  deles no contrato dos apps.
+  O app aceita a resposta SEM `signInMethods` (servidor anterior a esta fatia) como `{ password: true, google: false }`;
+  presente e malformado continua sendo resposta inválida.
 - Breaking vs. versão anterior: `role` → `accountType` (em register, login e na resposta); `register` não devolve mais tokens
   nem aceita `device`; `login` exige `accountType`.
 
 ## POST `/v1/auth/delete-account` (exclusão de conta, item 3 das pendências jurídicas)
 
-`{ "password" }` (Bearer) → `200 { "accountDeleted": true }`. Reautentica por senha (gasta bcrypt — mesma classe de
-limite por IP do login/cadastro, `limits.credentials()`) e, só se ela confere, **anonimiza** a conta na mesma
-transação (`delete_account()`, migração 0022):
+`{ "password" }` **ou** `{ "google": { "idToken", "nonce" } }` (Bearer) → `200 { "accountDeleted": true }`. Reautentica
+(por senha — gasta bcrypt, mesma classe de limite por IP do login/cadastro, `limits.credentials()` — ou pelo Google,
+login com Google fatia V1: exige vínculo já existente nesta conta, `sub` do token tem de ser o da conta e o token tem
+de ter sido emitido há menos de 5 min) e, só se confere, **anonimiza** a conta na mesma transação (`delete_account()`,
+migração 0022 — o vínculo do Google é apagado por `delete_account_google_data()`, migração 0059):
 
 - `accounts`: `email`, `full_name` e `phone` viram texto genérico (o e-mail some da unicidade `(account_type, email)`
   — fica livre para um recadastro), `birth_date` vira `NULL`, `status = 'deleted'`, `deleted_at = now()`.
@@ -200,15 +217,18 @@ transação (`delete_account()`, migração 0022):
 - **Nunca tocados** (é o que a lei obriga manter): `account_consents` (prova do aceite, LGPD art. 8º §2º) e
   `access_log` (auditoria — ganha a linha `account_deleted`).
 
-Erros: `400 invalid_body` (sem senha); `403 wrong_password` (senha errada — a conta e as sessões continuam vivas;
+Erros: `400 invalid_body` (nem senha nem Google, ou os dois); `403 wrong_password` (senha errada — a conta e as sessões continuam vivas;
 **403, não 401** — decisão do Atlas em 22/11/2026, conferência PP-12 da Nova, `docs/contratos/conferencia-pp12-nova.md`:
 `401` tem o mesmo `kind` de "token de acesso inválido" no cliente, que renovava a sessão e repetia a chamada sozinho
 — a senha errada era conferida duas vezes e a repetição automática caía dentro da espera progressiva abaixo, virando
-`429 too_many_attempts` em vez de "senha incorreta". Mesmo desenho de `403 email_not_verified`, acima);
-`401 unauthorized` (sem Bearer ou sessão inválida); `429 too_many_attempts` com `Retry-After` e
+`429 too_many_attempts` em vez de "senha incorreta". Mesmo desenho de `403 email_not_verified`, acima); **`403 reauth_failed`**
+(caminho Google: token inválido/vencido, `sub` não bate com o vínculo desta conta, token velho demais, ou a conta não tem
+vínculo Google — MESMA resposta para todos, não revela qual); `401 unauthorized` (sem Bearer ou sessão inválida); `429 too_many_attempts` com `Retry-After` e
 `error.retryAfterSeconds` — **mesma espera progressiva do login (I-6)**, por um par PRÓPRIO (`accountId` + IP, não o
 `identifier` do login: não há "e-mail de outra pessoa" a proteger aqui), então errar a senha na exclusão não atrasa o
-login da mesma conta, e vice-versa; `503 server_busy` + `Retry-After: 3` — pista do bcrypt cheia (ver a nota do topo).
+login da mesma conta, e vice-versa (**só no caminho por senha**; o caminho Google não gasta bcrypt nem tem espera
+progressiva própria — o nonce de uso único e o teto de 5 min do token já limitam a repetição); `503 server_busy` +
+`Retry-After: 3` — pista do bcrypt cheia (ver a nota do topo, só no caminho por senha).
 Idempotente a nível de banco (`delete_account()` devolve `already_deleted` numa 2ª chamada), mas pela HTTP isso quase
 nunca se manifesta: a 1ª chamada já revoga a sessão usada, então uma 2ª com o MESMO token cai em `401 unauthorized`
 antes de chegar à função. **Nunca** bloqueada por aceite pendente (`requireCurrentConsent`): excluir a conta é o
@@ -352,3 +372,118 @@ Estado atual (B3 implementado): o gatilho do aceite **exige versão publicada** 
 que o cliente enviou, já confirmadas como vigentes. Não há mais gravação por `AUTH_TERMS_VERSION`/`AUTH_PRIVACY_VERSION`. Se a versão
 não for a vigente, o banco recusa (`23503`/`23514`) e a API responde `409 consent_outdated`. O teste de matriz de privilégios (`apps/api/test/runtime-role.test.ts:52`) exige
 `legal_document_versions: []` (a API só lê; INSERT, UPDATE, DELETE e TRUNCATE são negados nas linhas 142-145). Cadastro, `/me`, `consents` e os fixtures já foram adaptados (commit `d75b9b9`, API); os testes de fixture precisam de versão publicada antes do cadastro.
+
+## Login com Google (fatia V1) — IMPLEMENTADO em 30/12/2026 (Vega)
+
+Desenho completo em `docs/plano-login-google.md` (seções 1 a 3). Só **passageiro** tem rota de verdade nesta fatia: `driver`
+chega às 4 rotas abaixo e recebe `403 provider_not_enabled` em todas elas (o motorista nunca entra por Google ainda). Mesma
+classe de limite por IP das credenciais (`limits.credentials()`), mesmo envelope, mesmo `Cache-Control: no-store`.
+
+**Sem `GOOGLE_OAUTH_AUDIENCES` configurada** (lista de client IDs do Google Cloud, separados por vírgula —
+`apps/api/.env.example`): as 4 rotas abaixo respondem **`503 google_unavailable`**; o resto do contrato (`register`,
+`login`, etc.) continua funcionando normalmente — a ausência da variável não é um erro de configuração fail-closed geral
+como `AUTH_PEPPER`/`AUTH_JWT_SECRET`, só desliga esta fatia.
+
+**Como o servidor confia no Google** (`lib/google-id-token-verifier.ts`, biblioteca `jose`): verifica a assinatura RSA contra
+as chaves públicas do Google (`https://www.googleapis.com/oauth2/v3/certs`), `iss` (`accounts.google.com` ou
+`https://accounts.google.com`), `aud` (um dos client IDs configurados), `exp`/`iat` (com 60 s de tolerância de relógio) e
+exige `email_verified: true`. **O identificador único é sempre `sub`** — nunca o e-mail (o e-mail do Google pode mudar sem
+avisar a API). Qualquer falha de verificação (assinatura, `iss`, `aud`, `exp` vencido) dá a **MESMA** resposta
+(`401 invalid_google_token`): o app não aprende qual checagem falhou. Nenhum dado do Google além de `sub`, e-mail (no
+momento do vínculo) e nome é gravado; nunca o token do Google, nunca a foto.
+
+**Amarração do `nonce` (obrigatória no app, revisão de segurança I-1):** o `nonce` que o app recebe de `/google/nonce` tem
+de ser passado ao SDK do Google NA MESMA chamada que gera o ID token, para que o Google o grave como o claim `nonce` DENTRO
+do token assinado. O servidor confere `nonce` do CLAIM contra o `nonce` do CORPO da requisição — e só DEPOIS de baterem
+consome o desafio no banco. Um ID token sem esse claim, ou com um claim que não é o nonce desta chamada (mesmo que o token
+seja válido e o nonce do corpo também seja um desafio vivo de OUTRA chamada), recebe a MESMA resposta genérica de token
+inválido (`401 invalid_google_token` em `/google`; `403 reauth_failed` no reauth do `delete-account`) e **não consome** o
+nonce emitido — o app pode tentar de novo com o mesmo nonce, desde que desta vez peça o ID token ao Google com ele. Sem
+esta amarração, um ID token válido vazado de outro contexto poderia ser reaproveitado casando-o com um nonce recém-emitido
+para quem o roubou.
+
+Três desafios de uso único (`google_auth_challenges`, migração 0059, `consume_google_challenge()`): **nonce** (5 min, prova
+que a chamada a `/google` é a mesma sessão de navegador que pediu o nonce), **signupTicket** (15 min) e **linkTicket** (15
+min). O **nonce** morre na primeira tentativa, dê certo ou errado — nunca reaproveitável. Já **`signupTicket`/`linkTicket`
+sobrevivem a um erro CORRIGÍVEL** (ver as duas seções abaixo): só são consumidos de verdade quando a conta é criada/vinculada
+com sucesso, na MESMA transação — um erro que a pessoa pode corrigir e reenviar (telefone/data inválidos, aceite
+desatualizado, senha errada) não gasta o ticket. Duas chamadas SIMULTÂNEAS com o MESMO ticket continuam resolvidas certas:
+só uma vence (o `FOR UPDATE` de `consume_google_challenge()`, agora dentro da transação de sucesso de cada chamada,
+serializa as duas); a perdedora recebe `ticket_invalid`.
+
+### `POST /v1/auth/google/nonce`
+
+`{ "accountType" }` (sem sessão) → `200 { "nonce", "expiresAt" }` (ISO, 5 min de validade). `403 provider_not_enabled`
+(`accountType !== "passenger"`). O app pede este nonce antes de abrir o seletor de contas do Android, e manda de volta em
+`/google`.
+
+### `POST /v1/auth/google`
+
+`{ "accountType", "idToken", "nonce", "device"? }` (sem sessão) → um de três desfechos, todos `200`:
+
+- **`{ "status": "signed_in", "account", "accessToken", "accessTokenExpiresAt", "refreshToken", "refreshTokenExpiresAt" }`**
+  — já existe conta vinculada a este `sub`. Mesma forma de `login`.
+- **`{ "status": "signup_required", "signupTicket", "signupTicketExpiresAt", "profile": { "fullName", "email" } }`** — nenhuma
+  conta (ou só pendente/nunca verificada) tem este e-mail: tela "Falta pouco" (nome pré-preenchido e editável, e-mail travado).
+  O app chama `/google/complete` com este ticket.
+- **`{ "status": "link_required", "linkTicket", "linkTicketExpiresAt", "email" }`** — já existe conta **com senha** e
+  **verificada** neste e-mail (criada por `/register`, nunca ligada ao Google): tela "Você já tem conta" (pede a senha uma
+  vez). O app chama `/google/link` com este ticket.
+
+Erros: `403 provider_not_enabled` (motorista); `401 invalid_google_token` (token inválido por qualquer motivo, OU nonce
+ausente/vencido/já usado — mesma resposta: não revela qual); `403 google_email_unverified` (`email_verified: false` no
+token do Google); `401 invalid_credentials` (conta vinculada está bloqueada — mesmo código do login por senha, não revela
+o motivo).
+
+### `POST /v1/auth/google/complete` (conta nova)
+
+`{ "signupTicket", "fullName", "birthDate", "phone"?, "termsAccepted": true, "privacyAccepted": true, "termsVersion",
+"privacyVersion", "device"? }` → `201` com a MESMA forma de `signed_in` acima. Cria a conta **sem senha** (`password: null`
+no app — ver `signInMethods` em `GET /me`), já com `email_verified_at` preenchido (o Google já provou o e-mail) e o vínculo
+gravado, na mesma transação, e abre a sessão. Mesmas regras de idade/aceite do `/register` (`checkBirthDate`, versões
+vigentes do perfil).
+
+Erros: `400 ticket_invalid` (signupTicket ausente/vencido/já usado — comece de novo pelo botão do Google); `409 email_taken`
+(corrida: alguém verificou uma conta com senha neste e-mail entre o `/google` e este `/complete` — o app chama `/google` de
+novo, que agora devolve `link_required`); `400 invalid_birth_date`; `403 underage`; `400 consent_required`;
+`409 consent_outdated` (com `error.current`); `503 consent_unavailable`; `400 invalid_phone`.
+
+**O MESMO `signupTicket` sobrevive a qualquer um destes erros CORRIGÍVEIS** (`invalid_birth_date`, `underage`,
+`invalid_phone`, `consent_outdated`, `consent_unavailable`) — a tela corrige o campo (ou mostra a versão atual dos
+documentos) e chama `/complete` de novo com o MESMO ticket, sem precisar reabrir o seletor do Google. Só `ticket_invalid`
+exige recomeçar. Duas chamadas simultâneas com o mesmo ticket: só uma cria a conta (`201`); a outra recebe `ticket_invalid`.
+
+### `POST /v1/auth/google/link` (conta com senha já existente)
+
+`{ "linkTicket", "password", "device"? }` → `200` com a MESMA forma de `signed_in`. Confere a senha da conta amarrada ao
+ticket (gasta bcrypt — **mesma espera progressiva do login (I-6)**, no MESMO par `identifier`+IP do login daquela conta,
+porque é a mesma senha sendo conferida) e, só se confere, grava o vínculo e abre a sessão. Depois de vincular, o servidor
+envia ao titular o e-mail **"O Google foi conectado à sua conta VuumBora"** (em segundo plano; falha do envio não desfaz o
+vínculo).
+
+Erros: `400 ticket_invalid`; `403 wrong_password` (senha errada — **403, não 401**, mesmo motivo do `delete-account`:
+evita a renovação automática do token no cliente); `429 too_many_attempts` com `Retry-After` (espera progressiva do par,
+compartilhada com o login da mesma conta); `503 server_busy` (pista do bcrypt cheia).
+
+**O MESMO `linkTicket` sobrevive a `wrong_password` e a `too_many_attempts`** — a tela pede a senha de novo e chama
+`/link` com o MESMO ticket; só `ticket_invalid` exige recomeçar pelo botão do Google. Duas chamadas simultâneas com o
+mesmo ticket (mesma senha certa): só uma vincula (`200`); a outra recebe `ticket_invalid`.
+
+### O que muda nas rotas existentes
+
+- **`GET /me`** ganha `signInMethods: { password: boolean, google: boolean }` (uma conta pode ter os dois).
+- **`POST /delete-account`** aceita `{ "google": { "idToken", "nonce" } }` como alternativa a `{ "password" }` — exige
+  vínculo já existente nesta conta, `sub` do token igual ao do vínculo, token emitido há menos de 5 min (+ 60 s de
+  tolerância de relógio). Ver a seção própria de `delete-account` acima.
+- **`POST /reset-password`** numa conta **sem senha** (só-Google) agora **cria** a senha em vez de recusar em silêncio
+  (migração 0060: `reset_password_with_code` passou a fazer `UPSERT`, não `UPDATE`); a conta passa a ter os dois jeitos de
+  entrar, e recebe o e-mail "Uma senha foi criada para a sua conta VuumBora" em vez de "foi alterada". O Google continua
+  funcionando normalmente.
+
+### Banco (migração 0059, Cronos — não alterar sem combinar)
+
+`account_federated_identities` (único por `(provider, account_type, provider_subject)` e por `(account_id, provider)`);
+`google_auth_challenges` (os três desafios de uso único); `consume_google_challenge(purpose, hash)` (`FOR UPDATE`, devolve
+`outcome: ok|not_found|used|expired` + os dados do desafio); `delete_account_google_data(account_id)` (chamada por
+`delete_account()`); `purge_google_challenges(batch)` (retenção, `scripts/purge-google-challenges.mjs`). O papel da API só
+tem `INSERT` + `UPDATE` de `last_used_at`/`used_at` nas duas tabelas novas — nunca `DELETE`.

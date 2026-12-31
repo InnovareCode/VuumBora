@@ -23,12 +23,16 @@ import type {
   AccountSummary,
   AccountType,
   AccountWithConsent,
+  AuthenticatedSession,
   ConsentStatus,
   DeleteAccountOutput,
+  GoogleAuthPortResult,
+  GoogleNonce,
   IdentityApi,
   RegisterOutput,
   ResendOutput,
   SessionTokens,
+  SignInMethods,
 } from './types';
 
 export const DEFAULT_TIMEOUT_MS = 15_000;
@@ -85,6 +89,12 @@ function parseTokens(value: unknown): SessionTokens | null {
  * sem configuração dos textos). Qualquer um ausente é resposta inválida — `phone` tem de vir `null` explícito, nunca
  * ausente, quando a conta não tem celular.
  */
+function parseSignInMethods(value: unknown): SignInMethods | null {
+  if (!isRecord(value)) return null;
+  const { password, google } = value;
+  return typeof password === 'boolean' && typeof google === 'boolean' ? { password, google } : null;
+}
+
 function parseAccountWithConsent(value: unknown, accountType: AccountType): AccountWithConsent | null {
   const account = parseAccount(value, accountType);
   if (!account || !isRecord(value)) return null;
@@ -92,10 +102,50 @@ function parseAccountWithConsent(value: unknown, accountType: AccountType): Acco
   if (!nonEmptyString(email) || typeof emailVerified !== 'boolean') return null;
   if (phone !== null && !nonEmptyString(phone)) return null;
   if (birthDate !== null && (typeof birthDate !== 'string' || !BIRTH_DATE_PATTERN.test(birthDate))) return null;
+  // Servidor anterior ao login com Google não manda o campo: ali toda conta entra por senha. Recusar a resposta
+  // inteira deixaria o app novo sem nome nem perfil até o servidor ser atualizado (visto pelo dono em 30/12/2026).
+  const signInMethods = value['signInMethods'] === undefined ? { password: true, google: false } : parseSignInMethods(value['signInMethods']);
+  if (!signInMethods) return null;
   const raw = value['consent'];
-  if (raw === null) return { ...account, email, emailVerified, phone, birthDate, consent: null };
+  if (raw === null) return { ...account, email, emailVerified, phone, birthDate, signInMethods, consent: null };
   const consent = parseConsentStatus(raw);
-  return consent ? { ...account, email, emailVerified, phone, birthDate, consent } : null;
+  return consent ? { ...account, email, emailVerified, phone, birthDate, signInMethods, consent } : null;
+}
+
+/** `signed_in` (login/register/refresh) OU os campos de `GoogleCompleteInput`/`GoogleLinkInput` (sempre `signed_in`). */
+function parseAuthenticatedSession(value: unknown, accountType: AccountType): AuthenticatedSession | null {
+  const account = isRecord(value) ? parseAccount(value['account'], accountType) : null;
+  const tokens = parseTokens(value);
+  return account && tokens ? { ...tokens, account } : null;
+}
+
+function parseGoogleNonce(value: unknown): GoogleNonce | null {
+  if (!isRecord(value)) return null;
+  const { nonce, expiresAt } = value;
+  return nonEmptyString(nonce) && isIso(expiresAt) ? { nonce, expiresAt } : null;
+}
+
+function parseGoogleAuthResult(value: unknown, accountType: AccountType): GoogleAuthPortResult | null {
+  if (!isRecord(value)) return null;
+  const status = value['status'];
+  if (status === 'signed_in') {
+    const session = parseAuthenticatedSession(value, accountType);
+    return session ? { status: 'signed_in', ...session } : null;
+  }
+  if (status === 'signup_required') {
+    const { signupTicket, signupTicketExpiresAt, profile } = value;
+    if (!nonEmptyString(signupTicket) || !isIso(signupTicketExpiresAt) || !isRecord(profile)) return null;
+    const { fullName, email } = profile;
+    if (typeof fullName !== 'string' || !nonEmptyString(email)) return null;
+    return { status: 'signup_required', signupTicket, signupTicketExpiresAt, profile: { fullName, email } };
+  }
+  if (status === 'link_required') {
+    const { linkTicket, linkTicketExpiresAt, email } = value;
+    return nonEmptyString(linkTicket) && isIso(linkTicketExpiresAt) && nonEmptyString(email)
+      ? { status: 'link_required', linkTicket, linkTicketExpiresAt, email }
+      : null;
+  }
+  return null;
 }
 
 function parseResend(value: unknown): ResendOutput | null {
@@ -289,9 +339,41 @@ export function createIdentityHttpAdapter(options: IdentityHttpOptions): Identit
     deleteAccount: (accessToken, input) =>
       post<DeleteAccountOutput>(
         '/v1/auth/delete-account',
-        { password: input.password },
+        'password' in input ? { password: input.password } : { google: { idToken: input.google.idToken, nonce: input.google.nonce } },
         (data) => (isRecord(data) && data['accountDeleted'] === true ? ({ accountDeleted: true } as const) : null),
         accessToken,
+      ),
+
+    googleNonce: () => post<GoogleNonce>('/v1/auth/google/nonce', { accountType }, parseGoogleNonce),
+
+    googleComplete: (input) =>
+      post<AuthenticatedSession>(
+        '/v1/auth/google/complete',
+        {
+          signupTicket: input.signupTicket,
+          fullName: input.fullName,
+          birthDate: input.birthDate,
+          ...(input.phone !== undefined ? { phone: input.phone } : {}),
+          termsAccepted: input.termsAccepted,
+          privacyAccepted: input.privacyAccepted,
+          termsVersion: input.termsVersion,
+          privacyVersion: input.privacyVersion,
+        },
+        (data) => parseAuthenticatedSession(data, accountType),
+      ),
+
+    googleLink: (input) =>
+      post<AuthenticatedSession>(
+        '/v1/auth/google/link',
+        { linkTicket: input.linkTicket, password: input.password },
+        (data) => parseAuthenticatedSession(data, accountType),
+      ),
+
+    googleAuth: (input) =>
+      post<GoogleAuthPortResult>(
+        '/v1/auth/google',
+        { accountType, idToken: input.idToken, nonce: input.nonce },
+        (data) => parseGoogleAuthResult(data, accountType),
       ),
   };
 }

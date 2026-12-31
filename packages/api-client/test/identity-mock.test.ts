@@ -57,6 +57,10 @@ function fresh(options: { now?: () => number; legal?: MockLegalVersions } = {}):
     logoutAll: wrap(raw.logoutAll),
     me: wrap(raw.me),
     deleteAccount: wrap(raw.deleteAccount),
+    googleNonce: wrap(raw.googleNonce),
+    googleAuth: wrap(raw.googleAuth),
+    googleComplete: wrap(raw.googleComplete),
+    googleLink: wrap(raw.googleLink),
   };
 }
 
@@ -358,6 +362,71 @@ describe('mock — exclusão de conta (delete-account)', () => {
     const login = await api.login({ identifier: EMAIL, password: PASSWORD }, DEVICE);
     assert.ok(login.ok);
     expectError(await api.deleteAccount(login.data.accessToken, {} as { password: string }), { kind: 'validation', code: 'invalid_body' });
+  });
+});
+
+describe('mock — login com Google, fatia V1 (claim nonce + ticket sobrevive a erro corrigível)', () => {
+  function fakeIdToken(overrides: Record<string, unknown> = {}) {
+    return JSON.stringify({ sub: 'google-sub-1', email: 'ana-google@example.com', emailVerified: true, name: 'Ana Google', ...overrides });
+  }
+
+  test('idToken sem claim nonce: 401 invalid_google_token, e o nonce emitido NÃO é gasto (continua servindo depois)', async () => {
+    const api = fresh();
+    const issued = await api.googleNonce();
+    assert.ok(issued.ok);
+    const semNonce = await api.googleAuth({ idToken: fakeIdToken(), nonce: issued.data.nonce });
+    expectError(semNonce, { kind: 'unauthorized', code: 'invalid_google_token' });
+
+    const retry = await api.googleAuth({ idToken: fakeIdToken({ nonce: issued.data.nonce }), nonce: issued.data.nonce });
+    assert.ok(retry.ok, 'o mesmo nonce ainda serve: o mismatch anterior não o consumiu');
+  });
+
+  test('claim nonce A, parâmetro nonce B (outro desafio válido): 401 invalid_google_token', async () => {
+    const api = fresh();
+    const issuedA = await api.googleNonce();
+    const issuedB = await api.googleNonce();
+    assert.ok(issuedA.ok && issuedB.ok);
+    const result = await api.googleAuth({ idToken: fakeIdToken({ nonce: issuedA.data.nonce }), nonce: issuedB.data.nonce });
+    expectError(result, { kind: 'unauthorized', code: 'invalid_google_token' });
+  });
+
+  test('cadastro: telefone inválido não queima o signupTicket — corrige e completa com o MESMO ticket', async () => {
+    const api = fresh();
+    const issued = await api.googleNonce();
+    assert.ok(issued.ok);
+    const auth = await api.googleAuth({ idToken: fakeIdToken({ nonce: issued.data.nonce }), nonce: issued.data.nonce });
+    assert.ok(auth.ok && auth.data.status === 'signup_required');
+    if (!auth.ok || auth.data.status !== 'signup_required') return;
+    const signupTicket = auth.data.signupTicket;
+
+    const badPhone = await api.googleComplete({
+      signupTicket, fullName: 'Ana Google', birthDate: '1990-05-15', phone: '123',
+      termsAccepted: true, privacyAccepted: true, termsVersion: LEGAL.terms, privacyVersion: LEGAL.privacy,
+    });
+    expectError(badPhone, { kind: 'validation', code: 'invalid_phone' });
+
+    const ok = await api.googleComplete({
+      signupTicket, fullName: 'Ana Google', birthDate: '1990-05-15',
+      termsAccepted: true, privacyAccepted: true, termsVersion: LEGAL.terms, privacyVersion: LEGAL.privacy,
+    });
+    assert.ok(ok.ok, 'o MESMO ticket completou depois do telefone corrigido');
+  });
+
+  test('vínculo: senha errada não queima o linkTicket — a senha certa depois vincula com o MESMO ticket', async () => {
+    const api = fresh();
+    await verified(api); // conta com senha neste e-mail
+    const issued = await api.googleNonce();
+    assert.ok(issued.ok);
+    const auth = await api.googleAuth({ idToken: fakeIdToken({ email: EMAIL, nonce: issued.data.nonce }), nonce: issued.data.nonce });
+    assert.ok(auth.ok && auth.data.status === 'link_required');
+    if (!auth.ok || auth.data.status !== 'link_required') return;
+    const linkTicket = auth.data.linkTicket;
+
+    const wrong = await api.googleLink({ linkTicket, password: 'senha-errada-xyz' });
+    expectError(wrong, { kind: 'forbidden', code: 'wrong_password' });
+
+    const ok = await api.googleLink({ linkTicket, password: PASSWORD });
+    assert.ok(ok.ok, 'o MESMO ticket vinculou depois da senha certa');
   });
 });
 

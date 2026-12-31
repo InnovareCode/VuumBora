@@ -8,6 +8,7 @@ import { env } from '../../src/env.js';
 import { prepararBanco } from '../../src/migrate.js';
 import type { AdminRole } from '../../src/domain/admin.js';
 import type { MailPort } from '../../src/lib/mail-port.js';
+import type { GoogleAuthRoutesOptions } from '../../src/routes/auth-google-route.js';
 import { ensureBaseline } from './legal-kit.js';
 
 export const PASSWORD = 'Senha-de-teste-123';
@@ -56,7 +57,10 @@ export interface TestApp {
   logs(): string;
 }
 
-export async function startApp(beforeReady?: (app: FastifyInstance) => void, options: { mail?: MailPort; geoTestFetch?: typeof fetch } = {}): Promise<TestApp> {
+export async function startApp(
+  beforeReady?: (app: FastifyInstance) => void,
+  options: { mail?: MailPort; geoTestFetch?: typeof fetch; google?: GoogleAuthRoutesOptions } = {},
+): Promise<TestApp> {
   let buffer = '';
   const logStream = new Writable({
     write(chunk, _encoding, callback) {
@@ -64,7 +68,12 @@ export async function startApp(beforeReady?: (app: FastifyInstance) => void, opt
       callback();
     },
   });
-  const app = await buildApp({ logStream, ...(options.mail ? { mail: options.mail } : {}), ...(options.geoTestFetch ? { geoTestFetch: options.geoTestFetch } : {}) });
+  const app = await buildApp({
+    logStream,
+    ...(options.mail ? { mail: options.mail } : {}),
+    ...(options.geoTestFetch ? { geoTestFetch: options.geoTestFetch } : {}),
+    ...(options.google ? { google: options.google } : {}),
+  });
   beforeReady?.(app);
   await app.ready();
   return { app, logs: () => buffer };

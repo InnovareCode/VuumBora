@@ -207,9 +207,11 @@ async function resetPasswordWithReservation(
     await insertAccessLog(pool, { event: 'password_changed', accountId: account.id, deviceId: null, ...ctx });
     await insertAccessLog(pool, { event: 'password_reset_completed', accountId: account.id, deviceId: null, ...ctx });
     // Aviso ao titular (I-7), em segundo plano: o tempo da resposta não muda e falha de e-mail não desfaz a troca.
+    // `created` (login com Google, §2.3): conta só-Google ganhando a PRIMEIRA senha leva um texto diferente —
+    // "senha criada" nunca pode soar como "alguém mexeu na sua senha" para quem nunca teve uma.
     runInBackground(
       async () => {
-        await deliverPasswordChangedNotice(deps, { to: account.email, fullName: account.fullName });
+        await deliverPasswordChangedNotice(deps, { to: account.email, fullName: account.fullName, created: result.created === true });
       },
       (err) => deps.onMailFailure('password_changed_notice', err),
     );

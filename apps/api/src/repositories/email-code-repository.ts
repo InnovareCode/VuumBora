@@ -66,11 +66,18 @@ export async function consumeEmailCode(db: Queryable, accountId: string, purpose
 }
 
 /** Confere o código de redefinição E troca a senha + revoga todas as sessões, atomicamente. NÃO marca o e-mail como verificado. */
-export async function resetPasswordWithCode(db: Queryable, accountId: string, codeHash: string, newPasswordHash: string, maxFailuresPerDay: number): Promise<ConsumeResult> {
-  const result = await db.query<{ outcome: ConsumeOutcome; attempts_left: number }>(
-    `SELECT outcome, attempts_left FROM reset_password_with_code($1, $2, $3, 'bcrypt', $4)`,
+/**
+ * `created` (migração 0060, login com Google §2.3): `true` quando a conta NÃO tinha senha antes desta chamada
+ * (conta só-Google ganhando a primeira senha), `false` numa troca normal, `null` em qualquer saída que não seja
+ * `'ok'` (nada foi gravado). O serviço usa para escolher o texto do e-mail de aviso e o evento de access_log.
+ */
+export interface ResetPasswordResult extends ConsumeResult { readonly created: boolean | null }
+
+export async function resetPasswordWithCode(db: Queryable, accountId: string, codeHash: string, newPasswordHash: string, maxFailuresPerDay: number): Promise<ResetPasswordResult> {
+  const result = await db.query<{ outcome: ConsumeOutcome; attempts_left: number; created: boolean | null }>(
+    `SELECT outcome, attempts_left, created FROM reset_password_with_code($1, $2, $3, 'bcrypt', $4)`,
     [accountId, codeHash, newPasswordHash, maxFailuresPerDay],
   );
   const row = result.rows[0]!;
-  return { outcome: row.outcome, attemptsLeft: row.attempts_left };
+  return { outcome: row.outcome, attemptsLeft: row.attempts_left, created: row.created };
 }

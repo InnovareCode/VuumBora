@@ -7,7 +7,8 @@ import { normalizeBrazilianPhone } from './phone.js';
 export type AccountType = 'passenger' | 'driver';
 const accountTypeSchema = z.enum(['passenger', 'driver']);
 
-const deviceSchema = z.object({
+/** Exportado para o login com Google (`domain/google-auth.ts`): mesmo formato de aparelho em toda rota que abre sessão. */
+export const deviceSchema = z.object({
   installationId: z.string().min(8).max(128),
   platform: z.enum(['android', 'ios', 'web']),
   label: z.string().trim().max(80).optional(),
@@ -56,10 +57,15 @@ export const refreshSchema = z.object({
   refreshToken: z.string().min(20).max(200),
 });
 
-/** Exclusão de conta (Bearer): reautenticação por senha, sem regra de força (só confere a já existente). */
-export const deleteAccountSchema = z.object({
-  password: z.string().min(1).max(256),
-});
+/**
+ * Exclusão de conta (Bearer): reautenticação por senha OU pelo Google (login com Google §2.3) — o `sub` do token
+ * tem de ser o do vínculo desta conta e emitido há menos de 5 min; o `nonce` é o mesmo desafio de uso único de
+ * `POST /v1/auth/google/nonce`. Sem regra de força na senha: só confere a já existente.
+ */
+export const deleteAccountSchema = z.union([
+  z.object({ password: z.string().min(1).max(256) }),
+  z.object({ google: z.object({ idToken: z.string().min(1).max(4096), nonce: z.string().min(16).max(256) }) }),
+]);
 
 /**
  * Verificar o e-mail exige a SENHA escolhida no cadastro além do código (revisão S1 rodada 2, I-4b): quem sobrescreveu um

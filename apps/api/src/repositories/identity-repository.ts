@@ -11,7 +11,9 @@ export type AccessEvent =
   | 'register' | 'email_code_sent' | 'email_verified' | 'password_reset_requested' | 'password_reset_completed'
   | 'account_deleted' | 'driver_application_linked'
   /** Fase L2 da fila LGPD (migração 0054): `GET /v1/privacy/exports/:token` resgatado com sucesso. */
-  | 'privacy_export_downloaded';
+  | 'privacy_export_downloaded'
+  /** Login com Google, fatia V1 (migração 0059): mesmo vocabulário do CHECK de `access_log.event`. */
+  | 'google_signin' | 'google_signup' | 'google_linked' | 'google_reauth';
 
 export class EmailTakenError extends Error {}
 /** O banco recusou a data de nascimento (rede de segurança da 0019). A mensagem nunca carrega a data. */

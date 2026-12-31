@@ -48,6 +48,8 @@ export function legalCurrentBody(audience: string, versions: { terms: string; pr
 export const CONSENT_UP_TO_DATE = { upToDate: true, pending: [] } as const;
 /** Os quatro campos que só `GET /me` devolve (dado pessoal do dono da sessão). `phone: null` = sem celular cadastrado. */
 export const ME_CONTACT = { email: EMAIL, emailVerified: true, phone: null as string | null, birthDate: '1996-04-12' as string | null };
+/** Login com Google, fatia V1: por padrão a conta falsa só entra por senha (nenhum vínculo Google). */
+export const SIGN_IN_METHODS = { password: true, google: false } as const;
 
 interface TokenPair {
   readonly access: string;
@@ -231,7 +233,7 @@ export class FakeIdentityServer {
         this.meArrivals += 1;
         const delay = this.meDelayMs(arrival);
         if (!this.accessIsLive(bearer)) return send(error(401, 'unauthorized'), delay);
-        return send(ok({ ...ACCOUNT, ...ME_CONTACT, consent: CONSENT_UP_TO_DATE }), delay);
+        return send(ok({ ...ACCOUNT, ...ME_CONTACT, signInMethods: SIGN_IN_METHODS, consent: CONSENT_UP_TO_DATE }), delay);
       }
       default:
         return send(error(404, 'not_found'));
