@@ -28,6 +28,7 @@ import {
   useNetworkStatus, useRouteProgress, MARKER_FIT_MARGIN } from '@vuumbora/ui';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import { RideAddress, RideTopBar } from '../../src/components/ride/RideTopBar';
+import { RideActionRow } from '../../src/components/ride/RideActionRow';
 import { MoreOptionsSheet } from '../../src/components/ride/MoreOptionsSheet';
 import { PickupCodeField } from '../../src/components/ride/PickupCodeField';
 import { NavigationTopBar, type NavigationTopBarState } from '../../src/components/navigation/NavigationTopBar';
@@ -569,11 +570,22 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
     // SEMPRE (achado da conferência, 30/12/2026: perto do embarque "Cheguei"/"Navegar" trocavam de lugar e o dedo que
     // ia num acertava o outro). Só o DESTAQUE (cor/tamanho) muda com `nearPickup`, nunca a ordem.
     const navigateButton = nearPickup ? (
-      <SecondaryButton flat label="Navegar até o embarque" onPress={handleEnterNavigation} size="prominent" testID="navigate-pickup-button" />
+      <SecondaryButton
+        flat
+        compactPadding
+        label="Navegar"
+        accessibilityLabel="Navegar até o embarque"
+        icon={<Navigation size={20} color={theme.role.ctaBackground} strokeWidth={1.75} />}
+        onPress={handleEnterNavigation}
+        size="prominent"
+        testID="navigate-pickup-button"
+      />
     ) : (
       <PrimaryButton
         flat
-        label="Navegar até o embarque"
+        compactPadding
+        label="Navegar"
+        accessibilityLabel="Navegar até o embarque"
         icon={<Navigation size={20} color={theme.role.ctaText} strokeWidth={1.75} />}
         onPress={handleEnterNavigation}
         testID="navigate-pickup-button"
@@ -596,7 +608,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
     // instante (docs/visual-seis-regras.md, "Botões na cor da marca") — perto, "Cheguei"; longe,
     // "Navegar". Sozinho no rodapé do modo navegação (nada ao lado para contrastar): sempre cheia.
     const ArrivedButton = nearPickup ? PrimaryButton : SecondaryButton;
-    const arrivedButton = <ArrivedButton {...arrivedButtonProps} {...(nearPickup ? {} : { size: 'prominent' as const })} />;
+    const arrivedButton = <ArrivedButton {...arrivedButtonProps} compactPadding label="Cheguei" {...(nearPickup ? {} : { size: 'prominent' as const })} />;
     const arrivedButtonStandalone = <PrimaryButton {...arrivedButtonProps} />;
     const arrivalHint = canMarkArrived || offline ? null : (
       <Text style={styles.arrivalHint} testID="corrida-chegada-dica">
@@ -714,8 +726,10 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           footer={
             loading ? undefined : (
               <>
-                {navigateButton}
-                {arrivedButton}
+                <RideActionRow testID="corrida-acoes">
+                  {navigateButton}
+                  {arrivedButton}
+                </RideActionRow>
                 {arrivalHint}
               </>
             )
@@ -1018,14 +1032,23 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
         phaseKey="in_progress"
         footer={
           <>
-            <PrimaryButton
-              flat
-              label="Navegar até o destino"
-              icon={<Navigation size={20} color={theme.role.ctaText} strokeWidth={1.75} />}
-              onPress={handleEnterNavigation}
-              testID="navigate-destination-button"
-            />
-            {finishButton}
+            <RideActionRow testID="corrida-acoes">
+              <PrimaryButton
+                flat
+                compactPadding
+                label="Navegar"
+                accessibilityLabel="Navegar até o destino"
+                icon={<Navigation size={20} color={theme.role.ctaText} strokeWidth={1.75} />}
+                onPress={handleEnterNavigation}
+                testID="navigate-destination-button"
+              />
+              <SuccessButton
+                icon={<Check size={20} color={theme.role.textPrimary} strokeWidth={1.75} />}
+                {...finishButtonProps}
+                compactPadding
+                label="Finalizar"
+              />
+            </RideActionRow>
           </>
         }
         testID="corrida-frame"

@@ -6,6 +6,7 @@ Regras em `docs/versoes.md`. Mais nova em cima.
 
 ### Novidades
 - "Cheguei ao embarque" só libera quando o motorista está no local do passageiro, pelo GPS.
+- "Navegar" e "Cheguei", "Navegar" e "Finalizar" ficam lado a lado, numa linha só.
 
 ## 0.10.0 (01/01/2027)
 
