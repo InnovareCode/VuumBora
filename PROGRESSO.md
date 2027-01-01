@@ -7,6 +7,16 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 01/01/2027 (noite): chamada que para na hora e a propria foto (servidor 1.8.0, motorista 0.9.2)
+
+- **Visto pelo dono:** um motorista aceitava e o outro celular seguia chamando por 3 a 5 s. O app so sabia perguntando. Agora o
+  servidor avisa pelo tempo real (`offer.changed`, migracao 0066); a consulta periodica ficou de reserva.
+- **Medido no emulador** (passageiro cancelando): calou em 0,2 s com o app aberto e 0,4 s com ele atras. "Outro aceitou" foi
+  provado no teste do servidor com dois motoristas, nao em dois celulares.
+- **Limite:** com o app fechado de vez, o toque do aviso do Android (14 s) segue ate o fim, mesmo que outro aceite.
+- Foto aprovada do motorista no lugar das iniciais, na tela inicial e em Meu perfil. Entregue pelo ar, so no ambiente de teste.
+- O dono confirmou o login com Google nos dois apps.
+
 ## Estado em 01/01/2027 (noite): foto do motorista (servidor 1.7.0, painel 1.2.0, motorista 0.9.0, passageiro 0.5.0)
 
 - Só no ambiente de teste. Contrato em `docs/contrato-foto-motorista.md`; migração 0065; fotos em volume próprio (`DOCUMENT_STORAGE_DRIVER=volume`).
