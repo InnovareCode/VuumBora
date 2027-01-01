@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
@@ -10,6 +10,7 @@ import {
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
 } from '@expo-google-fonts/plus-jakarta-sans';
+import { colorScheme, useFollowSystemTheme } from '@vuumbora/ui';
 import { GoogleSignInPickerHost } from '../src/auth/googleSignInPort';
 import { SessionProvider, useSession } from '../src/session/SessionProvider';
 import { stackScreenOptions } from '../src/navigation/stackScreenOptions';
@@ -42,8 +43,13 @@ import { stackScreenOptions } from '../src/navigation/stackScreenOptions';
  */
 SplashScreen.preventAutoHideAsync();
 
+/** Telas de descanso: as únicas em que a aparência automática pode recarregar o app sozinha. */
+const RESTING_PATHS: readonly string[] = ['/', '/historico', '/perfil'];
+
 function RootNavigator() {
   const { isSignedIn } = useSession();
+  const pathname = usePathname();
+  useFollowSystemTheme(isSignedIn && RESTING_PATHS.includes(pathname));
 
   return (
     <Stack screenOptions={stackScreenOptions}>
@@ -78,7 +84,7 @@ function RootGate({ fontsLoaded }: { readonly fontsLoaded: boolean }) {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
+      <StatusBar style={colorScheme === 'light' ? 'dark' : 'light'} />
       <RootNavigator />
       {/* Escolhedor de contas simulado do login com Google (fatia L1) — `null` fora do modo mock. */}
       {GoogleSignInPickerHost ? <GoogleSignInPickerHost /> : null}

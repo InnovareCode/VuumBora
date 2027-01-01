@@ -79,5 +79,5 @@ const styles = StyleSheet.create({
   },
   // Era `fontSize`/`fontWeight` crus (fonte do SISTEMA, não a da marca) — `textStyle` traz a Plus Jakarta Sans e
   // prende o tamanho em `caption` (12), dentro da escala de 4 tamanhos (docs/visual-seis-regras.md §3).
-  badgeText: { color: theme.role.textPrimary, ...textStyle('bold', 'caption') },
+  badgeText: { color: theme.role.onFill, ...textStyle('bold', 'caption') },
 });

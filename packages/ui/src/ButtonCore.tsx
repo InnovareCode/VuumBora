@@ -111,7 +111,7 @@ function getVisualState(variant: ButtonVariant, pressed: boolean, disabled: bool
   // precisa "quase parecer a ação principal" (docs/visual-seis-regras.md, "Botões na cor da marca").
   if (variant === 'success') {
     return {
-      text: disabled ? theme.role.textSecondary : theme.role.textPrimary,
+      text: disabled ? theme.role.textSecondary : theme.role.onFill,
       borderColor: 'transparent',
       borderTopColor: 'transparent',
       borderWidth: 0,
@@ -146,7 +146,7 @@ function getVisualState(variant: ButtonVariant, pressed: boolean, disabled: bool
     // "O mesmo amarelo apagado, com o texto ainda legível, nunca cinza solto" — primary (fundo
     // apagado, texto navy de sempre) e secondary (contorno e texto apagados, sem fundo).
     return {
-      text: variant === 'primary' ? theme.role.ctaText : theme.role.ctaMuted,
+      text: variant === 'primary' ? theme.role.ctaText : theme.role.accentTextMuted,
       borderColor: variant === 'secondary' ? theme.role.ctaMuted : 'transparent',
       borderTopColor: variant === 'secondary' ? theme.role.ctaMuted : 'transparent',
       borderWidth: variant === 'secondary' ? 1.5 : 0,
@@ -173,7 +173,7 @@ function getVisualState(variant: ButtonVariant, pressed: boolean, disabled: bool
       // "Botões na cor da marca" (31/12/2026): borda e texto no amarelo da paleta, sem fundo cinza —
       // vale sobre a régua antiga (contorno neutro + gradiente sutil de superfície).
       return {
-        text: error ? theme.role.textPrimary : theme.role.ctaBackground,
+        text: error ? theme.role.textPrimary : theme.role.accentText,
         borderColor: error ? theme.role.dangerFill : theme.role.ctaBackground,
         borderTopColor: error ? theme.role.dangerFill : theme.role.ctaBackground,
         borderWidth: 1.5,

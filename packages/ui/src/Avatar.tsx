@@ -80,6 +80,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   plain: { borderWidth: 0 },
-  initials: { color: theme.role.ctaBackground },
+  initials: { color: theme.role.accentText },
   plainInitials: { color: theme.role.textPrimary },
 });

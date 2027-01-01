@@ -571,7 +571,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
         compactPadding
         label="Navegar"
         accessibilityLabel="Navegar até o embarque"
-        icon={<Navigation size={20} color={theme.role.ctaBackground} strokeWidth={1.75} />}
+        icon={<Navigation size={20} color={theme.role.accentText} strokeWidth={1.75} />}
         onPress={handleEnterNavigation}
         size="prominent"
         testID="navigate-pickup-button"
@@ -924,7 +924,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
     testID: 'finish-ride-button',
   };
   const finishButton = (
-    <SuccessButton icon={<Check size={20} color={theme.role.textPrimary} strokeWidth={1.75} />} {...finishButtonProps} />
+    <SuccessButton icon={<Check size={20} color={theme.role.onFill} strokeWidth={1.75} />} {...finishButtonProps} />
   );
   const finishDialog = (
     <ConfirmDialog
@@ -1041,7 +1041,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
                 testID="navigate-destination-button"
               />
               <SuccessButton
-                icon={<Check size={20} color={theme.role.textPrimary} strokeWidth={1.75} />}
+                icon={<Check size={20} color={theme.role.onFill} strokeWidth={1.75} />}
                 {...finishButtonProps}
                 compactPadding
                 label="Finalizar"

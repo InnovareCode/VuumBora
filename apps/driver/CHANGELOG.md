@@ -2,6 +2,14 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.14.0 (01/01/2027)
+
+### Novidades
+- Modo claro, melhor de ver no sol. No Perfil, em Aparência, escolha Escuro (continua sendo o padrão), Claro ou Automático, que acompanha o celular.
+
+### Correções
+- Navegação: o aviso e a frase sobre a sinalização da via ganharam fundo próprio; os nomes das ruas não passam mais por baixo do texto.
+
 ## 0.13.0 (01/01/2027)
 
 ### Novidades

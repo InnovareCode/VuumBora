@@ -62,5 +62,5 @@ const styles = StyleSheet.create({
   // fonte do SISTEMA, não na Plus Jakarta Sans da marca — destoava de todo outro número do app
   // (achado do dono em zoom, 31/12/2026). `tabularNums`: dígitos de largura igual, o mesmo motivo
   // do `minWidth` fixo acima — sem isto "1" e "9" teriam larguras diferentes dentro do badge.
-  badgeText: { color: theme.role.textPrimary, ...textStyleForSize('bold', 10), ...tabularNums },
+  badgeText: { color: theme.role.onFill, ...textStyleForSize('bold', 10), ...tabularNums },
 });

@@ -49,7 +49,7 @@ export const StarRating = memo(function StarRating({ value, max = DEFAULT_MAX, o
   );
 
   const renderStar = (filled: boolean) => {
-    const color = filled ? theme.role.ctaBackground : theme.role.textMuted;
+    const color = filled ? theme.role.star : theme.role.textMuted;
     if (icon) return icon({ filled, size, color });
     return <Star size={size} color={color} fill={filled ? color : 'none'} strokeWidth={1.75} />;
   };

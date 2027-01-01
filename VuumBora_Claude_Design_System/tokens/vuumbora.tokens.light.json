@@ -1,0 +1,150 @@
+{
+  "$description": "Modo claro dos apps, aprovado pelo dono em 01/01/2027. Só o que muda em relação a vuumbora.tokens.json; o que não está aqui vale nos dois modos.",
+  "color": {
+    "brand": {
+      "yellowMuted": "#F5E39A"
+    },
+    "background": {
+      "base": "#F4F6FA",
+      "surface": "#FFFFFF",
+      "elevated": "#EDF1F7",
+      "input": "#F3F6FA"
+    },
+    "text": {
+      "primary": "#0C111B",
+      "secondary": "#3F4B5E",
+      "muted": "#5C6980"
+    },
+    "border": {
+      "default": "#D5DCE7",
+      "emphasis": "#C3CDDB",
+      "strong": "#7A889D",
+      "subtle": "#E3E9F1"
+    },
+    "overlay": {
+      "glassOnMap": "rgba(255,255,255,0.97)",
+      "glassPanel": "rgba(255,255,255,1)",
+      "tabBar": "rgba(255,255,255,0.97)"
+    },
+    "semantic": {
+      "success": "#127236",
+      "danger": "#C8202F",
+      "warning": "#8F5400",
+      "info": "#1D5FC4"
+    },
+    "map": {
+      "route": "#FEA101",
+      "pickup": "#127236",
+      "destination": "#C8202F",
+      "userLocation": "#1D5FC4",
+      "land": "#EEF2F7",
+      "block": "#E3E9F2",
+      "roadMinor": "#FFFFFF",
+      "roadMajor": "#FFFFFF",
+      "water": "#BBD8F3",
+      "park": "#D2EBD8",
+      "label": "#33415A",
+      "balloon": "#FFFFFF",
+      "balloonBorderTop": "#D5DCE7",
+      "balloonBorderBase": "#C3CDDB"
+    },
+    "tint": {
+      "yellowSoft": "rgba(255,204,0,0.24)"
+    },
+    "chart": {
+      "barInactive": "#D5DCE7",
+      "grid": "rgba(12,17,27,0.08)",
+      "label": "#5C6980"
+    }
+  },
+  "gradient": {
+    "surfaceRaised": [
+      {
+        "color": "#FFFFFF",
+        "position": 0
+      },
+      {
+        "color": "#FBFCFE",
+        "position": 1
+      }
+    ],
+    "surfaceOverlay": [
+      {
+        "color": "#FFFFFF",
+        "position": 0
+      },
+      {
+        "color": "#F5F8FC",
+        "position": 1
+      }
+    ],
+    "screen": [
+      {
+        "color": "#FFFFFF",
+        "position": 0
+      },
+      {
+        "color": "#F4F6FA",
+        "position": 1
+      }
+    ],
+    "promo": [
+      {
+        "color": "#FFF3C4",
+        "position": 0
+      },
+      {
+        "color": "#FFE488",
+        "position": 1
+      }
+    ],
+    "photoScrim": [
+      {
+        "color": "rgba(244,246,250,0)",
+        "position": 0
+      },
+      {
+        "color": "rgba(244,246,250,0.92)",
+        "position": 0.55
+      },
+      {
+        "color": "#F4F6FA",
+        "position": 1
+      }
+    ]
+  },
+  "elevation": {
+    "1": [
+      {
+        "offsetX": 0,
+        "offsetY": 2,
+        "blurRadius": 6,
+        "color": "rgba(16,32,64,0.08)"
+      }
+    ],
+    "2": [
+      {
+        "offsetX": 0,
+        "offsetY": 8,
+        "blurRadius": 20,
+        "color": "rgba(16,32,64,0.12)"
+      }
+    ],
+    "3": [
+      {
+        "offsetX": 0,
+        "offsetY": -8,
+        "blurRadius": 24,
+        "color": "rgba(16,32,64,0.12)"
+      }
+    ],
+    "cta": [
+      {
+        "offsetX": 0,
+        "offsetY": 4,
+        "blurRadius": 12,
+        "color": "rgba(16,32,64,0.16)"
+      }
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, LineLayer, MapView, MarkerView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
-import { theme, tokens, fitCamera, useReducedMotion, type FitPadding, MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE_JSON , RideMapMarker, MARKER_ANCHOR, type RideMarkerKind } from '@vuumbora/ui';
+import { colorScheme, theme, tokens, fitCamera, useReducedMotion, type FitPadding, MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE_JSON , RideMapMarker, MARKER_ANCHOR, type RideMarkerKind } from '@vuumbora/ui';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);
@@ -169,7 +169,7 @@ export const RideRouteMap = memo(function RideRouteMap({
     >
       <MapView
         style={styles.map}
-        {...(styleFallback ? { styleURL: Mapbox.StyleURL.Dark } : { styleJSON: VUUMBORA_MAP_STYLE_JSON })}
+        {...(styleFallback ? { styleURL: (colorScheme === 'light' ? Mapbox.StyleURL.Light : Mapbox.StyleURL.Dark) } : { styleJSON: VUUMBORA_MAP_STYLE_JSON })}
         onMapLoadingError={handleMapLoadingError}
         scaleBarEnabled={false}
         pitchEnabled={false}

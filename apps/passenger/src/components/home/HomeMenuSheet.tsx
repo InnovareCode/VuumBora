@@ -94,7 +94,7 @@ export const HomeMenuSheet = memo(function HomeMenuSheet({
 
 const styles = StyleSheet.create({
   // Painel no pé da tela, como o da corrida (raio 36, a 8 das bordas): os itens ficam ao alcance do polegar.
-  scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: withAlpha(theme.role.screen, theme.opacity.scrim), padding: theme.spacing['2'] },
+  scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: withAlpha(theme.role.scrim, theme.opacity.scrim), padding: theme.spacing['2'] },
   sheetWrapper: { width: '100%', maxWidth: theme.layout.contentMaxWidth, alignSelf: 'center' },
   sheet: { borderRadius: tokens.radius.panel, backgroundColor: theme.role.surface, padding: theme.spacing['4'], gap: theme.spacing['2'] },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

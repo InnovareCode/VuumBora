@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
     width: THUMB_SIZE,
     height: THUMB_SIZE,
     borderRadius: THUMB_SIZE / 2,
-    backgroundColor: theme.role.textPrimary,
+    backgroundColor: theme.role.onFill,
     alignSelf: 'flex-start',
   },
   thumbOn: { backgroundColor: theme.role.ctaText, alignSelf: 'flex-end' },

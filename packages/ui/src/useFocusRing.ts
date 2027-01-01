@@ -63,7 +63,7 @@ export function focusRingStyle(placement: FocusRingPlacement, borderRadius: numb
     borderRadius,
     outlineStyle: 'solid',
     outlineWidth: FOCUS_RING_WIDTH,
-    outlineColor: theme.role.ctaBackground,
+    outlineColor: theme.role.accentText,
     outlineOffset: placement === 'inside' ? -FOCUS_RING_WIDTH : FOCUS_RING_GAP,
   };
 }
@@ -92,7 +92,7 @@ export function focusRingLayerStyle(placement: FocusRingPlacement, borderRadius:
     bottom: -offset,
     left: -offset,
     borderWidth: FOCUS_RING_WIDTH,
-    borderColor: theme.role.ctaBackground,
+    borderColor: theme.role.accentText,
     borderRadius: borderRadius + offset,
     pointerEvents: 'none',
   };

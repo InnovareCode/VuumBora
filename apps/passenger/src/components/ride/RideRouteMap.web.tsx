@@ -212,6 +212,11 @@ function applyRouteState(
       (acc, coord) => acc.extend([coord.longitude, coord.latitude]),
       new mapboxgl.LngLatBounds([allCoords[0]!.longitude, allCoords[0]!.latitude], [allCoords[0]!.longitude, allCoords[0]!.latitude]),
     );
+    // Tela ainda escondida atrás da anterior: sem tamanho, o enquadramento dá NaN e o erro derrubava a tela inteira.
+    if (!container.clientWidth || !container.clientHeight) {
+      map.once('resize', () => applyRouteState(map, points, routeLine, fitPadding, maxZoomLevel));
+      return;
+    }
     map.fitBounds(bounds, {
       padding: { ...padding },
       duration: 0,

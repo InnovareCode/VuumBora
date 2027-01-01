@@ -66,6 +66,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: theme.spacing['2'],
   },
-  label: { color: theme.role.ctaBackground, ...textStyle('semibold', 'small'), textDecorationLine: 'underline', textAlign: 'center' },
+  label: { color: theme.role.accentText, ...textStyle('semibold', 'small'), textDecorationLine: 'underline', textAlign: 'center' },
   labelDisabled: { color: theme.role.textMuted },
 });

@@ -68,7 +68,7 @@ interface TabButtonProps {
 /** Uma aba. Componente à parte: cada uma tem o próprio estado de foco de teclado, e trocar o foco não renderiza as outras. */
 const TabButton = memo(function TabButton({ item, active }: TabButtonProps) {
   const { focusVisible, focusProps } = useKeyboardFocusRing();
-  const color = active ? theme.role.ctaBackground : theme.role.textMuted;
+  const color = active ? theme.role.accentText : theme.role.textMuted;
   return (
     <Pressable
       {...focusProps}
@@ -143,5 +143,5 @@ const styles = StyleSheet.create({
   },
   // Fonte da marca (docs/visual-seis-regras.md "identidade própria") — sem sobrescrever fontSize/
   // lineHeight do `textStyle`: a escala de 4 tamanhos (§3) não tem o 10 que havia aqui antes.
-  badgeText: { color: theme.role.textPrimary, ...textStyle('bold', 'caption') },
+  badgeText: { color: theme.role.onFill, ...textStyle('bold', 'caption') },
 });

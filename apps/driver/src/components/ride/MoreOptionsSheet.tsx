@@ -79,7 +79,7 @@ export const MoreOptionsSheet = memo(function MoreOptionsSheet({
 const styles = StyleSheet.create({
   scrim: {
     flex: 1,
-    backgroundColor: withAlpha(theme.role.screen, theme.opacity.scrim),
+    backgroundColor: withAlpha(theme.role.scrim, theme.opacity.scrim),
     justifyContent: 'flex-end',
     alignItems: 'center',
     padding: theme.spacing['2'],

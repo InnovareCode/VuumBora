@@ -8,7 +8,16 @@
  * Observação: VuumBora_Claude_Design_System/codigo/theme.ts é material de referência legado
  * e NÃO é importado (diverge do JSON; ver docs/decisions.md, D-06).
  */
-import raw from '../../../VuumBora_Claude_Design_System/tokens/vuumbora.tokens.json';
+import dark from '../../../VuumBora_Claude_Design_System/tokens/vuumbora.tokens.json';
+import light from '../../../VuumBora_Claude_Design_System/tokens/vuumbora.tokens.light.json';
+import { colorScheme } from './scheme';
+import { withOverrides } from './schemeModel';
+
+export { colorScheme, saveThemePreference, systemScheme, themePreference } from './scheme';
+export type { ColorScheme, ThemePreference } from './schemeModel';
+
+/** O modo claro é só dos apps: o painel e o Node não têm escolha guardada e ficam no escuro. */
+const raw = colorScheme === 'light' ? withOverrides(dark, light) : dark;
 
 type Token<V> = { readonly $type: string; readonly $value: V };
 type Group<V> = { readonly [key: string]: Token<V> };
@@ -164,6 +173,18 @@ export const theme = {
     ctaBackground: tokens.color.brand.yellow,
     ctaBackgroundPressed: tokens.color.brand.yellowPressed,
     ctaText: tokens.color.text.onYellow,
+    // Amarelo como TEXTO, ícone ou anel de foco. No claro ele some no branco (1,5:1): vira o azul-marinho da marca.
+    accentText: colorScheme === 'light' ? tokens.color.text.primary : tokens.color.brand.yellow,
+    // Rótulo do botão de contorno desabilitado.
+    accentTextMuted: colorScheme === 'light' ? tokens.color.text.muted : tokens.color.brand.yellowMuted,
+    // Véu atrás de diálogo: escurece a tela nos dois modos (usar com `theme.opacity.scrim`).
+    scrim: colorScheme === 'light' ? tokens.color.brand.navy : tokens.color.background.base,
+    // Estrela cheia da avaliação: no claro, o amarelo mais fundo da paleta.
+    star: colorScheme === 'light' ? tokens.color.brand.yellowDeep : tokens.color.brand.yellow,
+    // Texto, ícone ou bolinha sobre preenchimento de cor (`successFill`, `dangerFill`): branco nos dois modos.
+    onFill: tokens.color.brand.white,
+    // Traço dos marcadores do mapa: escuro nos dois modos.
+    markerInk: colorScheme === 'light' ? tokens.color.brand.navy : tokens.color.background.base,
     // Botão (qualquer variante) desativado: "o mesmo amarelo apagado, com o texto ainda
     // legível, nunca cinza solto" (docs/visual-seis-regras.md, 31/12/2026).
     ctaMuted: tokens.color.brand.yellowMuted,

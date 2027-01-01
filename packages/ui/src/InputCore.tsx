@@ -77,7 +77,7 @@ const WEB_NO_INNER_OUTLINE = Platform.OS === 'web' ? ({ outlineStyle: 'none' } a
  * por FORA da borda vermelha: o erro continua vermelho e o foco ganha um sinal próprio, sem mexer no layout.
  */
 const FOCUS_RING_ON_ERROR: readonly BoxShadowValue[] = [
-  { offsetX: 0, offsetY: 0, blurRadius: 0, spreadDistance: 3, color: theme.role.ctaBackground },
+  { offsetX: 0, offsetY: 0, blurRadius: 0, spreadDistance: 3, color: theme.role.accentText },
 ];
 
 /**
@@ -123,7 +123,7 @@ export const InputCore = memo(function InputCore({
   // estado, não a luz ambiente do card. Estado padrão: borda iluminada de cima
   // (direção de arte §4/§9 item 2) — mesma técnica de InfoCard/RideCategoryCard.
   const highlighted = error || focused;
-  const borderColor = error ? theme.role.dangerFill : focused ? theme.role.ctaBackground : theme.role.edgeBottom;
+  const borderColor = error ? theme.role.dangerFill : focused ? theme.role.accentText : theme.role.edgeBottom;
   const borderTopColor = highlighted ? borderColor : theme.role.edgeTop;
 
   return (

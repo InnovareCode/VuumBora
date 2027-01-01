@@ -45,7 +45,7 @@ export const EmergencyCallRow = memo(function EmergencyCallRow({ onCall, compact
         <SecondaryButton
           flat
           label={`Ligar ${EMERGENCY_PHONE}`}
-          icon={<Phone size={18} color={theme.role.ctaBackground} strokeWidth={1.75} />}
+          icon={<Phone size={18} color={theme.role.accentText} strokeWidth={1.75} />}
           onPress={() => void handlePress()}
           accessibilityLabel={`Ligar ${EMERGENCY_PHONE}, abre o discador`}
           // Preenchimento reduzido: ao lado de "Cancelar corrida" numa metade de 320px, o padrão

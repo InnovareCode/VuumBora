@@ -19,7 +19,7 @@ export const ChatButton = memo(function ChatButton({ withWhom, unread, onPress, 
   return (
     <View>
       <GlassIconButton onPress={onPress} accessibilityLabel={label} {...(testID ? { testID } : {})}>
-        <MessageCircle size={20} color={unread > 0 ? theme.role.ctaBackground : theme.role.textPrimary} strokeWidth={1.75} />
+        <MessageCircle size={20} color={unread > 0 ? theme.role.accentText : theme.role.textPrimary} strokeWidth={1.75} />
       </GlassIconButton>
       {unread > 0 ? (
         <View style={styles.badge} pointerEvents="none" {...(testID ? { testID: `${testID}-novas` } : {})}>

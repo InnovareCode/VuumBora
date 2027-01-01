@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
-import { HelpCircle, Info, LogOut, MapPin, Settings, Shield, User } from 'lucide-react-native';
+import { HelpCircle, Info, LogOut, MapPin, Palette, Settings, Shield, User } from 'lucide-react-native';
 import {
   AppVersion,
   Avatar,
@@ -15,6 +15,8 @@ import {
   MockBadge,
   PanelGroup,
   PanelScreen,
+  THEME_LABEL,
+  useThemeChoice,
   SecondaryButton,
   theme,
   textStyle,
@@ -43,6 +45,7 @@ export default function ProfileScreen() {
   const { signOut, mode } = useSession();
   const startNewRide = useRideRequestStore((state) => state.startNewRide);
   const { state: account, retry } = useAccountSummary();
+  const { preference } = useThemeChoice();
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -128,6 +131,14 @@ export default function ProfileScreen() {
             label="Lugares salvos"
             onPress={() => router.push('/lugares')}
             testID="profile-menu-saved-places"
+          />
+          <ListRow
+            bare
+            icon={<Palette size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+            label="Aparência"
+            value={THEME_LABEL[preference]}
+            onPress={() => router.push('/aparencia')}
+            testID="profile-menu-appearance"
           />
           <ListRow
             bare

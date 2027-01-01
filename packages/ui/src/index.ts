@@ -30,7 +30,7 @@
  * Faltam: BottomSheet (C-02) e o adaptador de mapa (MapView/RouteOverlay/LocationMarker,
  * C-12) — fora deste escopo.
  */
-export { theme, tokens } from '@vuumbora/tokens';
+export { colorScheme, theme, tokens } from '@vuumbora/tokens';
 export type { Theme, Tokens, GradientStop, BoxShadowValue, CubicBezier } from '@vuumbora/tokens';
 
 export { textStyle, textStyleForSize, tabularNums, glyphStyle } from './typography';
@@ -128,6 +128,9 @@ export type { AppUpdateNoticeProps } from './AppUpdateNotice';
 export { useAppUpdate } from './useAppUpdate';
 export type { AppUpdateState } from './useAppUpdate';
 export { AppVersion } from './AppVersion';
+export { AppearanceScreen } from './AppearanceScreen';
+export type { AppearanceScreenProps } from './AppearanceScreen';
+export { THEME_LABEL, useFollowSystemTheme, useThemeChoice } from './themePreference';
 export type { AppVersionProps } from './AppVersion';
 export { MockBadge } from './MockBadge';
 export type { MockBadgeProps } from './MockBadge';

@@ -4,6 +4,10 @@ import { Image, StyleSheet, View, type ImageStyle } from 'react-native';
 import horizontalSource from '../assets/brand/vuumbora-horizontal.png';
 import lockupSource from '../assets/brand/vuumbora-lockup.png';
 import seloSource from '../assets/brand/vuumbora-selo.png';
+import horizontalLight from '../assets/brand/vuumbora-horizontal-claro.png';
+import lockupLight from '../assets/brand/vuumbora-lockup-claro.png';
+import seloLight from '../assets/brand/vuumbora-selo-claro.png';
+import { colorScheme } from '@vuumbora/tokens';
 
 export type BrandLogoVariant = 'horizontal' | 'lockup' | 'selo';
 export type BrandLogoSize = 'sm' | 'md' | 'lg';
@@ -12,6 +16,8 @@ export interface BrandLogoProps {
   /** `horizontal` = ícone + nome (cabeçalho). `lockup` = ícone + nome + tagline (login/splash). `selo` = só o ícone. */
   readonly variant?: BrandLogoVariant;
   readonly size?: BrandLogoSize;
+  /** Sobre a foto noturna: sempre a versão de letra branca, também no modo claro. */
+  readonly onPhoto?: boolean;
   readonly testID?: string;
 }
 
@@ -27,6 +33,9 @@ const SOURCE: Record<BrandLogoVariant, number> = {
   lockup: lockupSource,
   selo: seloSource,
 };
+
+/** Modo claro: a mesma arte com o branco trocado pelo azul-marinho da marca. */
+const SOURCE_LIGHT: Record<BrandLogoVariant, number> = { horizontal: horizontalLight, lockup: lockupLight, selo: seloLight };
 
 // `horizontal`/`selo` escalam pela ALTURA (uso típico: cabeçalho, ícone/badge).
 // `lockup` escala pela LARGURA (uso típico: tela de login, centralizado). `md` reproduz
@@ -48,7 +57,8 @@ function dimensionsOf(variant: Exclude<BrandLogoVariant, 'lockup'>, size: BrandL
  * qualquer tela do app — mas NUNCA usar `BrandLogo` sobre `theme.role.ctaBackground`
  * (amarelo) ou outra superfície clara: as partes vazadas ficariam "furadas".
  */
-export const BrandLogo = memo(function BrandLogo({ variant = 'horizontal', size = 'md', testID }: BrandLogoProps) {
+export const BrandLogo = memo(function BrandLogo({ variant = 'horizontal', size = 'md', onPhoto = false, testID }: BrandLogoProps) {
+  const source = (colorScheme === 'light' && !onPhoto ? SOURCE_LIGHT : SOURCE)[variant];
   if (variant === 'lockup') {
     // §9/auditoria: a largura nominal (160/240/320) não cabia num container mais estreito
     // (`lg`=320 não cabe nos 280 úteis de uma tela de 320pt, `boas-vindas.tsx:48`), então o
@@ -60,7 +70,7 @@ export const BrandLogo = memo(function BrandLogo({ variant = 'horizontal', size 
     return (
       <View style={[styles.lockupBox, { maxWidth: LOCKUP_WIDTH[size], aspectRatio: ASPECT.lockup }]}>
         <Image
-          source={SOURCE.lockup}
+          source={source}
           style={[styles.image, styles.fill]}
           resizeMode="contain"
           accessibilityRole="image"
@@ -72,7 +82,7 @@ export const BrandLogo = memo(function BrandLogo({ variant = 'horizontal', size 
   }
   return (
     <Image
-      source={SOURCE[variant]}
+      source={source}
       style={[styles.image, dimensionsOf(variant, size)]}
       resizeMode="contain"
       accessibilityRole="image"

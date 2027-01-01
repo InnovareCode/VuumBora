@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
-import { Camera, ClipboardList, HelpCircle, LogOut, Shield, User } from 'lucide-react-native';
+import { Camera, ClipboardList, HelpCircle, LogOut, Palette, Shield, User } from 'lucide-react-native';
 import {
   AppVersion,
   Avatar,
@@ -17,6 +17,8 @@ import {
   NetworkBanner,
   PanelGroup,
   PanelScreen,
+  THEME_LABEL,
+  useThemeChoice,
   theme,
   textStyle,
 } from '@vuumbora/ui';
@@ -64,6 +66,7 @@ export default function DriverProfileScreen() {
   const { devEstado } = useLocalSearchParams<{ devEstado?: string }>();
   const forcedState = __DEV__ && isDevState(devEstado) ? devEstado : undefined;
 
+  const { preference } = useThemeChoice();
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [erroSimulado, setErroSimulado] = useState(forcedState === 'erro');
@@ -174,6 +177,14 @@ export default function DriverProfileScreen() {
             label="Dados pessoais"
             onPress={() => router.push('/perfil/dados')}
             testID="perfil-row-dados"
+          />
+          <ListRow
+            bare
+            icon={<Palette size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+            label="Aparência"
+            value={THEME_LABEL[preference]}
+            onPress={() => router.push('/aparencia')}
+            testID="perfil-row-aparencia"
           />
           <ListRow
             bare

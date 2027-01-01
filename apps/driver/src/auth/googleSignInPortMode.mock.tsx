@@ -146,7 +146,7 @@ export function GoogleSignInPickerHost() {
 const styles = StyleSheet.create({
   scrim: {
     flex: 1,
-    backgroundColor: withAlpha(theme.role.screen, theme.opacity.scrim),
+    backgroundColor: withAlpha(theme.role.scrim, theme.opacity.scrim),
     alignItems: 'center',
     justifyContent: 'center',
     padding: theme.layout.screenPadding,

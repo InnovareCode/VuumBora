@@ -42,7 +42,7 @@ export const PickupCodeField = memo(function PickupCodeField({
   const [focused, setFocused] = useState(false);
   const editable = !disabled;
   const highlighted = error || focused;
-  const borderColor = error ? theme.role.dangerFill : focused ? theme.role.ctaBackground : theme.role.edgeBottom;
+  const borderColor = error ? theme.role.dangerFill : focused ? theme.role.accentText : theme.role.edgeBottom;
 
   const digits = value.padEnd(length, ' ').slice(0, length).split('');
 

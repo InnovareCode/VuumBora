@@ -51,11 +51,11 @@ export const OUTLINE = 3;
 
 /** De corpo inteiro, com o anel do chão igual ao do carro: é ele que marca o ponto de embarque. */
 function HailingPerson() {
-  const ink = theme.role.screen;
+  const ink = theme.role.markerInk;
   return (
     <View accessible={false} importantForAccessibility="no-hide-descendants">
       <Svg width={PERSON.width} height={PERSON.height} viewBox="0 0 36 52">
-        <Ellipse cx={18} cy={46} rx={13} ry={4.5} fill={theme.role.textPrimary} stroke={ink} strokeWidth={1.5} />
+        <Ellipse cx={18} cy={46} rx={13} ry={4.5} fill={theme.role.onFill} stroke={ink} strokeWidth={1.5} />
         <Ellipse cx={18} cy={46} rx={8.5} ry={2.4} fill={ink} />
         {([[ink, OUTLINE], [tokens.color.map.route, 0]] as const).map(([color, extra]) => (
           <G key={extra} stroke={color} strokeLinecap="round">
@@ -72,14 +72,14 @@ function HailingPerson() {
 
 /** Bandeira quadriculada solta no mapa: o contorno escuro a separa das ruas, e o pé do mastro marca o destino. */
 function FinishFlag() {
-  const ink = theme.role.screen;
+  const ink = theme.role.markerInk;
   return (
     <View accessible={false} importantForAccessibility="no-hide-descendants">
       <Svg width={FLAG.width} height={FLAG.height} viewBox="0 0 44 48">
         <Rect x={2} y={1} width={8} height={46} rx={4} fill={ink} />
         <Rect x={4} y={3} width={39} height={28} rx={3} fill={ink} />
         <Rect x={4} y={3} width={4} height={42} rx={2} fill={tokens.color.map.route} />
-        <Rect x={9} y={5} width={32} height={24} fill={theme.role.textPrimary} />
+        <Rect x={9} y={5} width={32} height={24} fill={theme.role.onFill} />
         {[0, 1, 2].flatMap((row) =>
           [0, 1, 2, 3].filter((col) => (row + col) % 2 === 0).map((col) => (
             <Rect key={`${row}-${col}`} x={9 + col * 8} y={5 + row * 8} width={8} height={8} fill={ink} />

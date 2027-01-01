@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react-native';
+import { Check, ChevronRight } from 'lucide-react-native';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from '@vuumbora/tokens';
 import { PressableScale } from './PressableScale';
@@ -34,6 +34,8 @@ export interface ListRowProps {
    * disco, sem borda nem seta, e o toque acende o fundo e encolhe a linha. Padrão (`false`): cartão de sempre.
    */
   readonly bare?: boolean;
+  /** Linha é uma opção de escolha única (rádio): mostra a marca de escolhida. Usar dentro de um `radiogroup`. */
+  readonly selected?: boolean;
   /** `danger`: rótulo em vermelho, para ação que apaga ou encerra. */
   readonly tone?: 'default' | 'danger';
   readonly accessibilityLabel?: string;
@@ -60,6 +62,7 @@ export const ListRow = memo(function ListRow({
   toggle,
   onPress,
   bare = false,
+  selected,
   tone = 'default',
   accessibilityLabel,
   testID,
@@ -75,7 +78,7 @@ export const ListRow = memo(function ListRow({
   }
 
   const interactive = Boolean(toggle || onPress);
-  const showChevron = interactive && !toggle && !bare;
+  const showChevron = interactive && !toggle && !bare && selected === undefined;
 
   // No web, o Pressable só trata a tecla Espaço em role `button`/`menuitem` (react-native-web,
   // `PressResponder`): `role="switch"` (linha com `toggle`) só alternaria com Enter — mesma causa
@@ -113,6 +116,11 @@ export const ListRow = memo(function ListRow({
         ) : null}
       </View>
       {toggle ? <ToggleSwitch value={toggle.value} {...(testID !== undefined ? { testID: `${testID}-switch` } : {})} /> : null}
+      {selected === undefined ? null : (
+        <View style={[styles.radio, selected && styles.radioSelected]}>
+          {selected ? <Check size={14} color={theme.role.ctaText} strokeWidth={3} /> : null}
+        </View>
+      )}
       {showChevron ? <ChevronRight size={18} color={theme.role.textMuted} strokeWidth={2} /> : null}
     </View>
   );
@@ -140,9 +148,9 @@ export const ListRow = memo(function ListRow({
       {...focusProps}
       onPress={handlePress}
       style={[bare && styles.bareOuter, focusVisible && FOCUS_RING]}
-      accessibilityRole={toggle ? 'switch' : 'button'}
-      // `aria-checked` direto (o `switch` exige): o react-native-web não traduz `accessibilityState` para `aria-*`.
-      aria-checked={toggle ? toggle.value : undefined}
+      accessibilityRole={toggle ? 'switch' : selected === undefined ? 'button' : 'radio'}
+      // `aria-checked` direto (`switch` e `radio` exigem): o react-native-web não traduz `accessibilityState` para `aria-*`.
+      aria-checked={toggle ? toggle.value : selected}
       accessibilityLabel={rowLabel}
       testID={testID}
     >
@@ -193,6 +201,16 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
   iconBox: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   textBlock: { flex: 1, gap: 2 },
+  radio: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: theme.role.borderControl,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioSelected: { backgroundColor: theme.role.ctaBackground, borderColor: theme.role.ctaBackground },
   label: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   labelDanger: { color: theme.role.danger },
   value: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },

@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.9.0 (01/01/2027)
+
+### Novidades
+- Modo claro, melhor de ver no sol. No Perfil, em Aparência, escolha Escuro (continua sendo o padrão), Claro ou Automático, que acompanha o celular.
+
 ## 0.8.0 (01/01/2027)
 
 ### Novidades

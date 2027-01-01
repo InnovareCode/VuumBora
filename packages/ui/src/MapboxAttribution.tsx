@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Circle, Defs, G, Mask, Path, Rect, Svg, Use } from 'react-native-svg';
-import { theme } from '@vuumbora/tokens';
+import { colorScheme, theme } from '@vuumbora/tokens';
 import { textStyle } from './typography';
 
 /**
@@ -57,6 +57,9 @@ const LOGO_HEIGHT = 20;
 // `@vuumbora/tokens` (que é a paleta DA MARCA VuumBora, não a de um logo de terceiro que "não pode
 // ser estilizado"). `check-boundaries.mjs` só reprova HEX literal (`#...`); nome de cor passa, sem
 // enfraquecer a regra (continua impossível colar um HEX arbitrário de marca fora do token JSON).
+/** No modo claro o logo fica sobre painel branco: vale a versão PRETA oficial (preto com contorno branco). */
+const [LOGO_FILL, LOGO_OUTLINE] = colorScheme === 'light' ? (['black', 'white'] as const) : (['white', 'black'] as const);
+
 function MapboxLogoMark() {
   return (
     <Svg width={LOGO_HEIGHT * ASPECT_RATIO} height={LOGO_HEIGHT} viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}>
@@ -76,12 +79,12 @@ function MapboxLogoMark() {
         </Mask>
       </Defs>
       {/* Contorno (30% preto) recortado pela máscara acima — é o que deixa o traço legível sobre qualquer fundo. */}
-      <G opacity={0.3} stroke="black" strokeWidth={3} fill="none">
+      <G opacity={0.3} stroke={LOGO_OUTLINE} strokeWidth={3} fill="none">
         <Circle cx={11.5} cy={11.5} r={9.25} mask="url(#mapboxAttributionClip)" />
         <Use href="#mapboxAttributionText" mask="url(#mapboxAttributionClip)" fillRule="evenodd" />
       </G>
-      {/* Preenchimento (90% branco) — a cor nunca muda, em nenhum tema. */}
-      <G opacity={0.9} fill="white">
+      {/* Preenchimento (90%): branco ou preto, as duas versões oficiais. */}
+      <G opacity={0.9} fill={LOGO_FILL}>
         <Use href="#mapboxAttributionIcon" fillRule="evenodd" />
         <Use href="#mapboxAttributionText" fillRule="evenodd" />
       </G>

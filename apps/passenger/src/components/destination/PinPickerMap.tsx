@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, MapView } from '@rnmapbox/maps';
-import { theme, VUUMBORA_MAP_STYLE_JSON } from '@vuumbora/ui';
+import { colorScheme, theme, VUUMBORA_MAP_STYLE_JSON } from '@vuumbora/ui';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);
@@ -60,7 +60,7 @@ export const PinPickerMap = memo(function PinPickerMap({ center, onUserPan, cove
     <MapView
       style={styles.map}
       testID={testID}
-      {...(styleFallback ? { styleURL: Mapbox.StyleURL.Dark } : { styleJSON: VUUMBORA_MAP_STYLE_JSON })}
+      {...(styleFallback ? { styleURL: (colorScheme === 'light' ? Mapbox.StyleURL.Light : Mapbox.StyleURL.Dark) } : { styleJSON: VUUMBORA_MAP_STYLE_JSON })}
       onMapLoadingError={() => setStyleFallback(true)}
       scaleBarEnabled={false}
       logoPosition={{ bottom: 8 + coveredBottom, left: 8 }}

@@ -97,6 +97,6 @@ const styles = StyleSheet.create({
   switchOn: { backgroundColor: theme.role.successFill },
   // A bolinha muda de lado com o estado: desligada à esquerda, ligada à direita.
   switchOff: { flexDirection: 'row-reverse', backgroundColor: theme.role.dangerFill },
-  switchLabel: { flex: 1, textAlign: 'center', paddingHorizontal: 6, color: theme.role.textPrimary, ...textStyle('bold', 'body') },
-  thumb: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.role.textPrimary },
+  switchLabel: { flex: 1, textAlign: 'center', paddingHorizontal: 6, color: theme.role.onFill, ...textStyle('bold', 'body') },
+  thumb: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.role.onFill },
 });

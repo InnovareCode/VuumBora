@@ -1,3 +1,4 @@
+import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -35,10 +36,12 @@ export default function WelcomeScreen() {
   return (
     <View style={styles.screen}>
       <OnboardingBackground />
+      {/* Hora e bateria brancas sobre a foto noturna, nos dois modos. */}
+      <StatusBar style="light" />
       <AppShell scroll transparent padded={false} testID="welcome-screen">
         <View style={styles.content}>
           <View style={[styles.brandBlock, compact && styles.brandBlockCompact]}>
-            <BrandLogo variant="lockup" size={compact ? 'sm' : 'lg'} />
+            <BrandLogo onPhoto variant="lockup" size={compact ? 'sm' : 'lg'} />
           </View>
 
           <View style={styles.spacer} />

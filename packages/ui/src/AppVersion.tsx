@@ -1,7 +1,8 @@
 /// <reference path="./assets.d.ts" />
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { theme } from '@vuumbora/tokens';
-import developerLogo from '../assets/brand/innovarecode.png';
+import { colorScheme, theme } from '@vuumbora/tokens';
+import developerLogoDark from '../assets/brand/innovarecode.png';
+import developerLogoLight from '../assets/brand/innovarecode-claro.png';
 import { tabularNums, textStyle } from './typography';
 
 export interface AppVersionProps {
@@ -14,7 +15,7 @@ export interface AppVersionProps {
  * Selo do rodapé dos apps (pedido do dono, 01/01/2027): a marca de quem desenvolve, com o nome escrito, e a versão
  * instalada (`docs/versoes.md`), que é o que o suporte pergunta primeiro. Mesmo formato do selo da
  * ModaShop, que o dono escolheu: símbolo sobre o nome, versão na pastilha. As cores são as oficiais clareadas: o azul
- * original some no fundo escuro. Letra grande do celular só aumenta a versão até 1,3x.
+ * original some no fundo escuro (no claro ele volta, com o cinza mais fechado). Letra grande do celular só aumenta a versão até 1,3x.
  */
 export function AppVersion({ version, testID = 'app-version' }: AppVersionProps) {
   return (
@@ -35,6 +36,8 @@ export function AppVersion({ version, testID = 'app-version' }: AppVersionProps)
     </View>
   );
 }
+
+const developerLogo = colorScheme === 'light' ? developerLogoLight : developerLogoDark;
 
 /** Selo, não conteúdo: pequeno e apagado para não disputar com os textos (pedido do dono). Menor que isto o nome não se lê. */
 const LOGO_WIDTH = 36;

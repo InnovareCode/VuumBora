@@ -60,7 +60,11 @@ export const NavigationTopBar = memo(function NavigationTopBar({ current, next, 
           </View>
         ) : null}
       </View>
-      {state ? <InlineAlert tone={state.tone} message={state.message} testID={testID ? `${testID}-aviso` : undefined} /> : null}
+      {state ? (
+        <View style={styles.alert}>
+          <InlineAlert tone={state.tone} message={state.message} testID={testID ? `${testID}-aviso` : undefined} />
+        </View>
+      ) : null}
       <Text style={styles.disclaimer}>A sinalização da via vale mais do que estas instruções.</Text>
     </View>
   );
@@ -75,6 +79,8 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing['3'],
     gap: theme.spacing['2'],
   },
+  // O fundo do aviso é translúcido: sem base cheia, os nomes de rua do mapa passavam por baixo do texto.
+  alert: { borderRadius: theme.radius.md, overflow: 'hidden', backgroundColor: theme.role.surface },
   mainRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
   texts: { flex: 1, gap: 2 },
   // Era `title` (22, fora da escala de 4 tamanhos — docs/visual-seis-regras.md §3); `heading` (28) casa com o
@@ -83,5 +89,15 @@ const styles = StyleSheet.create({
   street: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'], paddingTop: theme.spacing['1'], borderTopWidth: 1, borderTopColor: theme.role.border },
   nextText: { flex: 1, color: theme.role.textSecondary, ...textStyle('regular', 'small') },
-  disclaimer: { color: theme.role.textMuted, ...textStyle('regular', 'caption'), textAlign: 'center' },
+  disclaimer: {
+    alignSelf: 'center',
+    maxWidth: '100%',
+    paddingHorizontal: theme.spacing['3'],
+    paddingVertical: theme.spacing['1'],
+    borderRadius: theme.radius.lg,
+    backgroundColor: tokens.color.overlay.glassOnMap,
+    color: theme.role.textMuted,
+    ...textStyle('regular', 'caption'),
+    textAlign: 'center',
+  },
 });
