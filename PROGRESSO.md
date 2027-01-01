@@ -12,7 +12,7 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 - **"Cheguei ao embarque" so vale a ate 100 m do ponto** (mais a imprecisao do GPS, ate 50 m; o servidor da mais 50 m de folga). Provado em
   corrida real no Android: a 1,6 km o botao nao age e a chamada direta ao servidor leva 409; perto, libera. Revoga a N19 para a chegada.
 - "Navegar" e "Cheguei" / "Finalizar" ficam numa linha so. "Ligar 190" avisa a central nos dois apps (passageiro 0.6.0).
-- **Cards premium:** proposta animada entregue ao dono; so entra nos apps depois do ok dele.
+- **Cards premium:** proposta recusada pelo dono ("a versao atual esta muito melhor"). O visual atual dos cards fica; nada mudou nos apps.
 - **Servico das corridas no oficial:** criado, nao implantado; faltam duas variaveis que so o dono cola.
 - Corrida completa no oficial passou para a fase 5: o servidor recusa toda corrida la sem cobranca.
 - CI: `estimate-supply.test.ts` falhava as vezes por motoristas online deixados por outros arquivos; agora comeca sem ninguem online.

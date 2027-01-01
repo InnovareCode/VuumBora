@@ -1222,3 +1222,8 @@ precisa deixar de ser público. Levantado pelo Órion em 04/12/2026, na auditori
 Palavras do dono: "o motorista só pode clicar em cheguei ao embarque se a localização dele bater com a localização do ponto de
 origem". Revoga a N19 (`plano-m5.md`) para a chegada; concluir longe do destino continua sem bloquear. A distância de 100 m foi
 escolha da equipe, por causa da imprecisão do GPS, e o dono pode mudar.
+
+## 01/01/2027: os cards atuais dos apps ficam
+
+O dono viu a proposta de cards novos (degradê, blocos internos, pastilhas, anel na foto) e recusou: "a versão atual está muito
+melhor". Melhorias partem do visual atual, sem trocar o desenho dos cards.
