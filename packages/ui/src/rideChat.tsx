@@ -5,6 +5,7 @@
  * escrevendo quando a corrida muda de fase.
  */
 import { useEffect, useSyncExternalStore, type ReactElement } from 'react';
+import { AppState } from 'react-native';
 import { ChatButton } from './ChatButton';
 import { ChatModal, type ChatEntry } from './ChatModal';
 import { useNetworkStatus } from './useNetworkStatus';
@@ -66,15 +67,25 @@ export function createRideChat<TTripId extends string>(options: RideChatOptions<
   let snapshot: Snapshot<TTripId> = { context: null, wanted: false, chat: EMPTY };
   let controller: RideChatController | null = null;
 
-  const onScreen = () => snapshot.wanted && snapshot.context !== null;
+  let appActive = AppState.currentState === 'active';
+  /** Aberta E com o app na frente: atrás de outro app ninguém leu nada, e o aviso precisa tocar. */
+  const onScreen = () => appActive && snapshot.wanted && snapshot.context !== null;
   function update(change: Partial<Snapshot<TTripId>>): void {
     const before = onScreen();
     snapshot = { ...snapshot, ...change };
     for (const listener of listeners) listener();
+    settle(before);
+  }
+  function settle(before: boolean): void {
     if (onScreen() === before) return;
     controller?.setViewing(!before);
     if (!before) options.onOpened?.();
   }
+  AppState.addEventListener('change', (next) => {
+    const before = onScreen();
+    appActive = next === 'active';
+    settle(before);
+  });
   function setContext(context: RideChatContext<TTripId> | null): void {
     const previous = snapshot.context;
     if (previous?.tripId === context?.tripId) {

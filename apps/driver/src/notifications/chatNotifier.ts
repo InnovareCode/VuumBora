@@ -1,8 +1,9 @@
 /**
- * Aviso de mensagem nova na conversa da corrida, com o app aberto em outra tela. Com ele fechado ou atrás de outro, quem
- * avisa é o push do servidor (`notifyTripMessage`), com a mesma etiqueta: um aviso por conversa, que se atualiza.
+ * Aviso de mensagem nova na conversa da corrida. Em corrida o serviço de localização mantém este app vivo, então ele avisa
+ * também de trás de outro app. Fechado de vez, quem avisa é o push do servidor (`notifyTripMessage`), com a mesma
+ * etiqueta: um aviso por conversa, que se atualiza.
  */
-import { AppState, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
 /** O push do servidor usa este mesmo `id`. Som e vibração são os do aparelho. */
@@ -23,7 +24,7 @@ export async function createChatChannel(): Promise<void> {
 }
 
 export async function showChatNotification(title: string, text: string): Promise<void> {
-  if (Platform.OS === 'web' || AppState.currentState !== 'active') return;
+  if (Platform.OS === 'web') return;
   await Notifications.scheduleNotificationAsync({
     identifier: NOTIFICATION_ID,
     content: { title, body: text, sound: true, data: { type: DATA_TYPE } },

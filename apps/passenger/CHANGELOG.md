@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.7.1 (01/01/2027)
+
+### Correções
+- Conversa: o teclado não cobre mais o campo de escrever.
+- Mensagem que chega com o app atrás de outro continua por ler.
+
 ## 0.7.0 (01/01/2027)
 
 ### Novidades

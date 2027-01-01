@@ -2,6 +2,13 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.12.1 (01/01/2027)
+
+### Correções
+- Conversa: o teclado não cobre mais o campo de escrever.
+- Mensagem que chega com o app atrás de outro avisa e continua por ler.
+- App completo novo (APK): o 0.9.0 saiu sem o serviço de avisos e, fechado, não recebia nada.
+
 ## 0.12.0 (01/01/2027)
 
 ### Novidades

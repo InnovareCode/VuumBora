@@ -81,7 +81,8 @@ function Conversation({ onClose, title, subtitle, entries, loaded, open, offline
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={[styles.screen, { paddingTop: insets.top, paddingBottom: keyboard > 0 ? keyboard : insets.bottom }]}
+      // `keyboard` vem sem a barra do sistema, que continua embaixo dele.
+      style={[styles.screen, { paddingTop: insets.top, paddingBottom: keyboard + insets.bottom }]}
     >
       <View style={styles.column}>
         <View style={styles.header}>
