@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.8.3 (01/01/2027)
+
+### Correções
+- Símbolo da InnovareCode maior e mais claro, para dar para ver no fundo escuro.
+
 ## 0.8.2 (01/01/2027)
 
 ### Correções

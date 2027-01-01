@@ -11,8 +11,8 @@ export interface AppVersionProps {
 }
 
 /**
- * Rodapé dos apps: a marca de quem desenvolve (pedido do dono, 01/01/2027; só o símbolo oficial,
- * sem recolorir, discreta e sem círculo) e a versão instalada (`docs/versoes.md`), que é o que o suporte pergunta primeiro.
+ * Rodapé dos apps: a marca de quem desenvolve (pedido do dono, 01/01/2027; só o símbolo,
+ * discreto e sem círculo, com o azul da marca clareado porque o original some no fundo escuro) e a versão instalada (`docs/versoes.md`), que é o que o suporte pergunta primeiro.
  * Sempre uma linha: se a letra do celular for grande, o texto encolhe.
  */
 export function AppVersion({ version, testID = 'app-version' }: AppVersionProps) {
@@ -27,7 +27,7 @@ export function AppVersion({ version, testID = 'app-version' }: AppVersionProps)
 }
 
 const styles = StyleSheet.create({
-  root: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.spacing['1'] },
-  logo: { width: 18, height: 11 },
+  root: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  logo: { width: 32, height: 20 },
   text: { flexShrink: 1, color: theme.role.textSecondary, ...textStyle('regular', 'caption'), fontSize: 11, lineHeight: 14 },
 });
