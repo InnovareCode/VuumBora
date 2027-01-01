@@ -15,7 +15,7 @@ import { stackScreenOptions } from '../src/navigation/stackScreenOptions';
 
 /**
  * Layout raiz (Expo Router). Três grupos de rota:
- *   (auth)/  — rotas públicas (entrar, criar conta, código, esqueci/redefinir senha, termos e privacidade): só
+ *   (auth)/  — rotas públicas (boas-vindas, entrar, criar conta, código, esqueci/redefinir senha, termos e privacidade): só
  *              existem SEM sessão.
  *   (app)/   — rotas do produto (dashboard M05): só existem COM sessão.
  *   (dev)/   — telas de desenvolvimento (`/mapbox-check`; o grupo não entra na URL). Tudo sob
@@ -24,7 +24,7 @@ import { stackScreenOptions } from '../src/navigation/stackScreenOptions';
  *
  * A guarda é `Stack.Protected`: com `guard` falso a tela nem é registrada no navegador, então
  * URL direta (web) ou deep link (nativo) para uma rota de `(app)` sem sessão nunca a abre e é
- * mandada para `redirectTo` (`entrar`). O `redirectTo` é explícito de propósito: sem ele o padrão
+ * mandada para `redirectTo` (`boas-vindas`). O `redirectTo` é explícito de propósito: sem ele o padrão
  * é a âncora do navegador raiz, que é o GRUPO `(auth)` — a URL vira `/(auth)`, que não é rota
  * ("Unmatched Route", medido no export web do passageiro em 21/11/2026). Mesma lógica no sentido
  * contrário: com sessão, `/entrar` e `/criar-conta` mandam para o dashboard.
@@ -51,7 +51,7 @@ function RootNavigator() {
       <Stack.Protected guard={!isSignedIn} redirectTo="/">
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
-      <Stack.Protected guard={isSignedIn} redirectTo="/entrar">
+      <Stack.Protected guard={isSignedIn} redirectTo="/boas-vindas">
         <Stack.Screen name="(app)" />
       </Stack.Protected>
     </Stack>

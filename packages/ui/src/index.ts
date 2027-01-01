@@ -62,6 +62,8 @@ export type { NeutralButtonProps } from './NeutralButton';
 
 export { DangerButton } from './DangerButton';
 export type { DangerButtonProps } from './DangerButton';
+export { SuccessButton } from './SuccessButton';
+export type { SuccessButtonProps } from './SuccessButton';
 
 export { TextInput } from './TextInput';
 export type { TextInputProps } from './TextInput';

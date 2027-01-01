@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import Constants from 'expo-constants';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { Lock, User } from 'lucide-react-native';
 import {
-  AppVersion,
-  BrandLogo,
   InlineAlert,
   LinkButton,
   PanelScreen,
@@ -27,7 +24,7 @@ import { useRetryLock } from '../../src/identity/useRetryLock';
 import { useFocusAfterRender, useFocusWhenScreenFocused } from '../../src/lib/focusAfterRender';
 import { loginSchema, type LoginFormValues } from '../../src/schemas/authSchemas';
 import { fieldErrorProps } from '../../src/lib/fieldErrorProps';
-import { useSession } from '../../src/session/SessionProvider';
+import { goBackOr } from '../../src/navigation/goBack';
 
 const NOTICE_TEXT = {
   email_confirmed: 'E-mail confirmado. Agora entre com a sua senha.',
@@ -40,11 +37,9 @@ function lockKeyOf(identifier: string): string {
 }
 
 /**
- * M01 — Entrada do motorista (boas-vindas + login numa tela só, como na especificação: "logo, e-mail, senha, recuperar
- * acesso"). E-mail OU ID público + senha (celular não entra: o contrato não aceita). Sessão do cliente de identidade
+ * M01 — Login do motorista, aberto pela abertura (`boas-vindas.tsx`). E-mail OU ID público + senha (celular não entra: o contrato não aceita). Sessão do cliente de identidade
  * (`accountType: 'driver'`); ao abrir, a guarda de `app/_layout.tsx` troca `(auth)` por `(app)` sozinha — esta tela não
- * navega no sucesso. É também a âncora do grupo `(auth)` e o destino de quem perde a sessão: sessão expirada ou saída
- * sem confirmação do servidor aparecem aqui como aviso.
+ * navega no sucesso.
  *
  * Entrar é ter uma CONTA de motorista. Não é ter o cadastro de motorista (outra etapa): a tela não afirma nada sobre
  * isso, o aviso mora em "Criar conta" (`RegistrationNotice`).
@@ -54,7 +49,6 @@ function lockKeyOf(identifier: string): string {
  * nunca "conta bloqueada"), rede e serviço indisponível.
  */
 export default function EntrarScreen() {
-  const { signedOutNotice } = useSession();
   const loginHint = useAuthFlowStore((state) => state.loginHint);
   const loginNotice = useAuthFlowStore((state) => state.loginNotice);
   const [submitting, setSubmitting] = useState(false);
@@ -117,29 +111,13 @@ export default function EntrarScreen() {
   const submit = handleSubmit(onSubmit);
 
   return (
-    // Primeira tela do app: sem para onde voltar, a marca ocupa o lugar do voltar.
     <PanelScreen
-      title="Acesse sua conta"
-      support="Entre para continuar."
-      leading={<BrandLogo variant="selo" size="sm" />}
+      title="Entrar"
+      support="Acesse sua conta para continuar."
+      onBack={() => goBackOr('/boas-vindas')}
       testID="entrar-screen"
     >
       <View style={styles.content}>
-        {signedOutNotice === 'session_expired' ? (
-          <InlineAlert
-            tone="warning"
-            title="Sua sessão expirou"
-            message="Por segurança, entre de novo para continuar."
-            testID="entrar-session-expired"
-          />
-        ) : null}
-        {signedOutNotice === 'server_unconfirmed' ? (
-          <InlineAlert
-            tone="info"
-            message="Você saiu deste aparelho. Sem conexão, não conseguimos encerrar a sessão também no servidor."
-            testID="entrar-sign-out-unconfirmed"
-          />
-        ) : null}
         {loginNotice !== null ? <InlineAlert tone="success" message={NOTICE_TEXT[loginNotice]} testID="entrar-notice" /> : null}
 
         <View style={styles.form}>
@@ -223,7 +201,6 @@ export default function EntrarScreen() {
             <Text style={styles.footerText}>Ainda não tem conta?</Text>
             <LinkButton label="Criar conta" onPress={() => router.push('/criar-conta')} testID="entrar-go-to-criar-conta-link" />
           </View>
-          <AppVersion version={Constants.expoConfig?.version} />
         </View>
       </View>
     </PanelScreen>

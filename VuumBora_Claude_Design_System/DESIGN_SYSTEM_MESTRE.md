@@ -41,6 +41,7 @@ Transformar os mockups aprovados da marca VuumBora em interfaces reproduzíveis,
 | Borda de controle | border.strong | `#66768E` |
 | Sucesso | semantic.success | `#22C55E` |
 | Erro (texto/ícone) | semantic.danger | `#FF6B75` |
+| Sucesso (preenchimento) | semantic.successFill | `#15803D` |
 | Erro (preenchimento) | semantic.dangerFill | `#D02A38` |
 | Aviso | semantic.warning | `#FEA101` |
 | Informação / localização | semantic.info | `#6EA8FF` |

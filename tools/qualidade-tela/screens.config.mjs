@@ -57,6 +57,13 @@ export const TELAS = [
     recortePrancha: { x0: 558, y0: 4, x1: 809, y1: 516 },
   },
   {
+    id: 'M00',
+    app: 'motorista',
+    nome: 'boas-vindas',
+    rota: '/boas-vindas',
+    estados: [ESTADOS.PADRAO, ESTADOS.SEM_REDE],
+  },
+  {
     id: 'M01',
     app: 'motorista',
     nome: 'entrar',

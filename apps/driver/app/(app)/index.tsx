@@ -4,7 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { AppShell, BottomTabBar, InlineAlert, MapFrame, MockBadge, NetworkBanner, SecondaryButton, theme, tokens } from '@vuumbora/ui';
 import { buildDriverTabs } from '../../src/navigation/driverTabs';
 import { DriverHeader } from '../../src/components/home/DriverHeader';
-import { OnlineToggle, OnlineToggleButton } from '../../src/components/home/OnlineToggle';
+import { OnlineToggle } from '../../src/components/home/OnlineToggle';
 import { forcedOfflineMessage, onlineToggleErrorMessage, type OnlineToggleErrorInfo } from '../../src/components/home/onlineToggleError';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import { DailySummarySection } from '../../src/components/home/DailySummarySection';
@@ -32,7 +32,7 @@ const NO_POINTS: [] = [];
  * - sem cadastro (`not_started`, ou build sem o cadastro): "ainda não aberto" com o fato público;
  * - faltam etapas, em análise (com o prazo que o servidor devolve), correção pedida, suspenso, documento vencido:
  *   o cartão da M04 com a ação de cada um;
- * - aprovado e sem documento vencido: o "Você está offline · Ficar online" (`OnlineToggle`).
+ * - aprovado e sem documento vencido: a chave Online/Offline (`OnlineToggle`).
  * Isto resolve o Q5 (`docs/veredito-iris-s1-passada-5.md`): a Home não afirma mais "o cadastro só abre depois..." ao
  * lado de um "Online" ou de um "Cadastro em análise" fixos — cada frase só aparece no estado em que é verdade.
  *
@@ -127,8 +127,8 @@ export default function DriverHomeScreen() {
     if (toggleError || forcedOffline) setHomePanelCollapsed(false);
   }, [toggleError, forcedOffline]);
 
-  // C10/F06: `PUT /v1/driver/availability` real (`driverRideClient`) — a chave e o CTA não mudam
-  // otimisticamente (MOTORISTA.md): só comitam o novo estado depois da confirmação (aqui, síncrona
+  // C10/F06: `PUT /v1/driver/availability` real (`driverRideClient`) — a chave não muda
+  // otimisticamente (MOTORISTA.md): só comita o novo estado depois da confirmação (aqui, síncrona
   // o bastante para precisar do `setTimeout` continuar simulando a latência de rede). `driverRideClient`
   // já atualiza o estado compartilhado (`driverOnlineStore`) sozinho — esta tela só reage ao erro.
   function handleToggleOnline(next: boolean) {
@@ -209,7 +209,6 @@ export default function DriverHomeScreen() {
         onPanelHeightChange={setPanelHeight}
         onTopHeightChange={setTopHeight}
         phaseKey={mayGoOnline ? (isOnline ? 'online' : 'offline') : view.status}
-        {...(mayGoOnline ? { footer: <OnlineToggleButton online={isOnline} loading={togglingOnline} onToggle={handleToggleOnline} /> } : {})}
         collapsible
         collapsed={panelCollapsed}
         onCollapsedChange={setHomePanelCollapsed}

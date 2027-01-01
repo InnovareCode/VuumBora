@@ -131,6 +131,11 @@
         "$type": "color",
         "$value": "#22C55E"
       },
+      "successFill": {
+        "$type": "color",
+        "$value": "#15803D",
+        "$description": "Preenchimento de sucesso com texto branco por cima (chave Online do motorista). 5,02:1 com branco; `success` puro não passa."
+      },
       "danger": {
         "$type": "color",
         "$value": "#FF6B75"

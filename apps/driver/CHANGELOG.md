@@ -2,6 +2,13 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.4.0 (31/12/2026)
+
+### Novidades
+- Uma chave só para trabalhar: verde com "Online" ou vermelha com "Offline". O botão "Ficar online/offline" saiu.
+- Tela de abertura nova, com a marca e a cidade, como no app do passageiro.
+- O botão "Finalizar corrida" agora é verde com texto branco.
+
 ## 0.3.1 (31/12/2026)
 
 ### Correções

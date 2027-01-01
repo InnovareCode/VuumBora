@@ -19,6 +19,7 @@ import {
   PrimaryButton,
   RouteProgressBar,
   SecondaryButton,
+  SuccessButton,
   tabularNums,
   textStyle,
   theme,
@@ -873,10 +874,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
       ? formatRemainingDistance(remaining.distanceRemainingM)
       : null;
   const tripHeroLabel = isMock ? 'Corrida em andamento' : remaining !== null ? 'Até o destino' : 'Até o destino, em linha reta';
-  // "Finalizar corrida" na cor da marca (docs/visual-seis-regras.md, "Botões na cor da marca",
-  // 31/12/2026): cheia quando está SOZINHA (rodapé do modo navegação — é a única ação ali, não tem
-  // por que ficar contornada); contornada quando divide o rodapé com "Navegar até o destino" (essa
-  // sim a ação esperada enquanto ainda não começou a seguir a rota).
+  // Verde com texto branco (pedido do dono, 31/12/2026), igual com ou sem o modo navegação.
   const finishButtonProps = {
     label: 'Finalizar corrida',
     onPress: () => setFinishDialogVisible(true),
@@ -886,10 +884,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
     testID: 'finish-ride-button',
   };
   const finishButton = (
-    <SecondaryButton flat icon={<Check size={20} color={theme.role.ctaBackground} strokeWidth={1.75} />} {...finishButtonProps} />
-  );
-  const finishButtonPrimary = (
-    <PrimaryButton flat icon={<Check size={20} color={theme.role.ctaText} strokeWidth={1.75} />} {...finishButtonProps} />
+    <SuccessButton icon={<Check size={20} color={theme.role.textPrimary} strokeWidth={1.75} />} {...finishButtonProps} />
   );
   const finishDialog = (
     <ConfirmDialog
@@ -901,6 +896,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           : 'Confirme a chegada ao destino.'
       }
       confirmLabel="Finalizar"
+      success
       cancelLabel="Voltar"
       loading={finishLoading}
       onConfirm={() => void handleConfirmFinish()}
@@ -950,7 +946,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
             durationRemainingS={remaining?.durationRemainingS ?? null}
             distanceRemainingM={remaining?.distanceRemainingM ?? null}
             onExit={handleExitNavigation}
-            actionButton={finishButtonPrimary}
+            actionButton={finishButton}
             badge={mockBadge}
             testID="corrida-navegacao-rodape"
           />

@@ -72,7 +72,7 @@ export default function DriverProfileScreen() {
   async function handleConfirmSignOut() {
     if (signingOut) return;
     setSigningOut(true);
-    await signOut(); // sempre sai localmente, mesmo sem servidor; a guarda de rota manda para /entrar sozinha
+    await signOut(); // sempre sai localmente, mesmo sem servidor; a guarda de rota manda para /boas-vindas sozinha
     // Sem `setSigningOut(false)`/fechar o diálogo depois: a tela é desmontada pela guarda ao sair.
   }
 

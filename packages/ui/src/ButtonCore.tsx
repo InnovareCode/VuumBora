@@ -21,7 +21,7 @@ import { PressableScale, type PressableScaleRenderState } from './PressableScale
 import { glyphStyle, textStyle } from './typography';
 import { focusRingLayerStyle, NO_BROWSER_OUTLINE, useKeyboardFocusRing } from './useFocusRing';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'neutral';
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'neutral' | 'success';
 /** `prominent` força a altura de CTA principal (56pt, 52 com janela curta) em qualquer variante — §15: "Recusar e Aceitar da mesma altura" (M6). `primary` já é `prominent` por padrão. */
 export type ButtonSize = 'default' | 'prominent';
 
@@ -61,6 +61,9 @@ const CTA_SHADOW: readonly BoxShadowValue[] = [
   { offsetX: 0, offsetY: 1, color: tokens.color.highlight.ctaRimLight, inset: true },
   { offsetX: 0, offsetY: -1, color: tokens.color.highlight.ctaRimWarm, inset: true },
 ];
+
+// "success" (pedido do dono, 31/12/2026: "Finalizar corrida" verde com texto branco): cheio e chapado.
+const SUCCESS_DISABLED = withAlpha(theme.role.successFill, 0.45);
 
 export interface ButtonCoreProps {
   readonly variant: ButtonVariant;
@@ -106,6 +109,17 @@ interface VisualState {
 function getVisualState(variant: ButtonVariant, pressed: boolean, disabled: boolean, error: boolean, flat: boolean): VisualState {
   // danger é o único contorno que ainda vira neutro ao desabilitar — cancelar/recusar apagado não
   // precisa "quase parecer a ação principal" (docs/visual-seis-regras.md, "Botões na cor da marca").
+  if (variant === 'success') {
+    return {
+      text: disabled ? theme.role.textSecondary : theme.role.textPrimary,
+      borderColor: 'transparent',
+      borderTopColor: 'transparent',
+      borderWidth: 0,
+      ctaGradient: false,
+      overlayGradient: false,
+      flatBackground: disabled ? SUCCESS_DISABLED : theme.role.successFill,
+    };
+  }
   if (disabled) {
     if (variant === 'danger') {
       return {
@@ -270,7 +284,7 @@ export const ButtonCore = memo(function ButtonCore({
               borderColor: v.borderColor,
               borderTopColor: v.borderTopColor,
               borderWidth: v.borderWidth,
-              opacity: variant === 'danger' && pressed && isInteractive ? 0.85 : 1,
+              opacity: (variant === 'danger' || variant === 'success') && pressed && isInteractive ? 0.85 : 1,
             },
             v.flatBackground ? { backgroundColor: v.flatBackground } : undefined,
             variant === 'primary' && !disabled && !flat ? { boxShadow: CTA_SHADOW } : undefined,

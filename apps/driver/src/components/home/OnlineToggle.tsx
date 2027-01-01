@@ -1,10 +1,10 @@
 import { memo } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { PrimaryButton, SecondaryButton, focusRingStyle, theme, textStyle, useKeyboardFocusRing } from '@vuumbora/ui';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { focusRingStyle, theme, textStyle, useKeyboardFocusRing } from '@vuumbora/ui';
 
 export interface OnlineToggleProps {
   readonly online: boolean;
-  /** Entre o toque e a confirmação (sem servidor ainda, ver nota) — spinner no CTA, chave não muda. */
+  /** Entre o toque e a confirmação (sem servidor ainda, ver nota) — giro na bolinha, chave não muda. */
   readonly loading?: boolean;
   readonly onToggle: (next: boolean) => void;
 }
@@ -27,11 +27,8 @@ const FOCUS_RING = focusRingStyle('outside', theme.radius.pill);
  *    comitar o novo estado; aqui dentro, a chave só reflete `online` quando
  *    `loading` for `false` — nunca otimista, mesmo em demonstração.
  *
- * **Dois controles para a mesma ação, de propósito:** a chave (papel `switch`,
- * exigida pela ficha §8) e o CTA abaixo ("Ficar online"/"Ficar offline", a peça
- * grande da referência) chamam o MESMO `onToggle` — a prancha mostra os dois juntos
- * (pílula na linha do título + botão cheio embaixo), e manter a chave interativa
- * evita esconder o papel de acessibilidade que a ficha pede.
+ * **Um controle só** (pedido do dono, 31/12/2026): a chave diz o estado por extenso, verde com
+ * "Online" ou vermelha com "Offline", texto branco. O botão "Ficar online/offline" do pé saiu.
  */
 export const OnlineToggle = memo(function OnlineToggle({ online, loading = false, onToggle }: OnlineToggleProps) {
   const { focusVisible, focusProps } = useKeyboardFocusRing();
@@ -70,8 +67,12 @@ export const OnlineToggle = memo(function OnlineToggle({ online, loading = false
           accessibilityLabel={checked ? 'Online. Toque para ficar offline' : 'Offline. Toque para ficar online'}
           style={[styles.switchPill, checked ? styles.switchOn : styles.switchOff, focusVisible && FOCUS_RING]}
         >
-          <View style={[styles.switchDot, { backgroundColor: checked ? theme.role.success : theme.role.textMuted }]} />
-          <View style={[styles.thumb, checked && styles.thumbOn]} />
+          <Text style={styles.switchLabel} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+            {checked ? 'Online' : 'Offline'}
+          </Text>
+          <View style={styles.thumb}>
+            {loading ? <ActivityIndicator size="small" color={checked ? theme.role.successFill : theme.role.dangerFill} /> : null}
+          </View>
         </Pressable>
       </View>
       <Text style={styles.apoio}>{checked ? 'Procurando corridas perto de você' : 'Fique online para receber corridas.'}</Text>
@@ -79,31 +80,23 @@ export const OnlineToggle = memo(function OnlineToggle({ online, loading = false
   );
 });
 
-/** Botão principal do pé do painel: o mesmo gesto da chave, com rótulo por extenso. */
-export const OnlineToggleButton = memo(function OnlineToggleButton({ online, loading = false, onToggle }: OnlineToggleProps) {
-  const label = online ? 'Ficar offline' : 'Ficar online';
-  const Button = online ? SecondaryButton : PrimaryButton;
-  return <Button flat label={label} onPress={() => onToggle(!online)} loading={loading} accessibilityLabel={label} testID="online-toggle-cta" />;
-});
-
 const styles = StyleSheet.create({
   root: { gap: theme.spacing['1'] },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing['3'] },
   statusTitle: { flex: 1, color: theme.role.textPrimary, ...textStyle('bold', 'heading'), letterSpacing: -0.4 },
   apoio: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
+  // Largura mínima fixa: "Online" e "Offline" têm tamanhos diferentes e a chave não pode mudar de largura ao alternar.
   switchPill: {
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: theme.layout.touchTarget,
+    minWidth: 128,
     borderRadius: theme.radius.pill,
-    borderWidth: 1.5,
-    paddingHorizontal: 4,
-    gap: 6,
+    padding: 6,
   },
-  switchOn: { backgroundColor: theme.role.ctaBackground, borderColor: theme.role.ctaBackground },
+  switchOn: { backgroundColor: theme.role.successFill },
   // A bolinha muda de lado com o estado: desligada à esquerda, ligada à direita.
-  switchOff: { flexDirection: 'row-reverse', backgroundColor: theme.role.surfaceElevated, borderColor: theme.role.borderControl },
-  switchDot: { width: 8, height: 8, borderRadius: 4, marginHorizontal: 5 },
-  thumb: { width: 24, height: 24, borderRadius: 12, backgroundColor: theme.role.textSecondary },
-  thumbOn: { backgroundColor: theme.role.ctaText },
+  switchOff: { flexDirection: 'row-reverse', backgroundColor: theme.role.dangerFill },
+  switchLabel: { flex: 1, textAlign: 'center', paddingHorizontal: 6, color: theme.role.textPrimary, ...textStyle('bold', 'body') },
+  thumb: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.role.textPrimary },
 });

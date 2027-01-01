@@ -5,6 +5,7 @@ import { withAlpha } from './colorAlpha';
 import { DangerButton } from './DangerButton';
 import { PrimaryButton } from './PrimaryButton';
 import { SecondaryButton } from './SecondaryButton';
+import { SuccessButton } from './SuccessButton';
 import { SurfaceRaised } from './SurfaceRaised';
 import { textStyle } from './typography';
 
@@ -16,6 +17,8 @@ export interface ConfirmDialogProps {
   readonly cancelLabel?: string;
   /** `true`: o botão de confirmar é o `DangerButton` (cancelar corrida, sair da conta). */
   readonly destructive?: boolean;
+  /** `true`: o botão de confirmar é o `SuccessButton` (finalizar corrida). */
+  readonly success?: boolean;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
   readonly loading?: boolean;
@@ -60,12 +63,13 @@ export const ConfirmDialog = memo(function ConfirmDialog({
   confirmLabel,
   cancelLabel = 'Cancelar',
   destructive = false,
+  success = false,
   onConfirm,
   onCancel,
   loading = false,
   testID,
 }: ConfirmDialogProps) {
-  const ConfirmButton = destructive ? DangerButton : PrimaryButton;
+  const ConfirmButton = destructive ? DangerButton : success ? SuccessButton : PrimaryButton;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent testID={testID}>
       <View style={styles.scrim}>

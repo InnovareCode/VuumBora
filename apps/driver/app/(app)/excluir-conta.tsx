@@ -59,7 +59,7 @@ export default function DriverDeleteAccountScreen() {
     setFieldError(null);
     setGeneralError(null);
     const result = await safeCall(() => identity.deleteAccount({ password }));
-    if (result.ok) return; // a sessão já foi encerrada (`client.ts:213`); a guarda desmonta esta tela e manda para /entrar
+    if (result.ok) return; // a sessão já foi encerrada (`client.ts:213`); a guarda desmonta esta tela e manda para /boas-vindas
     setSubmitting(false);
     setConfirmVisible(false);
     const view = describeError(result.error);

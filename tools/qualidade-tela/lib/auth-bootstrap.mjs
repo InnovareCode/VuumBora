@@ -15,7 +15,7 @@
  * `app/_layout.tsx` de cada app (`Stack.Protected guard={isSignedIn} redirectTo=...`). */
 const ROTA_DE_ENTRADA = {
   passageiro: '/boas-vindas',
-  motorista: '/entrar',
+  motorista: '/boas-vindas',
 };
 
 /** E-mail único por chamada: o mock rejeita (`email_taken`) uma conta já verificada

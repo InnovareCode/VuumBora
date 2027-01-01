@@ -185,6 +185,8 @@ export const theme = {
     tabBarSurface: tokens.color.overlay.tabBar,
     glassOnMap: tokens.color.overlay.glassOnMap,
     success: tokens.color.semantic.success,
+    // Preenchimento de sucesso com texto branco por cima (par do `dangerFill`).
+    successFill: tokens.color.semantic.successFill,
     danger: tokens.color.semantic.danger,
     // Preenchimento de erro (badge, DangerButton, toast). Texto branco por cima
     // so passa em AA sobre este, nunca sobre `danger`.
