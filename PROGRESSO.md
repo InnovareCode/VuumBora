@@ -7,6 +7,14 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 31/12/2026 (fim da noite): motorista 0.4.0 e 0.5.0, e-mails no sistema oficial
+
+- **Servidor 1.2.1 em produção** com ok do dono. As migrações 0059 a 0062 já estavam no banco oficial desde a tarde.
+- **Motorista 0.4.0** entregue: abertura com a marca, chave Online/Offline, "Finalizar corrida" verde.
+- **Motorista 0.5.0 e servidor 1.3.0:** "Continuar com o Google" também no motorista. Sem migração nova. O servidor 1.3.0
+  está só na homologação. O Google exige um cliente OAuth Android próprio para `com.vuumbora.driver`.
+- **Em produção o login Google segue desligado** (`GOOGLE_OAUTH_AUDIENCES` ausente).
+
 ## Estado em 31/12/2026 (noite): apps 0.3.x com o visual novo e e-mails com a marca
 
 - **Passageiro 0.3.4 e motorista 0.3.1** gerados para o dono testar. Íris aprovou o passageiro 0.3.1 e o motorista 0.3.0;
