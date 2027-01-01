@@ -30,6 +30,14 @@ test('corrida inteira: um aviso de cada, na ordem', () => {
   );
 });
 
+test('motorista que aceita já de perto: "está perto" espera 1 minuto, para não cortar a voz nem calar o "chegou"', () => {
+  const view = { phase: 'driver_en_route', pickupDistanceM: 90 };
+  assert.equal(nextRideAlert(view, view, false, 1_500), undefined);
+  assert.equal(nextRideAlert(view, view, false, 59_999), undefined);
+  assert.equal(nextRideAlert(view, view, false, 60_000), 'near');
+  assert.equal(nextRideAlert(view, { phase: 'driver_arrived' }, false, 1_500), 'arrived');
+});
+
 test('app reaberto no meio da corrida não repete o aceite nem a chegada', () => {
   assert.deepEqual(run([{ phase: 'draft' }, { phase: 'driver_en_route' }]), []);
   assert.deepEqual(run([{ phase: 'draft' }, { phase: 'driver_arrived' }]), []);

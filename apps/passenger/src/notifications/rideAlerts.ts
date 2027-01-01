@@ -13,16 +13,23 @@ export interface RideAlertView {
 
 /** Cerca de um minuto de carro na cidade: dá tempo de descer. */
 const NEAR_M = 400;
+/** Motorista que já aceita de perto: o aceite diz que ele chega logo, e um "está perto" colado só cortava a voz e calava o "chegou". */
+const NEAR_AFTER_ACCEPT_MS = 60_000;
 
 const isSearching = (phase: PassengerTripPhase) => phase === 'requested' || phase === 'searching_driver';
 const isComing = (phase: PassengerTripPhase) => phase === 'driver_assigned' || phase === 'driver_en_route';
 
 /** O aviso que esta mudança pede. App reaberto no meio da corrida (vindo de `draft`) não repete "aceitou" nem "chegou". */
-export function nextRideAlert(previous: RideAlertView, current: RideAlertView, nearSent: boolean): RideAlertKind | undefined {
+export function nextRideAlert(
+  previous: RideAlertView,
+  current: RideAlertView,
+  nearSent: boolean,
+  sinceAcceptedMs = Number.POSITIVE_INFINITY,
+): RideAlertKind | undefined {
   if (current.phase === 'driver_arrived') return isComing(previous.phase) || isSearching(previous.phase) ? 'arrived' : undefined;
   if (!isComing(current.phase)) return undefined;
   if (isSearching(previous.phase)) return 'accepted';
-  return !nearSent && current.pickupDistanceM !== undefined && current.pickupDistanceM <= NEAR_M ? 'near' : undefined;
+  return !nearSent && sinceAcceptedMs >= NEAR_AFTER_ACCEPT_MS && current.pickupDistanceM !== undefined && current.pickupDistanceM <= NEAR_M ? 'near' : undefined;
 }
 
 export interface AlertDriver {

@@ -2,6 +2,15 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.3.6 (01/01/2027)
+
+### Correções
+- Com o app aberto, o som de corrida aceita e o de motorista chegou tocam sempre inteiros: o Android abaixava e chegava a calar avisos seguidos.
+- "Seu motorista está perto" não aparece mais colado no aceite, o que cortava a voz no meio.
+
+### Novidades
+- Se os avisos estiverem desligados no celular, a tela de busca informa e leva aos ajustes para ligar.
+
 ## 0.3.5 (01/01/2027)
 
 ### Correções

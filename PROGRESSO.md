@@ -13,6 +13,10 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
   recentes, e a corrida foi aceita nos dois casos. O dono confirmou os sons.
 - Internet caindo no meio da corrida: aviso "Sem conexao", mapa e rota continuam, botao de etapa bloqueado; ao voltar,
   reconecta sozinho e a corrida foi ate o fim.
+- **Passageiro 0.3.6: sons e avisos.** O Android 15+ abaixa o som de avisos do mesmo app em menos de 1 min e emudece os
+  colados (menos de 10 s). Com o app na frente o som agora e do proprio app (`rideSound.ts`) e a faixa sai por canal mudo;
+  "esta perto" espera 1 min do aceite; permissao recusada mostra alerta na busca. Com o app atras ou fechado a regra do
+  Android continua valendo (corridas seguidas podem sair baixas ou mudas). O motorista usa o mesmo tipo de aviso: a conferir.
 - **Motorista 0.5.1 e passageiro 0.3.5** corrigem 4 defeitos: (1) recusar a "Precisao de localizacao" do Google nao impede
   mais ficar online nem achar o passageiro (`accuracyPrompt.ts`); (2) app encerrado pelo Android com o motorista no ar volta
   online ao reabrir em ate 5 min (`onlineMarker.ts`); (3) rota de volta ao mapa ao reabrir durante a busca; (4) cantos do

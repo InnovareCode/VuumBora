@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { decodePolyline } from '@vuumbora/domain';
 import { isRideCancellable } from '@vuumbora/domain/passenger';
@@ -10,6 +10,7 @@ import { SearchingPanel } from '../../src/components/ride/SearchingPanel';
 import { AssignedDriverPanel, type AssignedDriverSubphase } from '../../src/components/ride/AssignedDriverPanel';
 import { InProgressPanel } from '../../src/components/ride/InProgressPanel';
 import { useDevRidePhaseOverride, isDevRidePhaseParam } from '../../src/dev/useDevRidePhaseOverride';
+import { useNotificationsOff } from '../../src/notifications/useNotificationsOff';
 import { useNearbyDrivers } from '../../src/geo/useNearbyDrivers';
 import { passengerRide } from '../../src/ride/passengerRideClient';
 import { describeRequestProblem } from '../../src/ride/requestProblems';
@@ -101,6 +102,7 @@ export default function RideScreen() {
   const [panelHeight, setPanelHeight] = useState(0);
   const [topHeight, setTopHeight] = useState(0);
   const online = useNetworkStatus();
+  const notificationsOff = useNotificationsOff();
   // Ponto REAL (vem do pedido) — `undefined` só se alguém chegar aqui sem corrida ativa (o efeito
   // de redirecionamento abaixo já cobre esse caso; aqui é só defesa para o `RideRouteMap`).
   const originPoint: MapPoint | undefined = origin?.point;
@@ -303,6 +305,8 @@ export default function RideScreen() {
             categoryInfo={categoryInfo}
             elapsedSeconds={elapsedSearchSeconds}
             driverCancelledNotice={driverCancelledNotice}
+            notificationsOff={notificationsOff}
+            onOpenSettings={() => void Linking.openSettings().catch(() => undefined)}
             onRetry={handleRetry}
             onBackHome={handleBackHome}
             simulated={simulated}

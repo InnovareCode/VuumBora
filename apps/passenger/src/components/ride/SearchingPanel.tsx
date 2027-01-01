@@ -23,6 +23,9 @@ export interface SearchingPanelProps {
   /** Só com `status: 'failed'`: o servidor recusou o pedido (ausente = faltou motorista). */
   readonly requestProblem?: RequestProblemView | undefined;
   readonly driverCancelledNotice: boolean;
+  /** A pessoa recusou os avisos no celular: sem eles, com o app fechado ela não sabe que o motorista aceitou. */
+  readonly notificationsOff?: boolean;
+  readonly onOpenSettings?: () => void;
   readonly onRetry: () => void;
   readonly onBackHome: () => void;
   /** `passengerRide.mode === 'mock'` (M5/C9) — só então a busca é de demonstração; em `http` é real. */
@@ -50,6 +53,8 @@ export const SearchingPanel = memo(function SearchingPanel({
   elapsedSeconds,
   requestProblem,
   driverCancelledNotice,
+  notificationsOff = false,
+  onOpenSettings,
   onRetry,
   onBackHome,
   simulated,
@@ -120,6 +125,12 @@ export const SearchingPanel = memo(function SearchingPanel({
 
       {driverCancelledNotice ? (
         <InlineAlert tone="info" message="O motorista cancelou. Estamos procurando outro." testID="driver-cancelled-alert" />
+      ) : null}
+
+      {notificationsOff && onOpenSettings ? (
+        <InlineAlert tone="warning" message="Os avisos do VuumBora estão desligados neste celular." testID="notifications-off-alert">
+          <LinkButton label="Ligar avisos" onPress={onOpenSettings} accessibilityLabel="Abrir os ajustes do celular para ligar os avisos" testID="notifications-settings-link" />
+        </InlineAlert>
       ) : null}
 
       <View style={styles.card} testID="searching-summary-card">

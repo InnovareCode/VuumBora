@@ -11,6 +11,7 @@ import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { isRemotePushTrigger, shouldSuppressForegroundPush } from './pushForeground';
 import type { RideAlertKind } from './rideAlerts';
+import { playRideSound, stopRideSound } from './rideSound';
 import { createSoundTurn } from './soundTurn';
 
 /**
@@ -22,6 +23,8 @@ const CHANNELS: Record<RideAlertKind, { readonly id: string; readonly name: stri
   near: { id: 'corrida', name: 'Motorista perto', vibrationPattern: [0, 250, 150, 250] },
   arrived: { id: 'motorista-chegou', name: 'Motorista chegou', sound: 'motorista_chegou.wav', soundMs: 2_300, vibrationPattern: [0, 400, 200, 400, 200, 400] },
 };
+/** Com o app na frente: a faixa aparece, e quem toca e vibra é o app (`rideSound.ts`). Canal mudo não gasta a cota de som do Android. */
+const ON_SCREEN_CHANNEL_ID = 'corrida-na-tela';
 /** Um aviso só, que se atualiza: "a caminho" some quando vira "chegou". */
 const NOTIFICATION_ID = 'corrida-atual';
 const soundTurn = createSoundTurn();
@@ -49,23 +52,36 @@ export async function prepareRideNotifications(): Promise<void> {
       });
     }
   }
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(ON_SCREEN_CHANNEL_ID, {
+      name: 'Corrida, com o app aberto',
+      sound: null,
+      enableVibrate: false,
+      importance: Notifications.AndroidImportance.HIGH,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    });
+  }
   const current = await Notifications.getPermissionsAsync();
   if (!current.granted && current.canAskAgain) await Notifications.requestPermissionsAsync();
 }
 
 export async function showRideNotification(kind: RideAlertKind, text: { readonly title: string; readonly body: string }): Promise<void> {
-  const { id, sound, soundMs = 0 } = CHANNELS[kind];
+  const { id, sound, soundMs = 0, vibrationPattern } = CHANNELS[kind];
   if (!(await soundTurn.take(soundMs))) return;
+  const onScreen = AppState.currentState === 'active';
+  // Antes do aviso e sem depender dele: com a permissão de avisos negada, o som ainda toca.
+  if (onScreen) await playRideSound(kind, vibrationPattern).catch(() => undefined);
   // Canal diferente do aviso anterior: tira o antigo, para o novo tocar em vez de só trocar o texto.
   await Notifications.dismissNotificationAsync(NOTIFICATION_ID).catch(() => undefined);
   await Notifications.scheduleNotificationAsync({
     identifier: NOTIFICATION_ID,
-    content: { title: text.title, body: text.body, sound: sound ?? true },
-    trigger: Platform.OS === 'android' ? { channelId: id } : null,
+    content: { title: text.title, body: text.body, ...(onScreen ? {} : { sound: sound ?? true }) },
+    trigger: Platform.OS === 'android' ? { channelId: onScreen ? ON_SCREEN_CHANNEL_ID : id } : null,
   });
 }
 
 export async function clearRideNotification(): Promise<void> {
   soundTurn.reset();
+  stopRideSound();
   await Notifications.dismissNotificationAsync(NOTIFICATION_ID);
 }
