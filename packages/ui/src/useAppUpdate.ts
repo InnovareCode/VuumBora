@@ -11,6 +11,10 @@ import * as Updates from 'expo-updates';
 
 const CHECK_EVERY_MS = 10 * 60_000;
 const AWAY_LONG_ENOUGH_MS = 5 * 60_000;
+/** Fora do componente: a tela inicial remonta o aviso a toda hora (painel minimizado, ficar online) e não pode zerar o
+ * prazo. Começa na abertura do app, quando quem procura o código é o próprio `expo-updates`. */
+let lastCodeCheck = Date.now();
+const codeCheckIsDue = () => Date.now() - lastCodeCheck >= CHECK_EVERY_MS;
 /** Só o app instalado no Android: no navegador e em desenvolvimento não há o que atualizar. */
 const ACTIVE = Platform.OS === 'android' && !__DEV__ && Updates.isEnabled;
 
@@ -30,7 +34,6 @@ export function useAppUpdate<Status>(loadStatus: () => Promise<Status | null>, c
   const { isUpdatePending } = Updates.useUpdates();
   const [status, setStatus] = useState<Status | null>(null);
   const [checking, setChecking] = useState(false);
-  const lastCheck = useRef(0);
   const leftAt = useRef<number | null>(null);
   const mayReload = useRef(false);
   mayReload.current = canRestart && isUpdatePending;
@@ -42,7 +45,7 @@ export function useAppUpdate<Status>(loadStatus: () => Promise<Status | null>, c
   const run = useCallback(
     async (fetchCode: boolean) => {
       if (!ACTIVE) return;
-      lastCheck.current = Date.now();
+      if (fetchCode) lastCodeCheck = Date.now();
       setChecking(true);
       try {
         const next = await loadStatus();
@@ -59,7 +62,7 @@ export function useAppUpdate<Status>(loadStatus: () => Promise<Status | null>, c
   );
 
   useEffect(() => {
-    void run(false); // ao abrir, quem procura o código é o próprio expo-updates
+    void run(codeCheckIsDue());
     const subscription = AppState.addEventListener('change', (next) => {
       if (!ACTIVE) return;
       if (next === 'background') {
@@ -70,7 +73,7 @@ export function useAppUpdate<Status>(loadStatus: () => Promise<Status | null>, c
       const away = leftAt.current === null ? 0 : Date.now() - leftAt.current;
       leftAt.current = null;
       if (mayReload.current && away >= AWAY_LONG_ENOUGH_MS) restart();
-      else if (Date.now() - lastCheck.current >= CHECK_EVERY_MS) void run(true);
+      else if (codeCheckIsDue()) void run(true);
     });
     return () => subscription.remove();
   }, [restart, run]);

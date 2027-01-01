@@ -542,5 +542,6 @@ const styles = StyleSheet.create({
   collapsedBody: {
     paddingHorizontal: theme.spacing['4'],
     paddingBottom: theme.spacing['4'],
+    gap: theme.spacing['3'],
   },
 });

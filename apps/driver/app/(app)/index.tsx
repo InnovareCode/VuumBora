@@ -193,6 +193,8 @@ export default function DriverHomeScreen() {
   }
 
   const tabs = buildDriverTabs('inicio');
+  // Vai nos dois estados do painel: só um deles está montado por vez, e minimizado não pode esconder a atualização.
+  const appUpdate = <AppUpdate visible={focused} canRestart={!isOnline && !togglingOnline} />;
 
   return (
     <AppShell padded={false} footer={<BottomTabBar flat items={tabs} activeKey="inicio" testID="driver-tab-bar" />}>
@@ -221,7 +223,12 @@ export default function DriverHomeScreen() {
         collapsible
         collapsed={panelCollapsed}
         onCollapsedChange={setHomePanelCollapsed}
-        collapsedContent={renderStatus()}
+        collapsedContent={
+          <>
+            {renderStatus()}
+            {appUpdate}
+          </>
+        }
         testID="home-frame"
       >
         {renderStatus()}
@@ -245,7 +252,7 @@ export default function DriverHomeScreen() {
             ) : null}
           </InlineAlert>
         ) : null}
-        <AppUpdate visible={focused} canRestart={!isOnline && !togglingOnline} />
+        {appUpdate}
         <DailySummarySection {...dailySummary} />
         {sessionMode === 'mock' ? (
           <MockBadge label="acesso simulado, sem autenticação real" testID="simulated-access-badge" />

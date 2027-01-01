@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.9.6 (01/01/2027)
+
+### Correções
+- O aviso de atualização aparece também com o painel da tela inicial minimizado, e o app continua procurando versão nova.
+
 ## 0.9.5 (01/01/2027)
 
 ### Correções
