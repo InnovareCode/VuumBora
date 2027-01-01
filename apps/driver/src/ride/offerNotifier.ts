@@ -12,6 +12,8 @@ import { isRemotePushTrigger, shouldSuppressForegroundPush } from '../notificati
 
 /** O canal guarda som, volume e vibração, e não muda depois de criado (mudou, `id` novo). O push do servidor usa o mesmo `id`. */
 const CHANNEL_ID = 'corrida-nova';
+/** Mudo de propósito: o aviso só aparece, quem toca é o app (`useOfferAlert.ts`). Mesma etiqueta do push, então o substitui e cala. */
+const SILENT_CHANNEL_ID = 'corrida-nova-na-tela';
 const NOTIFICATION_ID = 'corrida-nova';
 /** Só o servidor usa: o passageiro cancelou com o app do motorista fechado. */
 const CANCELLED_CHANNEL_ID = 'corrida-cancelada';
@@ -40,6 +42,13 @@ export async function prepareOfferNotifications(): Promise<void> {
       importance: Notifications.AndroidImportance.MAX,
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
     });
+    await Notifications.setNotificationChannelAsync(SILENT_CHANNEL_ID, {
+      name: 'Corrida nova (o app toca)',
+      sound: null,
+      enableVibrate: false,
+      importance: Notifications.AndroidImportance.HIGH,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    });
     await Notifications.setNotificationChannelAsync(CANCELLED_CHANNEL_ID, {
       name: 'Corrida cancelada',
       vibrationPattern: [0, 400, 200, 400],
@@ -51,12 +60,13 @@ export async function prepareOfferNotifications(): Promise<void> {
   if (!current.granted && current.canAskAgain) await Notifications.requestPermissionsAsync();
 }
 
-export async function showOfferNotification(): Promise<void> {
+/** `silent`: o app já está tocando. Sem isso, quem toca é o canal do sistema. */
+export async function showOfferNotification(silent: boolean): Promise<void> {
   if (Platform.OS === 'web') return;
   await Notifications.scheduleNotificationAsync({
     identifier: NOTIFICATION_ID,
-    content: { title: 'Corrida nova!', body: 'Toque para ver e aceitar antes que o tempo acabe.', sound: 'corrida_nova.mp3' },
-    trigger: Platform.OS === 'android' ? { channelId: CHANNEL_ID } : null,
+    content: { title: 'Corrida nova!', body: 'Toque para ver e aceitar antes que o tempo acabe.', sound: silent ? false : 'corrida_nova.mp3' },
+    trigger: Platform.OS === 'android' ? { channelId: silent ? SILENT_CHANNEL_ID : CHANNEL_ID } : null,
   });
 }
 

@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.5.2 (01/01/2027)
+
+### Correções
+- Corrida nova com outro app na frente ou a tela apagada: o toque agora sai inteiro também quando as corridas vêm seguidas. O Android abaixava ou cortava.
+- Com o app atrás, a corrida nova é percebida em poucos segundos; antes podia levar mais de 10.
+
 ## 0.5.1 (01/01/2027)
 
 ### Correções

@@ -68,6 +68,20 @@ no meio da fase aberta, a menos que o dono peça ou que seja defeito que impeça
 | **5. Pagamento** | Pix e cartão, repasse ao motorista | Uma corrida paga e repassada em ambiente de teste do provedor escolhido |
 | **6. Abertura ao público** | Advogado (decisão do dono: no final), textos publicados, entrada com Google em produção, exigências de Natal, loja do Google e depois iPhone | Cadastro aberto |
 
+### Percentual por fase (01/01/2027)
+
+Conta de itens prontos sobre itens da fase (meio item = feito em parte). Mede o que foi entregue, não o tempo que falta.
+
+| Fase | Pronto | O que já está | O que falta |
+|---|---|---|---|
+| Base (antes das fases) | 10 de 10 = 100% | Site, contas, painel, cadastro do motorista, preço e categorias, corrida completa, mapas, antifraude, pedidos de privacidade, e-mails | nada |
+| 1. Apps | 5 de 5 = 100% | Visual novo, telas em qualquer celular, voz da navegação, entrada com Google (homologação), sons e avisos | nada |
+| 2. Teste do dono | 3 de 7 = 43% | Corrida com rota, e-mails, código de embarque | Sons das versões novas, entrada com Google real, navegação na rua, aprovação do visual |
+| 3. Produção pronta | 3 de 10 = 30% | Servidor e painel no ar, segredos e papel restrito, e-mail oficial | Trabalhador das corridas, chave dos avisos, backup externo, limpezas diárias, Mapbox, servidor 1.3.0, corrida completa em produção |
+| 4. Funções que faltam | 1,5 de 7 = 21% | Em parte: documentos, tarifa no painel, emergência no servidor | Modo claro, conversa, lugares salvos, comentário na avaliação e o resto das três em parte |
+| 5. Pagamento | 1 de 5 = 20% | Configuração no painel, com provedor de mentira | Provedor real, pagar no app, repasse e tela de ganhos, conciliação |
+| 6. Abertura ao público | 0,5 de 7 = 7% | Rascunho dos textos legais | Advogado e publicação, Google em produção, STTU, loja do Google, iPhone, beta em Natal, lançamento |
+
 ## 2. A fila ordenada
 
 **Este plano tem dois cortes do mesmo trabalho, e os dois são necessários.** Aqui, por **marco e

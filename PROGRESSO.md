@@ -16,7 +16,11 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 - **Passageiro 0.3.6: sons e avisos.** O Android 15+ abaixa o som de avisos do mesmo app em menos de 1 min e emudece os
   colados (menos de 10 s). Com o app na frente o som agora e do proprio app (`rideSound.ts`) e a faixa sai por canal mudo;
   "esta perto" espera 1 min do aceite; permissao recusada mostra alerta na busca. Com o app atras ou fechado a regra do
-  Android continua valendo (corridas seguidas podem sair baixas ou mudas). O motorista usa o mesmo tipo de aviso: a conferir.
+  Android continua valendo (corridas seguidas podem sair baixas ou mudas).
+- **Motorista 0.5.2: o mesmo defeito, confirmado e corrigido.** Com o app atras, cada corrida gerava dois avisos (push e local)
+  e o segundo saia baixo, mudo ou cortava o toque. Agora quem toca e o app (`useOfferAlert.ts`) e o aviso local sai por canal
+  mudo, com a mesma etiqueta do push. A leitura do GPS online passou de 10 s para 3 s (envio ao servidor segue em ~10 s),
+  porque e ela que acorda o JavaScript com o app atras. App fechado: so o push, com a regra do Android. Bateria nao medida.
 - **Motorista 0.5.1 e passageiro 0.3.5** corrigem 4 defeitos: (1) recusar a "Precisao de localizacao" do Google nao impede
   mais ficar online nem achar o passageiro (`accuracyPrompt.ts`); (2) app encerrado pelo Android com o motorista no ar volta
   online ao reabrir em ate 5 min (`onlineMarker.ts`); (3) rota de volta ao mapa ao reabrir durante a busca; (4) cantos do

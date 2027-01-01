@@ -37,8 +37,13 @@ import { createOnlineReconciler } from './onlineReconciler';
 import { rideModeConfig } from './mode';
 import { createActionKeys, type RidePhase } from './rideTripModel';
 
-/** M5 §5: 10 s online sem corrida, 5 s em corrida (atribuída) — nunca o contrário. */
-const ONLINE_LOCATION_INTERVAL_MS = 10_000;
+/**
+ * Online sem corrida, lê a cada 3 s mas manda ao servidor no ritmo de ~10 s (M5 §5). Com o app atrás, o Android só deixa o
+ * JavaScript andar a cada leitura: a 10 s, a oferta (que dura 15 s) chegava a ser vista 12 s depois (medido em 01/01/2027).
+ */
+const ONLINE_LOCATION_INTERVAL_MS = 3_000;
+/** 9 s e não 10: as leituras vêm de 3 em 3, e um milésimo a menos empurraria o envio para 12 s. */
+const ONLINE_FORWARD_INTERVAL_MS = 9_000;
 const TRIP_LOCATION_INTERVAL_MS = 5_000;
 /** F4: só no MODO NAVEGAÇÃO (`setDriverNavigationActive`) — câmera e motor de guiamento leem TODAS as leituras; o
  * envio ao servidor continua represado em `TRIP_LOCATION_INTERVAL_MS` (`shouldForwardNavigationFix`). */
@@ -438,7 +443,7 @@ export async function loadActiveTrip(devPhase?: RidePhase): Promise<Result<Drive
   return tripPort.status(tripId);
 }
 
-/** A corrida acabou para este motorista (concluída, cancelada, devolvida): esquece-a e volta à captura de 10 s, ONLINE. */
+/** A corrida acabou para este motorista (concluída, cancelada, devolvida): esquece-a e volta à captura de quem está ONLINE. */
 export function endActiveTrip(): void {
   currentTripId = null;
   currentOffer = null;
@@ -458,6 +463,7 @@ let trackingOnline = false;
 let navigationActive = false;
 /** Última vez que um fix foi de fato repassado ao `LocationSender` em modo navegação — zerado a cada troca de modo. */
 let lastNavForwardAtMs = 0;
+let lastOnlineForwardAtMs = 0;
 
 function handleLocationFix(fix: DriverPositionFix): void | Promise<void> {
   if (!trackingOnline) return; // leitura que chegou depois de parar
@@ -469,6 +475,10 @@ function handleLocationFix(fix: DriverPositionFix): void | Promise<void> {
     const now = Date.now();
     if (!shouldForwardNavigationFix(now, lastNavForwardAtMs, TRIP_LOCATION_INTERVAL_MS)) return;
     lastNavForwardAtMs = now;
+  } else if (getActiveTripId() === null) {
+    const now = Date.now();
+    if (!shouldForwardNavigationFix(now, lastOnlineForwardAtMs, ONLINE_FORWARD_INTERVAL_MS)) return httpRide?.locationSender.flushIfDue();
+    lastOnlineForwardAtMs = now;
   }
   httpRide?.locationSender.enqueue(fix);
   return httpRide?.locationSender.flushIfDue();
@@ -538,12 +548,13 @@ export function stopDriverLocationTracking(): void {
   trackingOnline = false;
   navigationActive = false; // mesmo motivo do `endActiveTrip`: nunca um modo navegação "ligado" sobrevivendo à captura parada.
   lastNavForwardAtMs = 0;
+  lastOnlineForwardAtMs = 0;
   setDriverFix(null);
   void driverLocationPort.stopTracking();
 }
 
 /**
- * M5 §5: troca o intervalo da captura (10 s online sem corrida ↔ 5 s em corrida) — chamada por
+ * M5 §5: troca o intervalo da captura (3 s online sem corrida ↔ 5 s em corrida) — chamada por
  * `oferta.tsx` (aceite) e `corrida.tsx` (fim/cancelamento da corrida). No-op se a captura não está
  * ligada (offline, ou mock), exceto ao ENTRAR em corrida, que sempre precisa da posição.
  */
@@ -588,7 +599,7 @@ async function startLocationTrackingOrRevert(intervalMs: number): Promise<Driver
  * Ligar lê um ponto FRESCO de verdade (`driverLocationPort.currentPosition`, pede permissão se preciso)
  * antes de mandar `point` ao servidor — sem permissão, GPS desligado ou sem sinal, falha HONESTO
  * (`unavailable`, `code` diz o motivo) em vez de inventar um ponto. Confirmado o ponto pelo servidor, liga
- * a captura contínua a 10 s (`ONLINE_LOCATION_INTERVAL_MS`) e só então marca "online" — se a captura falhar
+ * a captura contínua a 3 s (`ONLINE_LOCATION_INTERVAL_MS`) e só então marca "online" — se a captura falhar
  * ao ligar (achado 2), desfaz (volta a offline no servidor) e devolve o motivo, em vez de deixar o
  * motorista "online" sem mandar posição nenhuma.
  */
