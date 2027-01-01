@@ -7,6 +7,16 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 01/01/2027: aviso de corrida provado ate o aceite
+
+- Motorista 0.5.0 no celular virtual contra a homologacao: tocar no aviso abre a oferta com o app atras e fechado pelos
+  recentes, e a corrida foi aceita nos dois casos. O dono confirmou os sons.
+- Internet caindo no meio da corrida: aviso "Sem conexao", mapa e rota continuam, botao de etapa bloqueado; ao voltar,
+  reconecta sozinho e a corrida foi ate o fim.
+- **Dois defeitos achados, nao corrigidos:** (1) recusar a "Precisao de localizacao" do Google impede ficar online, com
+  mensagem vaga (`driverLocationPort.ts`, `getCurrentPositionAsync`); (2) se o Android encerra o app inteiro, abrir pelo
+  aviso leva a Home, deixa o motorista offline e perde a oferta (`alignOffline` em `driverRideClient.ts`).
+
 ## Estado em 31/12/2026 (fim da noite): motorista 0.4.0 e 0.5.0, e-mails no sistema oficial
 
 - **Servidor 1.2.1 em produção** com ok do dono. As migrações 0059 a 0062 já estavam no banco oficial desde a tarde.
