@@ -76,8 +76,8 @@ Conta de itens prontos sobre itens da fase (meio item = feito em parte). Mede o 
 |---|---|---|---|
 | Base (antes das fases) | 10 de 10 = 100% | Site, contas, painel, cadastro do motorista, preço e categorias, corrida completa, mapas, antifraude, pedidos de privacidade, e-mails | nada |
 | 1. Apps | 5 de 5 = 100% | Visual novo, telas em qualquer celular, voz da navegação, entrada com Google (homologação), sons e avisos | nada |
-| 2. Teste do dono | 3 de 7 = 43% | Corrida com rota, e-mails, código de embarque | Sons das versões novas, entrada com Google real, navegação na rua, aprovação do visual |
-| 3. Produção pronta | 4,5 de 10 = 45% | Servidor e painel no ar, segredos e papel restrito, e-mail oficial, limpezas diárias (código); em parte: backup (restauração provada, falta o destino externo) | Trabalhador das corridas, chave dos avisos, destino do backup, Mapbox, servidor novo, corrida completa em produção |
+| 2. Teste do dono | 6 de 7 = 86% | Corrida com rota, e-mails, código de embarque, sons, entrada com Google nos dois apps, visual aprovado | Navegação na rua |
+| 3. Produção pronta | 6,5 de 10 = 65% | Servidor 1.8.0 e painel 1.2.0 no ar, segredos e papel restrito, e-mail oficial, limpezas diárias (código), Mapbox (decisão do dono: segue como está); em parte: backup (restauração provada, falta o destino externo) | Trabalhador das corridas, chave dos avisos, destino do backup, corrida completa em produção |
 | 4. Funções que faltam | 1,5 de 7 = 21% | Em parte: documentos, tarifa no painel, emergência no servidor | Modo claro, conversa, lugares salvos, comentário na avaliação e o resto das três em parte |
 | 5. Pagamento | 1 de 5 = 20% | Configuração no painel, com provedor de mentira | Provedor real, pagar no app, repasse e tela de ganhos, conciliação |
 | 6. Abertura ao público | 0,5 de 7 = 7% | Rascunho dos textos legais | Advogado e publicação, Google em produção, STTU, loja do Google, iPhone, beta em Natal, lançamento |
