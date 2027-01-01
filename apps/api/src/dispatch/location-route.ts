@@ -14,8 +14,7 @@ import { env } from '../env.js';
 import { makeRequireAccount } from '../hooks/require-account.js';
 import { requireDriverAccount } from '../hooks/require-driver-account.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
-import { AccountRateLimiter } from '../lib/account-rate-limit.js';
-import { rateLimitKey } from '../lib/ip-bucket.js';
+import { AccountRateLimiter, appPollIpLimit } from '../lib/account-rate-limit.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import { findActiveTripIdForDriver, insertTripLocationPoints, upsertDriverPresence, type LocationFixInput } from './repository.js';
 
@@ -78,7 +77,7 @@ export interface DispatchLocationRouteSetup {
 }
 
 export function registerDispatchLocationRoutes(app: FastifyInstance, setup: DispatchLocationRouteSetup): void {
-  const limit = () => ({ config: { rateLimit: { max: env.DISPATCH_ROUTES_RATE_LIMIT_MAX, timeWindow: '1 minute', keyGenerator: rateLimitKey } } });
+  const limit = appPollIpLimit;
   const accountLimiter = new AccountRateLimiter(env.DISPATCH_LOCATIONS_PER_MINUTE, 60_000, setup.now ?? Date.now);
 
   const authConfig = loadAuthConfig();

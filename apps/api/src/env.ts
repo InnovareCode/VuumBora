@@ -216,10 +216,12 @@ const schema = z.object({
   ADMIN_LOGIN_CHALLENGE_TTL_MINUTES: z.coerce.number().int().positive().default(10),
 
   /**
-   * Rotas de despacho do motorista (`/v1/driver/offers/*`, `/v1/driver/locations`, M5 fatia C5): cota própria
-   * POR ROTA, por minuto, por IPv4 ou /64 IPv6 — mesmo padrão de `TRIP_ROUTES_RATE_LIMIT_MAX`.
+   * Rotas que os apps consultam em repetição (oferta a cada 1 s, corrida, posição). O teto que vale é POR CONTA; o por
+   * endereço é só barreira contra inundação, alto de propósito: celulares no mesmo Wi-Fi ou na mesma operadora (CGNAT)
+   * dividem um endereço, e com 60 por minuto DOIS motoristas já se bloqueavam e deixavam de ver corridas (01/01/2027).
    */
-  DISPATCH_ROUTES_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
+  APP_POLL_IP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(1200),
+  APP_POLL_PER_ACCOUNT_PER_MINUTE: z.coerce.number().int().positive().default(120),
   /** Teto POR CONTA de `POST /v1/driver/locations` por minuto (§9: "429 por conta", não por IP — CGNAT). */
   DISPATCH_LOCATIONS_PER_MINUTE: z.coerce.number().int().positive().default(20),
 

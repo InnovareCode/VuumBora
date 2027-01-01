@@ -1127,3 +1127,31 @@ describe('GET /v1/driver/summary/today (0061): ganhos/corridas/avaliação/tempo
     assert.deepEqual(withRating.body.data.rating, { average: 5, count: 1 });
   });
 });
+
+describe('Limite de consultas dos apps: por conta, não por endereço (01/01/2027)', () => {
+  test('dois motoristas no MESMO endereço consultam a cada segundo sem se bloquear; quem abusa é contido sozinho', async () => {
+    const { app } = await build(true);
+    opened.push(app);
+    const [one, two, rider] = await Promise.all([newPassengerAndDriver(app), newPassengerAndDriver(app), newPassengerAndDriver(app)]);
+    const ip = randomIp();
+    const ask = async (url: string, bearer: string) =>
+      (await app.inject({ method: 'GET', url, headers: { 'x-forwarded-for': ip, authorization: `Bearer ${bearer}` } }));
+
+    // Um minuto de app aberto em cada celular: 60 consultas de oferta, mais a corrida.
+    for (let second = 0; second < 60; second += 1) {
+      for (const driver of [one.driver, two.driver]) assert.equal((await ask('/v1/driver/offers/current', driver.accessToken)).statusCode, 200, `segundo ${second}`);
+      assert.equal((await ask('/v1/trips/current', rider.passenger.accessToken)).statusCode, 200);
+    }
+
+    let refused = 0;
+    for (let i = 0; i < 70; i += 1) {
+      const res = await ask('/v1/driver/offers/current', one.driver.accessToken);
+      if (res.statusCode !== 429) continue;
+      refused += 1;
+      assert.equal(res.json().error.code, 'rate_limited');
+      assert.ok(Number(res.headers['retry-after']) > 0);
+    }
+    assert.equal(refused, 10, 'o teto é 120 por minuto por conta');
+    assert.equal((await ask('/v1/driver/offers/current', two.driver.accessToken)).statusCode, 200, 'o vizinho de endereço segue normal');
+  });
+});

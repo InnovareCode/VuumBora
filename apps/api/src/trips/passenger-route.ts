@@ -32,9 +32,8 @@ import { isUuid } from '../domain/driver-onboarding.js';
 import { makeRequireAccount } from '../hooks/require-account.js';
 import { makeRequireCurrentConsent } from '../hooks/require-current-consent.js';
 import { requirePassengerAccount } from '../hooks/require-passenger-account.js';
-import { env } from '../env.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
-import { rateLimitKey } from '../lib/ip-bucket.js';
+import { appPollIpLimit, limitPerAccount } from '../lib/account-rate-limit.js';
 import type { LegalConfig } from '../lib/legal-config.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import {
@@ -129,7 +128,8 @@ export interface PassengerTripRouteSetup {
 
 export function registerPassengerTripRoutes(app: FastifyInstance, setup: PassengerTripRouteSetup): void {
   // Cota própria por rota (por IPv4 ou /64), além do global — mesmo padrão de `routes/driver-route.ts`.
-  const limit = () => ({ config: { rateLimit: { max: env.TRIP_ROUTES_RATE_LIMIT_MAX, timeWindow: '1 minute', keyGenerator: rateLimitKey } } });
+  const limit = appPollIpLimit;
+  const perAccount = limitPerAccount();
 
   const authConfig = loadAuthConfig();
   if (!authConfig) {
@@ -150,8 +150,8 @@ export function registerPassengerTripRoutes(app: FastifyInstance, setup: Passeng
   const requireCurrentConsent = makeRequireCurrentConsent(setup.legal);
   const deps: PassengerTripServiceDeps = { pool: setup.pool, log: setup.log, allowUnbilledTrips: setup.allowUnbilledTrips };
 
-  const passengerOnly = { ...limit(), preHandler: [requireAccount, requirePassengerAccount] };
-  const passengerCommitment = { ...limit(), preHandler: [requireAccount, requirePassengerAccount, requireCurrentConsent] };
+  const passengerOnly = { ...limit(), preHandler: [requireAccount, requirePassengerAccount, perAccount] };
+  const passengerCommitment = { ...limit(), preHandler: [requireAccount, requirePassengerAccount, perAccount, requireCurrentConsent] };
 
   app.addHook('onRequest', (request, reply, done) => {
     if (request.url.split('?')[0]?.startsWith('/v1/trips')) reply.header('Cache-Control', 'no-store');

@@ -15,6 +15,9 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
   primeira ha corrida com dono e na fila; sem a segunda o Postgres acusa deadlock.
 - **Pausa:** 3 cancelamentos no dia (fuso de Natal) = 30 min offline. Passageiro ausente nao conta.
 - **Migracao `0064`** antes do Deploy. Producao espera o ok do dono.
+- **Corrida que demorava ou nao aparecia (servidor 1.5.1):** o limite era de 60 consultas por minuto POR ENDERECO e o app
+  pergunta 1 vez por segundo; dois motoristas no mesmo Wi-Fi se bloqueavam (429). Agora o teto e por conta. As rotas de
+  cadastro/disponibilidade (`DRIVER_ROUTES_RATE_LIMIT_MAX`) seguem por endereco: rever antes de abrir para muitos motoristas.
 
 ## Estado em 01/01/2027 (tarde): motorista 0.6.0, teste do dono com 2 motoristas
 

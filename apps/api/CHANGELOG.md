@@ -2,6 +2,11 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.5.1 (01/01/2027)
+
+### Correções
+- Dois celulares na mesma internet não bloqueiam mais um ao outro: o limite de consultas dos apps passa a ser por conta. Antes, com dois motoristas no mesmo Wi-Fi, a corrida demorava ou não aparecia em um deles.
+
 ## 1.5.0 (01/01/2027)
 
 ### Novidades

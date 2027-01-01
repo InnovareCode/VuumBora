@@ -13,11 +13,10 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest }
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { isUuid } from '../domain/driver-onboarding.js';
-import { env } from '../env.js';
 import { makeRequireAccount } from '../hooks/require-account.js';
 import { requireDriverAccount } from '../hooks/require-driver-account.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
-import { rateLimitKey } from '../lib/ip-bucket.js';
+import { appPollIpLimit, limitPerAccount } from '../lib/account-rate-limit.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import { acceptOffer, declineOffer, getCurrentOffer, getOfferResult, type OfferServiceDeps } from './offer-service.js';
 
@@ -78,7 +77,7 @@ export interface DispatchOfferRouteSetup {
 }
 
 export function registerDispatchOfferRoutes(app: FastifyInstance, setup: DispatchOfferRouteSetup): void {
-  const limit = () => ({ config: { rateLimit: { max: env.DISPATCH_ROUTES_RATE_LIMIT_MAX, timeWindow: '1 minute', keyGenerator: rateLimitKey } } });
+  const limit = appPollIpLimit;
 
   const authConfig = loadAuthConfig();
   if (!authConfig) {
@@ -95,7 +94,7 @@ export function registerDispatchOfferRoutes(app: FastifyInstance, setup: Dispatc
   }
   const requireAccount = makeRequireAccount(authConfig);
   const deps: OfferServiceDeps = { pool: setup.pool, log: setup.log };
-  const driverOnly = { ...limit(), preHandler: [requireAccount, requireDriverAccount] };
+  const driverOnly = { ...limit(), preHandler: [requireAccount, requireDriverAccount, limitPerAccount()] };
 
   app.addHook('onRequest', (request, reply, done) => {
     if (request.url.split('?')[0]?.startsWith('/v1/driver/offers')) reply.header('Cache-Control', 'no-store');

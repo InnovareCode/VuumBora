@@ -26,11 +26,10 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest }
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { isUuid } from '../domain/driver-onboarding.js';
-import { env } from '../env.js';
 import { makeRequireAccount } from '../hooks/require-account.js';
 import { requireDriverAccount } from '../hooks/require-driver-account.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
-import { rateLimitKey } from '../lib/ip-bucket.js';
+import { appPollIpLimit, limitPerAccount } from '../lib/account-rate-limit.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import {
   cancelDriverTrip,
@@ -120,7 +119,7 @@ function refuseGeneric(request: FastifyRequest, reply: FastifyReply, event: stri
 
 export function registerDriverTripRoutes(app: FastifyInstance, setup: DriverTripRouteSetup): void {
   // Cota própria por rota (por IPv4 ou /64), além do global — mesmo padrão de `routes/driver-route.ts`.
-  const limit = () => ({ config: { rateLimit: { max: env.TRIP_ROUTES_RATE_LIMIT_MAX, timeWindow: '1 minute', keyGenerator: rateLimitKey } } });
+  const limit = appPollIpLimit;
 
   const authConfig = loadAuthConfig();
   if (!authConfig) {
@@ -141,7 +140,7 @@ export function registerDriverTripRoutes(app: FastifyInstance, setup: DriverTrip
   }
   const requireAccount = makeRequireAccount(authConfig);
   const deps: DriverTripServiceDeps = { pool: setup.pool, log: setup.log };
-  const driverOnly = { ...limit(), preHandler: [requireAccount, requireDriverAccount] };
+  const driverOnly = { ...limit(), preHandler: [requireAccount, requireDriverAccount, limitPerAccount()] };
 
   app.addHook('onRequest', (request, reply, done) => {
     const path = request.url.split('?')[0];

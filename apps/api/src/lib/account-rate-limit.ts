@@ -9,6 +9,24 @@
  * Memória limitada: acima de `maxKeys` contas, as janelas vencidas são varridas; se ainda assim passar, as mais antigas
  * saem (a conta volta a ter a cota cheia — falha aberta para uma conta, nunca para o serviço). Um processo, uma memória.
  */
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { env } from '../env.js';
+import { rateLimitKey } from './ip-bucket.js';
+
+/** Barreira por endereço das rotas que os apps consultam em repetição: alta, porque muita gente divide um endereço. */
+export const appPollIpLimit = () => ({ config: { rateLimit: { max: env.APP_POLL_IP_RATE_LIMIT_MAX, timeWindow: '1 minute', keyGenerator: rateLimitKey } } });
+
+/** `preHandler` com o teto que vale de verdade, por conta. Sempre DEPOIS do `requireAccount`. Um contador por chamada. */
+export function limitPerAccount(now: () => number = Date.now): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
+  const limiter = new AccountRateLimiter(env.APP_POLL_PER_ACCOUNT_PER_MINUTE, 60_000, now);
+  return async (request, reply) => {
+    const taken = limiter.take(request.authAccount!.accountId);
+    if (taken.allowed) return;
+    reply.header('Retry-After', String(taken.retryAfterSeconds));
+    throw Object.assign(new Error('rate limited'), { statusCode: 429 }); // corpo montado no `setErrorHandler`
+  };
+}
+
 interface Window {
   readonly startedAt: number;
   count: number;
