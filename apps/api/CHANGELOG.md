@@ -2,6 +2,15 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.4.0 (01/01/2027)
+
+### Novidades
+- O trabalhador faz sozinho, todo dia, as limpezas de dados vencidos: cotações, trajetos, endereços antigos, acessos, sessões, códigos de e-mail e contas nunca confirmadas.
+- O vencimento dos documentos do motorista é conferido todo dia às 9h, com aviso por e-mail.
+
+### Correções
+- A cópia de segurança passa a guardar também as permissões do banco, para o sistema voltar funcionando depois de uma restauração.
+
 ## 1.3.0 (31/12/2026)
 
 ### Novidades

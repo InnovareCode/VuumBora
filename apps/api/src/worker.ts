@@ -26,6 +26,8 @@ import { runWorker } from './jobs/runner.js';
 import { loadGeoConfig } from './lib/geo-config.js';
 import { twoFactorConfig } from './lib/two-factor-config.js';
 import { runPrivacyDeadlineAlertSweep } from './services/privacy-deadline-alert-service.js';
+import { runDocumentExpiry } from './services/document-expiry-service.js';
+import { runRetentionSweep, scheduleDaily } from './services/retention-sweep-service.js';
 import { runRiskSweep } from './services/risk-sweep-service.js';
 import { createSmtpMailer } from './services/mailer.js';
 import { GEO_CITY_CODE } from './services/geo-service.js';
@@ -60,6 +62,11 @@ const PRIVACY_DEADLINE_ALERT_INTERVAL_MS = 24 * 60 * 60 * 1_000;
 /** A cada 10 minutos (A1, §A5): atraso de minutos é aceitável — nenhuma ação desta fatia é imediata. */
 const RISK_SWEEP_INTERVAL_MS = 10 * 60 * 1_000;
 
+/** 04:00 em Natal, fora do pico. */
+const RETENTION_HOUR_UTC = 7;
+/** 09:00 em Natal: manda e-mail, então em hora de gente acordada. */
+const DOCUMENT_EXPIRY_HOUR_UTC = 12;
+
 const privacyAlertLog = {
   info: (obj: Record<string, unknown>) => console.log(`[worker] ${JSON.stringify(obj)}`),
   warn: (obj: Record<string, unknown>) => console.warn(`[worker] ${JSON.stringify(obj)}`),
@@ -77,6 +84,18 @@ function runPrivacyDeadlineAlertOnce(): void {
 function runRiskSweepOnce(): void {
   runRiskSweep({ pool, log: privacyAlertLog }).catch((err) => {
     console.error(`[worker] varredura de antifraude falhou: ${err instanceof Error ? err.message : String(err)}`);
+  });
+}
+
+function runRetentionSweepOnce(): void {
+  // Cada limpeza já registra a própria falha; a rodada em si não rejeita.
+  void runRetentionSweep({ pool, log: privacyAlertLog });
+}
+
+function runDocumentExpiryOnce(): void {
+  const mailer = createSmtpMailer({ pool, encryptionKey: twoFactorConfig.encryptionKey });
+  runDocumentExpiry({ pool, mailer, log: privacyAlertLog }).catch((err) => {
+    console.error(`[worker] vencimento de documentos falhou: ${err instanceof Error ? err.message : String(err)}`);
   });
 }
 
@@ -114,11 +133,19 @@ async function main(): Promise<void> {
   runRiskSweepOnce();
   const riskSweep = setInterval(runRiskSweepOnce, RISK_SWEEP_INTERVAL_MS);
 
+  // Limpezas: no boot também, para um dia com o trabalhador parado não ficar para trás (repetir não faz mal).
+  runRetentionSweepOnce();
+  const stopRetention = scheduleDaily(RETENTION_HOUR_UTC, runRetentionSweepOnce);
+  // Vencimento de documentos só na hora marcada: rodar de novo no mesmo dia repetiria o e-mail a cada reinício.
+  const stopDocumentExpiry = scheduleDaily(DOCUMENT_EXPIRY_HOUR_UTC, runDocumentExpiryOnce);
+
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`[worker] recebido ${signal}, encerrando...`);
     clearInterval(heartbeat);
     clearInterval(privacyDeadlineAlert);
     clearInterval(riskSweep);
+    stopRetention();
+    stopDocumentExpiry();
     await handle.stop();
     await closePool();
     process.exit(0);

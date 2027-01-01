@@ -77,7 +77,7 @@ Conta de itens prontos sobre itens da fase (meio item = feito em parte). Mede o 
 | Base (antes das fases) | 10 de 10 = 100% | Site, contas, painel, cadastro do motorista, preço e categorias, corrida completa, mapas, antifraude, pedidos de privacidade, e-mails | nada |
 | 1. Apps | 5 de 5 = 100% | Visual novo, telas em qualquer celular, voz da navegação, entrada com Google (homologação), sons e avisos | nada |
 | 2. Teste do dono | 3 de 7 = 43% | Corrida com rota, e-mails, código de embarque | Sons das versões novas, entrada com Google real, navegação na rua, aprovação do visual |
-| 3. Produção pronta | 3 de 10 = 30% | Servidor e painel no ar, segredos e papel restrito, e-mail oficial | Trabalhador das corridas, chave dos avisos, backup externo, limpezas diárias, Mapbox, servidor 1.3.0, corrida completa em produção |
+| 3. Produção pronta | 4,5 de 10 = 45% | Servidor e painel no ar, segredos e papel restrito, e-mail oficial, limpezas diárias (código); em parte: backup (restauração provada, falta o destino externo) | Trabalhador das corridas, chave dos avisos, destino do backup, Mapbox, servidor novo, corrida completa em produção |
 | 4. Funções que faltam | 1,5 de 7 = 21% | Em parte: documentos, tarifa no painel, emergência no servidor | Modo claro, conversa, lugares salvos, comentário na avaliação e o resto das três em parte |
 | 5. Pagamento | 1 de 5 = 20% | Configuração no painel, com provedor de mentira | Provedor real, pagar no app, repasse e tela de ganhos, conciliação |
 | 6. Abertura ao público | 0,5 de 7 = 7% | Rascunho dos textos legais | Advogado e publicação, Google em produção, STTU, loja do Google, iPhone, beta em Natal, lançamento |
@@ -224,7 +224,7 @@ o que ela **não** mediu.
 | Quatro critérios de carga do M5 | **Nunca medidos**: p95 da oferta, queda de rede de 30 s, custo do favorito que recusa, vazamento de Motorista mulher |
 | Qualquer coisa em aparelho real | **Nenhuma prova em Android ou iPhone.** Tudo foi provado em emulador, teste automatizado e API real — nunca num telefone. Depende do F06 |
 | DKIM do domínio | Não verificável de fora; 23 seletores comuns sondados, nenhum responde |
-| Retenção de dados | `trips:anonymize-addresses` e `quotes:purge` existem como script e **nada os executa** — o Easypanel não dispara nada sozinho |
+| Retenção de dados | ✅ código pronto em 01/01/2027: o trabalhador limpa todo dia às 04:00 (`retention-sweep-service.ts`, migração `0063`). **Só vale em produção quando o trabalhador existir lá.** Candidatura, lista de espera e fila LGPD continuam manuais: o prazo é do advogado |
 | `metro.config.js` do app do motorista | Sem dono em nenhuma zona; o ramo mock entra no bundle de release — inalcançável em execução, por desenho, conferido |
 | As 2 rotas de dívida do portão | `GET /v1/admin/driver-applications/summary` e `.../:id` continuam sem teste de integração; o portão impede a lista crescer, não conserta estas |
 | O limite do portão de rota | Prova que a rota foi alcançada por HTTP real, **não** que o estado anterior veio pela porta da frente |

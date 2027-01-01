@@ -42,9 +42,10 @@ trap 'rc=$?; if [ $rc -ne 0 ]; then echo "[backup] FALHOU (codigo $rc)" >&2; rm 
 
 echo "[backup] $(date -u +%H:%M:%SZ) pg_dump -> ${DUMP}"
 START=$(date +%s)
-# custom format: comprimido, permite restaurar tabela a tabela. Sem dono/privilegios:
-# a restauracao nao pode depender de o usuario de producao existir no destino.
-pg_dump --format=custom --no-owner --no-privileges --file="$DUMP" "$DATABASE_URL"
+# custom format: comprimido, permite restaurar tabela a tabela. Sem dono: a
+# restauracao nao pode depender de o usuario de producao existir no destino. COM privilegios: sem eles
+# o banco restaurado deixa a API (papel vuumbora_api) sem acesso e abre ao PUBLIC as funcoes restritas.
+pg_dump --format=custom --no-owner --file="$DUMP" "$DATABASE_URL"
 
 # Um dump que nao le de volta nao e backup. pg_restore --list percorre o arquivo todo.
 pg_restore --list "$DUMP" >/dev/null

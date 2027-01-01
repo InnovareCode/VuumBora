@@ -12,6 +12,11 @@ sem cifra. Como a ativação em produção (seção 5) nunca foi concluída, nã
 existe backup real gerado sem cifra em algum destino; o risco era só o de um
 primeiro backup real sair aberto quando o serviço fosse ligado.
 
+**Atualização 01/01/2027:** a cópia agora leva as **permissões** do banco. Antes elas ficavam de fora: os dados voltavam,
+mas o papel restrito da API perdia o acesso e funções reservadas ficavam abertas a qualquer papel. O ensaio só
+comparava contagem de linhas e por isso passava; agora compara também quem pode o quê (265 objetos, idênticos) e
+reprova se faltar. Ensaio refeito em Postgres 18 local com as 63 migrações.
+
 ## Por que existe
 
 O banco `vuumbora` guarda candidaturas de motoristas e a lista de espera: dado
@@ -102,8 +107,10 @@ ADMIN_URL='postgres://postgres:senha@localhost:5432/postgres' sh scripts/backup/
 2. Recrie o serviço `vuumbora-banco` se preciso e crie o banco `vuumbora` vazio.
 3. Baixe o backup mais recente do destino externo e rode a restauração acima, com
    `TARGET_DATABASE_URL` apontando para o banco novo.
-4. Suba o backend: ele vê `schema_migrations` restaurada e aplica só o que faltar.
-5. Confira `GET /healthz` e a contagem de candidaturas
+4. Num servidor Postgres novo, rode `node scripts/ativar-papel-api.mjs` (senha nova do papel restrito) e ponha a URL que
+   ele imprime no backend e no trabalhador: senha de papel não mora no banco, então não vem no backup.
+5. Suba o backend: ele vê `schema_migrations` restaurada e aplica só o que faltar.
+6. Confira `GET /healthz` e a contagem de candidaturas
    (`npm run driver-applications:export --workspace @vuumbora/api`, ou `select count(*)`).
 
 Perda máxima: até 24 h de candidaturas (frequência diária). Se isso passar a doer,

@@ -218,6 +218,10 @@ Fatia D5 (M3). Detalhes e motivos no `apps/api/README.md` e no cabeçalho de `ap
 
 Ainda sem prova: o agendamento no Easypanel em si, porque não tenho acesso ao painel do servidor.
 
+> **Desde o servidor 1.4.0 (01/01/2027) o trabalhador roda as duas rotinas sozinho**, a do vencimento às 12:00 UTC e a das
+> cotações às 07:00 UTC (`apps/api/src/worker.ts`). Com ele no ar, **não crie cron**: o aviso de vencimento sairia em dobro.
+> Os comandos continuam valendo para rodar à mão.
+
 ### Rotina diária: apagar cotações com mais de 30 dias (`quotes:purge`)
 
 Fatia G4 (M4). As cotações guardam origem, destino e rótulos: são localização da pessoa e só podem ficar 30 dias. A

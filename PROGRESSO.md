@@ -7,6 +7,14 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 01/01/2027 (tarde): fase 3 comecou, limpezas e backup
+
+- **Limpezas diarias** no trabalhador (servidor 1.4.0): cotacoes, trajetos, enderecos antigos, acessos, sessoes, codigos,
+  contas nunca confirmadas e vencimento de documentos. Migracao `0063` antes do Deploy (sem ela so essa limpeza falha, com log).
+- **Backup:** a restauracao perdia as permissoes do banco e a API ficaria sem acesso. Corrigido e com ensaio que compara.
+- **Falta na fase 3:** destino externo do backup (conta do dono), trabalhador e chave dos avisos em producao, Mapbox,
+  publicar o servidor novo, e uma corrida completa no sistema oficial.
+
 ## Estado em 01/01/2027: aviso de corrida provado ate o aceite
 
 - Motorista 0.5.0 no celular virtual contra a homologacao: tocar no aviso abre a oferta com o app atras e fechado pelos

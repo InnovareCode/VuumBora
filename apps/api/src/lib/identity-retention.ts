@@ -92,8 +92,11 @@ export async function runIdentityRetention(pool: Pool, policy: RetentionPolicy =
       pool, 'accounts', 'id',
       // Só conta ativa e nunca verificada. A "última atividade" é o código mais recente (todo cadastro,
       // reaproveitamento e reenvio emitem um); sem código nenhum, vale a criação.
+      // Conta sob análise do antifraude fica: a referência dela recusaria o DELETE e travaria a rotina toda.
       `status = 'active' AND email_verified_at IS NULL
-       AND COALESCE((SELECT max(c.created_at) FROM account_email_codes c WHERE c.account_id = accounts.id), accounts.created_at) < now() - $1::interval`,
+       AND COALESCE((SELECT max(c.created_at) FROM account_email_codes c WHERE c.account_id = accounts.id), accounts.created_at) < now() - $1::interval
+       AND NOT EXISTS (SELECT 1 FROM risk_cases r WHERE r.subject_account_id = accounts.id)
+       AND NOT EXISTS (SELECT 1 FROM risk_holds h WHERE h.subject_account_id = accounts.id)`,
       [days(policy.unverifiedAccountsDays)],
     ),
     loginAttempts: await deleteInBatches(pool, 'login_attempts', 'id', `attempted_at < now() - $1::interval`, [days(policy.loginAttemptsDays)]),
