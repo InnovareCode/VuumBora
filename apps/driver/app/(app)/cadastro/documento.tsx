@@ -112,7 +112,7 @@ export default function CadastroDocumentoScreen() {
  * o contrato manda: "peça outra URL"). Sem rede, o envio fica desligado com o motivo (não há fila garantida).
  *
  * Correção pedida mostra o motivo que o servidor mandou (`rejection.text`, catálogo N2) no topo; vencido mostra a
- * data. Documento em análise ou aprovado não oferece envio (o servidor recusaria com `document_under_review`).
+ * data; perto de vencer aceita o novo (renovação). Documento em análise ou aprovado não oferece envio (o servidor recusaria com `document_under_review`).
  */
 function DocumentUploadView({ typeCode }: { readonly typeCode: string }) {
   const { mode: sessionMode, signOut } = useSession();
@@ -139,7 +139,7 @@ function DocumentUploadView({ typeCode }: { readonly typeCode: string }) {
 
   const items = view.status === 'ready' ? buildChecklist(view.verification) : [];
   const item: DocumentChecklistItem | undefined = findDocument(items, typeCode);
-  const canSend = item !== undefined && (item.state === 'todo' || item.state === 'rejected' || item.state === 'expired');
+  const canSend = item !== undefined && (item.state === 'todo' || item.state === 'rejected' || item.state === 'expired' || item.renewable);
 
   const keepFile = useCallback((file: PickedDocument | null) => {
     if (fileUri.current && fileUri.current !== file?.uri) releasePickedDocument(fileUri.current);
@@ -391,6 +391,14 @@ function DocumentUploadView({ typeCode }: { readonly typeCode: string }) {
                 message="Este documento já foi enviado e aguarda a análise. Não é preciso enviar de novo."
                 announce={false}
                 testID="documento-em-analise"
+              />
+            ) : item.renewable && item.expiresOn !== undefined ? (
+              <InlineAlert
+                tone="warning"
+                title={`Vence em ${formatCalendarDate(item.expiresOn)}`}
+                message="Envie o documento novo agora. O atual continua valendo até a análise terminar."
+                announce={false}
+                testID="documento-renovar"
               />
             ) : item.state === 'approved' ? (
               <InlineAlert

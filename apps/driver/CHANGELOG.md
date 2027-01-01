@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.13.0 (01/01/2027)
+
+### Novidades
+- Documentos pelo celular: tire a foto ou escolha um arquivo (JPG, PNG ou PDF de até 10 MB) e acompanhe a análise em Meus documentos.
+- Documento perto de vencer: aviso na lista 30 dias antes, e envio do novo sem parar de rodar.
+
 ## 0.12.2 (01/01/2027)
 
 ### Correções

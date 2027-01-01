@@ -20,6 +20,7 @@ export const DEV_SCENARIOS = [
   'em-analise',
   'correcao',
   'aprovado',
+  'vencendo',
   'vencido',
   'suspenso',
   'erro-rede',
@@ -138,10 +139,11 @@ export async function applyDevScenario(scenario: Exclude<DevScenario, 'carregand
 
   // `vencido`: o primeiro documento com validade é aprovado com validade ONTEM (em Natal) — a "rotina diária" do mock
   // (`sweepExpired`, roda no começo de cada chamada) o marca vencido na próxima leitura, como o servidor faria.
-  const firstWithExpiry = scenario === 'vencido' ? entries.find((document) => document.hasExpiry) : undefined;
+  // `vencendo`: o mesmo documento, com validade daqui a 10 dias (renovação aberta).
+  const firstWithExpiry = scenario === 'vencido' || scenario === 'vencendo' ? entries.find((document) => document.hasExpiry) : undefined;
   for (const document of entries) {
     if (document === firstWithExpiry) {
-      client.control.review(document.id, { approve: true, expiresOn: natalCalendarDate(Date.now() - 24 * 60 * 60 * 1000) });
+      client.control.review(document.id, { approve: true, expiresOn: natalCalendarDate(Date.now() + (scenario === 'vencendo' ? 10 : -1) * 24 * 60 * 60 * 1000) });
     } else {
       approve(client, document);
     }

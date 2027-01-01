@@ -36,9 +36,17 @@ export type ChecklistItem =
        * ganha data — mostrar "venceu em" uma data que ainda não chegou seria pior que não dizer a data.
        */
       readonly expiredOn?: string;
+      /** Aprovado e perto de vencer: dá para mandar o novo agora, e o atual vale até a análise terminar. */
+      readonly renewable: boolean;
     };
 
 export type DocumentChecklistItem = Extract<ChecklistItem, { kind: 'document' }>;
+
+/** O mesmo prazo do primeiro aviso por e-mail (`EXPIRY_NOTICE_DAYS`, `document-expiry-service.ts` da API). */
+export const RENEWAL_WINDOW_DAYS = 30;
+
+/** Dias de calendário de `today` até `date` (`AAAA-MM-DD`). */
+const daysUntil = (date: string, today: string): number => Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
 
 export const PROFILE_STEP_LABEL = 'Seus dados e CNH';
 export const VEHICLE_STEP_LABEL = 'Veículo';
@@ -70,6 +78,7 @@ export function buildChecklist(verification: DriverVerification, today: string =
       required: requirement.required,
       hasExpiry: requirement.hasExpiry,
       state,
+      renewable: state === 'approved' && document?.expiresOn !== undefined && daysUntil(document.expiresOn, today) <= RENEWAL_WINDOW_DAYS,
       ...(state === 'rejected' && document?.rejection ? { rejectionText: document.rejection.text } : {}),
       ...(document?.expiresOn !== undefined ? { expiresOn: document.expiresOn } : {}),
       ...(state === 'expired' && document?.expiresOn !== undefined && document.expiresOn < today ? { expiredOn: document.expiresOn } : {}),
@@ -136,7 +145,7 @@ export function itemStateLabel(item: ChecklistItem): string {
     case 'submitted':
       return 'Em análise';
     case 'approved':
-      return 'Aprovado';
+      return item.kind === 'document' && item.renewable && item.expiresOn !== undefined ? `Vence em ${formatCalendarDate(item.expiresOn)}` : 'Aprovado';
     case 'rejected':
       return 'Correção pedida';
     case 'expired':
@@ -282,7 +291,8 @@ export function shortStatusLabel(verification: DriverVerification, today: string
     case 'suspended':
       return 'Suspenso';
     case 'approved':
-      return canGoOnline(verification, today) ? 'Aprovado' : 'Documento vencido';
+      if (!canGoOnline(verification, today)) return 'Documento vencido';
+      return buildChecklist(verification, today).some((item) => item.kind === 'document' && item.renewable) ? 'Documento perto de vencer' : 'Aprovado';
   }
 }
 

@@ -19,7 +19,10 @@ function captionOf(item: ChecklistItem): string {
   return item.required ? 'Obrigatório' : 'Opcional';
 }
 
+const isRenewable = (item: ChecklistItem): boolean => item.kind === 'document' && item.renewable;
+
 function verbOf(item: ChecklistItem): string {
+  if (isRenewable(item)) return 'renovar';
   if (item.state === 'todo') return item.kind === 'document' ? 'enviar' : 'preencher';
   if (item.state === 'rejected' || item.state === 'expired') return 'enviar de novo';
   return 'ver';
@@ -43,7 +46,7 @@ export const ChecklistItemCard = memo(function ChecklistItemCard({ item, onPress
       icon={<Icon size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
       title={item.label}
       caption={caption}
-      badgeVariant={BADGE[item.state]}
+      badgeVariant={isRenewable(item) ? 'warning' : BADGE[item.state]}
       badgeLabel={stateLabel}
       onPress={() => onPress(item)}
       accessibilityLabel={`${item.label}, ${caption.toLowerCase()}, ${stateLabel.toLowerCase()}. Toque para ${verbOf(item)}`}
