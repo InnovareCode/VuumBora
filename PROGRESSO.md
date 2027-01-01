@@ -11,7 +11,8 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 - **Como funciona e como publicar:** `docs/atualizacao-dos-apps.md`. Ligado so na homologacao (volume `app-updates` e duas
   variaveis no Easypanel). Em producao fica desligado ate criar o mesmo la.
-- **Confirmado pelo dono em celular real** (01/01/2027): o app instalado se atualizou sozinho.
+- **Confirmado pelo dono em celular real** (01/01/2027): a novidade baixou sozinha e entrou com o botao "Atualizar agora". Entrar sem
+  tocar, ao reabrir, foi provado so no emulador; o reinicio apos 5 min fora do app ainda nao foi testado.
 - **Chave que assina** fica fora do repositorio; o dono precisa guardar uma copia.
 - **Passageiro:** corrida concluida volta ao inicio em 25 s sem toque. **InnovareCode** no rodape dos dois apps.
 
