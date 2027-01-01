@@ -32,6 +32,7 @@ import { shouldForwardNavigationFix } from '../navigation/navigationLocationPoli
 import { getActiveTripId, setActiveTripId, setDriverFix } from './activeRideStore';
 import { setDriverForcedOffline, setDriverOnlineState } from './driverOnlineStore';
 import { createLocationQueueStorage } from './locationQueueStorage';
+import { createOfferFeed, type OfferFeed } from './offerFeed';
 import { createOnlineMarker } from './onlineMarker';
 import { createOnlineReconciler } from './onlineReconciler';
 import { rideModeConfig } from './mode';
@@ -109,6 +110,9 @@ const MOCK_PICKUP_CODE = '0000';
 
 const RIDE_MODE = rideModeConfig();
 
+/** Uma consulta só para o app inteiro (`offerFeed.ts`), então dá para perguntar mais vezes gastando menos que antes. */
+const OFFER_POLL_INTERVAL_MS = 1_000;
+
 let mockRide: MockDriverRide | null = null;
 /** Desvio do relógio do SERVIDOR contra o do aparelho (ms) — ver `attachClockOffsetListener`. */
 let serverClockOffsetMs = 0;
@@ -170,6 +174,7 @@ function requiredAppVersion(): string {
 /** Só existe quando `RIDE_MODE.mode === 'http'` — ver `httpRide` abaixo (criação eager, sem motivo para ser lazy). */
 interface HttpRide {
   readonly offerPort: DriverOfferPort;
+  readonly offerFeed: OfferFeed;
   readonly tripPort: DriverTripPort;
   readonly historyPort: DriverTripHistoryPort;
   readonly summaryPort: DriverSummaryPort;
@@ -188,7 +193,8 @@ function createHttpRide(baseUrl: string, allowInsecureHttpValue: boolean | undef
   const tripPort = createDriverTripHttpAdapter({ baseUrl, appVersion, session: identity.session, connection: realtime, ...insecure });
   const historyPort = createDriverTripHistoryHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const summaryPort = createDriverSummaryHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
-  const offerPort = createDriverOfferHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
+  const offerPort = createDriverOfferHttpAdapter({ baseUrl, appVersion, session: identity.session, pollIntervalMs: OFFER_POLL_INTERVAL_MS, ...insecure });
+  const offerFeed = createOfferFeed((onEvent) => offerPort.subscribeOffers(onEvent));
   const journeyPort = createDriverJourneyHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const locationPort = createDriverLocationHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const locationSender = createLocationSender({
@@ -207,7 +213,7 @@ function createHttpRide(baseUrl: string, allowInsecureHttpValue: boolean | undef
       }
     },
   });
-  return { offerPort, tripPort, historyPort, summaryPort, journeyPort, locationPort, realtime, locationSender };
+  return { offerPort, offerFeed, tripPort, historyPort, summaryPort, journeyPort, locationPort, realtime, locationSender };
 }
 
 const httpRide: HttpRide | null = RIDE_MODE.mode === 'http' ? createHttpRide(RIDE_MODE.baseUrl, RIDE_MODE.allowInsecureHttp) : null;
@@ -297,12 +303,21 @@ const LONG_TEXT_DESTINATION: Place = { ...MOCK_DESTINATION, neighborhood: 'Cidad
  */
 export async function refreshCurrentOfferFromServer(): Promise<Result<RideOffer | null>> {
   const result = await getDriverOfferPort().current();
-  if (result.ok && result.data) {
-    currentOffer = result.data;
-    currentTripId = result.data.tripId;
-    assigned = null;
-  }
+  if (result.ok && result.data) adoptOffer(result.data);
   return result;
+}
+
+/** A tela `/oferta` passou a mostrar esta oferta: é dela que aceitar e recusar tratam. */
+export function adoptOffer(offer: RideOffer): RideOffer {
+  currentOffer = offer;
+  currentTripId = offer.tripId;
+  assigned = null;
+  return offer;
+}
+
+/** A oferta que o app já sabe estar esperando resposta (só http; a tela abre com ela, sem buscar de novo). */
+export function getPendingOffer(): RideOffer | null {
+  return httpRide ? httpRide.offerFeed.pending() : null;
 }
 
 export function getCurrentOffer(): RideOffer | null {
@@ -369,7 +384,7 @@ export function declineCurrentOffer(): Promise<Result<void>> {
  * assinatura, nunca um atalho que só muda estado local sem o adaptador saber (a armadilha da C9).
  */
 export function subscribeCurrentOffer(onEvent: (event: OfferEvent) => void): () => void {
-  return getDriverOfferPort().subscribeOffers(onEvent);
+  return httpRide ? httpRide.offerFeed.subscribe(onEvent) : getMockRide().offerPort.subscribeOffers(onEvent);
 }
 
 /**

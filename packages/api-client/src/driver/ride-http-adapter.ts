@@ -376,9 +376,14 @@ export function createDriverOfferHttpAdapter(options: DispatchOfferHttpOptions):
     subscribeOffers(onEvent: (event: OfferEvent) => void): () => void {
       let stopped = false;
       let previous: RideOffer | null = null;
+      let sent = 0;
+      let applied = 0;
       async function poll(): Promise<void> {
+        const turn = (sent += 1);
         const result = await current();
-        if (stopped || !result.ok) return;
+        // Resposta mais velha que a já aplicada (rede lenta) não conta: reabriria uma oferta que já acabou.
+        if (stopped || !result.ok || turn < applied) return;
+        applied = turn;
         const next = result.data;
         if (next && (!previous || previous.offerId !== next.offerId)) {
           if (previous) onEvent({ type: 'offer.revoked', offerId: previous.offerId, reason: 'taken' }); // trocou sem passar por null: a anterior não é mais desta leitura

@@ -7,6 +7,16 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 01/01/2027 (tarde): motorista 0.6.0, teste do dono com 2 motoristas
+
+- **Oferta presa:** sem a confirmacao do servidor, a tela nunca fechava. Agora encerra sozinha; provado com a internet cortada.
+- **Corrida que nao aparecia:** tocar no aviso abria a oferta, a primeira busca falhava e o app desistia. Agora ha uma
+  leitura so para o app inteiro (`offerFeed.ts`) e a busca repete. Com o app atras pode levar uns 5 s para surgir.
+- **Corrida finalizada** volta ao painel em 10 s, e a corrida seguinte chega em seguida.
+- **DECISAO EM ABERTO (dono):** hoje a corrida chama um motorista por vez, 15 s cada. O dono sugeriu chamar todos juntos, o
+  primeiro que aceitar leva, com limite para quem aceita e desiste. Hoje quem desiste antes da chegada devolve a corrida
+  a busca e sai daquela corrida; nao ha limite automatico.
+
 ## Estado em 01/01/2027 (tarde): fase 3 comecou, limpezas e backup
 
 - **Limpezas diarias** no trabalhador (servidor 1.4.0): cotacoes, trajetos, enderecos antigos, acessos, sessoes, codigos,

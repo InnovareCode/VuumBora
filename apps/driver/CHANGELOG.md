@@ -2,6 +2,16 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.6.0 (01/01/2027)
+
+### Novidades
+- "Corrida finalizada" volta sozinha ao painel em 10 segundos, com a contagem no botão. Abrir "Relatar um problema" pausa.
+
+### Correções
+- Tocar no aviso de corrida nova às vezes abria o painel sem mostrar a corrida. Agora ela abre com os dados que o app já tem e, se a internet falhar, tenta de novo.
+- "A oferta expirou" fecha sozinha mesmo quando o celular não recebe a confirmação do servidor, e não fica mais uma tela repetida por baixo.
+- A corrida nova aparece em cerca de 1 segundo com o app aberto; antes podia levar 2.
+
 ## 0.5.2 (01/01/2027)
 
 ### Correções

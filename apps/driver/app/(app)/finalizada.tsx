@@ -26,6 +26,7 @@ import type { DriverTripSnapshot } from '@vuumbora/api-client/driver';
 import type { TripId } from '@vuumbora/domain';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import { getDriverTripPort, getRideMode } from '../../src/ride/driverRideClient';
+import { useAutoReturn } from '../../src/utils/useAutoReturn';
 import { formatDistanceKm, formatPickupEta } from '../../src/utils/offerFormat';
 
 const MOCK_PICKUP_NEIGHBORHOOD = 'Lagoa Nova';
@@ -48,6 +49,7 @@ const MOCK_DESTINATION_POINT = { latitude: -5.805, longitude: -35.205 };
 // pelo rodapé (achado da conferência, 31/12/2026). Título menor só na janela baixa, igual ao resto do
 // app já faz para outros textos.
 const SHORT_WINDOW_HEIGHT = 700;
+const AUTO_RETURN_S = 10;
 
 type DevState = 'carregando' | 'valor-pendente' | 'erro' | 'sem-rede' | 'texto-longo';
 
@@ -86,7 +88,7 @@ export default function RideCompletedScreen() {
   useEffect(() => {
     if (!needsServer) return undefined;
     if (tripId === undefined) {
-      router.replace('/');
+      router.dismissTo('/');
       return undefined;
     }
     let active = true;
@@ -133,6 +135,9 @@ export default function RideCompletedScreen() {
     right: MARKER_FIT_MARGIN.right,
   };
 
+  const backToPanel = () => router.dismissTo('/');
+  const returnIn = useAutoReturn(!loading && forcedState === undefined, AUTO_RETURN_S, backToPanel);
+
   function handleReportProblem() {
     router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um código público para citar
   }
@@ -157,7 +162,14 @@ export default function RideCompletedScreen() {
         phaseKey="finalizada"
         footer={
           // PP-13: continua online — nenhuma chamada aqui, só navegação.
-          <PrimaryButton flat label="Voltar ao painel" onPress={() => router.replace('/')} testID="back-to-panel-button" />
+          // Sem toque, volta sozinha: parado aqui, o motorista ficaria sem ver o painel (pedido do dono, 01/01/2027).
+          <PrimaryButton
+            flat
+            label={returnIn === null ? 'Voltar ao painel' : `Voltar ao painel (${returnIn}s)`}
+            accessibilityLabel="Voltar ao painel"
+            onPress={backToPanel}
+            testID="back-to-panel-button"
+          />
         }
         testID="finalizada-frame"
       >

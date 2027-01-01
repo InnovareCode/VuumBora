@@ -23,7 +23,7 @@ import { createOfferRouter } from './offerRouter';
 export function useOfferNotifications(enabled: boolean): void {
   const pathname = usePathname();
   const [offerRouter] = useState(() =>
-    createOfferRouter({ shownOfferId: () => getCurrentOffer()?.offerId ?? null, open: () => router.push('/oferta') }),
+    createOfferRouter({ shownOfferId: () => getCurrentOffer()?.offerId ?? null, open: () => router.navigate('/oferta') }),
   );
 
   useEffect(() => {

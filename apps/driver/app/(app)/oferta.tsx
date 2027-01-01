@@ -23,10 +23,12 @@ import {
 } from '@vuumbora/ui';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import {
+  adoptOffer,
   acceptCurrentOffer,
   declineCurrentOffer,
   expireCurrentOffer,
   forceOfferTakenForDev,
+  getPendingOffer,
   getRideMode,
   getServerClockOffsetMs,
   notifyDriverTripPhaseChanged,
@@ -41,6 +43,8 @@ import { OfferCountdown } from '../../src/components/ride/OfferCountdown';
 import { formatPickupDistance, formatPickupEta, formatTripDistanceRange, formatTripDurationRange } from '../../src/utils/offerFormat';
 
 const OFFER_TTL_S = 15;
+const LOAD_RETRIES = 5;
+const LOAD_RETRY_MS = 800;
 const SHORT_WINDOW_HEIGHT = 640;
 /**
  * Tamanho real dos ícones `passenger`/`destination` (`packages/ui/src/RideMapMarker.tsx`, `PERSON`/
@@ -75,6 +79,12 @@ function isDevState(value: string | undefined): value is DevState {
     value === 'sem-rede' ||
     value === 'texto-longo'
   );
+}
+
+/** A oferta que o app já conhece, para a tela abrir com ela na hora. */
+function adoptPendingOffer(): RideOffer | null {
+  const pending = getPendingOffer();
+  return pending && adoptOffer(pending);
 }
 
 const REVOKED_MESSAGE: Record<'taken' | 'expired' | 'cancelled', string> = {
@@ -133,27 +143,31 @@ export default function RideOfferScreen() {
           ttlMs: forcedState === 'zero' ? -1 : OFFER_TTL_S * 1000,
           longText: forcedState === 'texto-longo',
         })
-      : null,
+      : adoptPendingOffer(),
   );
 
-  // http: busca a oferta pendente no servidor UMA vez, ao montar — sem ela, não há nada para mostrar
+  // http: normalmente a oferta já veio com o aviso (`adoptPendingOffer`). Sem ela, busca no servidor ao montar — sem nenhuma, não há nada para mostrar
   // (a notificação/deep link que traria o `offerId` direto é F06, ainda não existe). Sem oferta
   // nenhuma (ou erro), volta ao painel: esta tela nunca inventa uma oferta para preencher a UI.
   // `offer === null` cobre os dois momentos sem nada real a mostrar (carregando e o instante antes
   // do `router.replace`) — ver o retorno antecipado mais abaixo.
   useEffect(() => {
-    if (rideMode !== 'http') return undefined;
+    if (rideMode !== 'http' || offer) return undefined;
     let active = true;
-    void refreshCurrentOfferFromServer().then((result) => {
-      if (!active) return;
-      if (result.ok && result.data) {
-        setOffer(result.data);
-      } else {
-        router.replace('/');
-      }
-    });
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = (triesLeft: number): void => {
+      void refreshCurrentOfferFromServer().then((result) => {
+        if (!active) return;
+        if (result.ok && result.data) setOffer(result.data);
+        // Falhar não é "não há oferta": na volta do segundo plano a primeira chamada costuma cair, e desistir perdia a corrida.
+        else if (!result.ok && triesLeft > 0) retry = setTimeout(() => load(triesLeft - 1), LOAD_RETRY_MS);
+        else router.dismissTo('/');
+      });
+    };
+    load(LOAD_RETRIES);
     return () => {
       active = false;
+      clearTimeout(retry);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só roda uma vez, no modo http.
   }, []);
@@ -198,13 +212,15 @@ export default function RideOfferScreen() {
   // quem decide, não o relógio local) — só depois de 3 s sem resposta nenhuma a tela desiste. Em
   // mock, não existe o trabalho `expire_offer` rodando por fora: é o PRÓPRIO APP quem avisa o mock
   // que o tempo acabou (`expireCurrentOffer`), e a revogação chega de volta pela MESMA assinatura de
-  // sempre — nunca um estado local paralelo. Em http, `expireCurrentOffer` é no-op (o despacho real
-  // expira sozinho): o `setTimeout` é inofensivo.
+  // sempre. Em http o servidor já a venceu sozinho; se o aviso dele não chegou, a tela encerra por conta própria.
   useEffect(() => {
     if (!offer || secondsLeft > 0 || revokedReason || accepting || declining) return undefined;
-    const timer = setTimeout(expireCurrentOffer, AUTO_EXPIRE_AFTER_ZERO_MS);
+    const timer = setTimeout(() => {
+      if (rideMode === 'http') setRevokedReason('expired'); // vencida, o servidor recusaria o aceite: não depende do aviso chegar
+      else expireCurrentOffer();
+    }, AUTO_EXPIRE_AFTER_ZERO_MS);
     return () => clearTimeout(timer);
-  }, [offer, secondsLeft, revokedReason, accepting, declining]);
+  }, [offer, secondsLeft, revokedReason, accepting, declining, rideMode]);
 
   const navigatedAwayRef = useRef(false);
 
@@ -212,7 +228,8 @@ export default function RideOfferScreen() {
     if (navigatedAwayRef.current) return;
     navigatedAwayRef.current = true;
     recoverUncertainAccept(); // aceite sem resposta: a corrida pode ser dele mesmo com a oferta fechada
-    router.replace('/');
+    // `dismissTo`, não `replace`: trocar só a de cima deixava um painel (com mapa) a mais na pilha a cada oferta.
+    router.dismissTo('/');
   }
 
   // M06 §5: QUALQUER oferta revogada (tomada, expirada ou cancelada) volta à M05 sozinha depois de

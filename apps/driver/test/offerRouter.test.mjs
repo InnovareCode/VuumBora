@@ -49,3 +49,15 @@ test('nova que venceu antes de a tela sair não abre; recusada não reabre; em c
   router.onEvent(created('d'));
   assert.equal(state.opened, 0);
 });
+
+test('tela que fechou SEM ter mostrado a oferta abre de novo; depois de mostrada, não', () => {
+  const { state, router } = setup();
+  router.onEvent(created('a'));
+  router.onPath('/oferta');
+  router.onPath('/');
+  assert.equal(state.opened, 2);
+  router.onPath('/oferta');
+  state.shown = 'a';
+  router.onPath('/');
+  assert.equal(state.opened, 2);
+});

@@ -37,7 +37,7 @@ import {
 } from '@vuumbora/api-client/devices';
 import { identity } from '../identity/identityClient';
 import { getActiveTripId } from '../ride/activeRideStore';
-import { getCurrentOffer } from '../ride/driverRideClient';
+import { getPendingOffer } from '../ride/driverRideClient';
 import { clearOfferNotification } from '../ride/offerNotifier';
 import { devicePushPlatformOf } from './devicePushPlatform';
 import { driverPushTapRoute } from './pushTapRoute';
@@ -139,7 +139,7 @@ if (Platform.OS === 'android' || Platform.OS === 'ios') {
   // Toque no aviso (local ou remoto): abre a oferta pendente ou a corrida ativa. Cold start pelo toque
   // (app morto, aberto pelo aviso) não é coberto aqui — só dá para provar num aparelho de verdade.
   Notifications.addNotificationResponseReceivedListener(() => {
-    const target = driverPushTapRoute({ hasCurrentOffer: getCurrentOffer() !== null, hasActiveTrip: getActiveTripId() !== null });
-    if (target) router.push(target);
+    const target = driverPushTapRoute({ hasCurrentOffer: getPendingOffer() !== null, hasActiveTrip: getActiveTripId() !== null });
+    if (target) router.navigate(target); // `navigate`: já nela, não empilha outra (a oferta vencida ficava por baixo)
   });
 }

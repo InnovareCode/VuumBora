@@ -333,7 +333,7 @@ export default function RideInProgressScreen() {
   const finishedTripId = trip?.tripId;
   useEffect(() => {
     if (end === 'completed' && finishedTripId !== undefined) router.replace({ pathname: '/finalizada', params: { tripId: finishedTripId } });
-    else if (end === 'gone' && !hadTrip) router.replace('/'); // chegou aqui sem corrida nenhuma
+    else if (end === 'gone' && !hadTrip) router.dismissTo('/'); // chegou aqui sem corrida nenhuma
   }, [end, finishedTripId, hadTrip]);
 
   function handleMoreOptions() {
@@ -366,7 +366,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
     setCancelling(true);
     const result = await cancel(cancelDialog === 'no_show' ? 'passenger_no_show' : undefined);
     if (result.ok) {
-      router.replace('/'); // volta ao painel ONLINE (o motorista não perde o turno)
+      router.dismissTo('/'); // volta ao painel ONLINE (o motorista não perde o turno)
       return;
     }
     setCancelling(false);
@@ -497,7 +497,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
       <PanelScreen title="Corrida encerrada" testID="corrida-screen">
         <EmptyState
           title={title}
-          action={<PrimaryButton flat label="Voltar ao painel" onPress={() => router.replace('/')} testID="back-to-panel-button" />}
+          action={<PrimaryButton flat label="Voltar ao painel" onPress={() => router.dismissTo('/')} testID="back-to-panel-button" />}
           testID="corrida-passageiro-cancelou"
         />
       </PanelScreen>
