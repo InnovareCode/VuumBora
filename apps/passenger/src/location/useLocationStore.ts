@@ -6,6 +6,9 @@ import { currentLocationPlace } from '../geo/geoFormat';
 import { locationPort as platformLocationPort } from './locationPort';
 import type { LocationPort } from './locationPort.types';
 
+/** O que esta store usa da porta; a última posição conhecida é só do alerta de emergência. */
+type LocationReader = Omit<LocationPort, 'lastKnownPosition'>;
+
 /**
  * Posição do aparelho, COMPARTILHADA entre a P03 (mapa e chip "você está aqui") e a P04 (origem padrão "Sua localização
  * atual"). É estado global de propósito: as duas telas leem a mesma leitura, e a P04 não pergunta de novo.
@@ -43,12 +46,12 @@ export interface LocationState {
   relocate(): void;
 }
 
-let port: LocationPort = platformLocationPort;
+let port: LocationReader = platformLocationPort;
 /** Invalida leitura/nome em voo quando uma mais nova começa (voo único). */
 let generation = 0;
 
 /** SÓ `__DEV__`: troca a porta por um cenário de desenvolvimento (`?devLocal=`) e recomeça do zero. */
-export function setDevLocationPort(devPort: LocationPort): void {
+export function setDevLocationPort(devPort: LocationReader): void {
   if (!__DEV__) return;
   port = devPort;
   generation += 1;

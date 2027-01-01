@@ -1,15 +1,19 @@
 import { memo } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { CircleX, Headphones, Map, Siren } from 'lucide-react-native';
-import { ListRow, PanelGroup, SecondaryButton, theme, tokens, withAlpha } from '@vuumbora/ui';
+import { InlineAlert, ListRow, PanelGroup, SecondaryButton, theme, tokens, withAlpha } from '@vuumbora/ui';
+import type { SafetyAlertState } from '../../ride/useSafetyAlert';
 
 export interface MoreOptionsSheetProps {
   readonly visible: boolean;
   readonly onClose: () => void;
   /** Omitido = linha não aparece (M09: cancelar não é permitido depois de `in_progress`, D-33). */
   readonly onCancelRide?: () => void;
-  /** PP-11: "Ligar 190" — só onde a ficha pede (M09). */
-  readonly onEmergencyCall?: () => void;
+  /** PP-11: "Ligar 190", em toda a corrida. A folha fica aberta para mostrar, na volta do discador, se a central recebeu. */
+  readonly onEmergencyCall: () => void;
+  readonly safetyAlert: SafetyAlertState;
+  /** O aparelho não abriu o discador. */
+  readonly dialerFailed: boolean;
   readonly onSupport: () => void;
   /**
    * F4: reserva do modo navegação — abre o Waze/Google Maps (`openNavigation`). "Navegar" virou a entrada do
@@ -32,6 +36,8 @@ export const MoreOptionsSheet = memo(function MoreOptionsSheet({
   onClose,
   onCancelRide,
   onEmergencyCall,
+  safetyAlert,
+  dialerFailed,
   onSupport,
   onOpenExternalNav,
   testID,
@@ -41,10 +47,15 @@ export const MoreOptionsSheet = memo(function MoreOptionsSheet({
       <View style={styles.scrim}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} tabIndex={-1} />
         <View style={styles.sheet} accessibilityViewIsModal>
+          {dialerFailed ? <InlineAlert tone="warning" message="Não foi possível iniciar a ligação neste aparelho." testID="mais-opcoes-sem-ligacao" /> : null}
+          {safetyAlert === 'sent' ? (
+            <InlineAlert tone="success" title="A VuumBora recebeu seu alerta." message="Para socorro imediato, fale com o 190." testID="alerta-recebido" />
+          ) : null}
+          {safetyAlert === 'failed' ? (
+            <InlineAlert tone="warning" title="A VuumBora não recebeu seu alerta." message="Fale com o 190. Toque de novo em Ligar 190 para tentar avisar." testID="alerta-falhou" />
+          ) : null}
           <PanelGroup>
-            {onEmergencyCall ? (
-              <ListRow bare tone="danger" icon={<Siren size={20} color={theme.role.danger} strokeWidth={1.75} />} label="Ligar 190" onPress={onEmergencyCall} />
-            ) : null}
+            <ListRow bare tone="danger" icon={<Siren size={20} color={theme.role.danger} strokeWidth={1.75} />} label="Ligar 190" onPress={onEmergencyCall} testID="mais-opcoes-190" />
             {onOpenExternalNav ? (
               <ListRow
                 bare

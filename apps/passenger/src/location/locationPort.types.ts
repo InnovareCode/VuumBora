@@ -19,4 +19,6 @@ export interface LocationPort {
    * `fresh: true` ("Centralizar no meu local", "Tentar de novo") exige uma leitura NOVA, sem reaproveitar a última.
    */
   currentPosition(options?: { readonly fresh?: boolean }): Promise<LocationFix>;
+  /** A última posição que o aparelho já tem, sem perguntar nada nem esperar leitura nova. `null` sem permissão ou sem posição recente. */
+  lastKnownPosition(): Promise<{ readonly lat: number; readonly lng: number } | null>;
 }

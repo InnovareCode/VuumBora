@@ -44,6 +44,7 @@ import { getRideMode, getServerClockOffsetMs, setDriverNavigationActive, syncAva
 import { useDriverFix, setDriverFix } from '../../src/ride/activeRideStore';
 import { straightLineMeters, type RidePhase } from '../../src/ride/rideTripModel';
 import { useActiveTrip } from '../../src/ride/useActiveTrip';
+import { useSafetyAlert } from '../../src/ride/useSafetyAlert';
 import { useDriverRouteNavigation } from '../../src/navigation/useDriverRouteNavigation';
 import { formatDistanceKm, formatElapsedClock, formatPickupDistance, formatRemainingDistance } from '../../src/utils/offerFormat';
 
@@ -244,6 +245,8 @@ export default function RideInProgressScreen() {
   const [finishLoading, setFinishLoading] = useState(devEstado === 'finalizando');
   /** Falha da última ação (chegar, iniciar, finalizar, cancelar) — some ao tentar de novo ou ao mudar de fase. */
   const [actionError, setActionError] = useState<string | null>(null);
+  const [dialerFailed, setDialerFailed] = useState(false);
+  const safetyAlert = useSafetyAlert(trip?.tripId);
   const codeInputRef = useRef<TextInputHandle>(null);
   const handledArrivalRef = useRef<string | null>(null);
 
@@ -341,8 +344,9 @@ export default function RideInProgressScreen() {
   }
 
   function handleEmergencyCall() {
-    setMoreOptionsVisible(false);
-    void openEmergencyCall();
+    setDialerFailed(false);
+    void openEmergencyCall().then((result) => setDialerFailed(!result.ok));
+    safetyAlert.raise(); // depois do discador e sem esperar por ele
   }
 
   function handleSupport() {
@@ -521,6 +525,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
     );
   }
 
+  const emergencyProps = { onEmergencyCall: handleEmergencyCall, safetyAlert: safetyAlert.state, dialerFailed };
   const actionAlert = actionError ? <InlineAlert tone="warning" message={actionError} testID="corrida-acao-erro" /> : null;
   const noShow = cancelDialog === 'no_show';
   const cancelDialogElement = (
@@ -599,6 +604,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
         visible={moreOptionsVisible}
         onClose={() => setMoreOptionsVisible(false)}
         onCancelRide={handleOpenCancelDialog}
+        {...emergencyProps}
         onSupport={handleSupport}
         onOpenExternalNav={() => void handleNavigateToPickup()}
         testID="corrida-mais-opcoes"
@@ -858,6 +864,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           visible={moreOptionsVisible}
           onClose={() => setMoreOptionsVisible(false)}
           onCancelRide={handleOpenCancelDialog}
+          {...emergencyProps}
           onSupport={handleSupport}
           testID="corrida-mais-opcoes"
         />
@@ -956,7 +963,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
         <MoreOptionsSheet
           visible={moreOptionsVisible}
           onClose={() => setMoreOptionsVisible(false)}
-          onEmergencyCall={handleEmergencyCall}
+          {...emergencyProps}
           onSupport={handleSupport}
           onOpenExternalNav={() => void handleNavigateToDestination()}
           testID="corrida-mais-opcoes"
@@ -1052,7 +1059,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
       <MoreOptionsSheet
         visible={moreOptionsVisible}
         onClose={() => setMoreOptionsVisible(false)}
-        onEmergencyCall={handleEmergencyCall}
+        {...emergencyProps}
         onSupport={handleSupport}
         onOpenExternalNav={() => void handleNavigateToDestination()}
         testID="corrida-mais-opcoes"

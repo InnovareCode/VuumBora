@@ -25,6 +25,8 @@ export { createIdempotencyCache, fingerprint } from './idempotency';
 export type { IdempotencyCache, IdempotencyRecord } from './idempotency';
 export { createMockSafetyPort } from './safety-mock';
 export type { MockSafetyOptions } from './safety-mock';
+export { createSafetyHttpAdapter, raiseAlertWithRetry, SAFETY_ALERT_ERRORS } from './safety-http';
+export type { SafetyHttpOptions } from './safety-http';
 export { createMockRealtimeConnection } from './realtime-mock';
 export type { MockRealtimeConnection, MockRealtimeConnectionControl, MockRealtimeConnectionOptions } from './realtime-mock';
 /** C7: a conexão `http` real (`/v1/realtime`), e o `TripRealtimePort` genérico por cima dela (resync + polling de reserva). */

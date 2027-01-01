@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.10.0 (01/01/2027)
+
+### Novidades
+- "Ligar 190" em toda a corrida, no menu Mais opções; também avisa a central da VuumBora, com a localização, e mostra se o alerta chegou.
+
 ## 0.9.6 (01/01/2027)
 
 ### Correções

@@ -35,7 +35,7 @@ export function openWhatsAppSupport(message: string): Promise<SupportChannelResu
   return openExternal(url);
 }
 
-/** "Ligar 190" (PP-11): discagem real, sem nenhum aviso de que a VuumBora é avisada. */
+/** "Ligar 190" (PP-11): discagem real. Em corrida, a tela avisa a central em paralelo (`useSafetyAlert`). */
 export function openEmergencyCall(): Promise<SupportChannelResult> {
   return openExternal('tel:190');
 }

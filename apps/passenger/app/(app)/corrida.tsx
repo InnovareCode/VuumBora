@@ -6,6 +6,7 @@ import { isRideCancellable } from '@vuumbora/domain/passenger';
 import { AppShell, ConfirmDialog, DangerButton, InlineAlert, MARKER_FIT_MARGIN, NetworkBanner, theme, textStyle, tokens, useNetworkStatus, MapFrame } from '@vuumbora/ui';
 import { EmergencyCallRow } from '../../src/components/ride/EmergencyCallRow';
 import { RideRouteMap, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
+import { SafetyAlertNotice } from '../../src/components/ride/SafetyAlertNotice';
 import { SearchingPanel } from '../../src/components/ride/SearchingPanel';
 import { AssignedDriverPanel, type AssignedDriverSubphase } from '../../src/components/ride/AssignedDriverPanel';
 import { InProgressPanel } from '../../src/components/ride/InProgressPanel';
@@ -14,6 +15,7 @@ import { useNotificationsOff } from '../../src/notifications/useNotificationsOff
 import { useNearbyDrivers } from '../../src/geo/useNearbyDrivers';
 import { passengerRide } from '../../src/ride/passengerRideClient';
 import { describeRequestProblem } from '../../src/ride/requestProblems';
+import { useSafetyAlert } from '../../src/ride/useSafetyAlert';
 import { useRideConnectionWarning } from '../../src/ride/useRideConnectionWarning';
 import { useScreenAwake } from '../../src/utils/useScreenAwake';
 import { useElapsedSeconds } from '../../src/utils/useElapsedSeconds';
@@ -78,6 +80,7 @@ export default function RideScreen() {
 
   const phase = useRideRequestStore((state) => state.phase);
   const tripId = useRideRequestStore((state) => state.tripId);
+  const safetyAlert = useSafetyAlert(tripId);
   const origin = useRideRequestStore((state) => state.origin);
   const destination = useRideRequestStore((state) => state.destination);
   const requestedQuote = useRideRequestStore((state) => state.requestedQuote);
@@ -366,7 +369,12 @@ export default function RideScreen() {
           onPanelHeightChange={setPanelHeight}
           onTopHeightChange={setTopHeight}
           // D-33: o domínio não permite cancelar em `in_progress` — só "Ligar 190" sobra no rodapé.
-          footer={<EmergencyCallRow tripId={tripId} compact testID="in-progress-emergency-row" />}
+          footer={
+            <>
+              <SafetyAlertNotice state={safetyAlert.state} />
+              <EmergencyCallRow onCall={safetyAlert.raise} compact testID="in-progress-emergency-row" />
+            </>
+          }
           phaseKey="in_progress"
           testID="ride-in-progress-frame"
         >
@@ -438,10 +446,11 @@ export default function RideScreen() {
         footer={
           <>
             {cancelFailedAlert}
+            <SafetyAlertNotice state={safetyAlert.state} />
             {/* "Ligar 190" e "Cancelar corrida" lado a lado (ficha §"Buscando..."); "Ligar 190" em contorno amarelo (docs/visual-seis-regras.md, 31/12/2026). */}
             <View style={styles.footerRow}>
               <View style={styles.footerHalf}>
-                <EmergencyCallRow tripId={tripId} compact testID="assigned-driver-emergency-row" />
+                <EmergencyCallRow onCall={safetyAlert.raise} compact testID="assigned-driver-emergency-row" />
               </View>
               {cancellable ? (
                 <View style={styles.footerHalf}>

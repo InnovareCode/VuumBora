@@ -45,7 +45,7 @@ function parseDevEtaScenario(value: string | string[] | undefined): DevEtaScenar
 
 const never = <T,>(): Promise<T> => new Promise<T>(() => undefined);
 
-function devLocationPort(scenario: DevLocationScenario): LocationPort {
+function devLocationPort(scenario: DevLocationScenario): Omit<LocationPort, 'lastKnownPosition'> {
   switch (scenario) {
     case 'ok':
       return { permission: async () => 'granted', currentPosition: async () => ({ ok: true, ...DEV_SAMPLE_POSITION, accuracyM: 15 }) };

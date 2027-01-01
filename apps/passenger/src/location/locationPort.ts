@@ -83,4 +83,13 @@ async function currentPosition(options?: { readonly fresh?: boolean }): Promise<
   }
 }
 
-export const locationPort: LocationPort = { permission, currentPosition };
+/** Idade máxima da posição que acompanha um alerta de emergência: mais velha que isso, apontaria o lugar errado. */
+const LAST_KNOWN_MAX_AGE_MS = 120_000;
+
+async function lastKnownPosition(): Promise<{ readonly lat: number; readonly lng: number } | null> {
+  if ((await permission()) !== 'granted') return null;
+  const location = await Location.getLastKnownPositionAsync({ maxAge: LAST_KNOWN_MAX_AGE_MS });
+  return location ? { lat: location.coords.latitude, lng: location.coords.longitude } : null;
+}
+
+export const locationPort: LocationPort = { permission, currentPosition, lastKnownPosition };

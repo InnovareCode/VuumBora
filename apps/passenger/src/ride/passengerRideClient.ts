@@ -18,9 +18,8 @@
  * tipo por `passengerRide.mode === 'mock'` antes de tocar nele — em `http` essas chamadas são no-op
  * (dev-only; nunca existem em produção, `__DEV__` já as blinda).
  *
- * **`safetyPort` em `http` ainda não tem rota real** (SOS é a fatia C12, M5 §8) — devolve `503
- * unavailable` (`not_implemented_yet`), nunca finge sucesso. `EmergencyCallRow` já trata isso: o
- * discador abre ANTES de qualquer chamada de rede (PP-11), e o alerta é "dispare e esqueça".
+ * **`safetyPort`** (M5 §8) em `http` é `POST /v1/trips/:id/sos`. O discador abre ANTES de qualquer chamada
+ * de rede (PP-11); quem chama a porta é `useSafetyAlert`, que insiste enquanto a falha for passageira.
  *
  * **`realtime` só existe em `http`** — a conexão de tempo real (`RealtimeConnection<never>`,
  * `@vuumbora/api-client/trip`) que o adaptador usa por dentro do `subscribe`. O `connect()`/`close()` é
@@ -35,18 +34,13 @@ import {
   type MockPassengerRideControl,
   type PassengerRidePort,
 } from '@vuumbora/api-client/passenger';
-import { createRealtimeConnection, failWith, type RealtimeConnection, type SafetyPort } from '@vuumbora/api-client/trip';
+import { createRealtimeConnection, createSafetyHttpAdapter, type RealtimeConnection, type SafetyPort } from '@vuumbora/api-client/trip';
 import { identity } from '../identity/identityClient';
 import { rideModeConfig } from './mode';
 
 export type PassengerRideClient =
   | { readonly mode: 'mock'; readonly port: PassengerRidePort; readonly control: MockPassengerRideControl; readonly safetyPort: SafetyPort }
   | { readonly mode: 'http'; readonly port: PassengerRidePort; readonly safetyPort: SafetyPort; readonly realtime: RealtimeConnection<never> };
-
-/** Nenhuma rota real ainda (C12) — mesmo padrão de `notYetAvailable()` em `ride-http-adapter.ts`. */
-const safetyNotImplemented: SafetyPort = {
-  raiseAlert: () => Promise.resolve(failWith({ kind: 'unavailable', retryable: true, code: 'not_implemented_yet' })),
-};
 
 function requiredAppVersion(): string {
   const version = Constants.expoConfig?.version;
@@ -74,7 +68,8 @@ function createPassengerRide(): PassengerRideClient {
     connection,
     ...insecure,
   });
-  return { mode: 'http', port, safetyPort: safetyNotImplemented, realtime: connection };
+  const safetyPort = createSafetyHttpAdapter({ baseUrl, appVersion: requiredAppVersion(), session: identity.session, role: 'passenger', ...insecure });
+  return { mode: 'http', port, safetyPort, realtime: connection };
 }
 
 export const passengerRide: PassengerRideClient = createPassengerRide();

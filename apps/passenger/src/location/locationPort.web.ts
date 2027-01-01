@@ -77,4 +77,10 @@ function currentPosition(options?: { readonly fresh?: boolean }): Promise<Locati
   });
 }
 
-export const locationPort: LocationPort = { permission, currentPosition };
+async function lastKnownPosition(): Promise<{ readonly lat: number; readonly lng: number } | null> {
+  if ((await permission()) !== 'granted') return null;
+  const fix = await currentPosition();
+  return fix.ok ? { lat: fix.lat, lng: fix.lng } : null;
+}
+
+export const locationPort: LocationPort = { permission, currentPosition, lastKnownPosition };

@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.6.0 (01/01/2027)
+
+### Novidades
+- "Ligar 190" também avisa a central da VuumBora, com a localização, e a tela mostra se o alerta chegou.
+
 ## 0.5.3 (01/01/2027)
 
 ### Correções
