@@ -167,6 +167,8 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   // 0029 (C2): avaliação — append-only (gatilho bloqueia UPDATE/DELETE até para o dono).
   trip_ratings: ['INSERT'],
   // 0029 (C2): SOS — append-only, mesmo desenho de trip_events.
+  // 0067: marcar como lida é UPDATE só da coluna read_at; quem apaga é o fim da corrida (gatilho SECURITY DEFINER).
+  trip_messages: ['INSERT'],
   trip_safety_alerts: ['INSERT'],
   // 0029 (C2): link de corrida compartilhada — imutável (share() repetido relê via UNIQUE(trip_id)).
   trip_share_links: ['INSERT'],
@@ -735,6 +737,9 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await denied(`UPDATE trip_ratings SET stars = 1`);
     await denied(`DELETE FROM trip_ratings`);
     await denied(`TRUNCATE trip_ratings`);
+    await denied(`UPDATE trip_messages SET body = 'adulterada'`);
+    await denied(`DELETE FROM trip_messages`);
+    await denied(`TRUNCATE trip_messages`);
     await denied(`UPDATE trip_safety_alerts SET raised_by_role = 'driver'`);
     await denied(`DELETE FROM trip_safety_alerts`);
     await denied(`TRUNCATE trip_safety_alerts`);

@@ -39,6 +39,8 @@ import { identity } from '../identity/identityClient';
 import { getActiveTripId } from '../ride/activeRideStore';
 import { getPendingOffer } from '../ride/driverRideClient';
 import { clearOfferNotification } from '../ride/offerNotifier';
+import { openRideChat } from '../ride/rideChat';
+import { isChatNotification } from './chatNotifier';
 import { devicePushPlatformOf } from './devicePushPlatform';
 import { driverPushTapRoute } from './pushTapRoute';
 
@@ -138,8 +140,9 @@ if (Platform.OS === 'android' || Platform.OS === 'ios') {
 
   // Toque no aviso (local ou remoto): abre a oferta pendente ou a corrida ativa. Cold start pelo toque
   // (app morto, aberto pelo aviso) não é coberto aqui — só dá para provar num aparelho de verdade.
-  Notifications.addNotificationResponseReceivedListener(() => {
+  Notifications.addNotificationResponseReceivedListener((response) => {
     const target = driverPushTapRoute({ hasCurrentOffer: getPendingOffer() !== null, hasActiveTrip: getActiveTripId() !== null });
+    if (target === '/corrida' && isChatNotification(response)) openRideChat();
     if (target) router.navigate(target); // `navigate`: já nela, não empilha outra (a oferta vencida ficava por baixo)
   });
 }

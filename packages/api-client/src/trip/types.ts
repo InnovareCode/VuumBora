@@ -211,6 +211,8 @@ export type RealtimeServerEvent =
     }
   /** Só motorista: uma oferta dele chegou (`pending`) ou acabou. Quem mostra a oferta é `DriverOfferPort`. */
   | { readonly type: 'offer.changed'; readonly offerId: string; readonly result: string }
+  /** Mensagem nova ou lida na conversa da corrida (`./messages.ts`): manda reler, sem o texto. */
+  | { readonly type: 'chat.changed'; readonly tripId: TripId }
   | { readonly type: 'resync' };
 
 /**

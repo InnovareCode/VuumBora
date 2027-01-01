@@ -35,7 +35,9 @@ import {
   type DevicePushPort,
 } from '@vuumbora/api-client/devices';
 import { identity } from '../identity/identityClient';
+import { openRideChat } from '../ride/rideChat';
 import { useRideRequestStore } from '../store/useRideRequestStore';
+import { isChatNotification } from './chatNotifier';
 import { devicePushPlatformOf } from './devicePushPlatform';
 import { passengerPushTapRoute } from './pushTapRoute';
 
@@ -132,8 +134,10 @@ if (Platform.OS === 'android' || Platform.OS === 'ios') {
 
   // Toque no aviso (local ou remoto): abre a corrida atual, se houver. Cold start pelo toque (app morto,
   // aberto pelo aviso) não é coberto aqui — só dá para provar num aparelho de verdade.
-  Notifications.addNotificationResponseReceivedListener(() => {
+  Notifications.addNotificationResponseReceivedListener((response) => {
     const target = passengerPushTapRoute(useRideRequestStore.getState().phase);
-    if (target) router.push(target);
+    if (!target) return;
+    router.navigate(target); // `navigate`: já nela, não empilha outra
+    if (isChatNotification(response)) openRideChat();
   });
 }

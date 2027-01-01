@@ -9,6 +9,7 @@
  */
 import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { createChatChannel } from './chatNotifier';
 import { isRemotePushTrigger, shouldSuppressForegroundPush } from './pushForeground';
 import type { RideAlertKind } from './rideAlerts';
 import { playRideSound, stopRideSound } from './rideSound';
@@ -52,6 +53,7 @@ export async function prepareRideNotifications(): Promise<void> {
       });
     }
   }
+  await createChatChannel();
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(ON_SCREEN_CHANNEL_ID, {
       name: 'Corrida, com o app aberto',

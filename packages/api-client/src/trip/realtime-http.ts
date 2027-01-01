@@ -104,6 +104,10 @@ function parseServerFrame(raw: unknown): RealtimeServerEvent | null {
       const { offerId, result } = raw;
       return isString(offerId) && isString(result) ? { type: 'offer.changed', offerId, result } : null;
     }
+    case 'chat.changed': {
+      const { tripId } = raw;
+      return isString(tripId) ? { type: 'chat.changed', tripId: tripId as TripId } : null;
+    }
     case 'resync':
       return { type: 'resync' };
     default:

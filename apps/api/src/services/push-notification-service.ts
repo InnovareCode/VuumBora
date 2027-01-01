@@ -333,3 +333,27 @@ export function notifyPassengerRideEnded(passengerId: string, tripId: string, re
     'ride_ended_for_passenger',
   );
 }
+
+// ==================================================================== conversa da corrida
+
+/**
+ * Mensagem nova, para quem NÃO escreveu. O texto aparece no aviso, como em qualquer conversa, mas só no corpo: `data` leva
+ * só a corrida. Uma etiqueta por conversa, para vinte mensagens não virarem vinte avisos.
+ */
+export function notifyTripMessage(recipientId: string, senderRole: 'passenger' | 'driver', tripId: string, text: string, log?: PushLog): void {
+  const shown = [...text.replace(/\s+/g, ' ')];
+  fireAndForget(
+    recipientId,
+    {
+      channelId: 'mensagem',
+      tag: 'conversa',
+      title: senderRole === 'driver' ? 'Mensagem do motorista' : 'Mensagem do passageiro',
+      body: shown.length > 140 ? `${shown.slice(0, 139).join('')}…` : shown.join(''),
+      data: { type: 'trip_message', tripId },
+      priority: 'high',
+      ttlSeconds: 300,
+    },
+    log,
+    'trip_message',
+  );
+}

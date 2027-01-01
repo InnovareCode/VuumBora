@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { decodePolyline } from '@vuumbora/domain';
+import { decodePolyline, type TripId } from '@vuumbora/domain';
 import { isRideCancellable } from '@vuumbora/domain/passenger';
 import { AppShell, ConfirmDialog, DangerButton, InlineAlert, MARKER_FIT_MARGIN, NetworkBanner, theme, textStyle, tokens, useNetworkStatus, MapFrame } from '@vuumbora/ui';
 import { EmergencyCallRow } from '../../src/components/ride/EmergencyCallRow';
@@ -15,6 +15,7 @@ import { useNotificationsOff } from '../../src/notifications/useNotificationsOff
 import { useNearbyDrivers } from '../../src/geo/useNearbyDrivers';
 import { passengerRide } from '../../src/ride/passengerRideClient';
 import { describeRequestProblem } from '../../src/ride/requestProblems';
+import { useRideChatContext } from '../../src/ride/rideChat';
 import { useSafetyAlert } from '../../src/ride/useSafetyAlert';
 import { useRideConnectionWarning } from '../../src/ride/useRideConnectionWarning';
 import { useScreenAwake } from '../../src/utils/useScreenAwake';
@@ -108,6 +109,12 @@ export default function RideScreen() {
   const notificationsOff = useNotificationsOff();
   // Ponto REAL (vem do pedido) — `undefined` só se alguém chegar aqui sem corrida ativa (o efeito
   // de redirecionamento abaixo já cobre esse caso; aqui é só defesa para o `RideRouteMap`).
+  const withDriver = phase === 'driver_assigned' || phase === 'driver_en_route' || phase === 'driver_arrived' || phase === 'in_progress';
+  useRideChatContext(
+    withDriver && assignedDriver && tripId
+      ? { tripId: tripId as TripId, title: assignedDriver.name, subtitle: `${assignedDriver.vehicleModel} ${assignedDriver.vehicleColor} · ${assignedDriver.plate}` }
+      : null,
+  );
   const originPoint: MapPoint | undefined = origin?.point;
   const destinationPoint: MapPoint | undefined = destination?.point;
   // M5/C9: a busca, o motorista atribuído e o progresso só são DE DEMONSTRAÇÃO em modo mock — em

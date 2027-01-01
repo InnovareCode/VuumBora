@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.7.0 (01/01/2027)
+
+### Novidades
+- Conversa com o motorista durante a corrida, com respostas prontas de um toque.
+- Aviso de mensagem nova: no botão da conversa e no celular.
+
 ## 0.6.0 (01/01/2027)
 
 ### Novidades

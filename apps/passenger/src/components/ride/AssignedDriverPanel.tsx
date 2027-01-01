@@ -5,6 +5,7 @@ import { HeroMetric, MockBadge, RouteProgressBar, useRouteProgress, theme, textS
 import { DriverInfoCard } from '../assignedDriver/DriverInfoCard';
 import { DriverMismatchAction } from './DriverMismatchAction';
 import type { AssignedDriverInfo } from '../../data/mockDriverAssignment';
+import { RideChatButton } from '../../ride/rideChat';
 import { formatDistanceM } from '../../geo/geoFormat';
 import { formatElapsedClock } from '../../utils/time';
 
@@ -53,8 +54,8 @@ function headline(subphase: AssignedDriverSubphase, pickupEtaMinutes: number | u
  * layout"). A distância até o embarque vem da posição real do
  * motorista (`tripEta.ts`); sem ela, não aparece — nunca fabricada aqui.
  *
- * Ligar/Mensagem pro MOTORISTA continuam fora (decisão 11, canal de contato mascarado, ainda
- * sem data): um botão sem ação real é pior que nenhum (G-19).
+ * Falar com o motorista é pela conversa da corrida (`rideChat.ts`), sem mostrar telefone a ninguém. Ligar continua
+ * fora: um botão sem ação real é pior que nenhum (G-19).
  *
  * `embarkCode` (D-12): vem de `snapshot.pickupCode` pela store; o bloco só aparece na chegada do
  * motorista, quando o passageiro precisa dizer o código.
@@ -120,7 +121,7 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
         />
       ) : null}
 
-      <DriverInfoCard driver={driver} testID="assigned-driver-card" />
+      <DriverInfoCard driver={driver} action={<RideChatButton testID="assigned-driver-chat" />} testID="assigned-driver-card" />
 
       <DriverMismatchAction tripId={tripId as TripId | undefined} testID="driver-mismatch-action" />
 

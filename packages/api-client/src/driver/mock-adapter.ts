@@ -48,6 +48,7 @@ import { createIdempotencyCache, fingerprint, type IdempotencyCache } from '../t
 import { createTripStore, type TripStore } from '../trip/mock-store';
 import { generatePickupCode, randomPickupCode } from '../trip/pickup-code';
 import { createMockRealtimeConnection, type MockRealtimeConnectionControl } from '../trip/realtime-mock';
+import { createMockTripMessages, type MockTripMessages } from '../trip/messages';
 import { createMockSafetyPort } from '../trip/safety-mock';
 import {
   acceptConflict,
@@ -280,6 +281,7 @@ export interface MockDriverRide {
   readonly preferencesPort: DriverPreferencesPort;
   /** `POST /v1/driver/trips/:id/sos` (M5 §8) — só o motorista ATRIBUÍDO (A3). */
   readonly safetyPort: SafetyPort;
+  readonly messages: MockTripMessages;
   /** `GET /v1/realtime` (M5 §4.2) — recebe `trip.*` das corridas assinadas e `offer.*` sozinho (ver `realtime-mock.ts`). */
   readonly realtimeConnection: DriverRealtimeConnection;
   readonly control: MockDriverRideControl;
@@ -833,6 +835,7 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
 
   // M5 §8: só o motorista ATRIBUÍDO (A3) — igual à guarda de `status`/`start`/`cancel`.
   const safetyPort = createMockSafetyPort({ canAlert: (tripId) => assignedTripInfo(tripId) !== undefined });
+  const messages = createMockTripMessages({ exists: (tripId) => assignedTripInfo(tripId) !== undefined, reply: 'Já estou no portão, de camisa azul.' });
 
   return {
     offerPort: { accept, decline, subscribeOffers, current: currentOffer },
@@ -843,6 +846,7 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
     summaryPort: { today },
     preferencesPort,
     safetyPort,
+    messages,
     realtimeConnection,
     control,
   };

@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { HeroMetric, MockBadge, RouteProgressBar, theme } from '@vuumbora/ui';
 import { DriverInfoCard } from '../assignedDriver/DriverInfoCard';
 import type { AssignedDriverInfo } from '../../data/mockDriverAssignment';
+import { RideChatButton } from '../../ride/rideChat';
 import { formatClockTime } from '../../utils/time';
 
 const CLOCK_REFRESH_MS = 10_000;
@@ -62,7 +63,7 @@ export const InProgressPanel = memo(function InProgressPanel({
         testID="in-progress-hero"
       />
 
-      <DriverInfoCard driver={driver} variant="compact" testID="assigned-driver-compact-card" />
+      <DriverInfoCard driver={driver} variant="compact" action={<RideChatButton testID="in-progress-chat" />} testID="assigned-driver-compact-card" />
 
       {/* Trajeto em uma linha (docs/visual-seis-regras.md): sempre visível — sem posição do
           motorista a barra fica parada e sem carrinho (`progress={null}`), nunca inventado. O selo "simulado" só aparece quando É de fato demonstração. */}

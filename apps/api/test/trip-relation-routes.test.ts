@@ -584,3 +584,127 @@ describe('§8/C15: quadro ops.sos no painel (GET /v1/admin/safety-alerts)', () =
   });
 });
 
+
+describe('A9: conversa da corrida (/v1/trips/:id/messages e /v1/driver/trips/:id/messages)', () => {
+  let app: FastifyInstance;
+  before(async () => {
+    const built = await build();
+    app = built.app;
+    opened.push(app);
+  });
+
+  /** Corrida aceita: as duas contas, e o endereço da conversa de cada lado. */
+  async function talking() {
+    const { passenger, driver, vehicleId } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId: string = requested.body.data.tripId;
+    await advanceTo(tripId, ['driver_assigned'], driver.account.id, vehicleId);
+    const side = (bearer: string, base: string) => ({
+      send: (text: unknown, clientId: string = randomUUID()) => call(app, 'POST', base, { bearer, body: { clientId, text } }),
+      list: async () => (await call(app, 'GET', base, { bearer })).body.data as { open: boolean; messages: { id: string; mine: boolean; text: string; read: boolean }[] },
+      read: (lastId: string) => call(app, 'POST', `${base}/read`, { bearer, body: { lastId } }),
+    });
+    return { tripId, vehicleId, driver, passenger, p: side(passenger.accessToken, `/v1/trips/${tripId}/messages`), d: side(driver.accessToken, `/v1/driver/trips/${tripId}/messages`) };
+  }
+  const cancel = (tripId: string) => owner.query(`UPDATE trips SET status = 'cancelled', cancelled_at = now(), cancelled_by = 'system' WHERE id = $1`, [tripId]);
+  const stored = async (tripId: string) => Number((await owner.query(`SELECT count(*) AS n FROM trip_messages WHERE trip_id = $1`, [tripId])).rows[0].n);
+
+  test('cada lado vê a conversa em ordem e sabe o que é seu; lido vale só até onde a pessoa viu', async () => {
+    const { p, d } = await talking();
+    const first = await p.send('  Estou no portão azul\u0000 ');
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.deepEqual([first.body.data.mine, first.body.data.text, first.body.data.read], [true, 'Estou no portão azul', false]);
+    await p.send('Blusa vermelha');
+    await d.send('Chego em 2 minutos');
+
+    const seen = await d.list();
+    assert.equal(seen.open, true);
+    assert.deepEqual(seen.messages.map((m) => [m.mine, m.text]), [[false, 'Estou no portão azul'], [false, 'Blusa vermelha'], [true, 'Chego em 2 minutos']]);
+    assert.equal((await d.read(seen.messages[0]!.id)).status, 200);
+    assert.deepEqual((await p.list()).messages.map((m) => [m.mine, m.read]), [[true, true], [true, false], [false, false]], 'a segunda ainda não foi vista, e a do motorista não é lida por ele mesmo');
+  });
+
+  test('o mesmo envio repetido não cria duas mensagens; texto vazio, só espaço ou longo demais é recusado', async () => {
+    const { tripId, p } = await talking();
+    const clientId = randomUUID();
+    const a = await p.send('Oi', clientId);
+    const b = await p.send('Oi', clientId);
+    assert.equal(a.body.data.id, b.body.data.id);
+    assert.equal(a.body.data.clientId, clientId);
+    assert.equal(await stored(tripId), 1);
+    for (const text of ['', '   \n ', 'x'.repeat(501), 7]) assert.equal((await p.send(text)).body.error.code, 'invalid_body', JSON.stringify(text).slice(0, 20));
+    assert.equal((await p.send('x'.repeat(500))).status, 200);
+    assert.equal((await p.send('Oi', 'não é uuid')).status, 400);
+  });
+
+  test('quem não é da corrida recebe 404 em tudo, e cada papel só usa o próprio caminho', async () => {
+    const { tripId, p, passenger } = await talking();
+    await p.send('segredo');
+    const other = await talking();
+    for (const [bearer, base] of [[other.passenger.accessToken, `/v1/trips/${tripId}/messages`], [other.driver.accessToken, `/v1/driver/trips/${tripId}/messages`]] as const) {
+      assert.equal((await call(app, 'GET', base, { bearer })).status, 404);
+      assert.equal((await call(app, 'POST', base, { bearer, body: { clientId: randomUUID(), text: 'oi' } })).status, 404);
+      assert.equal((await call(app, 'POST', `${base}/read`, { bearer, body: { lastId: randomUUID() } })).status, 404);
+    }
+    assert.equal((await call(app, 'GET', `/v1/driver/trips/${tripId}/messages`, { bearer: passenger.accessToken })).status, 403);
+    assert.equal((await call(app, 'GET', `/v1/trips/${tripId}/messages`)).status, 401);
+    assert.equal(await stored(tripId), 1);
+  });
+
+  test('a conversa some quando a corrida termina, e não dá mais para escrever', async () => {
+    const { tripId, p, d } = await talking();
+    await p.send('oi');
+    await advanceTo(tripId, ['driver_en_route', 'driver_arrived']);
+    assert.equal((await p.list()).messages.length, 1, 'continua enquanto a corrida anda');
+    await cancel(tripId);
+    assert.equal(await stored(tripId), 0);
+    assert.deepEqual(await p.list(), { open: false, messages: [] });
+    assert.equal((await d.send('tchau')).body.error.code, 'conversation_closed');
+  });
+
+  test('motorista que devolve a corrida leva a conversa junto: o próximo começa do zero', async () => {
+    const { tripId, p, d } = await talking();
+    await p.send('meu recado ao primeiro motorista');
+    await owner.query(`UPDATE trips SET status = 'searching_driver', driver_id = NULL, vehicle_id = NULL WHERE id = $1`, [tripId]);
+    assert.equal(await stored(tripId), 0);
+    assert.equal((await d.send('ainda aqui')).status, 404);
+    assert.equal((await p.send('tem alguém?')).body.error.code, 'conversation_closed');
+    const next = await newPassengerAndDriver(app);
+    await advanceTo(tripId, ['driver_assigned'], next.driver.account.id, next.vehicleId);
+    const seen = await call(app, 'GET', `/v1/driver/trips/${tripId}/messages`, { bearer: next.driver.accessToken });
+    assert.deepEqual(seen.body.data, { open: true, messages: [] });
+  });
+
+  test('mensagem gravada enquanto a corrida termina não sobra no banco', async () => {
+    const { tripId, passenger } = await talking();
+    const sending = await owner.connect();
+    await sending.query('BEGIN');
+    await sending.query(`INSERT INTO trip_messages (trip_id, sender_role, sender_id, client_id, body) VALUES ($1, 'passenger', $2, $3, 'no limite')`, [tripId, passenger.account.id, randomUUID()]);
+    let ended = false;
+    const ending = cancel(tripId).then(() => { ended = true; });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(ended, false, 'o fim da corrida espera o envio terminar');
+    await sending.query('COMMIT');
+    sending.release();
+    await ending;
+    assert.equal(await stored(tripId), 0);
+  });
+
+  test('o banco recusa sozinho remetente trocado e corrida encerrada', async () => {
+    const { tripId, passenger, driver } = await talking();
+    const insert = (role: string, id: string) => owner.query(`INSERT INTO trip_messages (trip_id, sender_role, sender_id, client_id, body) VALUES ($1, $2, $3, $4, 'x')`, [tripId, role, id, randomUUID()]);
+    await assert.rejects(insert('driver', passenger.account.id), (err: { constraint?: string }) => err.constraint === 'trip_messages_sender_mismatch');
+    await insert('driver', driver.account.id);
+    await cancel(tripId);
+    await assert.rejects(insert('passenger', passenger.account.id), (err: { constraint?: string }) => err.constraint === 'trip_messages_trip_open');
+  });
+
+  test('30 mensagens por minuto por conta: a seguinte espera, e o outro lado segue escrevendo', async () => {
+    const { p, d } = await talking();
+    for (let i = 0; i < 30; i += 1) assert.equal((await p.send(`m${i}`)).status, 200);
+    const blocked = await p.send('mais uma');
+    assert.deepEqual([blocked.status, blocked.body.error.code], [429, 'too_many_messages']);
+    assert.equal((await d.send('calma')).status, 200);
+  });
+});

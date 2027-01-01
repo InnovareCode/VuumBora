@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { ConsentChecking } from '../../src/components/legal/ConsentChecking';
 import { ConsentReacceptScreen } from '../../src/components/legal/ConsentReacceptScreen';
 import { useRideAlerts } from '../../src/notifications/useRideAlerts';
+import { RideChat } from '../../src/ride/rideChat';
 import { useConsentGate } from '../../src/legal/useConsentGate';
 import { stackScreenOptions } from '../../src/navigation/stackScreenOptions';
 
@@ -21,5 +22,10 @@ export default function AppLayout() {
 
   if (gate.status === 'checking') return <ConsentChecking />;
   if (gate.status === 'reaccept') return <ConsentReacceptScreen pending={gate.pending} onDone={clear} />;
-  return <Stack screenOptions={stackScreenOptions} />;
+  return (
+    <>
+      <Stack screenOptions={stackScreenOptions} />
+      <RideChat />
+    </>
+  );
 }

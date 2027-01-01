@@ -28,6 +28,8 @@ export type ServerFrame =
     }
   /** Só ao motorista dono da oferta: ela chegou (`pending`) ou acabou. App que não conhece o quadro o ignora. */
   | { readonly type: 'offer.changed'; readonly offerId: string; readonly result: OfferResult }
+  /** Mensagem nova ou lida na corrida: só diz que mudou. O app relê a conversa por HTTP, e o texto não passa por aqui. */
+  | { readonly type: 'chat.changed'; readonly tripId: string }
   | { readonly type: 'resync' }
   | { readonly type: 'ping'; readonly serverTime: number };
 

@@ -44,6 +44,7 @@ import { isGpsStale } from '../../src/navigation/navigationLocationPolicy';
 import { getRideMode, getServerClockOffsetMs, setDriverNavigationActive, syncAvailabilityFromServer } from '../../src/ride/driverRideClient';
 import { useDriverFix, setDriverFix } from '../../src/ride/activeRideStore';
 import { straightLineMeters, type RidePhase } from '../../src/ride/rideTripModel';
+import { RideChatButton, useRideChatContext } from '../../src/ride/rideChat';
 import { useActiveTrip } from '../../src/ride/useActiveTrip';
 import { useSafetyAlert } from '../../src/ride/useSafetyAlert';
 import { useDriverRouteNavigation } from '../../src/navigation/useDriverRouteNavigation';
@@ -265,6 +266,7 @@ export default function RideInProgressScreen() {
   const passengerName = textoLongo ? LONG_PASSENGER_NAME : (trip?.passenger?.firstName ?? 'Passageiro');
   const pickupAddress = textoLongo ? LONG_PICKUP_ADDRESS : (trip?.pickup.address ?? '');
   const pickupNeighborhood = trip?.pickup.neighborhood;
+  useRideChatContext(trip && phase !== null ? { tripId: trip.tripId, title: passengerName, subtitle: 'Passageiro desta corrida' } : null);
   const destinationLabel = textoLongo ? LONG_DESTINATION_LABEL : (trip?.destination.label ?? '');
   const nearPickupForced = __DEV__ && params.devPerto === '1';
   const pickupDistanceM = nearPickupForced
@@ -562,6 +564,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
       <Text style={styles.passengerName} numberOfLines={2}>
         {passengerName}
       </Text>
+      <RideChatButton testID="corrida-conversa" />
     </View>
   );
 
@@ -658,6 +661,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
             }
             mapFloatingControls={
               <View style={styles.navFloatingControls}>
+                <RideChatButton testID="corrida-conversa" />
                 <VoiceToggleButton muted={voiceMuted} onPress={toggleVoiceMuted} testID="corrida-voz" />
                 {showRecenter ? <RecenterButton onPress={handleRecenter} testID="corrida-recentralizar" /> : null}
               </View>
@@ -967,6 +971,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           }
           mapFloatingControls={
             <View style={styles.navFloatingControls}>
+              <RideChatButton testID="corrida-conversa" />
               <VoiceToggleButton muted={voiceMuted} onPress={toggleVoiceMuted} testID="corrida-voz" />
               {showRecenter ? <RecenterButton onPress={handleRecenter} testID="corrida-recentralizar" /> : null}
             </View>

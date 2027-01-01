@@ -194,7 +194,7 @@ O que **falta** para fechar o grupo (a) — detalhado na §4:
 | A6 | Mapa real nas telas de corrida | parcial |
 | A7 | Push com o app fechado | não existe |
 | A8 | Posição do motorista em segundo plano confiável | parcial |
-| A9 | Contato passageiro ↔ motorista durante a corrida | não existe |
+| A9 | Contato passageiro ↔ motorista durante a corrida | **conversa por texto feita em 01/01/2027**; ligação sem número, não |
 | A10 | Suporte com número oficial e "relatar problema desta corrida" | parcial |
 | A11 | Painel: tarifas, categorias e despacho editáveis | parcial |
 | A12 | Painel: alertas de SOS em tela e bloquear passageiro | parcial / não existe |

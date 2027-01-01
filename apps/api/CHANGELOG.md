@@ -2,6 +2,12 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.10.0 (01/01/2027)
+
+### Novidades
+- Conversa entre passageiro e motorista durante a corrida: enviar, ler e marcar como lida, com aviso em tempo real e no celular.
+- A conversa só existe com a corrida em andamento e é apagada quando ela termina ou troca de motorista.
+
 ## 1.9.0 (01/01/2027)
 
 ### Novidades

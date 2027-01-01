@@ -446,6 +446,23 @@ describe('§2.1/§4.2: assinatura com visibilidade e o NOTIFY da 0032 chegando c
     for (const c of Object.values(sockets)) c.ws.close();
   });
 
+  test('0067: mensagem avisa os dois lados sem levar o texto, mesmo sem assinar a corrida; estranho não recebe', async () => {
+    const { passenger, driver, vehicleId } = await newPassengerAndDriver(identityApp);
+    const { passenger: stranger } = await newPassengerAndDriver(identityApp);
+    const tripId = await createSearchingTrip(identityApp, passenger.accessToken, passenger.account.id);
+    await advanceTo(tripId, 'driver_assigned', driver.account.id, vehicleId);
+    const [p, d, other] = [await connectAndAuth(realtimePort, passenger.accessToken), await connectAndAuth(realtimePort, driver.accessToken), await connectAndAuth(realtimePort, stranger.accessToken)];
+
+    const sent = await call(identityApp, 'POST', `/v1/trips/${tripId}/messages`, { bearer: passenger.accessToken, body: { clientId: randomUUID(), text: 'portão azul' } });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    for (const conn of [p, d]) assert.deepEqual(await conn.next(), { type: 'chat.changed', tripId });
+    const read = await call(identityApp, 'POST', `/v1/driver/trips/${tripId}/messages/read`, { bearer: driver.accessToken, body: { lastId: sent.body.data.id } });
+    assert.equal(read.status, 200);
+    for (const conn of [p, d]) assert.deepEqual(await conn.next(), { type: 'chat.changed', tripId });
+    await assertNoMoreFrames(other);
+    for (const conn of [p, d, other]) conn.ws.close();
+  });
+
   test('C6: motorista que devolveu a corrida PARA de receber — passageiro continua recebendo', async () => {
     const { passenger, driver, vehicleId } = await newPassengerAndDriver(identityApp);
     const tripId = await createSearchingTrip(identityApp, passenger.accessToken, passenger.account.id);

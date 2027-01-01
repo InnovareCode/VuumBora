@@ -182,6 +182,14 @@ export { RouteProgressBar } from './RouteProgressBar';
 export type { RouteProgressBarProps } from './RouteProgressBar';
 export { useRouteProgress } from './useRouteProgress';
 
+export { ChatButton } from './ChatButton';
+export type { ChatButtonProps } from './ChatButton';
+export { ChatModal } from './ChatModal';
+export type { ChatEntry, ChatModalProps } from './ChatModal';
+
+export { createRideChat } from './rideChat';
+export type { RideChatContext, RideChatController, RideChatOptions, RideChatParts, RideChatState } from './rideChat';
+
 export { SegmentedControl } from './SegmentedControl';
 export type { SegmentedControlProps, SegmentedControlOption } from './SegmentedControl';
 

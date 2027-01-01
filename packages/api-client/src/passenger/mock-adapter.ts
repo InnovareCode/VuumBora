@@ -32,6 +32,7 @@ import { createIdempotencyCache, fingerprint } from '../trip/idempotency';
 import { createTripStore, DRIVER_ASSIGNED_STATUSES, type TripStore } from '../trip/mock-store';
 import { generatePickupCode, randomPickupCode } from '../trip/pickup-code';
 import { createMockRealtimeConnection } from '../trip/realtime-mock';
+import { createMockTripMessages, type MockTripMessages } from '../trip/messages';
 import { createMockSafetyPort } from '../trip/safety-mock';
 import {
   cancelConflict,
@@ -177,6 +178,7 @@ export interface MockPassengerRide {
   readonly port: PassengerRidePort;
   readonly favoritePort: FavoriteDriverPort;
   readonly safetyPort: SafetyPort;
+  readonly messages: MockTripMessages;
   /** `GET /v1/share/:token` (M5 §9/C12) — a página PÚBLICA, sem login; `port.share()` é quem cria o link. */
   readonly publicSharePort: PublicShareViewPort;
   /** `GET /v1/realtime` (M5 §4.2) — uma por app; ver `realtime-mock.ts`. */
@@ -654,6 +656,7 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
 
   // M5 §8: o passageiro sempre pode alertar pela PRÓPRIA corrida, enquanto ela existir neste mock.
   const safetyPort = createMockSafetyPort({ canAlert: (tripId) => store.get(tripId) !== undefined });
+  const messages = createMockTripMessages({ exists: (tripId) => store.get(tripId) !== undefined, reply: 'Certo! Estou chegando.' });
 
   // M5 §9/C12: a página PÚBLICA (sem login) lida pelo token — nunca pelo tripId direto. Link morre
   // (mesmo `404`, sem distinguir de "token nunca existiu") assim que a corrida chega a um estado
@@ -680,6 +683,7 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
     port: { quote, request, status, current, cancel, subscribe, history, rate, share, receipt, liveRoute, reportDriverMismatch },
     favoritePort,
     safetyPort,
+    messages,
     publicSharePort,
     realtimeConnection,
     control,

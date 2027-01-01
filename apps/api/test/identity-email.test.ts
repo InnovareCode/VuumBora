@@ -300,6 +300,8 @@ describe('esqueci a senha e redefinir', () => {
 
 describe('retenção (M-5): função rodada com a credencial dona', () => {
   test('apaga só o que passou do prazo, em cada tabela, e devolve a contagem', async () => {
+    // O banco é dividido com outros arquivos: o vencido que eles deixaram sai antes, para a contagem ser só a daqui.
+    await runIdentityRetention(pool, DEFAULT_RETENTION);
     const live = await registerAndLogin();
     const old = await registerAndLogin();
     // login_attempts / access_log

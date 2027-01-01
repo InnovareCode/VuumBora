@@ -8,6 +8,7 @@
  */
 import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { createChatChannel } from '../notifications/chatNotifier';
 import { isRemotePushTrigger, shouldSuppressForegroundPush } from '../notifications/pushForeground';
 
 /** O canal guarda som, volume e vibração, e não muda depois de criado (mudou, `id` novo). O push do servidor usa o mesmo `id`. */
@@ -56,6 +57,7 @@ export async function prepareOfferNotifications(): Promise<void> {
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
     });
   }
+  await createChatChannel();
   const current = await Notifications.getPermissionsAsync();
   if (!current.granted && current.canAskAgain) await Notifications.requestPermissionsAsync();
 }

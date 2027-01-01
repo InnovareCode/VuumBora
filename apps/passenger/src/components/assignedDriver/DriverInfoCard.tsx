@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Car } from 'lucide-react-native';
@@ -17,6 +17,8 @@ export interface DriverInfoCardProps {
   readonly driver: AssignedDriverInfo;
   /** `compact` é a versão reduzida usada na corrida em andamento (P09) — só densidade, mesmo conteúdo. */
   readonly variant?: 'full' | 'compact';
+  /** À direita do nome (o botão da conversa, durante a corrida). */
+  readonly action?: ReactNode;
   readonly testID?: string;
 }
 
@@ -32,7 +34,7 @@ export interface DriverInfoCardProps {
  * (full) e P09 (compact) — modelo+cor aparecem nos dois (antes sumiam no `compact`, achado do
  * dono: "onde o modelo sumiu").
  */
-export const DriverInfoCard = memo(function DriverInfoCard({ driver, variant = 'full', testID }: DriverInfoCardProps) {
+export const DriverInfoCard = memo(function DriverInfoCard({ driver, variant = 'full', action, testID }: DriverInfoCardProps) {
   const compact = variant === 'compact';
   const [photoOpen, setPhotoOpen] = useState(false);
 
@@ -49,10 +51,13 @@ export const DriverInfoCard = memo(function DriverInfoCard({ driver, variant = '
         <Avatar name={driver.name} {...(driver.photoUri ? { imageUri: driver.photoUri } : {})} size={compact ? 40 : 72} {...(testID ? { testID: `${testID}-avatar` } : {})} />
       </Pressable>
       <View style={styles.block}>
-        <Text style={[styles.support, compact && styles.supportCompact]} numberOfLines={1}>
-          {driver.name}
-          {driver.rating !== undefined ? ` · ${driver.rating.toFixed(1).replace('.', ',')}` : ''}
-        </Text>
+        <View style={styles.nameRow}>
+          <Text style={[styles.support, compact && styles.supportCompact]} numberOfLines={1}>
+            {driver.name}
+            {driver.rating !== undefined ? ` · ${driver.rating.toFixed(1).replace('.', ',')}` : ''}
+          </Text>
+          {action ? <View style={styles.action}>{action}</View> : null}
+        </View>
         <View style={styles.detailRow}>
           {/* Modelo e cor em linhas próprias: é por eles e pela placa que o passageiro acha o carro na rua. */}
           <View style={styles.vehicleBlock}>
@@ -85,8 +90,12 @@ export const DriverInfoCard = memo(function DriverInfoCard({ driver, variant = '
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
-  block: { flexShrink: 1, gap: theme.spacing['1'] },
-  support: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
+  // `flexGrow`: com o botão da conversa, ele encosta na borda do cartão.
+  block: { flexGrow: 1, flexShrink: 1, gap: theme.spacing['1'] },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'] },
+  // O botão (44) sobe para o respiro acima do cartão: se a linha crescesse, em 320 px a placa sairia da tela.
+  action: { marginTop: -14, marginBottom: -2 },
+  support: { flex: 1, color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   supportCompact: { ...textStyle('regular', 'small') },
   detailRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing['2'] },
   // Com letra de 200% a placa desce de linha em vez de cortar o modelo do carro.

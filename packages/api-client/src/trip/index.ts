@@ -27,6 +27,18 @@ export { createMockSafetyPort } from './safety-mock';
 export type { MockSafetyOptions } from './safety-mock';
 export { createSafetyHttpAdapter, raiseAlertWithRetry, SAFETY_ALERT_ERRORS } from './safety-http';
 export type { SafetyHttpOptions } from './safety-http';
+export { createConversationController, createMockTripMessages, createTripMessageHttpAdapter, TRIP_MESSAGE_ERRORS, TRIP_MESSAGE_MAX_LENGTH } from './messages';
+export type {
+  ConversationController,
+  ConversationEntry,
+  ConversationEntryStatus,
+  ConversationState,
+  MockTripMessages,
+  TripConversation,
+  TripMessage,
+  TripMessageHttpOptions,
+  TripMessagePort,
+} from './messages';
 export { createMockRealtimeConnection } from './realtime-mock';
 export type { MockRealtimeConnection, MockRealtimeConnectionControl, MockRealtimeConnectionOptions } from './realtime-mock';
 /** C7: a conexão `http` real (`/v1/realtime`), e o `TripRealtimePort` genérico por cima dela (resync + polling de reserva). */

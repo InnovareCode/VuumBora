@@ -21,7 +21,7 @@ import {
   type OfferEvent,
 } from '@vuumbora/api-client/driver';
 import type { Result } from '@vuumbora/api-client';
-import { createRealtimeConnection, createSafetyHttpAdapter, failWith, type RealtimeConnection, type SafetyPort } from '@vuumbora/api-client/trip';
+import { createRealtimeConnection, createSafetyHttpAdapter, createTripMessageHttpAdapter, failWith, type RealtimeConnection, type SafetyPort, type TripMessagePort } from '@vuumbora/api-client/trip';
 import type { GeoPoint, Place, TripId } from '@vuumbora/domain';
 import type { DriverPhase, RideOffer } from '@vuumbora/domain/driver';
 import { mockDriverTripHistoryPort } from '../components/history/tripHistoryMock';
@@ -181,6 +181,7 @@ interface HttpRide {
   readonly journeyPort: DriverJourneyPort;
   readonly locationPort: DriverLocationPort;
   readonly safetyPort: SafetyPort;
+  readonly messages: TripMessagePort;
   readonly realtime: RealtimeConnection<never>;
   readonly locationSender: LocationSender;
 }
@@ -193,6 +194,7 @@ function createHttpRide(baseUrl: string, allowInsecureHttpValue: boolean | undef
   attachClockOffsetListener(realtime);
   const tripPort = createDriverTripHttpAdapter({ baseUrl, appVersion, session: identity.session, connection: realtime, ...insecure });
   const safetyPort = createSafetyHttpAdapter({ baseUrl, appVersion, session: identity.session, role: 'driver', ...insecure });
+  const messages = createTripMessageHttpAdapter({ baseUrl, appVersion, session: identity.session, role: 'driver', connection: realtime, ...insecure });
   const historyPort = createDriverTripHistoryHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const summaryPort = createDriverSummaryHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const offerPort = createDriverOfferHttpAdapter({ baseUrl, appVersion, session: identity.session, pollIntervalMs: OFFER_POLL_INTERVAL_MS, connection: realtime, ...insecure });
@@ -215,7 +217,7 @@ function createHttpRide(baseUrl: string, allowInsecureHttpValue: boolean | undef
       }
     },
   });
-  return { offerPort, offerFeed, tripPort, historyPort, summaryPort, journeyPort, locationPort, safetyPort, realtime, locationSender };
+  return { offerPort, offerFeed, tripPort, historyPort, summaryPort, journeyPort, locationPort, safetyPort, messages, realtime, locationSender };
 }
 
 const httpRide: HttpRide | null = RIDE_MODE.mode === 'http' ? createHttpRide(RIDE_MODE.baseUrl, RIDE_MODE.allowInsecureHttp) : null;
@@ -244,6 +246,11 @@ export function getDriverTripPort(): DriverTripPort {
 /** Alerta à central da VuumBora, em paralelo ao 190 (M5 §8). */
 export function getDriverSafetyPort(): SafetyPort {
   return httpRide ? httpRide.safetyPort : getMockRide().safetyPort;
+}
+
+/** Conversa com o passageiro durante a corrida (A9). */
+export function getDriverMessagePort(): TripMessagePort {
+  return httpRide ? httpRide.messages : getMockRide().messages.port;
 }
 
 /** Histórico (M12). **mock**: corridas de exemplo fixas, não as da sessão simulada. */

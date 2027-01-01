@@ -157,6 +157,14 @@ export function registerRealtimeRoute(app: FastifyInstance, setup: RealtimeRoute
     for (const conn of registry.of(offer.driverId)) conn.sendFrame({ type: 'offer.changed', offerId, result: offerResult(offer) });
   }
 
+  /** Conversa da corrida (0067): avisa os dois lados, inscritos ou não (o app pode estar em outra tela). */
+  async function onTripMessage(tripId: string): Promise<void> {
+    const trip = await getTripById(pool, tripId);
+    for (const accountId of [trip?.passengerId, trip?.driverId]) {
+      if (accountId) for (const conn of registry.of(accountId)) conn.sendFrame({ type: 'chat.changed', tripId });
+    }
+  }
+
   function broadcastResync(): void {
     // "ao reconectar" (§4.2) é a ESCUTA do servidor, não o socket do app — qualquer conexão viva pode
     // ter perdido avisos durante a queda, inscrita ou não: manda para todas, o adaptador decide o que
@@ -174,6 +182,9 @@ export function registerRealtimeRoute(app: FastifyInstance, setup: RealtimeRoute
   const unsubscribeDriverOffer = eventBus.subscribe('driver_offer', (offerId) => {
     void onDriverOffer(offerId).catch((err) => logError(setup.log, 'realtime_driver_offer_error', err));
   });
+  const unsubscribeTripMessage = eventBus.subscribe('trip_message', (tripId) => {
+    void onTripMessage(tripId).catch((err) => logError(setup.log, 'realtime_trip_message_error', err));
+  });
   const unsubscribeReconnect = eventBus.onReconnect(broadcastResync);
 
   app.addHook('onClose', async () => {
@@ -181,6 +192,7 @@ export function registerRealtimeRoute(app: FastifyInstance, setup: RealtimeRoute
     unsubscribeTripLocation();
     unsubscribeRevoked();
     unsubscribeDriverOffer();
+    unsubscribeTripMessage();
     unsubscribeReconnect();
     for (const conn of registry.all()) conn.close(CLOSE_CODES.SERVER_RESTART, 'servidor reiniciando');
     if (ownsEventBus) await eventBus.close();

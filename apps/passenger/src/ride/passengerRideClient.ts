@@ -34,13 +34,13 @@ import {
   type MockPassengerRideControl,
   type PassengerRidePort,
 } from '@vuumbora/api-client/passenger';
-import { createRealtimeConnection, createSafetyHttpAdapter, type RealtimeConnection, type SafetyPort } from '@vuumbora/api-client/trip';
+import { createRealtimeConnection, createSafetyHttpAdapter, createTripMessageHttpAdapter, type RealtimeConnection, type SafetyPort, type TripMessagePort } from '@vuumbora/api-client/trip';
 import { identity } from '../identity/identityClient';
 import { rideModeConfig } from './mode';
 
 export type PassengerRideClient =
-  | { readonly mode: 'mock'; readonly port: PassengerRidePort; readonly control: MockPassengerRideControl; readonly safetyPort: SafetyPort }
-  | { readonly mode: 'http'; readonly port: PassengerRidePort; readonly safetyPort: SafetyPort; readonly realtime: RealtimeConnection<never> };
+  | { readonly mode: 'mock'; readonly port: PassengerRidePort; readonly control: MockPassengerRideControl; readonly safetyPort: SafetyPort; readonly messages: TripMessagePort }
+  | { readonly mode: 'http'; readonly port: PassengerRidePort; readonly safetyPort: SafetyPort; readonly messages: TripMessagePort; readonly realtime: RealtimeConnection<never> };
 
 function requiredAppVersion(): string {
   const version = Constants.expoConfig?.version;
@@ -54,7 +54,7 @@ function createPassengerRide(): PassengerRideClient {
   const config = rideModeConfig();
   if (config.mode === 'mock') {
     const mock = createMockPassengerRidePort();
-    return { mode: 'mock', port: mock.port, control: mock.control, safetyPort: mock.safetyPort };
+    return { mode: 'mock', port: mock.port, control: mock.control, safetyPort: mock.safetyPort, messages: mock.messages.port };
   }
   const { baseUrl, allowInsecureHttp } = config;
   // `exactOptionalPropertyTypes` (tsconfig.base.json): `allowInsecureHttp?: boolean` nos dois pacotes não aceita
@@ -69,7 +69,8 @@ function createPassengerRide(): PassengerRideClient {
     ...insecure,
   });
   const safetyPort = createSafetyHttpAdapter({ baseUrl, appVersion: requiredAppVersion(), session: identity.session, role: 'passenger', ...insecure });
-  return { mode: 'http', port, safetyPort, realtime: connection };
+  const messages = createTripMessageHttpAdapter({ baseUrl, appVersion: requiredAppVersion(), session: identity.session, role: 'passenger', connection, ...insecure });
+  return { mode: 'http', port, safetyPort, messages, realtime: connection };
 }
 
 export const passengerRide: PassengerRideClient = createPassengerRide();
