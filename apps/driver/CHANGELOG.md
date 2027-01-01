@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.12.2 (01/01/2027)
+
+### Correções
+- Corrida cancelada: a tela volta sozinha ao painel em 10 segundos, e na hora se chegar uma corrida nova. Antes, parado nela, o motorista não via a oferta.
+
 ## 0.12.1 (01/01/2027)
 
 ### Correções

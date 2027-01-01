@@ -201,6 +201,7 @@ export interface ExportAccountSubject extends exportRepo.ExportAccountProfile {
   readonly trips: readonly exportRepo.ExportTrip[];
   readonly ratingsGiven: readonly exportRepo.ExportRatingGiven[];
   readonly favoriteDriverId?: string;
+  readonly savedPlaces: readonly exportRepo.ExportSavedPlace[];
   readonly driver?: ExportAccountDriverExtra;
 }
 
@@ -253,12 +254,13 @@ export async function viewExport(pool: Pool, token: string, context: ViewExportC
     const accountId = row.subjectAccountId;
     const account = await exportRepo.findAccountForExport(pool, accountId);
     if (!account) return { kind: 'not_found' };
-    const [consents, devices, trips, ratingsGiven, favorite] = await Promise.all([
+    const [consents, devices, trips, ratingsGiven, favorite, savedPlaces] = await Promise.all([
       exportRepo.findConsentsForExport(pool, accountId),
       exportRepo.findDevicesForExport(pool, accountId),
       exportRepo.findTripsForExport(pool, accountId),
       exportRepo.findRatingsGivenForExport(pool, accountId),
       account.accountType === 'passenger' ? exportRepo.findFavoriteDriverForExport(pool, accountId) : Promise.resolve(null),
+      exportRepo.findSavedPlacesForExport(pool, accountId),
     ]);
     let driver: ExportAccountDriverExtra | undefined;
     if (account.accountType === 'driver') {
@@ -277,7 +279,7 @@ export async function viewExport(pool: Pool, token: string, context: ViewExportC
       pkg: {
         protocol: row.protocol, generatedAt,
         subject: {
-          kind: 'account', ...account, consents, devices, trips, ratingsGiven,
+          kind: 'account', ...account, consents, devices, trips, ratingsGiven, savedPlaces,
           ...(favorite ? { favoriteDriverId: favorite.driverId } : {}),
           ...(driver ? { driver } : {}),
         },

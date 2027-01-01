@@ -5,7 +5,8 @@
  * **Tarifa de teste (N8):** em desenvolvimento a cotação de teste é aceita e a P06 mostra o selo "tarifa de teste".
  */
 import { catalogError, NETWORK_FAILURE, type ApiError, type Result } from '@vuumbora/api-client';
-import { createMockPassengerGeo, GEO_QUOTE_ERRORS, type CategoryAvailability, type FareQuotePort, type GeoPort } from '@vuumbora/api-client/passenger';
+import { createMockPassengerGeo, createMockSavedPlaces, GEO_QUOTE_ERRORS, type CategoryAvailability, type FareQuotePort, type GeoPort } from '@vuumbora/api-client/passenger';
+import { MOCK_SAVED_PLACES } from '../data/mockPlaces';
 import type { DevEtaScenario, DevGeoFailure, GeoClient, GeoOperation } from './mode';
 
 /**
@@ -113,5 +114,6 @@ export const VUUMBORA_GEO_MOCK_CANARY = 'vuumbora-geo-mock-mode-canary';
 
 export function createGeoClient(): GeoClient {
   if (__DEV__) console.log(`[geo] modo mock ativo (${VUUMBORA_GEO_MOCK_CANARY})`);
-  return { mode: 'mock', geoPort, quotePort, dev: { control: mock.control, failNextOn: devFailNextGeo, setEtaScenario: devSetEtaScenario } };
+  const savedPlacesPort = createMockSavedPlaces(MOCK_SAVED_PLACES.map((place, index) => ({ id: `saved-${index}`, kind: (['home', 'work'] as const)[index] ?? 'favorite', place })));
+  return { mode: 'mock', geoPort, quotePort, savedPlacesPort, dev: { control: mock.control, failNextOn: devFailNextGeo, setEtaScenario: devSetEtaScenario } };
 }

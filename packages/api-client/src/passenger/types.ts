@@ -254,6 +254,8 @@ export interface RateTripInput {
   /** Inteiro de 1 a 5. */
   readonly stars: number;
   readonly favorite?: boolean;
+  /** Até 500 letras, só para a central: o motorista não lê. `400 validation` (`fields.comment`) acima disso. */
+  readonly comment?: string;
 }
 
 export interface PlacesPort {

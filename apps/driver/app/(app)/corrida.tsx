@@ -28,6 +28,7 @@ import {
   useNetworkStatus, useRouteProgress, MARKER_FIT_MARGIN } from '@vuumbora/ui';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import { RideAddress, RideTopBar } from '../../src/components/ride/RideTopBar';
+import { RideEndedScreen } from '../../src/components/ride/RideEndedScreen';
 import { RideActionRow } from '../../src/components/ride/RideActionRow';
 import { MoreOptionsSheet } from '../../src/components/ride/MoreOptionsSheet';
 import { PickupCodeField } from '../../src/components/ride/PickupCodeField';
@@ -505,15 +506,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
       : end === 'cancelled'
         ? 'A corrida foi cancelada.'
         : 'Esta corrida não está mais com você.';
-    return (
-      <PanelScreen title="Corrida encerrada" testID="corrida-screen">
-        <EmptyState
-          title={title}
-          action={<PrimaryButton flat label="Voltar ao painel" onPress={() => router.dismissTo('/')} testID="back-to-panel-button" />}
-          testID="corrida-passageiro-cancelou"
-        />
-      </PanelScreen>
-    );
+    return <RideEndedScreen title={title} autoReturn={!forcedCancelled} />;
   }
 
   if (trip === null || phase === null) {

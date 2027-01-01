@@ -186,6 +186,25 @@ export async function findRatingsGivenForExport(db: Queryable, accountId: string
   return result.rows.map((row) => ({ tripId: row.trip_id, stars: row.stars, comment: row.comment, createdAt: row.created_at.toISOString() }));
 }
 
+export interface ExportSavedPlace {
+  readonly kind: string;
+  readonly name: string;
+  readonly address: string;
+  readonly neighborhood: string | null;
+  readonly lat: number;
+  readonly lng: number;
+  readonly createdAt: string;
+}
+
+/** Casa, trabalho e favoritos (0068): endereço que a própria pessoa guardou. */
+export async function findSavedPlacesForExport(db: Queryable, passengerId: string): Promise<readonly ExportSavedPlace[]> {
+  const result = await db.query<Omit<ExportSavedPlace, 'createdAt'> & { created_at: Date }>(
+    `SELECT kind, name, address, neighborhood, lat, lng, created_at FROM passenger_saved_places WHERE passenger_id = $1 ORDER BY created_at, id`,
+    [passengerId],
+  );
+  return result.rows.map(({ created_at, ...row }) => ({ ...row, createdAt: created_at.toISOString() }));
+}
+
 export async function findFavoriteDriverForExport(db: Queryable, passengerId: string): Promise<{ readonly driverId: string; readonly createdAt: string } | null> {
   const result = await db.query<{ driver_id: string; created_at: Date }>(
     `SELECT driver_id, created_at FROM passenger_favorite_drivers WHERE passenger_id = $1`,

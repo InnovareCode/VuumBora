@@ -252,7 +252,7 @@ export function createPassengerRideHttpAdapter(options: PassengerRideHttpOptions
       const result = await request({
         method: 'POST',
         path: `/v1/trips/${encodeURIComponent(tripId)}/rating`,
-        body: { stars: input.stars, ...(input.favorite !== undefined ? { favorite: input.favorite } : {}) },
+        body: { stars: input.stars, ...(input.favorite !== undefined ? { favorite: input.favorite } : {}), ...(input.comment ? { comment: input.comment } : {}) },
         fields: FIELDS,
         parse: () => true, // o servidor responde sem `data`
         headers: { 'Idempotency-Key': idempotencyKey },

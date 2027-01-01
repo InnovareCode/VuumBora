@@ -2,6 +2,12 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.11.0 (01/01/2027)
+
+### Novidades
+- Lugares salvos do passageiro: casa, trabalho e favoritos, até 20 por conta. Entram na cópia dos dados pessoais e são apagados quando a conta é encerrada.
+- Comentário na avaliação da corrida, visível só para a equipe no painel.
+
 ## 1.10.0 (01/01/2027)
 
 ### Novidades

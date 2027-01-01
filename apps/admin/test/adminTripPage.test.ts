@@ -46,6 +46,7 @@ function detail(overrides: Partial<AdminTripDetail> = {}): AdminTripDetail {
     origin: { label: 'Casa', address: 'Rua das Dunas, 10' },
     destination: { label: 'Trabalho', address: 'Av. Litorânea, 200' },
     events: [{ fromStatus: null, toStatus: 'requested', actorType: 'passenger', actorId: PASSENGER_ID, reason: null, createdAt: new Date().toISOString() }],
+    rating: null,
     ...overrides,
   };
 }

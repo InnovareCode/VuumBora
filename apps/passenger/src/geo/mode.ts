@@ -5,7 +5,7 @@
  * é a MESMA da corrida (`VUUMBORA_RIDE`), de propósito: cotação simulada com pedido real (ou o contrário) é recusada pelo
  * servidor, porque o `quoteId` de um não existe no outro.
  */
-import type { FareQuotePort, GeoPort, GeoQuoteErrorCode, MockPassengerGeoControl } from '@vuumbora/api-client/passenger';
+import type { FareQuotePort, GeoPort, GeoQuoteErrorCode, MockPassengerGeoControl, SavedPlacesPort } from '@vuumbora/api-client/passenger';
 
 export type GeoOperation = 'search' | 'reverse' | 'nearbyDrivers' | 'serviceArea' | 'categories' | 'createQuotes' | 'getQuote';
 export type DevGeoFailure = GeoQuoteErrorCode | 'network';
@@ -15,6 +15,7 @@ export interface GeoClient {
   readonly mode: 'mock' | 'http';
   readonly geoPort: GeoPort;
   readonly quotePort: FareQuotePort;
+  readonly savedPlacesPort: SavedPlacesPort;
   /** Cenários de captura: só existem no modo `mock`. */
   readonly dev?: {
     readonly control: MockPassengerGeoControl;

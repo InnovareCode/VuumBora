@@ -19,6 +19,7 @@ import { renderMailHtml } from '../lib/mail-template.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import { listActiveAdminEmailsByRole } from '../repositories/admin-user-repository.js';
 import { firstNameOf } from './mapping.js';
+import { cleanMessageText } from './message-service.js';
 import {
   clearFavoriteDriver as clearFavoriteDriverRow,
   findFavoriteDriver,
@@ -51,7 +52,12 @@ export interface RateTripInput {
    *  aqui dentro, fora do cache de idempotência — um corpo mal formado nem chega a abrir transação. */
   readonly stars: unknown;
   readonly favorite?: boolean | undefined;
+  /** Texto livre, só para a central (o motorista não lê). Vazio = sem comentário. Nunca vai para o log. */
+  readonly comment?: string | undefined;
 }
+
+/** Mesmo teto de `trip_ratings_comment_len` (0029). */
+const RATING_COMMENT_MAX_LENGTH = 500;
 
 function isValidStars(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5;
@@ -81,13 +87,17 @@ export async function rateTrip(deps: RelationServiceDeps, passengerId: string, t
     return { kind: 'validation', fields: { stars: 'Informe uma nota inteira de 1 a 5.' } };
   }
   const stars = input.stars;
+  const comment = cleanMessageText(input.comment ?? '') || null;
+  if (comment && comment.length > RATING_COMMENT_MAX_LENGTH) {
+    return { kind: 'validation', fields: { comment: `Use até ${RATING_COMMENT_MAX_LENGTH} letras no comentário.` } };
+  }
 
   const client = await deps.pool.connect();
   try {
     await client.query('BEGIN');
     const outcome = await withIdempotency<{ kind: string }>(
       client,
-      { accountId: passengerId, route: 'POST /v1/trips/:id/rating', idempotencyKey, requestBody: { tripId, stars, favorite: input.favorite ?? false } },
+      { accountId: passengerId, route: 'POST /v1/trips/:id/rating', idempotencyKey, requestBody: { tripId, stars, favorite: input.favorite ?? false, ...(comment ? { comment } : {}) } },
       async () => {
         const trip = await getTripById(client, tripId);
         if (!trip || trip.passengerId !== passengerId) return { status: 404, body: { kind: 'not_found' } };
@@ -97,7 +107,7 @@ export async function rateTrip(deps: RelationServiceDeps, passengerId: string, t
 
         await client.query('SAVEPOINT insert_rating');
         try {
-          await insertTripRating(client, { tripId, raterId: passengerId, rateeId: trip.driverId, stars, comment: null });
+          await insertTripRating(client, { tripId, raterId: passengerId, rateeId: trip.driverId, stars, comment });
           await client.query('RELEASE SAVEPOINT insert_rating');
         } catch (err) {
           await client.query('ROLLBACK TO SAVEPOINT insert_rating');

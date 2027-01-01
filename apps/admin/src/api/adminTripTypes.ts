@@ -75,6 +75,8 @@ export interface AdminTripDetail extends AdminTripSummary {
   readonly destination: { readonly label: string; readonly address: string };
   /** Mais antigo primeiro. */
   readonly events: readonly AdminTripEvent[];
+  /** Nota e comentário do passageiro; `null` sem avaliação (ou servidor anterior à 1.11.0). */
+  readonly rating: { readonly stars: number; readonly comment: string | null } | null;
 }
 
 /** `POST /trips/:id/cancel`. O motivo é OBRIGATÓRIO — 1 a 300 caracteres depois do trim

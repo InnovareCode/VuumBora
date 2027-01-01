@@ -10,6 +10,8 @@ export interface QuickAccessItem {
   readonly label: string;
   readonly icon: ReactNode;
   readonly onPress?: () => void;
+  /** Quando o toque faz outra coisa que o rótulo não diz (ex.: salvar o endereço de casa). */
+  readonly accessibilityLabel?: string;
   /** `true` quando o atalho ainda não existe de verdade — mostra `MockBadge`. */
   readonly mock?: boolean;
 }
@@ -24,9 +26,8 @@ export interface QuickAccessGridProps {
  * cima do texto) — proposta aprovada 30/12/2026: o ícone usa a MESMA cor do texto (nunca amarelo;
  * o amarelo é só do CTA). 1 linha de N colunas em qualquer largura (320 a 430).
  *
- * Sem endereço salvo: a ficha pede o rótulo mudar para "Salvar Casa"/"Salvar Trabalho" — isso
- * depende de uma fonte real de "lugar salvo" (API do usuário, ainda não existe) e por isso não
- * foi fabricado aqui; quem montar os `items` decide o rótulo que mostra hoje.
+ * O rótulo não muda para "Salvar Casa" quando falta o endereço: em 320 px "Salvar Trabalho" seria cortado. Quem ouve a
+ * tela recebe a diferença pelo `accessibilityLabel`.
  */
 export const QuickAccessGrid = memo(function QuickAccessGrid({ items }: QuickAccessGridProps) {
   return (
@@ -38,14 +39,14 @@ export const QuickAccessGrid = memo(function QuickAccessGrid({ items }: QuickAcc
   );
 });
 
-function QuickAccessButton({ label, icon, onPress, mock }: Omit<QuickAccessItem, 'key'>) {
+function QuickAccessButton({ label, icon, onPress, accessibilityLabel, mock }: Omit<QuickAccessItem, 'key'>) {
   const { focusVisible, focusProps } = useKeyboardFocusRing();
   return (
     <Pressable
       {...focusProps}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={mock ? `${label}, recurso de demonstração` : label}
+      accessibilityLabel={mock ? `${label}, recurso de demonstração` : (accessibilityLabel ?? label)}
       style={[styles.pressable, focusVisible && TILE_FOCUS_RING]}
     >
       {({ pressed }) => (

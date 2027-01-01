@@ -31,6 +31,10 @@ export type { MockPassengerRide, MockPassengerRideControl, MockPassengerRideOpti
 export { createPassengerRideHttpAdapter } from './ride-http-adapter';
 export type { PassengerRideHttpOptions } from './ride-http-adapter';
 
+/** Casa, trabalho e favoritos (0068). */
+export { createMockSavedPlaces, createSavedPlacesHttpAdapter, SAVED_PLACE_ERRORS, SAVED_PLACE_NAME_MAX_LENGTH, SAVED_PLACES_MAX } from './saved-places';
+export type { SavedPlace, SavedPlaceKind, SavedPlacesPort } from './saved-places';
+
 export { createMockPlacesPort } from './places-mock-adapter';
 export type { MockPlacesOptions } from './places-mock-adapter';
 

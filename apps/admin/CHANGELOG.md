@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.3.0 (01/01/2027)
+
+### Novidades
+- Detalhe da corrida mostra a nota e o comentário do passageiro.
+
 ## 1.2.0 (01/01/2027)
 
 ### Novidades

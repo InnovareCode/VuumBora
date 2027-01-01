@@ -102,7 +102,7 @@ function readIdempotencyKey(request: FastifyRequest, reply: FastifyReply): strin
   return parsed.data;
 }
 
-const ratingBodySchema = z.object({ stars: z.unknown(), favorite: z.boolean().optional() });
+const ratingBodySchema = z.object({ stars: z.unknown(), favorite: z.boolean().optional(), comment: z.string().max(4_000).optional() });
 const setFavoriteBodySchema = z.object({ driverId: z.string().trim().min(1) });
 const geoPointSchema = z.object({ latitude: z.number().finite().min(-90).max(90), longitude: z.number().finite().min(-180).max(180), accuracyM: z.number().finite().min(0).optional() });
 const sosBodySchema = z.object({ point: geoPointSchema.optional() }).optional();

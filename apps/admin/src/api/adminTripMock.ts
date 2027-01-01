@@ -109,7 +109,7 @@ function toSummary(trip: MockTrip): AdminTripSummary {
 }
 
 function toDetail(trip: MockTrip): AdminTripDetail {
-  return { ...toSummary(trip), origin: trip.origin, destination: trip.destination, events: trip.events };
+  return { ...toSummary(trip), origin: trip.origin, destination: trip.destination, events: trip.events, rating: null };
 }
 
 const FORBIDDEN: ApiError = { kind: 'forbidden' };

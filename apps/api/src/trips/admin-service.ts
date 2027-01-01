@@ -9,7 +9,7 @@ import type { Pool } from 'pg';
 import { cancelTrip as decideCancel } from '@vuumbora/domain';
 import { decodeCursor, encodeCursor } from '../domain/pagination.js';
 import { insertAuditLog } from '../repositories/admin-audit-repository.js';
-import { listSafetyAlertsForAdmin } from './relation-repository.js';
+import { findTripRating, listSafetyAlertsForAdmin } from './relation-repository.js';
 import { applyTripTransition, getTripById, insertTripEvent, listActiveTripsForAdmin, listTripEvents, lockTripById } from './repository.js';
 import { mapTripRow, type TripRecord, type TripStatus } from './types.js';
 
@@ -59,6 +59,8 @@ export interface AdminTripDetailDto extends AdminTripSummaryDto {
   readonly origin: { readonly label: string; readonly address: string };
   readonly destination: { readonly label: string; readonly address: string };
   readonly events: readonly AdminTripEventDto[];
+  /** Nota e comentário do passageiro. Só a central lê o comentário; o motorista vê apenas a própria média. */
+  readonly rating: { readonly stars: number; readonly comment: string | null } | null;
 }
 
 export type AdminTripDetailOutcome = { readonly kind: 'ok'; readonly trip: AdminTripDetailDto } | { readonly kind: 'not_found' };
@@ -75,6 +77,7 @@ export async function getTripForAdmin(deps: AdminTripServiceDeps, tripId: string
     reason: e.reason,
     createdAt: e.created_at.toISOString(),
   }));
+  const rating = await findTripRating(deps.pool, tripId);
   await insertAuditLog(deps.pool, { adminId: audit.adminId, action: 'trip.viewed', targetType: 'trip', targetId: tripId, after: null, ipAddress: audit.ipAddress });
   return {
     kind: 'ok',
@@ -83,6 +86,7 @@ export async function getTripForAdmin(deps: AdminTripServiceDeps, tripId: string
       origin: { label: trip.origin.label, address: trip.origin.address },
       destination: { label: trip.destination.label, address: trip.destination.address },
       events,
+      rating,
     },
   };
 }

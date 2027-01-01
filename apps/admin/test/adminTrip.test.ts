@@ -77,6 +77,16 @@ describe('detalhe da corrida', () => {
     const parsed = parseAdminTripDetailResponse(detail);
     assert.equal(parsed.ok, true, parsed.ok ? '' : parsed.reason);
     if (parsed.ok) assert.deepEqual(parsed.value, detail);
+
+    // Avaliação: com comentário, sem comentário, e ausente (servidor anterior à 1.11.0).
+    const ratingOf = (rating: unknown) => {
+      const result = parseAdminTripDetailResponse({ ...detail, rating });
+      return result.ok ? result.value.rating : 'recusado';
+    };
+    assert.deepEqual(ratingOf({ stars: 4, comment: 'Carro limpo' }), { stars: 4, comment: 'Carro limpo' });
+    assert.deepEqual(ratingOf({ stars: 5, comment: null }), { stars: 5, comment: null });
+    assert.equal(ratingOf(undefined), null);
+    assert.equal(ratingOf({ comment: 'sem nota' }), 'recusado');
   });
 });
 

@@ -107,6 +107,8 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   login_attempts: ['INSERT'],
   // 0029 (C2): favorito do passageiro (UM por vez) — set()/clear() são INSERT/UPDATE/DELETE diretos da API.
   passenger_favorite_drivers: ['INSERT', 'UPDATE', 'DELETE'],
+  // 0068: casa, trabalho e favoritos — a própria pessoa cria, altera e apaga.
+  passenger_saved_places: ['INSERT', 'UPDATE', 'DELETE'],
   // 0041 (configuração editável, F3): gateway nasce quando o dono configura o provedor (INSERT) e muda por UPDATE.
   payment_gateway_configs: ['INSERT', 'UPDATE'],
   // 0041: roteamento Pix/cartão, singleton semeado pela migração — nunca INSERT.

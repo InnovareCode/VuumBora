@@ -56,6 +56,7 @@ import { registerDispatchOfferRoutes } from './dispatch/offer-route.js';
 import { appUpdatesFromEnv, registerAppUpdateRoutes } from './app-updates/route.js';
 import type { AppUpdateStore } from './app-updates/store.js';
 import { registerDispatchLocationRoutes } from './dispatch/location-route.js';
+import { registerSavedPlaceRoutes } from './routes/saved-place-route.js';
 import { registerDevicesPushRoutes } from './routes/devices-push-route.js';
 
 /**
@@ -405,6 +406,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     // sem cookie) — exceto `GET /v1/share/:token`, que é pública mesmo sem Bearer (C12).
     registerTripRelationRoutes(instance, { pool, log: instance.log, mail });
     registerTripMessageRoutes(instance, { pool });
+    registerSavedPlaceRoutes(instance, { pool });
     // Despacho (M5, fatia C5): oferta do motorista e envio de posição. Mesma família pública (Bearer, sem cookie).
     registerDispatchOfferRoutes(instance, { pool, log: instance.log });
     registerDispatchLocationRoutes(instance, { pool, log: instance.log });

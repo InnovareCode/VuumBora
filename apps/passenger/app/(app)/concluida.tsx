@@ -206,13 +206,15 @@ export default function TripCompletedScreen() {
                 />
               </View>
             ) : null}
-            {/* O servidor ainda não guarda comentário: no app real o campo jogaria fora o texto da pessoa. */}
-            {simulated && stars > 0 ? (
+            {stars > 0 ? (
               <TextInput
                 label="Comentário (opcional)"
                 value={comment}
                 onChangeText={(next) => setComment(next.slice(0, COMMENT_MAX_LENGTH))}
                 placeholder="Conte como foi a viagem"
+                lines={3}
+                autoCapitalize="sentences"
+                helperText="Só a nossa equipe lê. O motorista não vê."
                 accessibilityLabel="Comentário sobre a corrida"
                 testID="rating-comment-input"
               />

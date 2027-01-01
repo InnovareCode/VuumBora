@@ -155,6 +155,19 @@ export function TripDetailPage() {
             </PageSection>
           </div>
 
+          {data.rating ? (
+            <PageSection title="Avaliação do passageiro">
+              <p className="text-small font-semibold text-text">
+                {data.rating.stars} de 5 {data.rating.stars === 1 ? 'estrela' : 'estrelas'}
+              </p>
+              {data.rating.comment ? (
+                <p className="mt-2 whitespace-pre-wrap text-small text-text-secondary [overflow-wrap:anywhere]">{data.rating.comment}</p>
+              ) : (
+                <p className="mt-2 text-small text-text-muted">Sem comentário.</p>
+              )}
+            </PageSection>
+          ) : null}
+
           <PageSection title={`Linha do tempo (${data.events.length})`}>
             {data.events.length === 0 ? (
               <EmptyState title="Nenhum evento registrado" />

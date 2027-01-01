@@ -214,6 +214,34 @@ describe('§9: avaliação (POST /v1/trips/:id/rating)', () => {
     assert.equal(again.body.error.code, 'already_rated');
   });
 
+  test('comentário: guarda o texto limpo, a central lê, e ele sai com a conta (a nota fica)', async () => {
+    const { tripId, passenger } = await completedTrip(app);
+    const rate = (body: unknown) => call(app, 'POST', `/v1/trips/${tripId}/rating`, { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body });
+    const long = await rate({ stars: 4, comment: 'a'.repeat(501) });
+    assert.equal(long.status, 400);
+    assert.ok(long.body.error.fields.comment);
+    assert.equal((await rate({ stars: 4, comment: '  Carro limpo.\u0007\nVolto sempre.  ' })).status, 200);
+
+    const session = await adminSession('operacao');
+    const detail = await app.inject({ method: 'GET', url: `/v1/admin/trips/${tripId}`, headers: { cookie: `vb_admin_session=${session.cookie}` } });
+    assert.deepEqual(detail.json().data.rating, { stars: 4, comment: 'Carro limpo.\nVolto sempre.' });
+
+    // Nem o dono do banco reescreve a avaliação: só apagar o texto passa.
+    await assert.rejects(owner.query(`UPDATE trip_ratings SET comment = 'outro' WHERE trip_id = $1`, [tripId]), { code: '42501' });
+    await assert.rejects(owner.query(`UPDATE trip_ratings SET comment = NULL, stars = 1 WHERE trip_id = $1`, [tripId]), { code: '42501' });
+    await assert.rejects(owner.query(`DELETE FROM trip_ratings WHERE trip_id = $1`, [tripId]), { code: '42501' });
+    await owner.query(`SELECT delete_account($1, $2)`, [passenger.account.id, `$2b$04$${'x'.repeat(53)}`]);
+    const left = await owner.query(`SELECT stars, comment FROM trip_ratings WHERE trip_id = $1`, [tripId]);
+    assert.deepEqual(left.rows, [{ stars: 4, comment: null }]);
+  });
+
+  test('comentário em branco é avaliação sem comentário', async () => {
+    const { tripId, passenger } = await completedTrip(app);
+    const res = await call(app, 'POST', `/v1/trips/${tripId}/rating`, { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { stars: 5, comment: ' \n ' } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal((await owner.query(`SELECT comment FROM trip_ratings WHERE trip_id = $1`, [tripId])).rows[0]!.comment, null);
+  });
+
   test('409 not_completed: corrida ainda em andamento', async () => {
     const { passenger } = await newPassengerAndDriver(app);
     const quoteId = await insertFareQuote(passenger.account.id);
@@ -256,6 +284,66 @@ describe('§9: avaliação (POST /v1/trips/:id/rating)', () => {
     assert.equal(res.status, 200, JSON.stringify(res.body));
     const favorite = await call(app, 'GET', '/v1/favorite-driver', { bearer: passenger.accessToken });
     assert.equal(favorite.body.data.driverId, driver.account.id);
+  });
+});
+
+describe('0068: lugares salvos (GET/PUT/DELETE /v1/saved-places)', () => {
+  let app: FastifyInstance;
+  before(async () => {
+    const built = await build();
+    app = built.app;
+    opened.push(app);
+  });
+  const register = (type: 'passenger' | 'driver') => makeClient({ t: { app, logs: () => '' }, mailbox }).registerAndLogin(uniqueEmail('lugares'), type);
+  const home = { kind: 'home', name: 'Casa', address: 'Rua Dr. José Gonçalves, 100, Lagoa Nova', neighborhood: 'Lagoa Nova', lat: -5.811, lng: -35.2065 };
+  const place = (id: string) => `/v1/saved-places/${id}`;
+
+  test('salva, altera e apaga; repetir o envio não duplica; outra casa substitui a anterior', async () => {
+    const { accessToken: bearer } = await register('passenger');
+    const [homeId, newHomeId, gymId] = [randomUUID(), randomUUID(), randomUUID()];
+    const list = async () => (await call(app, 'GET', '/v1/saved-places', { bearer })).body.data.places as { id: string; name: string }[];
+    assert.deepEqual(await list(), []);
+
+    const gym = { kind: 'favorite', name: 'Academia', address: 'Av. Salgado Filho, 2000', lat: -5.84, lng: -35.21 };
+    assert.equal((await call(app, 'PUT', place(gymId), { bearer, body: gym })).status, 200);
+    for (let i = 0; i < 2; i += 1) assert.equal((await call(app, 'PUT', place(homeId), { bearer, body: home })).status, 200);
+    assert.deepEqual(await list(), [{ id: homeId, ...home }, { id: gymId, ...gym }]);
+
+    await call(app, 'PUT', place(newHomeId), { bearer, body: { ...home, address: 'Rua Nova, 5' } });
+    await call(app, 'PUT', place(gymId), { bearer, body: { ...gym, name: ' Academia\nnova ' } });
+    assert.deepEqual((await list()).map((p) => [p.id, p.name]), [[newHomeId, 'Casa'], [gymId, 'Academia nova']]);
+
+    for (let i = 0; i < 2; i += 1) assert.equal((await call(app, 'DELETE', place(newHomeId), { bearer })).status, 200);
+    assert.deepEqual((await list()).map((p) => p.id), [gymId]);
+  });
+
+  test('cada pessoa só vê e só mexe no que é dela; motorista não tem a função; sem sessão é 401', async () => {
+    const [ana, bia, driver] = [await register('passenger'), await register('passenger'), await register('driver')];
+    const id = randomUUID();
+    await call(app, 'PUT', place(id), { bearer: ana.accessToken, body: home });
+    await call(app, 'PUT', place(id), { bearer: bia.accessToken, body: { ...home, address: 'Rua da Bia, 1' } });
+    await call(app, 'DELETE', place(id), { bearer: bia.accessToken });
+    const mine = await call(app, 'GET', '/v1/saved-places', { bearer: ana.accessToken });
+    assert.deepEqual(mine.body.data.places, [{ id, ...home }]);
+    assert.equal((await call(app, 'GET', '/v1/saved-places', { bearer: driver.accessToken })).status, 403);
+    assert.equal((await call(app, 'GET', '/v1/saved-places')).status, 401);
+  });
+
+  test('recusa dado inválido e passa do teto com 409, inclusive com envios ao mesmo tempo', async () => {
+    const { accessToken: bearer } = await register('passenger');
+    for (const bad of [{ ...home, lat: 91 }, { ...home, name: ' ' }, { ...home, name: 'a'.repeat(41) }, { ...home, kind: 'casa' }, { ...home, address: undefined }]) {
+      assert.equal((await call(app, 'PUT', place(randomUUID()), { bearer, body: bad })).status, 400, JSON.stringify(bad));
+    }
+    assert.equal((await call(app, 'PUT', place('nao-e-uuid'), { bearer, body: home })).status, 404);
+    const statuses = await Promise.all(Array.from({ length: 23 }, () => call(app, 'PUT', place(randomUUID()), { bearer, body: { ...home, kind: 'favorite' } }).then((r) => r.status)));
+    assert.deepEqual([statuses.filter((s) => s === 200).length, statuses.filter((s) => s === 409).length], [20, 3]);
+  });
+
+  test('sair da plataforma apaga os lugares', async () => {
+    const { accessToken: bearer, account } = await register('passenger');
+    await call(app, 'PUT', place(randomUUID()), { bearer, body: home });
+    await owner.query(`SELECT delete_account($1, $2)`, [account.id, `$2b$04$${'x'.repeat(53)}`]);
+    assert.equal((await owner.query(`SELECT 1 FROM passenger_saved_places WHERE passenger_id = $1`, [account.id])).rowCount, 0);
   });
 });
 

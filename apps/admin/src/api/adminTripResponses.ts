@@ -153,11 +153,19 @@ export function parseAdminTripDetailResponse(raw: unknown): Parsed<AdminTripDeta
     events.push(one.value);
   }
 
+  const ratingRaw = raw['rating'];
+  let rating: AdminTripDetail['rating'] = null;
+  if (ratingRaw !== undefined && ratingRaw !== null) {
+    if (!isRecord(ratingRaw) || typeof ratingRaw['stars'] !== 'number') return fail('corrida: campo "rating" fora do formato');
+    rating = { stars: ratingRaw['stars'], comment: typeof ratingRaw['comment'] === 'string' ? ratingRaw['comment'] : null };
+  }
+
   return ok({
     ...summary.value,
     origin: { label: originLabel.value, address: originAddress.value },
     destination: { label: destinationLabel.value, address: destinationAddress.value },
     events,
+    rating,
   });
 }
 

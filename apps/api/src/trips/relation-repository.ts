@@ -65,6 +65,11 @@ export interface InsertTripRatingInput {
  * `RATING_WINDOW_DAYS`) — aqui só o `INSERT`. `UNIQUE(trip_id)` vira `23505` (já avaliada); os `23514`
  * distinguem por `err.constraint` (`trip_ratings_requires_completed_trip`/`trip_ratings_window_closed`).
  */
+export async function findTripRating(db: Queryable, tripId: string): Promise<{ readonly stars: number; readonly comment: string | null } | null> {
+  const result = await db.query<{ stars: number; comment: string | null }>(`SELECT stars, comment FROM trip_ratings WHERE trip_id = $1`, [tripId]);
+  return result.rows[0] ?? null;
+}
+
 export async function insertTripRating(client: PoolClient, input: InsertTripRatingInput): Promise<void> {
   await client.query(
     `INSERT INTO trip_ratings (trip_id, rater_id, ratee_id, stars, comment) VALUES ($1, $2, $3, $4, $5)`,

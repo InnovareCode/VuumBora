@@ -16,7 +16,7 @@ export const DEV_ETA_SCENARIOS: readonly DevEtaScenario[] = ['alta', 'baixa', 'n
 
 const client: GeoClient = createGeoClient();
 
-export const { geoPort, quotePort, mode: geoMode } = client;
+export const { geoPort, quotePort, savedPlacesPort, mode: geoMode } = client;
 
 /** Só `__DEV__` e modo `mock`: as PRÓXIMAS `times` chamadas desta operação falham com o código do catálogo (ou sem rede). */
 export function devFailNextGeo(operation: GeoOperation, failure: DevGeoFailure, times = 1): void {

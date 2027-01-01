@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
-import { HelpCircle, Info, LogOut, Settings, Shield, User } from 'lucide-react-native';
+import { HelpCircle, Info, LogOut, MapPin, Settings, Shield, User } from 'lucide-react-native';
 import {
   AppVersion,
   Avatar,
@@ -32,8 +32,8 @@ import { useRideRequestStore } from '../../src/store/useRideRequestStore';
  * 7 linhas da prancha só entram as que levam a algum lugar real hoje: Meus dados (`/perfil/dados`),
  * Privacidade e termos (`/privacidade-e-termos`, que também concentra "Segurança e privacidade"
  * e "Excluir conta" — ver aquela tela), Ajuda (`/ajuda`, P14, nova nesta onda) e Sobre o
- * VuumBora (`/sobre`, nova). Endereços favoritos, Preferências de viagem e Notificações ficaram
- * de fora (dependem de decisões/contratos que não existem: S3, D-08/D-09, D5) — nenhuma delas
+ * VuumBora (`/sobre`, nova). Lugares salvos (`/lugares`) entrou em 01/01/2027. Preferências de viagem e Notificações ficaram
+ * de fora (dependem de decisões/contratos que não existem: D-08/D-09, D5) — nenhuma delas
  * mostra mais aviso de "indisponível", só não aparece (regra PP-15, decidida pelo Atlas).
  *
  * "Sair da conta" ganhou `ConfirmDialog` (lacuna #6 da ficha: o motorista já tinha, o
@@ -121,6 +121,13 @@ export default function ProfileScreen() {
             label="Meus dados"
             onPress={() => router.push('/perfil/dados')}
             testID="profile-menu-my-data"
+          />
+          <ListRow
+            bare
+            icon={<MapPin size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+            label="Lugares salvos"
+            onPress={() => router.push('/lugares')}
+            testID="profile-menu-saved-places"
           />
           <ListRow
             bare

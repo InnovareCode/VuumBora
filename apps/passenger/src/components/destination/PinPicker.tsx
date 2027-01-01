@@ -39,7 +39,8 @@ function footAtCenter(kind: RideMarkerKind) {
 }
 
 export interface PinPickerProps {
-  readonly field: 'origin' | 'destination';
+  /** `saved`: o ponto não é de uma corrida, é um lugar salvo. */
+  readonly field: 'origin' | 'destination' | 'saved';
   /** Onde o pino começa. Sem ponto, o centro da área atendida (`geoPort.serviceArea`). */
   readonly initialPoint?: LatLng | undefined;
   /** Lugar de onde o pino partiu (resultado da busca): mantém o endereço completo se o servidor reconhecer o mesmo lugar. */
@@ -49,6 +50,9 @@ export interface PinPickerProps {
   /** "Entrar de novo" quando a sessão expirou no meio da confirmação. */
   readonly onSignIn: () => void;
 }
+
+const MAP_NAME = { origin: 'ponto de partida', destination: 'destino', saved: 'lugar' } as const;
+const QUESTION = { origin: 'Embarque aqui?', destination: 'O destino é aqui?', saved: 'O lugar é aqui?' } as const;
 
 type Lookup =
   | { readonly status: 'loading' }
@@ -177,7 +181,7 @@ export function PinPicker({ field, initialPoint, startPlace, onConfirm, onCancel
     else setLookupAttempt((value) => value + 1);
   }
 
-  const mapLabel = `Mapa com o ${field === 'origin' ? 'ponto de partida' : 'destino'} marcado no centro. ${addressText}`;
+  const mapLabel = `Mapa com o ${MAP_NAME[field]} marcado no centro. ${addressText}`;
 
   return (
     <AppShell padded={false} testID="pin-screen">
@@ -194,8 +198,8 @@ export function PinPicker({ field, initialPoint, startPlace, onConfirm, onCancel
             />
             <View style={styles.markerLayer} pointerEvents="none">
               {/* O pé do ícone fica no centro exato do mapa. */}
-              <View style={footAtCenter(field === 'destination' ? 'destination' : 'passenger')}>
-                <RideMapMarker kind={field === 'destination' ? 'destination' : 'passenger'} />
+              <View style={footAtCenter(field === 'origin' ? 'passenger' : 'destination')}>
+                <RideMapMarker kind={field === 'origin' ? 'passenger' : 'destination'} />
               </View>
             </View>
           </View>
@@ -225,7 +229,7 @@ export function PinPicker({ field, initialPoint, startPlace, onConfirm, onCancel
       >
         <View style={styles.heading}>
           <Text style={styles.title} accessibilityRole="header">
-            {field === 'origin' ? 'Embarque aqui?' : 'O destino é aqui?'}
+            {QUESTION[field]}
           </Text>
           <Text style={styles.address} accessibilityLiveRegion="polite" testID="pin-address">
             {addressText}

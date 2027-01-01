@@ -455,6 +455,7 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
     if (typeof stars !== 'number' || !Number.isInteger(stars) || stars < 1 || stars > 5) {
       return failWith(validation({ stars: 'stars precisa ser um inteiro de 1 a 5.' }));
     }
+    if ((input.comment?.trim().length ?? 0) > 500) return failWith(validation({ comment: 'Use até 500 letras no comentário.' }));
 
     const body = fingerprint({ tripId, ...input });
     const cached = rateCache.get(idempotencyKey);

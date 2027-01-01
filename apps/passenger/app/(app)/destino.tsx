@@ -1,34 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, StyleSheet, Text, TextInput as RNTextInput, View } from 'react-native';
+import { Keyboard, StyleSheet, TextInput as RNTextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { LocateFixed, Map as MapIcon, MapPin, SearchX } from 'lucide-react-native';
+import { LocateFixed, Map as MapIcon } from 'lucide-react-native';
 import type { Place } from '@vuumbora/domain';
 import type { GeoSearchResult, LatLng } from '@vuumbora/api-client/passenger';
 import {
-  EmptyState,
-  FadeIn,
-  InlineAlert,
-  LinkButton,
   ListRow,
-  LoadingSkeleton,
   NetworkBanner,
   PanelGroup,
   PanelScreen,
   PrimaryButton,
   SectionHeader,
   theme,
-  textStyle,
   useNetworkStatus,
 } from '@vuumbora/ui';
+import { AddressResults } from '../../src/components/destination/AddressResults';
 import { PinPicker } from '../../src/components/destination/PinPicker';
 import { PlaceRow } from '../../src/components/destination/PlaceRow';
 import { RouteInputCard } from '../../src/components/destination/RouteInputCard';
-import { SAVED_PLACES } from '../../src/data/savedPlaces';
 import { SEARCH_MAX_LENGTH, useAddressSearch } from '../../src/destination/useAddressSearch';
 import { useDevGeoParams } from '../../src/dev/devGeo';
+import { geoMode } from '../../src/geo/geoClient';
 import { CURRENT_LOCATION_LABEL, placeFromSearchResult, placePoint } from '../../src/geo/geoFormat';
-import { describeGeoProblem } from '../../src/geo/geoProblems';
 import { isLocationPending, type LocationStatus, useCurrentLocationPlace, useLocationStore } from '../../src/location/useLocationStore';
+import { useSavedPlaces } from '../../src/places/useSavedPlaces';
 import { useSession } from '../../src/session/SessionProvider';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
 
@@ -151,7 +146,6 @@ export default function DestinationScreen() {
     ...(position ? { nearLat: position.lat, nearLng: position.lng } : {}),
   });
   const showingSaved = activeQuery.trim().length === 0 || isUnmodifiedSelection;
-  const searchProblem = search.error ? describeGeoProblem(search.error, 'search') : undefined;
 
   function handleChangeOriginQuery(text: string) {
     setOriginQuery(text);
@@ -236,12 +230,6 @@ export default function DestinationScreen() {
     setActiveField(nextOrigin ? 'destination' : 'origin');
   }
 
-  function handleSearchProblemAction() {
-    if (!searchProblem) return;
-    if (searchProblem.action === 'sign_in') void signOut();
-    else search.retry();
-  }
-
   const canConfirm = Boolean(originPlace && destinationPlace);
 
   function handleConfirm() {
@@ -260,9 +248,10 @@ export default function DestinationScreen() {
   );
   const handlePinCancel = useCallback(() => setPin(null), []);
 
+  const { places: savedPlaces } = useSavedPlaces();
   const savedToShow = useMemo(
-    () => SAVED_PLACES.filter((place) => !recentPlaces.some((recent) => recent.address === place.address)),
-    [recentPlaces],
+    () => savedPlaces.filter(({ place }) => !recentPlaces.some((recent) => recent.address === place.address)),
+    [savedPlaces, recentPlaces],
   );
 
   if (pin) {
@@ -347,51 +336,13 @@ export default function DestinationScreen() {
         />
 
         {showingSaved ? null : (
-          <View style={styles.listSection}>
-            <SectionHeader title="Resultados" mock={search.fromMock} mockLabel="endereços de exemplo" testID="results-section-header" />
-
-            {search.status === 'loading' || search.status === 'idle' ? (
-              <LoadingSkeleton variant="block" height={56} lines={3} testID="destination-search-loading" />
-            ) : search.status === 'offline' ? (
-              <Text style={styles.supportText} testID="destination-search-offline">
-                Sem conexão para buscar endereços novos.
-              </Text>
-            ) : search.status === 'error' && searchProblem ? (
-              <View style={styles.problem} testID="destination-search-error">
-                <InlineAlert tone="danger" title={searchProblem.title} message={searchProblem.description} testID={`destination-search-problem-${searchProblem.key}`} />
-                <LinkButton label={searchProblem.actionLabel} onPress={handleSearchProblemAction} role="button" align="flex-start" testID="destination-search-problem-action" />
-              </View>
-            ) : search.status === 'empty' ? (
-              <EmptyState
-                title="Nenhum endereço encontrado"
-                description="Tente outro nome de rua, bairro ou ponto de referência, ou marque o ponto no mapa."
-                icon={({ size, color }) => <SearchX size={size} color={color} strokeWidth={1.75} />}
-                action={<LinkButton label="Escolher no mapa" onPress={handleChooseOnMap} role="button" align="center" testID="empty-choose-on-map" />}
-                testID="destination-empty-state"
-              />
-            ) : (
-              <FadeIn>
-                <Text style={styles.supportText} accessibilityLiveRegion="polite" testID="destination-results-count">
-                  {search.results.length === 1 ? '1 resultado' : `${search.results.length} resultados`}
-                </Text>
-                <PanelGroup>
-                {search.results.map((result) => (
-                  <ListRow
-                    key={result.id}
-                    bare
-                    icon={<MapPin size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
-                    label={result.label}
-                    value={result.sublabel}
-                    valueLines={3}
-                    onPress={() => handlePickResult(result)}
-                    accessibilityLabel={`${result.label}, ${result.sublabel}. Tocar para conferir no mapa e escolher como ${activeField === 'origin' ? 'origem' : 'destino'}`}
-                    testID={`search-result-${result.id}`}
-                  />
-                ))}
-                </PanelGroup>
-              </FadeIn>
-            )}
-          </View>
+          <AddressResults
+            search={search}
+            purpose={activeField === 'origin' ? 'origem' : 'destino'}
+            onPick={handlePickResult}
+            onChooseOnMap={handleChooseOnMap}
+            onSignIn={() => void signOut()}
+          />
         )}
 
         {/* Ficha §5: com a busca vazia, ou com erro de busca, os lugares salvos e recentes continuam. */}
@@ -410,10 +361,10 @@ export default function DestinationScreen() {
 
             {savedToShow.length > 0 ? (
               <View style={styles.listSection}>
-                <SectionHeader title="Lugares salvos" mock mockLabel="endereços de exemplo" testID="saved-section-header" />
+                <SectionHeader title="Lugares salvos" mock={geoMode === 'mock'} mockLabel="endereços de exemplo" testID="saved-section-header" />
                 <PanelGroup>
-                {savedToShow.map((place) => (
-                  <PlaceRow key={place.label} place={place} onPress={handlePickSaved} testID={`saved-place-${place.label}`} />
+                {savedToShow.map(({ id, kind, place }) => (
+                  <PlaceRow key={id} kind={kind} place={place} onPress={handlePickSaved} testID={`saved-place-${place.label}`} />
                 ))}
                 </PanelGroup>
               </View>
@@ -426,6 +377,4 @@ export default function DestinationScreen() {
 
 const styles = StyleSheet.create({
   listSection: { gap: theme.spacing['1'] },
-  problem: { gap: theme.spacing['1'] },
-  supportText: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
 });

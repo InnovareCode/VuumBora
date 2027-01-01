@@ -11,21 +11,16 @@ import { DestinationSearchBar } from '../../src/components/home/DestinationSearc
 import { LocationPermissionCard } from '../../src/components/home/LocationPermissionCard';
 import { QuickAccessGrid, type QuickAccessItem } from '../../src/components/home/QuickAccessGrid';
 import { RideRouteMap, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
-import { SAVED_PLACES } from '../../src/data/savedPlaces';
 import { useNearbyDrivers } from '../../src/geo/useNearbyDrivers';
 import { useDevGeoParams } from '../../src/dev/devGeo';
 import { seedResumableTrip } from '../../src/dev/useDevResumeSeed';
 import { useAccountSummary } from '../../src/identity/useAccountSummary';
+import { useSavedPlaces } from '../../src/places/useSavedPlaces';
 import { useCurrentLocationPlace, useLocationStore } from '../../src/location/useLocationStore';
 import { hasLiveRide } from '../../src/store/resumeGuard';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
 import { useSession } from '../../src/session/SessionProvider';
 import { AppUpdate } from '../../src/update/AppUpdate';
-
-/** Lugar salvo pelo rótulo do atalho (Casa/Trabalho) — `undefined` quando a pessoa ainda não salvou. */
-function findSavedPlace(label: string) {
-  return SAVED_PLACES.find((place) => place.label.toLowerCase() === label.toLowerCase());
-}
 
 /**
  * P03 — Início do passageiro (`docs/fichas-de-tela/P03-inicio.md`, PP-9/PP-6/PP-2) na moldura
@@ -105,28 +100,34 @@ export default function PassengerHomeScreen() {
   }
 
   const cramped = useWindowDimensions().height < CRAMPED_WINDOW_HEIGHT;
-  const casaPlace = findSavedPlace('Casa');
-  const trabalhoPlace = findSavedPlace('Trabalho');
+  const saved = useSavedPlaces();
+  const savedPlace = (kind: 'home' | 'work') => saved.places.find((item) => item.kind === kind)?.place;
+  /** Com o lugar salvo, pede a corrida; sem ele, salva. Lista que não carregou abre a tela dela, que explica e tenta de novo. */
+  function shortcut(kind: 'home' | 'work', label: string) {
+    const place = savedPlace(kind);
+    if (place) return { label, onPress: () => goToSavedPlace(place) };
+    const href = saved.status === 'ready' ? (`/lugares?salvar=${kind}` as const) : ('/lugares' as const);
+    return { label, accessibilityLabel: `Salvar o endereço: ${label}`, onPress: () => router.push(href) };
+  }
 
   const quickAccessItems: readonly QuickAccessItem[] = [
     {
       key: 'casa',
-      label: casaPlace ? 'Casa' : 'Salvar Casa',
+      ...shortcut('home', 'Casa'),
       // Ícone na MESMA cor do texto (proposta aprovada 30/12/2026) — o amarelo é só do CTA.
       icon: <HomeIcon size={16} color={theme.role.textPrimary} strokeWidth={1.75} />,
-      onPress: casaPlace ? () => goToSavedPlace(casaPlace) : () => router.push('/destino'),
     },
     {
       key: 'trabalho',
-      label: trabalhoPlace ? 'Trabalho' : 'Salvar Trabalho',
+      ...shortcut('work', 'Trabalho'),
       icon: <Briefcase size={16} color={theme.role.textPrimary} strokeWidth={1.75} />,
-      onPress: trabalhoPlace ? () => goToSavedPlace(trabalhoPlace) : () => router.push('/destino'),
     },
     {
       key: 'favoritos',
       label: 'Favoritos',
       icon: <Star size={16} color={theme.role.textPrimary} strokeWidth={1.75} />,
-      onPress: () => router.push('/destino'),
+      // Com favoritos, a escolha é em "Para onde vamos?"; sem nenhum, é hora de salvar o primeiro.
+      onPress: () => router.push(saved.places.some((item) => item.kind === 'favorite') ? '/destino' : '/lugares'),
     },
   ];
 
@@ -185,7 +186,7 @@ export default function PassengerHomeScreen() {
               <DestinationSearchBar onPress={() => router.push('/destino')} destinationAddress={destination?.address} />
             </HomeHeader>
             {/* Com zoom de 200% os atalhos tomariam o lugar do painel; os mesmos lugares estão em "Para onde vamos?". */}
-            {SAVED_PLACES.length > 0 && !cramped ? <QuickAccessGrid items={quickAccessItems} /> : null}
+            {!cramped ? <QuickAccessGrid items={quickAccessItems} /> : null}
           </>
         }
         footer={<PrimaryButton flat label="Escolher destino" onPress={() => router.push('/destino')} testID="home-choose-destination-button" />}

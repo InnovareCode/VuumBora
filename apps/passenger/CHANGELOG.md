@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.8.0 (01/01/2027)
+
+### Novidades
+- Lugares salvos: guarde casa, trabalho e favoritos, e use os atalhos no início e na escolha do destino.
+- Comentário na avaliação, além das estrelas. Só a nossa equipe lê.
+
 ## 0.7.1 (01/01/2027)
 
 ### Correções

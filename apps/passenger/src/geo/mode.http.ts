@@ -3,7 +3,7 @@
  * Mesma API e mesma sessão da corrida (`../ride/mode.http.ts`): a cotação criada aqui é a que `POST /v1/trips` consome.
  */
 import Constants from 'expo-constants';
-import { createPassengerGeoHttpAdapter } from '@vuumbora/api-client/passenger';
+import { createPassengerGeoHttpAdapter, createSavedPlacesHttpAdapter } from '@vuumbora/api-client/passenger';
 import { identity } from '../identity/identityClient';
 import { rideModeConfig } from '../ride/mode.http';
 import type { GeoClient } from './mode';
@@ -15,11 +15,11 @@ export function createGeoClient(): GeoClient {
   if (typeof appVersion !== 'string' || appVersion.length === 0) {
     throw new Error('src/geo/mode.http.ts: expoConfig.version ausente. Defina "version" em apps/passenger/app.config.ts.');
   }
-  const ports = createPassengerGeoHttpAdapter({
+  const options = {
     baseUrl: config.baseUrl,
     appVersion,
     session: identity.session,
     ...(config.allowInsecureHttp !== undefined ? { allowInsecureHttp: config.allowInsecureHttp } : {}),
-  });
-  return { mode: 'http', ...ports };
+  };
+  return { mode: 'http', ...createPassengerGeoHttpAdapter(options), savedPlacesPort: createSavedPlacesHttpAdapter(options) };
 }

@@ -58,6 +58,8 @@ export interface InputCoreProps {
   readonly textContentType?: RNTextInputProps['textContentType'];
   /** `false` em e-mail, código e data: corretor ortográfico/autocorreção estragam o que a pessoa digitou. */
   readonly autoCorrect?: boolean;
+  /** Texto longo: o campo já nasce com esta quantidade de linhas e quebra o texto em vez de rolar para o lado. */
+  readonly lines?: number;
 }
 
 /**
@@ -112,6 +114,7 @@ export const InputCore = memo(function InputCore({
   onSubmitEditing,
   textContentType,
   autoCorrect,
+  lines,
 }: InputCoreProps) {
   const [focused, setFocused] = useState(false);
   const editable = !disabled && !loading;
@@ -154,6 +157,7 @@ export const InputCore = memo(function InputCore({
           returnKeyType={returnKeyType}
           onSubmitEditing={onSubmitEditing}
           {...WEB_KEEP_FOCUS_ON_SUBMIT}
+          {...(lines ? { multiline: true, numberOfLines: lines } : {})}
           textContentType={textContentType}
           autoCorrect={autoCorrect}
           spellCheck={autoCorrect}
@@ -165,7 +169,7 @@ export const InputCore = memo(function InputCore({
             setFocused(false);
             onBlur?.();
           }}
-          style={[styles.input, WEB_NO_INNER_OUTLINE, { color: disabled ? theme.role.textMuted : theme.role.textPrimary }]}
+          style={[styles.input, lines ? [styles.long, { minHeight: lines * (textStyle('regular', 'body').lineHeight ?? 0) + 2 * theme.spacing['2'] }] : null, WEB_NO_INNER_OUTLINE, { color: disabled ? theme.role.textMuted : theme.role.textPrimary }]}
           accessibilityLabel={accessibilityLabel ?? label}
           accessibilityState={{ disabled: !editable }}
           aria-invalid={error}
@@ -216,6 +220,7 @@ const styles = StyleSheet.create({
     ...textStyle('regular', 'body'),
     paddingVertical: theme.spacing['2'],
   },
+  long: { textAlignVertical: 'top' },
   leftAccessory: { marginRight: theme.spacing['2'] },
   rightAccessory: { marginLeft: theme.spacing['2'] },
   helperRow: {
