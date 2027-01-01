@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.9.2 (01/01/2027)
+
+### Correções
+- Quando outro motorista aceita a corrida, a chamada para na hora (antes seguia tocando por alguns segundos). A corrida nova também chega mais rápido.
+
 ## 0.9.1 (01/01/2027)
 
 ### Novidades

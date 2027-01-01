@@ -10,10 +10,9 @@
  *   registra) — ao contrário do mock (`realtime-mock.ts`, que ecoa via `TripStore.subscribe`). Por isso a
  *   ressincronização "ao assinar/reconectar/ver buraco" (doc de `TripRealtimePort`) é feita pela PORTA
  *   (`./realtime-subscription.ts`), nunca aqui: esta conexão só entrega o que o servidor manda, cru.
- * - Sem frames de oferta (`offer.created`/`offer.revoked`/`driver.availability`) no protocolo atual —
- *   `ServerFrame` do servidor não os tem. Por isso esta fábrica só produz `RealtimeConnection<never>`
- *   (nunca um `TExtra`): o app do motorista usa a MESMA conexão para corrida e resolve ofertas por
- *   polling (`../driver/ride-http-adapter.ts::createDriverOfferHttpAdapter`), não por este socket.
+ * - Da oferta vem só `offer.changed` (qual e como está), sem `offer.created`/`offer.revoked` nem o conteúdo. Por isso esta fábrica só produz `RealtimeConnection<never>`
+ *   (nunca um `TExtra`): o app do motorista usa a MESMA conexão para corrida e lê a
+ *   oferta em `../driver/ride-http-adapter.ts::createDriverOfferHttpAdapter`, que usa o quadro para não esperar a vez.
  *
  * Reconexão com espera crescente (§4.2: "0,5→1→2→4→8 s") é **desta camada**, não da conexão em si (a
  * `RealtimeConnection` do mock não reconecta sozinha, de propósito — ver JSDoc em `./types.ts`). `401` no
@@ -100,6 +99,10 @@ function parseServerFrame(raw: unknown): RealtimeServerEvent | null {
         sentAt: new Date(sentAt).toISOString(),
         ...(heading !== undefined ? { heading } : {}),
       };
+    }
+    case 'offer.changed': {
+      const { offerId, result } = raw;
+      return isString(offerId) && isString(result) ? { type: 'offer.changed', offerId, result } : null;
     }
     case 'resync':
       return { type: 'resync' };

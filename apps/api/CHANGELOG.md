@@ -2,6 +2,12 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.8.0 (01/01/2027)
+
+### Novidades
+- Oferta nova ou encerrada chega na hora ao motorista pela conexão aberta: quando um aceita, os outros param de ser chamados.
+- Migração 0066: aplicar antes de publicar.
+
 ## 1.7.1 (01/01/2027)
 
 ### Novidades

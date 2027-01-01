@@ -193,7 +193,7 @@ function createHttpRide(baseUrl: string, allowInsecureHttpValue: boolean | undef
   const tripPort = createDriverTripHttpAdapter({ baseUrl, appVersion, session: identity.session, connection: realtime, ...insecure });
   const historyPort = createDriverTripHistoryHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const summaryPort = createDriverSummaryHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
-  const offerPort = createDriverOfferHttpAdapter({ baseUrl, appVersion, session: identity.session, pollIntervalMs: OFFER_POLL_INTERVAL_MS, ...insecure });
+  const offerPort = createDriverOfferHttpAdapter({ baseUrl, appVersion, session: identity.session, pollIntervalMs: OFFER_POLL_INTERVAL_MS, connection: realtime, ...insecure });
   const offerFeed = createOfferFeed((onEvent) => offerPort.subscribeOffers(onEvent));
   const journeyPort = createDriverJourneyHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });
   const locationPort = createDriverLocationHttpAdapter({ baseUrl, appVersion, session: identity.session, ...insecure });

@@ -10,8 +10,8 @@ import { createOfferRouter } from './offerRouter';
  * `subscribeCurrentOffer`, e só para a PRÓPRIA revogação, nunca para uma oferta chegando com o app em
  * outra tela.
  *
- * `subscribeOffers` (http) já é POLLING contínuo (`ride-http-adapter.ts`, `GET /v1/driver/offers/
- * current` a cada ~2 s) — é esse mesmo polling, de qualquer tela montada, que cobre "voltar ao app ou
+ * `subscribeOffers` (http) ouve o aviso do tempo real e também consulta `GET /v1/driver/offers/current` sem parar
+ * (`ride-http-adapter.ts`) — é essa consulta, de qualquer tela montada, que cobre "voltar ao app ou
  * reconectar": a próxima rodada detecta a oferta pendente sozinha, sem precisar de um gatilho à parte
  * no `auth.ok` do socket.
  *

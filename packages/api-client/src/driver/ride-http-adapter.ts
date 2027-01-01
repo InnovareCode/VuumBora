@@ -4,11 +4,9 @@
  * offer-route.ts`) e `DriverTripHistoryPort`. Mesmos erros do mock (`createMockDriverRidePort`) via
  * `apiErrorFromServerReply` + `../trip/trip-errors.ts`.
  *
- * **`DriverOfferPort.subscribeOffers` é só POLLING, de propósito — não um gap meu.** O protocolo real do
- * socket (`apps/api/src/realtime/types.ts::ServerFrame`, lido em 02/12/2026) não tem `offer.created`/
- * `offer.revoked`: só `auth.ok`/`trip.status`/`trip.location`/`resync`/`ping`. A fatia que levaria a oferta
- * ao socket (C5/C6 juntos) não chegou a existir ainda — ver PENDÊNCIAS do handoff. Enquanto isso, esta
- * porta pergunta `GET /v1/driver/offers/current` em intervalo curto (a oferta vive só 15 s, §5.4: um
+ * **`DriverOfferPort.subscribeOffers`** ouve `offer.changed` no socket (`connection`), que diz na hora qual oferta
+ * chegou ou acabou, sem o conteúdo dela. Por isso, e para quando a conexão cai, também
+ * pergunta `GET /v1/driver/offers/current` em intervalo curto (a oferta vive só 15 s, §5.4: um
  * polling lento perderia a maior parte da janela) e sintetiza `offer.created`/`offer.revoked` comparando
  * com a leitura anterior — mesma fronteira de responsabilidade de `../trip/realtime-subscription.ts`
  * (REST é a verdade; aqui ele é TAMBÉM o canal, não só o catch-up).
@@ -341,6 +339,8 @@ export function createDriverTripHistoryHttpAdapter(options: AuthedHttpOptions): 
 export interface DispatchOfferHttpOptions extends AuthedHttpOptions {
   /** Cadência do polling de `GET /v1/driver/offers/current` (padrão 2 s — a oferta vive só 15 s, §5.4). */
   readonly pollIntervalMs?: number;
+  /** Tempo real: com ela, oferta nova ou encerrada chega na hora. A consulta periódica continua, para quando a conexão cai. */
+  readonly connection?: Pick<RealtimeConnection<never>, 'onEvent'>;
 }
 
 const DEFAULT_OFFER_POLL_INTERVAL_MS = 2_000;
@@ -407,10 +407,21 @@ export function createDriverOfferHttpAdapter(options: DispatchOfferHttpOptions):
         }
         previous = next;
       }
+      const stopListening = options.connection?.onEvent((event) => {
+        if (event.type !== 'offer.changed') return;
+        const { offerId, result } = event;
+        if (previous?.offerId === offerId && (result === 'taken' || result === 'cancelled' || result === 'expired')) {
+          previous = null;
+          applied = sent + 1; // consulta que saiu antes do aviso ainda traria a oferta encerrada
+          onEvent({ type: 'offer.revoked', offerId, reason: result });
+        }
+        void poll();
+      });
       const timer = setInterval(() => void poll(), pollIntervalMs);
       void poll();
       return () => {
         stopped = true;
+        stopListening?.();
         clearInterval(timer);
       };
     },

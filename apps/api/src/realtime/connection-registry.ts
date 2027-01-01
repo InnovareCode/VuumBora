@@ -39,6 +39,11 @@ export class ConnectionRegistry<T extends Closable> {
     set.clear();
   }
 
+  /** As conexões vivas de uma conta. */
+  of(accountId: string): Iterable<T> {
+    return this.byAccount.get(accountId) ?? [];
+  }
+
   /** Todas as conexões vivas, de toda conta — para `resync` em massa e para o desligamento do servidor. */
   *all(): IterableIterator<T> {
     for (const set of this.byAccount.values()) yield* set;

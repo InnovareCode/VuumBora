@@ -84,7 +84,10 @@ export type OfferResult = 'pending' | 'accepted' | 'declined' | 'expired' | 'tak
 /** Como terminou uma oferta DESTE motorista (o app pergunta quando ela some): sem isto "outro aceitou" parecia "expirou". */
 export async function getOfferResult(pool: Pool, driverId: string, offerId: string): Promise<OfferResult | null> {
   const offer = await findOfferById(pool, offerId);
-  if (!offer || offer.driverId !== driverId) return null;
+  return offer?.driverId === driverId ? offerResult(offer) : null;
+}
+
+export function offerResult(offer: Pick<TripOfferRow, 'status' | 'revokedReason'>): OfferResult {
   return offer.status === 'revoked' ? (offer.revokedReason ?? 'cancelled') : offer.status;
 }
 

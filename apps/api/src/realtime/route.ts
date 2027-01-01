@@ -13,6 +13,8 @@ import { describeErrorForLog } from '../lib/safe-error.js';
 import { rateLimitKey } from '../lib/ip-bucket.js';
 import { createPostgresEventBus, type EventBus } from '../jobs/event-bus.js';
 import { isSessionLive } from '../repositories/identity-repository.js';
+import { offerResult } from '../dispatch/offer-service.js';
+import { findOfferById } from '../dispatch/repository.js';
 import { getTripById } from '../trips/repository.js';
 import { authenticateRealtimeToken } from './auth.js';
 import { Connection, type SocketLike } from './connection.js';
@@ -148,6 +150,13 @@ export function registerRealtimeRoute(app: FastifyInstance, setup: RealtimeRoute
     }
   }
 
+  /** Oferta nova ou encerrada (0066): avisa o motorista dela na hora, em vez de esperar o app perguntar. */
+  async function onDriverOffer(offerId: string): Promise<void> {
+    const offer = await findOfferById(pool, offerId);
+    if (!offer) return;
+    for (const conn of registry.of(offer.driverId)) conn.sendFrame({ type: 'offer.changed', offerId, result: offerResult(offer) });
+  }
+
   function broadcastResync(): void {
     // "ao reconectar" (§4.2) é a ESCUTA do servidor, não o socket do app — qualquer conexão viva pode
     // ter perdido avisos durante a queda, inscrita ou não: manda para todas, o adaptador decide o que
@@ -162,12 +171,16 @@ export function registerRealtimeRoute(app: FastifyInstance, setup: RealtimeRoute
   const unsubscribeRevoked = eventBus.subscribe('account_revoked', (accountId) => {
     registry.closeAccount(accountId, CLOSE_CODES.UNAUTHORIZED, 'sessão revogada');
   });
+  const unsubscribeDriverOffer = eventBus.subscribe('driver_offer', (offerId) => {
+    void onDriverOffer(offerId).catch((err) => logError(setup.log, 'realtime_driver_offer_error', err));
+  });
   const unsubscribeReconnect = eventBus.onReconnect(broadcastResync);
 
   app.addHook('onClose', async () => {
     unsubscribeTripEvent();
     unsubscribeTripLocation();
     unsubscribeRevoked();
+    unsubscribeDriverOffer();
     unsubscribeReconnect();
     for (const conn of registry.all()) conn.close(CLOSE_CODES.SERVER_RESTART, 'servidor reiniciando');
     if (ownsEventBus) await eventBus.close();

@@ -11,7 +11,7 @@ import { createDriverLocationHttpAdapter } from '../src/driver/location-http-ada
 import { createDriverOfferHttpAdapter, createDriverSummaryHttpAdapter, createDriverTripHistoryHttpAdapter, createDriverTripHttpAdapter } from '../src/driver/ride-http-adapter';
 import { catalogError } from '../src/server-error';
 import { DISPATCH_OFFER_ERRORS, DRIVER_ROUTE_NAVIGATION_ERRORS, DRIVER_TRIP_ERRORS } from '../src/trip/trip-errors';
-import type { RealtimeConnection } from '../src/trip/types';
+import type { RealtimeConnection, RealtimeServerEvent } from '../src/trip/types';
 
 interface Seen { readonly url: string; readonly method: string; readonly headers: Record<string, string>; readonly body: unknown }
 
@@ -286,6 +286,45 @@ describe('createDriverOfferHttpAdapter', () => {
     state = 'gone';
     await new Promise((resolve) => setTimeout(resolve, 25));
     assert.ok(events.some((e) => e.type === 'offer.revoked'));
+    unsubscribe();
+  });
+
+  test('subscribeOffers(): com tempo real, a oferta chega e acaba pelo aviso, sem esperar a consulta nem perguntar o motivo', async () => {
+    let pending = false;
+    let late: (() => void) | undefined;
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: pending ? OFFER : null } }));
+    const slow = (async (...args: Parameters<typeof fetch>) => {
+      const reply = await impl(...args);
+      if (late === undefined) return reply;
+      await new Promise<void>((resolve) => { late = resolve; });
+      return reply;
+    }) as typeof fetch;
+    let notify!: (event: RealtimeServerEvent) => void;
+    const connection = { onEvent: (listener: typeof notify) => { notify = listener; return () => undefined; } };
+    const port = createDriverOfferHttpAdapter({ ...options(slow), pollIntervalMs: 60_000, connection });
+    const events: Array<{ type: string }> = [];
+    const unsubscribe = port.subscribeOffers((e) => events.push(e));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 15));
+    await settle();
+
+    pending = true;
+    notify({ type: 'offer.changed', offerId: OFFER.offerId, result: 'pending' });
+    await settle();
+    assert.deepEqual(events.map((e) => e.type), ['offer.created']);
+
+    // Uma consulta que saiu antes do fim responde depois dele: não pode reabrir a oferta.
+    late = () => undefined;
+    notify({ type: 'offer.changed', offerId: 'outra', result: 'taken' });
+    await settle();
+    const release = late;
+    late = undefined;
+    pending = false;
+    notify({ type: 'offer.changed', offerId: OFFER.offerId, result: 'taken' });
+    assert.deepEqual(events[1], { type: 'offer.revoked', offerId: OFFER.offerId, reason: 'taken' }, 'na hora, sem ida ao servidor');
+    release();
+    await settle();
+    assert.equal(events.length, 2);
+    assert.ok(calls.every((call) => call.url.endsWith('/offers/current')));
     unsubscribe();
   });
 

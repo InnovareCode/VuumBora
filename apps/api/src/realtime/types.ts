@@ -2,6 +2,7 @@
  * Protocolo de `GET /v1/realtime` (M5, fatia C6 — `docs/plano-m5.md` §4.2). Tipos puros, sem
  * dependência de `ws`/Fastify: o resto do módulo (route.ts) é que fala com o socket de verdade.
  */
+import type { OfferResult } from '../dispatch/offer-service.js';
 import type { TripStatus } from '../trips/types.js';
 
 export type AccountType = 'passenger' | 'driver';
@@ -25,6 +26,8 @@ export type ServerFrame =
       readonly at: string;
       readonly sentAt: number;
     }
+  /** Só ao motorista dono da oferta: ela chegou (`pending`) ou acabou. App que não conhece o quadro o ignora. */
+  | { readonly type: 'offer.changed'; readonly offerId: string; readonly result: OfferResult }
   | { readonly type: 'resync' }
   | { readonly type: 'ping'; readonly serverTime: number };
 

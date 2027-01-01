@@ -209,6 +209,8 @@ export type RealtimeServerEvent =
       readonly at: string;
       readonly sentAt: string;
     }
+  /** Só motorista: uma oferta dele chegou (`pending`) ou acabou. Quem mostra a oferta é `DriverOfferPort`. */
+  | { readonly type: 'offer.changed'; readonly offerId: string; readonly result: string }
   | { readonly type: 'resync' };
 
 /**

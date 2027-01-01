@@ -23,6 +23,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyWebsocket from '@fastify/websocket';
 import { buildApp } from '../src/app.js';
 import { prepararBanco } from '../src/migrate.js';
+import { acceptOffer } from '../src/dispatch/offer-service.js';
+import { insertOffer } from '../src/dispatch/repository.js';
 import { registerRealtimeRoute } from '../src/realtime/index.js';
 import type { EventBus, EventListener } from '../src/jobs/event-bus.js';
 import { signAccessToken } from '../src/lib/token-crypto.js';
@@ -416,6 +418,32 @@ describe('§2.1/§4.2: assinatura com visibilidade e o NOTIFY da 0032 chegando c
     const row = (await owner.query<{ state_seq: number }>('SELECT state_seq FROM trips WHERE id = $1', [tripId])).rows[0]!;
     assert.equal(frame.seq, row.state_seq);
     c.ws.close();
+  });
+
+  test('0066: a oferta chega na hora ao motorista dela, e quando um aceita o outro sabe que foi levada', async () => {
+    const { passenger, driver: winner } = await newPassengerAndDriver(identityApp);
+    const { driver: loser } = await newPassengerAndDriver(identityApp);
+    const tripId = await createSearchingTrip(identityApp, passenger.accessToken, passenger.account.id);
+    const sockets = { winner: await connectAndAuth(realtimePort, winner.accessToken), loser: await connectAndAuth(realtimePort, loser.accessToken), passenger: await connectAndAuth(realtimePort, passenger.accessToken) };
+    await subscribeAndSettle(sockets.passenger, tripId);
+
+    const client = await apiPool.connect();
+    await client.query('BEGIN');
+    for (const driver of [winner, loser]) await insertOffer(client, { tripId, driverId: driver.account.id, isFavorite: false, ttlSeconds: 15 });
+    await client.query('COMMIT');
+    client.release();
+    const offers = (await owner.query<{ id: string; driver_id: string }>('SELECT id, driver_id FROM trip_offers WHERE trip_id = $1', [tripId])).rows;
+    const offerOf = (id: string) => offers.find((offer) => offer.driver_id === id)!.id;
+    assert.deepEqual(await sockets.loser.next(), { type: 'offer.changed', offerId: offerOf(loser.account.id), result: 'pending' });
+    assert.deepEqual(await sockets.winner.next(), { type: 'offer.changed', offerId: offerOf(winner.account.id), result: 'pending' });
+
+    const accepted = await acceptOffer({ pool: apiPool, log: realtimeApp.log }, winner.account.id, offerOf(winner.account.id), randomUUID());
+    assert.equal(accepted.kind, 'ok');
+    assert.deepEqual(await sockets.loser.next(), { type: 'offer.changed', offerId: offerOf(loser.account.id), result: 'taken' });
+    assert.deepEqual(await sockets.winner.next(), { type: 'offer.changed', offerId: offerOf(winner.account.id), result: 'accepted' });
+    await sockets.passenger.next((f) => f.type === 'trip.status');
+    assert.ok(!sockets.passenger.frames.some((f) => (f as { type: string }).type === 'offer.changed'), 'o passageiro não vê as ofertas');
+    for (const c of Object.values(sockets)) c.ws.close();
   });
 
   test('C6: motorista que devolveu a corrida PARA de receber — passageiro continua recebendo', async () => {
