@@ -36,22 +36,23 @@ export function AppVersion({ version, testID = 'app-version' }: AppVersionProps)
   );
 }
 
-const LOGO_HEIGHT = 17;
+/** Bem discreto, a pedido do dono (01/01/2027): é o menor em que o nome ainda se lê no celular. */
+const LOGO_HEIGHT = 11;
 
 const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'center',
-    gap: theme.spacing['2'],
-    paddingHorizontal: theme.spacing['3'],
-    paddingVertical: 6,
+    gap: 6,
+    paddingHorizontal: theme.spacing['2'],
+    paddingVertical: 3,
     borderRadius: theme.radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: theme.role.border,
     backgroundColor: theme.role.surfaceElevated,
   },
   logo: { width: Math.round((LOGO_HEIGHT * 680) / 72), height: LOGO_HEIGHT },
-  divider: { width: StyleSheet.hairlineWidth, height: 12, backgroundColor: theme.role.textSecondary },
-  version: { color: theme.role.textSecondary, ...textStyle('regular', 'caption'), fontSize: 11, lineHeight: 14 },
+  divider: { width: StyleSheet.hairlineWidth, height: 9, backgroundColor: theme.role.textSecondary },
+  version: { color: theme.role.textSecondary, ...textStyle('regular', 'caption'), fontSize: 9, lineHeight: 12 },
 });
