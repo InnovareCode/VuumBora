@@ -50,6 +50,8 @@ import { registerWaitlistRoute } from './routes/waitlist-route.js';
 import { registerRealtimeRoute } from './realtime/index.js';
 import { registerAdminTripRoutes, registerDriverTripRoutes, registerPassengerTripRoutes, registerTripRelationRoutes } from './trips/index.js';
 import { registerDispatchOfferRoutes } from './dispatch/offer-route.js';
+import { appUpdatesFromEnv, registerAppUpdateRoutes } from './app-updates/route.js';
+import type { AppUpdateStore } from './app-updates/store.js';
 import { registerDispatchLocationRoutes } from './dispatch/location-route.js';
 import { registerDevicesPushRoutes } from './routes/devices-push-route.js';
 
@@ -72,6 +74,8 @@ export interface BuildAppOptions {
   readonly logStream?: NodeJS.WritableStream;
   /** Adaptador de e-mail da identidade dos apps (SMTP em produção; fake nos testes). Sem ele o envio falha de forma explícita. */
   readonly mail?: MailPort;
+  /** Só os testes: atualizações dos apps numa pasta e com chave próprias. Omitido = lido do ambiente. */
+  readonly appUpdates?: AppUpdateStore;
   /**
    * Só os testes: recebe TODA rota registrada (inclusive as dos contextos encapsulados), para enumerá-las. Serve ao teste que
    * exige `requireCurrentConsent` ou uma exceção declarada em toda rota autenticada (`test/consent-gate-coverage.test.ts`).
@@ -389,6 +393,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     // Despacho (M5, fatia C5): oferta do motorista e envio de posição. Mesma família pública (Bearer, sem cookie).
     registerDispatchOfferRoutes(instance, { pool, log: instance.log });
     registerDispatchLocationRoutes(instance, { pool, log: instance.log });
+    // Atualizações dos apps: leitura pública, escrita só com conteúdo assinado (docs/atualizacao-dos-apps.md).
+    await registerAppUpdateRoutes(instance, options.appUpdates ?? appUpdatesFromEnv(instance.log));
     // Push remoto (M5, fatia C13): token FCM por aparelho/conta. Mesma família pública (Bearer, sem cookie).
     registerDevicesPushRoutes(instance, { pool, log: instance.log });
     // Tempo real (M5, fatia C6): o upgrade HTTP é público de propósito — a autenticação acontece no

@@ -2,15 +2,30 @@ import type { ExpoConfig } from 'expo/config';
 // Cores lidas da fonte única de tokens — nenhum HEX escrito aqui (docs/decisions.md, D-05).
 import tokens from '../../VuumBora_Claude_Design_System/tokens/vuumbora.tokens.json';
 import { version } from './package.json';
+import nativo from './nativo.json';
 
 // Fonte única da versão (`docs/versoes.md`): 0.2.0 vira o código 200 do Android, que só pode crescer.
 const [major = 0, minor = 0, patch = 0] = version.split('.').map(Number);
+
+/** Atualização pelo nosso servidor (docs/atualizacao-dos-apps.md). Sem endereço (desenvolvimento) fica desligada. */
+const apiUrl = process.env['EXPO_PUBLIC_API_URL']?.replace(/\/+$/, '');
 
 const config: ExpoConfig = {
   name: 'VuumBora Motorista',
   slug: 'vuumbora-driver',
   scheme: 'vuumbora-motorista',
   version,
+  // Número da parte nativa: atualização só chega a quem tem o mesmo. Muda em `npm run atualizacao -- nativo <app> --novo`.
+  runtimeVersion: nativo.runtime,
+  updates: {
+    enabled: apiUrl !== undefined && apiUrl.startsWith('https://'),
+    ...(apiUrl ? { url: `${apiUrl}/v1/app-updates/driver/manifest` } : {}),
+    checkAutomatically: 'ON_LOAD',
+    // Abre na hora com o que já tem; a novidade baixa por trás e entra na próxima abertura.
+    fallbackToCacheTimeout: 0,
+    codeSigningCertificate: './certs/certificate.pem',
+    codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
+  },
   orientation: 'portrait',
   userInterfaceStyle: 'dark',
   backgroundColor: tokens.color.background.base.$value,

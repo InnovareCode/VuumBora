@@ -1,6 +1,6 @@
 {
   "name": "@vuumbora/passenger",
-  "version": "0.3.6",
+  "version": "0.4.0",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -37,6 +37,7 @@
     "expo-secure-store": "~58.0.3",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
+    "expo-updates": "~58.0.23",
     "lucide-react-native": "^1.75.0",
     "mapbox-gl": "^2.9.0",
     "react": "19.3.0",

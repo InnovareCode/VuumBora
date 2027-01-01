@@ -1,8 +1,8 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { Building2, FileText } from 'lucide-react-native';
-import { BrandLogo, ListRow, PanelGroup, PanelScreen, theme, textStyle, tabularNums } from '@vuumbora/ui';
+import { AppVersion, BrandLogo, ListRow, PanelGroup, PanelScreen, theme } from '@vuumbora/ui';
 
 const COMPANY_NAME = 'Innovare Code';
 // CNPJ é dado público de identificação da empresa (nunca segredo): `docs/decisoes-do-dono.md`,
@@ -14,15 +14,11 @@ const COMPANY_CNPJ = '09.813.446/0001-00';
  * empresa responsável (`docs/decisoes-do-dono.md`), com os mesmos links de "Privacidade e
  * termos". Tela nova. */
 export default function AboutScreen() {
-  const version = Constants.expoConfig?.version ?? '—';
-
   return (
     <PanelScreen title="Sobre o VuumBora" onBack={() => router.back()} testID="about-screen">
         <View style={styles.logoBlock}>
           <BrandLogo size="md" />
-          <Text style={[styles.version, tabularNums]} testID="about-version">
-            Versão {version}
-          </Text>
+          <AppVersion version={Constants.expoConfig?.version} testID="about-version" />
         </View>
 
         <PanelGroup>
@@ -48,5 +44,4 @@ export default function AboutScreen() {
 
 const styles = StyleSheet.create({
   logoBlock: { alignItems: 'center', gap: theme.spacing['2'], paddingVertical: theme.spacing['4'] },
-  version: { color: theme.role.textSecondary, ...textStyle('medium', 'small') },
 });

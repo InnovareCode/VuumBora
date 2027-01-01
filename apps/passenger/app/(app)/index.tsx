@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Briefcase, Home as HomeIcon, LocateFixed, Star } from 'lucide-react-native';
 import type { Place } from '@vuumbora/domain';
@@ -20,6 +20,7 @@ import { useCurrentLocationPlace, useLocationStore } from '../../src/location/us
 import { hasLiveRide } from '../../src/store/resumeGuard';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
 import { useSession } from '../../src/session/SessionProvider';
+import { AppUpdate } from '../../src/update/AppUpdate';
 
 /** Lugar salvo pelo rótulo do atalho (Casa/Trabalho) — `undefined` quando a pessoa ainda não salvou. */
 function findSavedPlace(label: string) {
@@ -60,6 +61,7 @@ export default function PassengerHomeScreen() {
   const currentPlace = useCurrentLocationPlace();
 
   const [menuVisible, setMenuVisible] = useState(false);
+  const focused = useIsFocused();
   const [panelHeight, setPanelHeight] = useState(0);
   const [topHeight, setTopHeight] = useState(0);
 
@@ -190,6 +192,7 @@ export default function PassengerHomeScreen() {
         testID="home-frame"
       >
         <NetworkBanner testID="home-network-banner" />
+        <AppUpdate visible={focused} canRestart={!menuVisible} />
         {sessionMode === 'mock' ? <MockBadge label="acesso simulado, sem autenticação real" testID="simulated-access-badge" /> : null}
         {locationStatus === 'error' ? (
           <View style={styles.retryRow}>

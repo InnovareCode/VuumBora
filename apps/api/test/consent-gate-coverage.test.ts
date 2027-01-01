@@ -75,6 +75,12 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'POST /v1/waitlist': { kind: 'public' },
   'POST /v1/driver-applications': { kind: 'public' },
   'GET /v1/legal/current': { kind: 'public' },
+  // Atualização dos apps: o app pergunta antes do login; quem publica se prova pela assinatura do conteúdo.
+  'GET /v1/app-updates/:app/status': { kind: 'public' },
+  'GET /v1/app-updates/:app/manifest': { kind: 'public' },
+  'GET /v1/app-updates/files/:sha256': { kind: 'public' },
+  'POST /v1/app-updates/releases': { kind: 'public' },
+  'PUT /v1/app-updates/files/:sha256': { kind: 'public' },
   'POST /v1/auth/register': { kind: 'public' },
   'POST /v1/auth/login': { kind: 'public' },
   'POST /v1/auth/refresh': { kind: 'public' },

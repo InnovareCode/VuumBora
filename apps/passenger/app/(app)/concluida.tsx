@@ -30,9 +30,12 @@ import { PAYMENT_METHODS } from '../../src/data/paymentMethods';
 import { formatMoneyBRL } from '../../src/utils/money';
 import { passengerRide } from '../../src/ride/passengerRideClient';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
+import { useAutoReturn } from '../../src/utils/useAutoReturn';
 import { useDevRidePhaseOverride, isDevRidePhaseParam } from '../../src/dev/useDevRidePhaseOverride';
 
 const COMMENT_MAX_LENGTH = 500;
+/** Sem toque, volta sozinha ao início (pedido do dono, 01/01/2027). Mais que os 10 s do motorista: aqui dá para avaliar. */
+const AUTO_RETURN_S = 25;
 
 /**
  * P10 — Viagem concluída (`docs/fichas-de-tela/P10-viagem-concluida.md`, onda 4). Fica FORA da
@@ -99,6 +102,11 @@ export default function TripCompletedScreen() {
     router.replace('/');
   }, [phase, devPhasePending]);
 
+  // Cada toque recomeça a contagem: ninguém perde a avaliação no meio.
+  const activity = [stars, favoriteChecked, receiptExpanded, comment.length, ratingSubmitted].join();
+  const returnIn = useAutoReturn(phase === 'completed' && !submitting && !devPhasePending, AUTO_RETURN_S, activity, handleBackHome);
+  const countdown = returnIn === null ? '' : ` (${returnIn}s)`;
+
   if (phase !== 'completed') {
     return <AppShell testID="trip-completed-redirecting">{null}</AppShell>;
   }
@@ -138,7 +146,7 @@ export default function TripCompletedScreen() {
       footer={
         // G-11: o CTA do estado visível sem rolar em 320×568 (ficha §2/§13).
         ratingSubmitted ? (
-          <PrimaryButton flat label="Voltar ao início" onPress={handleBackHome} accessibilityLabel="Voltar para a tela inicial" testID="back-home-button" />
+          <PrimaryButton flat label={`Voltar ao início${countdown}`} onPress={handleBackHome} accessibilityLabel="Voltar para a tela inicial" testID="back-home-button" />
         ) : (
           <>
             <PrimaryButton
@@ -149,7 +157,7 @@ export default function TripCompletedScreen() {
               accessibilityLabel={stars === 0 ? 'Enviar avaliação, indisponível: escolha de 1 a 5 estrelas' : 'Enviar avaliação da corrida'}
               testID="submit-rating-button"
             />
-            <LinkButton label="Agora não" onPress={handleBackHome} accessibilityLabel="Avaliar depois, voltar para a tela inicial" testID="skip-rating-link" />
+            <LinkButton label={`Agora não${countdown}`} onPress={handleBackHome} accessibilityLabel="Avaliar depois, voltar para a tela inicial" testID="skip-rating-link" />
           </>
         )
       }

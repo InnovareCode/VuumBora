@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Linking } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useIsFocused, useLocalSearchParams } from 'expo-router';
 import { AppShell, BottomTabBar, InlineAlert, MapFrame, MockBadge, NetworkBanner, SecondaryButton, theme, tokens } from '@vuumbora/ui';
 import { buildDriverTabs } from '../../src/navigation/driverTabs';
 import { DriverHeader } from '../../src/components/home/DriverHeader';
@@ -18,6 +18,7 @@ import { useSession } from '../../src/session/SessionProvider';
 import { onDriverTrackingFailure, setDriverAvailability } from '../../src/ride/driverRideClient';
 import { setDriverFix, useDriverPosition } from '../../src/ride/activeRideStore';
 import { useDriverForcedOffline, useDriverOnlineStatus } from '../../src/ride/driverOnlineStore';
+import { AppUpdate } from '../../src/update/AppUpdate';
 import { setHomePanelCollapsed, useHomePanelCollapsed } from '../../src/components/home/homePanelStore';
 
 /** Cidade onde o app opera: é o que o mapa mostra enquanto não há posição (offline, sem permissão), sem pino nenhum. */
@@ -56,6 +57,7 @@ export default function DriverHomeScreen() {
   const { devSimularGps } = useLocalSearchParams<{ devSimularGps?: string }>();
   const { mode: sessionMode } = useSession();
   const driverName = useDriverName();
+  const focused = useIsFocused();
   const { view } = useOnboarding();
   const summaryAction = useSummaryAction();
   // Compartilhado (rodada 2 do F06): sobrevive a remontar esta tela/reabrir o app (`driverOnlineStore.ts`,
@@ -229,6 +231,7 @@ export default function DriverHomeScreen() {
         {forcedOffline && !toggleError ? (
           <InlineAlert tone="warning" message={forcedOfflineMessage(forcedOffline)} testID="forced-offline" />
         ) : null}
+        <AppUpdate visible={focused} canRestart={!isOnline && !togglingOnline} />
         <DailySummarySection {...dailySummary} />
         {sessionMode === 'mock' ? (
           <MockBadge label="acesso simulado, sem autenticação real" testID="simulated-access-badge" />

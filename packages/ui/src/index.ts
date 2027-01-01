@@ -123,6 +123,10 @@ export { Avatar } from './Avatar';
 export type { AvatarProps, AvatarSize, AvatarDiameter, AvatarSizeName } from './Avatar';
 export { AVATAR_DIAMETERS } from './avatarScale';
 
+export { AppUpdateNotice } from './AppUpdateNotice';
+export type { AppUpdateNoticeProps } from './AppUpdateNotice';
+export { useAppUpdate } from './useAppUpdate';
+export type { AppUpdateState } from './useAppUpdate';
 export { AppVersion } from './AppVersion';
 export type { AppVersionProps } from './AppVersion';
 export { MockBadge } from './MockBadge';

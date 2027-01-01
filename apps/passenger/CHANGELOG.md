@@ -2,6 +2,13 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.4.0 (01/01/2027)
+
+### Novidades
+- O app se atualiza sozinho: a novidade baixa por trás e entra na próxima abertura, sem instalar nada. Quando for preciso instalar, a tela inicial avisa e traz o botão para baixar.
+- Corrida concluída: sem nenhum toque, o app volta ao início em 25 segundos. Cada toque recomeça a contagem.
+- Identificação da InnovareCode, que desenvolve o app, junto do número da versão.
+
 ## 0.3.6 (01/01/2027)
 
 ### Correções

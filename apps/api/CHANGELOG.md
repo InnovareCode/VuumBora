@@ -2,6 +2,11 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.6.0 (01/01/2027)
+
+### Novidades
+- Entrega as atualizações dos apps, só com conteúdo assinado pela equipe, e informa a versão mínima aceita.
+
 ## 1.5.1 (01/01/2027)
 
 ### Correções

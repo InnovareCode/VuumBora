@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.8.0 (01/01/2027)
+
+### Novidades
+- O app se atualiza sozinho: a novidade baixa por trás e entra na próxima abertura, sem instalar nada. Quando for preciso instalar, a tela inicial avisa e traz o botão para baixar.
+- Identificação da InnovareCode, que desenvolve o app, junto do número da versão.
+
 ## 0.7.0 (01/01/2027)
 
 ### Novidades
