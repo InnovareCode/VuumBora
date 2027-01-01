@@ -381,6 +381,14 @@ describe('mock — login com Google, fatia V1 (claim nonce + ticket sobrevive a 
     assert.ok(retry.ok, 'o mesmo nonce ainda serve: o mismatch anterior não o consumiu');
   });
 
+  test('motorista também entra pelo Google: nonce aceito e conta nova vai para signup_required', async () => {
+    const driver = createMockIdentityApi('driver', { legal: freshLegal() });
+    const issued = await driver.googleNonce();
+    assert.ok(issued.ok);
+    const auth = await driver.googleAuth({ idToken: fakeIdToken({ nonce: issued.data.nonce }), nonce: issued.data.nonce });
+    assert.ok(auth.ok && auth.data.status === 'signup_required');
+  });
+
   test('claim nonce A, parâmetro nonce B (outro desafio válido): 401 invalid_google_token', async () => {
     const api = fresh();
     const issuedA = await api.googleNonce();

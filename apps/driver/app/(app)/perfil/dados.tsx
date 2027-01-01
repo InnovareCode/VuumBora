@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { CalendarDays, Hash, Mail, User } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import { InlineAlert, ListRow, LoadingSkeleton, NetworkBanner, PanelGroup, PanelScreen, SecondaryButton, theme } from '@vuumbora/ui';
+import { GoogleGlyph } from '../../../src/components/auth/GoogleGlyph';
 import { formatCalendarDate } from '../../../src/onboarding/verificationModel';
 import { useAccountSummary } from '../../../src/identity/useAccountSummary';
 
@@ -47,6 +48,13 @@ export default function DriverPersonalDataScreen() {
               label="Data de nascimento"
               value={state.account.birthDate ? formatCalendarDate(state.account.birthDate) : 'Não informado'}
               testID="perfil-dados-nascimento"
+            />
+            <ListRow
+              bare
+              icon={<GoogleGlyph size={20} />}
+              label="Entrar com o Google"
+              value={state.account.signInMethods.google ? 'Conectado' : 'Não conectado'}
+              testID="perfil-dados-google"
             />
           </PanelGroup>
         )}

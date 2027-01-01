@@ -16,6 +16,8 @@ import {
   textStyle,
 } from '@vuumbora/ui';
 import { AuthErrorAlert } from '../../src/components/auth/AuthErrorAlert';
+import { GoogleSignInButton } from '../../src/components/auth/GoogleSignInButton';
+import { GOOGLE_SIGN_IN_ENABLED } from '../../src/config/featureFlags';
 import { describeAuthError, type AuthErrorAction, type AuthErrorView } from '../../src/identity/authErrors';
 import { useAuthFlowStore } from '../../src/identity/authFlowStore';
 import { identity } from '../../src/identity/identityClient';
@@ -120,6 +122,17 @@ export default function EntrarScreen() {
       <View style={styles.content}>
         {loginNotice !== null ? <InlineAlert tone="success" message={NOTICE_TEXT[loginNotice]} testID="entrar-notice" /> : null}
 
+        {GOOGLE_SIGN_IN_ENABLED ? (
+          <View style={styles.googleBlock}>
+            <GoogleSignInButton testID="entrar-google-button" />
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>ou</Text>
+              <View style={styles.dividerLine} />
+            </View>
+          </View>
+        ) : null}
+
         <View style={styles.form}>
           <Controller
             control={control}
@@ -188,6 +201,12 @@ export default function EntrarScreen() {
               testID="entrar-alert"
             />
           ) : null}
+          {/* Texto fixo (não depende da conta): só aparece junto do erro genérico de senha errada. */}
+          {failure !== null && failure.view.key === 'invalid_credentials' && GOOGLE_SIGN_IN_ENABLED ? (
+            <Text style={styles.googleHint} testID="entrar-google-hint">
+              Criou a conta com o Google? Use o botão Continuar com o Google.
+            </Text>
+          ) : null}
           <PrimaryButton
             flat
             label={locked ? `Aguarde ${formatWait(waitSeconds)}` : 'Entrar'}
@@ -213,4 +232,9 @@ const styles = StyleSheet.create({
   actions: { gap: theme.spacing['3'] },
   footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap' },
   footerText: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
+  googleBlock: { gap: theme.spacing['3'] },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
+  dividerLine: { flex: 1, height: 1, backgroundColor: theme.role.border },
+  dividerText: { color: theme.role.textMuted, ...textStyle('regular', 'small') },
+  googleHint: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },
 });

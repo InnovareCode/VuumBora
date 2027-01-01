@@ -2,9 +2,25 @@ import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { ApiError } from '@vuumbora/api-client';
-import { ConfirmDialog, DangerButton, InlineAlert, PanelScreen, PasswordInput, theme, textStyle, type TextInputHandle } from '@vuumbora/ui';
+import {
+  ConfirmDialog,
+  DangerButton,
+  InlineAlert,
+  LinkButton,
+  LoadingSkeleton,
+  PanelScreen,
+  PasswordInput,
+  SecondaryButton,
+  theme,
+  textStyle,
+  type TextInputHandle,
+} from '@vuumbora/ui';
+import { messageForCancelled } from '../../src/auth/googleSignInNativeOutcome';
+import { googleSignInPort } from '../../src/auth/googleSignInPort';
+import { describeGoogleReauthError } from '../../src/identity/googleAuthErrors';
 import { identity } from '../../src/identity/identityClient';
 import { safeCall } from '../../src/identity/safeCall';
+import { useAccountSummary } from '../../src/identity/useAccountSummary';
 import { useFocusAfterRender } from '../../src/lib/focusAfterRender';
 
 interface DeleteErrorView {
@@ -13,24 +29,66 @@ interface DeleteErrorView {
   readonly field: boolean;
 }
 
+function describePasswordError(error: ApiError): DeleteErrorView {
+  if (error.code === 'wrong_password') return { message: 'Senha incorreta.', field: true };
+  switch (error.kind) {
+    case 'network':
+      return { message: 'Sem conexão com a internet. Confira sua rede e tente de novo.', field: false };
+    case 'rate_limited':
+      return { message: 'Muitas tentativas. Aguarde um pouco antes de tentar de novo.', field: false };
+    case 'unavailable':
+      return { message: 'O serviço está indisponível no momento. Tente de novo em instantes.', field: false };
+    default:
+      return { message: 'Algo deu errado. Tente de novo.', field: false };
+  }
+}
+
 /**
- * `/excluir-conta` — mesmo fluxo real da P13 do passageiro (`apps/passenger/app/(app)/excluir-
- * conta.tsx`, só para ler — não foi importado nem copiado por cima, é outra zona): reautenticação
- * por senha e `identity.deleteAccount({ password })`
- * (`packages/api-client/src/identity/client.ts:107`), que chama o MESMO endpoint genérico
- * `POST /v1/auth/delete-account` (`apps/api/src/routes/auth-route.ts:209` — serve os dois apps).
- * Um `POST` só, reautenticado por senha, sem fila nem prazo: o texto abaixo não promete nada que
- * o contrato não garante.
+ * `/excluir-conta` — tela de explicação + reautenticação + confirmação (ficha P13 §2.2: "toque
+ * → tela de explicação → `ConfirmDialog destructive` → `POST /v1/me/deletion`"). O contrato
+ * REAL (`identity.deleteAccount`, `packages/api-client/src/identity/client.ts`) é mais simples
+ * do que a ficha supunha: um `POST` só, sem fila nem `scheduledFor`.
  *
- * **`403 wrong_password` NÃO encerra a sessão** (`client.ts:101-106`): conta e sessão continuam
- * intactas, o erro vai no CAMPO da senha. Qualquer outro erro mostra aviso geral.
+ * Login com Google (fatia L1, `docs/plano-login-google.md` §1/§3 regra 4): "reautenticar" agora
+ * significa SENHA **ou** GOOGLE RECENTE. Quem só tem Google (`signInMethods.password === false`)
+ * confirma abrindo o seletor de contas de novo; quem tem os dois escolhe (padrão: senha, por ser
+ * o caminho de sempre). Por isso a tela primeiro busca `me()` — sem saber `signInMethods` não dá
+ * para montar a confirmação certa.
  *
- * **Sem menção a candidatura/documentos de motorista**: o contrato não diz o que acontece com o
- * cadastro de motorista (que é outra etapa, nem publicada ainda) ao excluir a CONTA — inventar
- * seria mentir. O texto fala só do que `deleteAccount` garante: conta anonimizada, sessões
- * encerradas.
+ * **`403 wrong_password`/`403 reauth_failed` NÃO encerram a sessão**: conta e sessão continuam
+ * intactas, e a pessoa pode tentar de novo.
  */
 export default function DriverDeleteAccountScreen() {
+  const { state, retry } = useAccountSummary();
+
+  if (state.status === 'loading') {
+    return (
+      <PanelScreen title="Excluir conta" onBack={() => router.back()} testID="delete-account-loading-screen">
+        <Text style={styles.explanation}>
+          Isso é definitivo. Ao confirmar, sua conta é anonimizada e todas as sessões em todos os aparelhos são
+          encerradas imediatamente — inclusive esta.
+        </Text>
+        <LoadingSkeleton variant="block" height={56} lines={2} testID="delete-account-loading" />
+      </PanelScreen>
+    );
+  }
+
+  if (state.status === 'error') {
+    return (
+      <PanelScreen title="Excluir conta" onBack={() => router.back()} testID="delete-account-error-screen">
+        <View style={styles.errorBlock} testID="delete-account-load-error">
+          <InlineAlert tone="danger" message="Não foi possível carregar os dados da sua conta." />
+          <SecondaryButton flat label="Tentar de novo" onPress={retry} testID="delete-account-retry" />
+        </View>
+      </PanelScreen>
+    );
+  }
+
+  return <DeleteAccountForm signInMethods={state.account.signInMethods} />;
+}
+
+function DeleteAccountForm({ signInMethods }: { readonly signInMethods: { readonly password: boolean; readonly google: boolean } }) {
+  const [method, setMethod] = useState<'password' | 'google'>(signInMethods.password ? 'password' : 'google');
   const [password, setPassword] = useState('');
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -39,30 +97,15 @@ export default function DriverDeleteAccountScreen() {
   const passwordRef = useRef<TextInputHandle>(null);
   const focusAfterRender = useFocusAfterRender();
 
-  function describeError(error: ApiError): DeleteErrorView {
-    if (error.code === 'wrong_password') return { message: 'Senha incorreta.', field: true };
-    switch (error.kind) {
-      case 'network':
-        return { message: 'Sem conexão com a internet. Confira sua rede e tente de novo.', field: false };
-      case 'rate_limited':
-        return { message: 'Muitas tentativas. Aguarde um pouco antes de tentar de novo.', field: false };
-      case 'unavailable':
-        return { message: 'O serviço está indisponível no momento. Tente de novo em instantes.', field: false };
-      default:
-        return { message: 'Algo deu errado. Tente de novo.', field: false };
-    }
-  }
-
-  async function handleConfirmDelete() {
-    if (submitting) return;
+  async function handleConfirmDeleteByPassword() {
     setSubmitting(true);
     setFieldError(null);
     setGeneralError(null);
     const result = await safeCall(() => identity.deleteAccount({ password }));
-    if (result.ok) return; // a sessão já foi encerrada (`client.ts:213`); a guarda desmonta esta tela e manda para /boas-vindas
+    if (result.ok) return; // a sessão já foi encerrada; a guarda desmonta esta tela
     setSubmitting(false);
     setConfirmVisible(false);
-    const view = describeError(result.error);
+    const view = describePasswordError(result.error);
     if (view.field) {
       setFieldError(view.message);
       focusAfterRender(() => passwordRef.current?.focus());
@@ -71,57 +114,107 @@ export default function DriverDeleteAccountScreen() {
     }
   }
 
-  const canSubmit = password.length > 0 && !submitting;
+  async function handleConfirmDeleteByGoogle() {
+    setSubmitting(true);
+    setGeneralError(null);
+
+    const nonceResult = await safeCall(() => identity.googleNonce());
+    if (!nonceResult.ok) {
+      setSubmitting(false);
+      setConfirmVisible(false);
+      setGeneralError(describeGoogleReauthError(nonceResult.error));
+      return;
+    }
+    const picked = await googleSignInPort.signIn(nonceResult.data.nonce);
+    if (picked.status !== 'success') {
+      setSubmitting(false);
+      setConfirmVisible(false);
+      // Fechou o seletor por vontade própria: `messageForCancelled` devolve null, sem aviso.
+      setGeneralError(
+        picked.status === 'no_account' ? 'Não encontramos nenhuma conta Google neste aparelho.' : messageForCancelled(picked.reason),
+      );
+      return;
+    }
+    const result = await safeCall(() => identity.deleteAccount({ google: { idToken: picked.idToken, nonce: nonceResult.data.nonce } }));
+    if (result.ok) return; // a sessão já foi encerrada; a guarda desmonta esta tela
+    setSubmitting(false);
+    setConfirmVisible(false);
+    setGeneralError(describeGoogleReauthError(result.error));
+  }
+
+  function handleConfirmDelete() {
+    void (method === 'password' ? handleConfirmDeleteByPassword() : handleConfirmDeleteByGoogle());
+  }
+
+  const canSubmit = !submitting && (method === 'password' ? password.length > 0 : true);
 
   return (
     <>
-    <PanelScreen
-      title="Excluir conta"
-      onBack={() => router.back()}
-      footer={
-        <DangerButton
-          flat
-          label="Excluir conta"
-          onPress={() => setConfirmVisible(true)}
-          disabled={!canSubmit}
-          testID="delete-account-button"
-        />
-      }
-      testID="delete-account-screen"
-    >
+      <PanelScreen
+        title="Excluir conta"
+        onBack={() => router.back()}
+        footer={
+          <DangerButton flat label="Excluir conta" onPress={() => setConfirmVisible(true)} disabled={!canSubmit} testID="delete-account-button" />
+        }
+        testID="delete-account-screen"
+      >
         <Text style={styles.explanation}>
-          Isso é definitivo. Ao confirmar, sua conta é anonimizada e todas as sessões em todos os aparelhos são encerradas
-          imediatamente — inclusive esta. Você perde o acesso às suas corridas e aos dados salvos no app.
+          Isso é definitivo. Ao confirmar, sua conta é anonimizada e todas as sessões em todos os aparelhos são
+          encerradas imediatamente — inclusive esta. Você perde o acesso às suas corridas e aos dados salvos no
+          app.
         </Text>
 
         {generalError ? <InlineAlert tone="danger" message={generalError} testID="delete-account-general-error" /> : null}
 
-        <PasswordInput
-          label="Confirme sua senha"
-          value={password}
-          onChangeText={(text) => {
-            setPassword(text);
-            if (fieldError) setFieldError(null);
-          }}
-          disabled={submitting}
-          error={fieldError !== null}
-          {...(fieldError !== null ? { errorMessage: fieldError } : null)}
-          autoComplete="current-password"
-          textContentType="password"
-          inputRef={passwordRef}
-          testID="delete-account-password-input"
-        />
-    </PanelScreen>
+        {method === 'password' ? (
+          <PasswordInput
+            label="Confirme sua senha"
+            value={password}
+            onChangeText={(text) => {
+              setPassword(text);
+              if (fieldError) setFieldError(null);
+            }}
+            disabled={submitting}
+            error={fieldError !== null}
+            {...(fieldError !== null ? { errorMessage: fieldError } : null)}
+            autoComplete="current-password"
+            textContentType="password"
+            inputRef={passwordRef}
+            testID="delete-account-password-input"
+          />
+        ) : (
+          <Text style={styles.googleExplanation}>
+            Sua conta entra só pelo Google. Ao tocar em "Excluir conta", vamos abrir o seletor de contas do Google
+            para confirmar que é você.
+          </Text>
+        )}
+
+        {signInMethods.password && signInMethods.google ? (
+          <LinkButton
+            label={method === 'password' ? 'Prefiro confirmar com o Google' : 'Prefiro confirmar com a senha'}
+            onPress={() => {
+              setMethod((previous) => (previous === 'password' ? 'google' : 'password'));
+              setFieldError(null);
+              setGeneralError(null);
+            }}
+            testID="delete-account-switch-method"
+          />
+        ) : null}
+      </PanelScreen>
 
       <ConfirmDialog
         visible={confirmVisible}
         title="Excluir conta definitivamente?"
-        description="Essa ação não pode ser desfeita."
+        description={
+          method === 'password'
+            ? 'Essa ação não pode ser desfeita.'
+            : 'Essa ação não pode ser desfeita. Vamos abrir o seletor de contas do Google para confirmar.'
+        }
         confirmLabel="Excluir conta"
         cancelLabel="Cancelar"
         destructive
         loading={submitting}
-        onConfirm={() => void handleConfirmDelete()}
+        onConfirm={handleConfirmDelete}
         onCancel={() => setConfirmVisible(false)}
         testID="delete-account-dialog"
       />
@@ -131,4 +224,6 @@ export default function DriverDeleteAccountScreen() {
 
 const styles = StyleSheet.create({
   explanation: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
+  googleExplanation: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
+  errorBlock: { gap: theme.spacing['3'] },
 });

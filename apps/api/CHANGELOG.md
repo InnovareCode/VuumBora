@@ -2,6 +2,11 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.3.0 (31/12/2026)
+
+### Novidades
+- O login com Google passa a valer também para contas de motorista.
+
 ## 1.2.1 (31/12/2026)
 
 ### Correções

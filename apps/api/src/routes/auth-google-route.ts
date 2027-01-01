@@ -1,5 +1,5 @@
 /**
- * Login com Google, só para passageiro (`docs/plano-login-google.md` §2.2, fatia V1): `/v1/auth/google/*`.
+ * Login com Google, para passageiro e motorista (contas separadas) (`docs/plano-login-google.md` §2.2, fatia V1): `/v1/auth/google/*`.
  * Mesmo envelope, mesmo `Cache-Control: no-store` (hook em `auth-route.ts`) e a mesma classe de limite por IP
  * ("credenciais e códigos") das demais rotas de identidade. Sem `GOOGLE_OAUTH_AUDIENCES` válida, as QUATRO rotas
  * abaixo respondem `503 google_unavailable` — o resto do login (`/v1/auth/login`, etc.) continua de pé.
@@ -67,10 +67,6 @@ export function registerGoogleAuthRoutes(
     if (!parsed.success) return invalidBody(request, reply, 'auth_google_nonce_rejected');
     try {
       const result = await google.requestNonce(pool, config, parsed.data.accountType);
-      if (result.kind === 'provider_not_enabled') {
-        request.log.info({ event: 'auth_google_nonce_rejected', reason: 'provider_not_enabled' });
-        return fail(reply, 403, 'provider_not_enabled', 'O login com Google não está disponível para este tipo de conta.');
-      }
       return reply.code(200).send({ ok: true, data: { nonce: result.nonce, expiresAt: result.expiresAt.toISOString() } });
     } catch (err) {
       return unavailable(request, reply, err, 'auth_google_nonce_failed_internal');
@@ -82,10 +78,6 @@ export function registerGoogleAuthRoutes(
     if (!parsed.success) return invalidBody(request, reply, 'auth_google_rejected');
     try {
       const result = await google.authenticateWithGoogle(pool, config, verifier, parsed.data, contextOf(request, config));
-      if (result.kind === 'provider_not_enabled') {
-        request.log.info({ event: 'auth_google_rejected', reason: 'provider_not_enabled' });
-        return fail(reply, 403, 'provider_not_enabled', 'O login com Google não está disponível para este tipo de conta.');
-      }
       if (result.kind === 'invalid_token') {
         request.log.info({ event: 'auth_google_rejected', reason: 'invalid_token' });
         return fail(reply, 401, 'invalid_google_token', 'Não foi possível confirmar sua conta Google. Tente novamente.');

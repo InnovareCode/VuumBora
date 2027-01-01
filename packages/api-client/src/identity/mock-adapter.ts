@@ -32,8 +32,6 @@
  *   - `invalid_token`: `idToken` que não é JSON válido (ou sem `sub`), `nonce` do JSON ausente/diferente do
  *     parâmetro `nonce` da chamada (mesma amarração do servidor real: a revisão I-1 exige bater ANTES de
  *     consumir o desafio — um mismatch aqui NÃO gasta o nonce emitido), OU reenviar um `nonce` já consumido;
- *   - `provider_not_enabled`: qualquer chamada nestas 4 rotas quando `accountType !== 'passenger'` (o mock do
- *     motorista recusa todas, como o servidor real nesta fatia).
  * `issuedAt` (opcional, epoch SEGUNDOS) simula o `iat` do token — só importa para a reautenticação pelo Google no
  * `delete-account`; omitido, o mock usa "agora". Nenhuma destas chaves soa como um JWT de verdade de propósito:
  * ninguém deveria confundir com o contrato HTTP real (que verifica a ASSINATURA do Google, nunca um JSON cru).
@@ -547,8 +545,6 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
   }
 
   function requestGoogleNonce(): Outcome<GoogleNonce> {
-    // Nesta fatia só o passageiro usa Google (§2.2/§3.7 do plano); o mock do motorista recusa igual ao servidor.
-    if (accountType !== 'passenger') return reject(403, 'provider_not_enabled', 'O login com Google não está disponível para este tipo de conta.');
     const nonce = `mock-google-nonce-${nextId()}`;
     const expiresAt = clock() + GOOGLE_NONCE_TTL_MS;
     googleNonces.set(nonce, { expiresAt });
@@ -557,7 +553,6 @@ export function createMockIdentityApi(accountType: AccountType, options: MockIde
 
   /** `POST /v1/auth/google`: verifica o token fake, consome o nonce e decide entre os três desfechos (§2.2). */
   function continueWithGoogle(raw: Record<string, unknown>): Outcome<GoogleAuthPortResult> {
-    if (accountType !== 'passenger') return reject(403, 'provider_not_enabled', 'O login com Google não está disponível para este tipo de conta.');
     const { idToken, nonce } = raw;
     const token = parseMockGoogleIdToken(idToken);
     // Claim do token == nonce do corpo, ANTES de consumir: um token com nonce trocado/ausente não gasta o desafio.

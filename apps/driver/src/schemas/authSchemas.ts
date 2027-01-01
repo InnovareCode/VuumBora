@@ -90,3 +90,26 @@ export type ForgotFormValues = z.infer<typeof forgotSchema>;
 
 export const resetSchema = z.object({ code: codeSchema, newPassword: newPasswordSchema });
 export type ResetFormValues = z.infer<typeof resetSchema>;
+
+// ---- Login com Google (fatia L1, docs/plano-login-google.md) ----
+
+/** "Falta pouco" — conta nova pelo Google: sem e-mail (vem fixo do Google, não editável) nem senha. */
+export const googleCompleteSchema = z.object({
+  fullName: z.string().trim().min(1, 'Informe seu nome completo.').max(120, 'Use no máximo 120 caracteres.'),
+  phone: z
+    .string()
+    .refine((value) => value === '' || [10, 11].includes(digitsOnly(value).length), 'Celular inválido. Informe DDD + número.'),
+  birthDate: z
+    .string()
+    .min(1, 'Informe sua data de nascimento.')
+    .refine((value) => brazilianDateToIso(value) !== null, 'Data inválida. Use dia/mês/ano, por exemplo 15/05/1990.'),
+  termsAccepted: z.boolean().refine((value) => value, 'Para criar a conta, aceite os Termos de Uso.'),
+  privacyAccepted: z.boolean().refine((value) => value, 'Para criar a conta, aceite a Política de Privacidade.'),
+});
+export type GoogleCompleteFormValues = z.infer<typeof googleCompleteSchema>;
+
+/** "Você já tem conta" — vincular o Google a uma conta com senha já existente: só a senha, uma vez. */
+export const googleLinkSchema = z.object({
+  password: z.string().min(1, 'Informe sua senha.').max(256, 'A senha é longa demais.'),
+});
+export type GoogleLinkFormValues = z.infer<typeof googleLinkSchema>;

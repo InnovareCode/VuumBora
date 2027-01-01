@@ -13,12 +13,14 @@ import {
   textStyle,
   tokens,
 } from '@vuumbora/ui';
+import { GoogleSignInButton } from '../../src/components/auth/GoogleSignInButton';
 import { LegalNotice } from '../../src/components/auth/LegalNotice';
+import { GOOGLE_SIGN_IN_ENABLED } from '../../src/config/featureFlags';
 import { useSession } from '../../src/session/SessionProvider';
 
 /**
  * Abertura do motorista (pedido do dono, 31/12/2026: "tão bonita quanto a do passageiro"). Mesma moldura da P01: a
- * cidade à noite no lugar do mapa, a marca grande e o painel com Entrar/Criar conta. É a âncora do grupo `(auth)` e o
+ * cidade à noite no lugar do mapa, a marca grande e o painel com Google/Entrar/Criar conta. É a âncora do grupo `(auth)` e o
  * destino de quem perde a sessão, por isso sessão expirada e saída sem confirmação do servidor aparecem aqui.
  *
  * O texto só promete o que o app faz (corridas por perto, navegação, resumo do dia): nada de ganhos nem percentual.
@@ -60,6 +62,16 @@ export default function WelcomeScreen() {
                 message="Você saiu deste aparelho. Sem conexão, não conseguimos encerrar a sessão também no servidor."
                 testID="welcome-sign-out-unconfirmed"
               />
+            ) : null}
+            {GOOGLE_SIGN_IN_ENABLED ? (
+              <View style={styles.googleBlock}>
+                <GoogleSignInButton testID="welcome-google-button" />
+                <View style={styles.dividerRow}>
+                  <View style={styles.dividerLine} />
+                  <Text style={styles.dividerText}>ou</Text>
+                  <View style={styles.dividerLine} />
+                </View>
+              </View>
             ) : null}
             <View style={[styles.actions, compact && styles.actionsCompact]}>
               <PrimaryButton
@@ -111,5 +123,9 @@ const styles = StyleSheet.create({
   headlineCompact: textStyle('bold', 'body'),
   promise: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   actionsCompact: { gap: theme.spacing['2'], marginTop: theme.spacing['1'] },
+  googleBlock: { gap: theme.spacing['3'], marginTop: theme.spacing['1'] },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
+  dividerLine: { flex: 1, height: 1, backgroundColor: theme.role.border },
+  dividerText: { color: theme.role.textMuted, ...textStyle('regular', 'small') },
   actions: { gap: theme.spacing['3'], marginTop: theme.spacing['3'] },
 });

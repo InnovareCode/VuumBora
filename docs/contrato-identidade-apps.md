@@ -375,9 +375,9 @@ não for a vigente, o banco recusa (`23503`/`23514`) e a API responde `409 conse
 
 ## Login com Google (fatia V1) — IMPLEMENTADO em 30/12/2026 (Vega)
 
-Desenho completo em `docs/plano-login-google.md` (seções 1 a 3). Só **passageiro** tem rota de verdade nesta fatia: `driver`
-chega às 4 rotas abaixo e recebe `403 provider_not_enabled` em todas elas (o motorista nunca entra por Google ainda). Mesma
-classe de limite por IP das credenciais (`limits.credentials()`), mesmo envelope, mesmo `Cache-Control: no-store`.
+Desenho completo em `docs/plano-login-google.md` (seções 1 a 3). Vale para **passageiro e motorista** (o motorista
+desde o servidor 1.3.0, pedido do dono de 31/12/2026), cada um na SUA conta: desafio, tickets e vínculo são amarrados ao
+`accountType`, e o mesmo Google pode ter uma conta de cada tipo. Mesma classe de limite por IP das credenciais (`limits.credentials()`), mesmo envelope, mesmo `Cache-Control: no-store`.
 
 **Sem `GOOGLE_OAUTH_AUDIENCES` configurada** (lista de client IDs do Google Cloud, separados por vírgula —
 `apps/api/.env.example`): as 4 rotas abaixo respondem **`503 google_unavailable`**; o resto do contrato (`register`,
@@ -413,8 +413,7 @@ serializa as duas); a perdedora recebe `ticket_invalid`.
 
 ### `POST /v1/auth/google/nonce`
 
-`{ "accountType" }` (sem sessão) → `200 { "nonce", "expiresAt" }` (ISO, 5 min de validade). `403 provider_not_enabled`
-(`accountType !== "passenger"`). O app pede este nonce antes de abrir o seletor de contas do Android, e manda de volta em
+`{ "accountType" }` (sem sessão) → `200 { "nonce", "expiresAt" }` (ISO, 5 min de validade). O app pede este nonce antes de abrir o seletor de contas do Android, e manda de volta em
 `/google`.
 
 ### `POST /v1/auth/google`
@@ -430,8 +429,8 @@ serializa as duas); a perdedora recebe `ticket_invalid`.
   **verificada** neste e-mail (criada por `/register`, nunca ligada ao Google): tela "Você já tem conta" (pede a senha uma
   vez). O app chama `/google/link` com este ticket.
 
-Erros: `403 provider_not_enabled` (motorista); `401 invalid_google_token` (token inválido por qualquer motivo, OU nonce
-ausente/vencido/já usado — mesma resposta: não revela qual); `403 google_email_unverified` (`email_verified: false` no
+Erros: `401 invalid_google_token` (token inválido por qualquer motivo, OU nonce ausente/vencido/já usado/de outro
+`accountType` — mesma resposta: não revela qual); `403 google_email_unverified` (`email_verified: false` no
 token do Google); `401 invalid_credentials` (conta vinculada está bloqueada — mesmo código do login por senha, não revela
 o motivo).
 

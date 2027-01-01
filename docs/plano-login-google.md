@@ -305,4 +305,5 @@ espera o D0.
    advogado. Recomendo **publicar antes de ligar em produção**.
 5. **Atualizar a decisão 8** em `docs/decisoes-do-dono.md`: Google antecipado para o MVP no passageiro; Apple junto
    com o iOS; o texto da regra da Apple corrigido conforme a seção 5.
-6. **Motorista com Google:** recomendo **não** nesta frente.
+6. **Motorista com Google:** recomendo **não** nesta frente. **Atualização 31/12/2026: o dono pediu e foi feito** (motorista
+   0.5.0, servidor 1.3.0).

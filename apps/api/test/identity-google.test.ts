@@ -1,5 +1,5 @@
 /**
- * Login com Google, fatia V1 (`docs/plano-login-google.md`, só passageiro): as 4 rotas novas, `GET /me`
+ * Login com Google, fatia V1 (`docs/plano-login-google.md`, passageiro e motorista): as 4 rotas novas, `GET /me`
  * (`signInMethods`), `delete-account` pelo Google e `reset-password` criando senha numa conta só-Google.
  * Contrato: `docs/contrato-identidade-apps.md`, seção "Login com Google (fatia V1)".
  *
@@ -58,15 +58,13 @@ const accessLogEvents = (accountId: string) =>
   pool.query<{ event: string }>(`SELECT event FROM access_log WHERE account_id = $1 ORDER BY occurred_at`, [accountId]).then((r) => r.rows.map((row) => row.event));
 
 describe('POST /v1/auth/google/nonce', () => {
-  test('passageiro: 200 com nonce e validade de 5 min; motorista: 403 provider_not_enabled', async () => {
-    const ok = await nonce('passenger');
-    assert.equal(ok.status, 200);
-    assert.ok(typeof ok.body.data.nonce === 'string' && ok.body.data.nonce.length > 10);
-    assert.ok(new Date(ok.body.data.expiresAt).getTime() > Date.now());
-
-    const blocked = await nonce('driver');
-    assert.equal(blocked.status, 403);
-    assert.equal(blocked.body.error.code, 'provider_not_enabled');
+  test('passageiro e motorista: 200 com nonce e validade de 5 min', async () => {
+    for (const accountType of ['passenger', 'driver'] as const) {
+      const ok = await nonce(accountType);
+      assert.equal(ok.status, 200);
+      assert.ok(typeof ok.body.data.nonce === 'string' && ok.body.data.nonce.length > 10);
+      assert.ok(new Date(ok.body.data.expiresAt).getTime() > Date.now());
+    }
   });
 });
 
@@ -168,13 +166,15 @@ describe('POST /v1/auth/google: os três desfechos', () => {
     assert.equal(reauth.body.error.code, 'reauth_failed');
   });
 
-  test('nonce pedido para passageiro não vale num corpo que diz driver (o tipo bate no desafio, não só na resposta)', async () => {
-    const issued = await nonce('passenger');
-    const idToken = await google.signIdToken({ sub: `sub-${randomUUID()}`, email: uniqueEmail() });
-    const result = await call('POST', '/v1/auth/google', { body: { accountType: 'driver', idToken, nonce: issued.body.data.nonce } });
-    // accountType !== 'passenger' já recusa antes de olhar o nonce: provider_not_enabled, não invalid_google_token.
-    assert.equal(result.status, 403);
-    assert.equal(result.body.error.code, 'provider_not_enabled');
+  test('nonce de um tipo de conta não vale no outro, nos dois sentidos: 401 invalid_google_token', async () => {
+    for (const [asked, sent] of [['passenger', 'driver'], ['driver', 'passenger']] as const) {
+      const issued = await nonce(asked);
+      // O claim `nonce` bate com o corpo de propósito: o que recusa aqui é só o tipo amarrado ao desafio.
+      const idToken = await google.signIdToken({ sub: `sub-${randomUUID()}`, email: uniqueEmail(), nonce: issued.body.data.nonce });
+      const result = await call('POST', '/v1/auth/google', { body: { accountType: sent, idToken, nonce: issued.body.data.nonce } });
+      assert.equal(result.status, 401);
+      assert.equal(result.body.error.code, 'invalid_google_token');
+    }
   });
 
   test('e-mail não verificado no Google: 403 google_email_unverified (gasta o nonce mesmo assim)', async () => {
@@ -196,12 +196,41 @@ describe('POST /v1/auth/google: os três desfechos', () => {
     assert.equal(blocked.body.error.code, 'invalid_credentials');
   });
 
-  test('driver: 403 provider_not_enabled (nem o nonce do passageiro vale — accountType não bate)', async () => {
-    const issued = await nonce('passenger'); // o único nonce que dá pra emitir nesta fatia
-    const idToken = await google.signIdToken({ sub: `sub-${randomUUID()}` });
-    const result = await call('POST', '/v1/auth/google', { body: { accountType: 'driver', idToken, nonce: issued.body.data.nonce } });
-    assert.equal(result.status, 403);
-    assert.equal(result.body.error.code, 'provider_not_enabled');
+  test('motorista: cria a conta pelo Google e entra direto depois; o mesmo Google no passageiro é OUTRA conta', async () => {
+    const sub = `sub-${randomUUID()}`;
+    const email = uniqueEmail('motorista');
+    const first = await googleAuth({ sub, email, accountType: 'driver' });
+    assert.equal(first.body.data.status, 'signup_required');
+    const complete = await call('POST', '/v1/auth/google/complete', {
+      body: { signupTicket: first.body.data.signupTicket, fullName: 'Motorista Google', birthDate: '1990-01-01', termsAccepted: true, privacyAccepted: true, termsVersion: BASELINE_VERSION, privacyVersion: BASELINE_VERSION },
+    });
+    assert.equal(complete.status, 201, JSON.stringify(complete.body));
+    assert.equal(complete.body.data.account.accountType, 'driver');
+
+    const again = await googleAuth({ sub, email, accountType: 'driver' });
+    assert.equal(again.body.data.status, 'signed_in');
+    assert.equal(again.body.data.account.id, complete.body.data.account.id);
+
+    const passenger = await googleAuth({ sub, email });
+    assert.equal(passenger.body.data.status, 'signup_required');
+  });
+
+  test('motorista com senha: o Google pede o vínculo, a senha certa abre a sessão e o Google exclui a conta', async () => {
+    const existing = await registerAndLogin(uniqueEmail('motorista'), 'driver');
+    const sub = `sub-${randomUUID()}`;
+    const auth = await googleAuth({ sub, email: existing.email, accountType: 'driver' });
+    assert.equal(auth.body.data.status, 'link_required', JSON.stringify(auth.body));
+    const linked = await call('POST', '/v1/auth/google/link', { body: { linkTicket: auth.body.data.linkTicket, password: PASSWORD } });
+    assert.equal(linked.status, 200, JSON.stringify(linked.body));
+    assert.equal(linked.body.data.account.accountType, 'driver');
+
+    const remove = async (type: 'passenger' | 'driver') => {
+      const issued = await nonce(type);
+      const idToken = await google.signIdToken({ sub, nonce: issued.body.data.nonce });
+      return call('POST', '/v1/auth/delete-account', { bearer: linked.body.data.accessToken, body: { google: { idToken, nonce: issued.body.data.nonce } } });
+    };
+    assert.equal((await remove('passenger')).status, 403); // nonce do outro app não reautentica
+    assert.equal((await remove('driver')).status, 200);
   });
 });
 

@@ -1,5 +1,5 @@
 /**
- * Regra de negócio do login com Google, só para `passenger` (`docs/plano-login-google.md` §2.2/§3, fatia V1).
+ * Regra de negócio do login com Google, para `passenger` e `driver` (`docs/plano-login-google.md` §2.2/§3, fatia V1).
  * Sem HTTP aqui: recebe dados já validados e devolve resultados tipados que a rota traduz em status.
  *
  * O `sub` do ID token é o ÚNICO identificador que conta (§2.1): o e-mail só serve para achar conta existente e
@@ -51,16 +51,14 @@ function linkChallengeHash(config: AuthConfig, ticket: string): string {
   return hmacHex(config.pepper, `google:link:${ticket}`);
 }
 
-export type NonceResult = { readonly kind: 'ok'; readonly nonce: string; readonly expiresAt: Date } | { readonly kind: 'provider_not_enabled' };
+export interface NonceResult { readonly nonce: string; readonly expiresAt: Date }
 
 /** `POST /v1/auth/google/nonce`. */
 export async function requestNonce(pool: Pool, config: AuthConfig, accountType: AccountType): Promise<NonceResult> {
-  // Nesta frente só o passageiro usa Google (§2.2/§3.7 do plano); o motorista nem chega a gastar um nonce.
-  if (accountType !== 'passenger') return { kind: 'provider_not_enabled' };
   const nonce = newOpaqueToken();
   const expiresAt = new Date(Date.now() + NONCE_TTL_MS);
   await issueNonceChallenge(pool, { accountType, challengeHash: nonceChallengeHash(config, nonce), expiresAt });
-  return { kind: 'ok', nonce, expiresAt };
+  return { nonce, expiresAt };
 }
 
 export type GoogleAuthResult =
@@ -71,8 +69,7 @@ export type GoogleAuthResult =
   | { readonly kind: 'invalid_token' }
   | { readonly kind: 'email_unverified' }
   /** Conta com o vínculo já existente, mas bloqueada: mesma resposta do login de hoje (`401 invalid_credentials`). */
-  | { readonly kind: 'blocked_account' }
-  | { readonly kind: 'provider_not_enabled' };
+  | { readonly kind: 'blocked_account' };
 
 /**
  * `POST /v1/auth/google`: verifica o ID token, consome o nonce e decide entre os três desfechos (§2.2). O
@@ -86,8 +83,6 @@ export async function authenticateWithGoogle(
   input: { accountType: AccountType; idToken: string; nonce: string; device?: DeviceInput | undefined },
   ctx: RequestContext,
 ): Promise<GoogleAuthResult> {
-  if (input.accountType !== 'passenger') return { kind: 'provider_not_enabled' };
-
   const verification = await verifier.verify(input.idToken);
   if (!verification.ok) return { kind: 'invalid_token' };
   const { token } = verification;

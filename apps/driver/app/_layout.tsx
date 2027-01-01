@@ -10,6 +10,7 @@ import {
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
 } from '@expo-google-fonts/plus-jakarta-sans';
+import { GoogleSignInPickerHost } from '../src/auth/googleSignInPort';
 import { SessionProvider, useSession } from '../src/session/SessionProvider';
 import { stackScreenOptions } from '../src/navigation/stackScreenOptions';
 
@@ -82,6 +83,8 @@ function RootGate({ fontsLoaded }: { readonly fontsLoaded: boolean }) {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <RootNavigator />
+      {/* Escolhedor de contas simulado do login com Google: `null` fora do modo mock. */}
+      {GoogleSignInPickerHost ? <GoogleSignInPickerHost /> : null}
     </SafeAreaProvider>
   );
 }

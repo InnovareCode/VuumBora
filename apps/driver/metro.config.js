@@ -178,6 +178,19 @@ function identityModeFileExists(target) {
   return fs.existsSync(path.join(__dirname, 'src', 'identity', `${target}.ts`));
 }
 
+// Modo da PORTA DO GOOGLE (`docs/plano-login-google.md`), mesmo desenho: `development` usa o seletor simulado
+// (`./googleSignInPortMode.mock`); `preview`/`production`, o Credential Manager de verdade (`.native`).
+const GOOGLE_SIGNIN_MODULE_SPECIFIER = './googleSignInPortMode';
+const GOOGLE_SIGNIN_CLIENT_FILE_ABS = path.join(__dirname, 'src', 'auth', 'googleSignInPort.ts');
+
+function resolveGoogleSignInModeTarget(profile) {
+  return profile === 'preview' || profile === 'production' ? 'googleSignInPortMode.native' : 'googleSignInPortMode.mock';
+}
+
+function googleSignInModeFileExists(target) {
+  return ['ts', 'tsx'].some((ext) => fs.existsSync(path.join(__dirname, 'src', 'auth', `${target}.${ext}`)));
+}
+
 /**
  * Guarda de identidade (F02/B4): build `preview` OU `production` cujo resolver NÃO aponte `./mode` para
  * `./mode.http` ABORTA, sem escape (mesmo desenho do `failBuildOnMockApi` de apps/admin/vite.config.ts). O
@@ -237,6 +250,11 @@ if (!identityModeFileExists(identityModeTarget)) {
   );
 }
 
+const googleSignInModeTarget = resolveGoogleSignInModeTarget(profile);
+if (!googleSignInModeFileExists(googleSignInModeTarget)) {
+  throw new Error(`src/auth/${googleSignInModeTarget}.ts(x) não existe — o resolver da porta do Google não tem para onde redirecionar "./googleSignInPortMode".`);
+}
+
 const config = getDefaultConfig(__dirname);
 
 // Intercepta SÓ o pedido "./mode" feito por identityClient.ts; tudo o mais segue a resolução padrão do Metro
@@ -244,6 +262,9 @@ const config = getDefaultConfig(__dirname);
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === IDENTITY_MODULE_SPECIFIER && path.normalize(context.originModulePath) === IDENTITY_CLIENT_FILE_ABS) {
     return context.resolveRequest(context, `./${identityModeTarget}`, platform);
+  }
+  if (moduleName === GOOGLE_SIGNIN_MODULE_SPECIFIER && path.normalize(context.originModulePath) === GOOGLE_SIGNIN_CLIENT_FILE_ABS) {
+    return context.resolveRequest(context, `./${googleSignInModeTarget}`, platform);
   }
   return context.resolveRequest(context, moduleName, platform);
 };

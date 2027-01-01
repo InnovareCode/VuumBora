@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { deviceSchema } from './auth.js';
 import { legalVersionSchema } from './legal.js';
 
-/** Nesta fatia só `passenger` tem rota de verdade; `driver` chega aqui e vira `403 provider_not_enabled` (§2.2). */
+/** Passageiro e motorista entram pelo Google, cada um na sua conta: o desafio e o vínculo são amarrados ao tipo. */
 const accountTypeSchema = z.enum(['passenger', 'driver']);
 
 const idTokenSchema = z.string().min(1).max(4096);

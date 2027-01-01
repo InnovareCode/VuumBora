@@ -2,6 +2,13 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.5.0 (31/12/2026)
+
+### Novidades
+- "Continuar com o Google" na abertura, em Entrar e em Criar conta. Quem já tem conta com senha confirma a senha uma vez.
+- Excluir a conta também pode ser confirmado pelo Google.
+- "Dados pessoais" mostra se o Google está conectado.
+
 ## 0.4.0 (31/12/2026)
 
 ### Novidades

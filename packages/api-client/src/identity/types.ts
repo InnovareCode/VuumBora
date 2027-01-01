@@ -68,7 +68,7 @@ export interface AccountWithConsent extends AccountSummary {
 }
 
 /**
- * Login com Google, só passageiro (`docs/plano-login-google.md`, fatia V1). O app nunca manda nome/e-mail/"id
+ * Login com Google, passageiro e motorista (`docs/plano-login-google.md`, fatia V1). O app nunca manda nome/e-mail/"id
  * do Google" — só o ID token (verificado pelo servidor) e o `nonce` que a API emitiu.
  */
 export interface GoogleNonce {
