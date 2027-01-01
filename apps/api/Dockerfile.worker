@@ -10,12 +10,10 @@
 # solução (compilar só a raiz do pacote para CommonJS em vez de levar o `.ts`
 # cru para a imagem final) — ver o comentário grande no topo daquele arquivo.
 #
-# No Easypanel, serviço de HOMOLOGAÇÃO só (`vuumbora-hml-worker` ou nome
-# equivalente — NUNCA um serviço de produção): método "Dockerfile", Caminho
-# do Dockerfile = apps/api/Dockerfile.worker, Caminho de build/contexto =
-# raiz do repositório. Mesmas variáveis de ambiente do serviço da API de
-# homologação (MESMO `DATABASE_URL`, mesmo `NODE_ENV=test`), ver
-# `docs/homologacao-easypanel.md`.
+# No Easypanel há um serviço por ambiente (`vuumbora-hml-worker` e
+# `vuumbora-worker`): método "Dockerfile", Caminho do Dockerfile =
+# apps/api/Dockerfile.worker, contexto = raiz do repositório. Cada um usa o
+# `DATABASE_URL` e o `NODE_ENV` da API do MESMO ambiente, nunca os do outro.
 # Local: docker build -f apps/api/Dockerfile.worker -t vuumbora-api-worker .   (rodar da raiz)
 
 # ---------- Stage 1: build (TypeScript -> dist/) ----------

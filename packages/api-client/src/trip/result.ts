@@ -69,7 +69,7 @@ export type AvailabilityConflictReason =
 export const availabilityConflict = (reason: AvailabilityConflictReason): ApiError => ({ kind: 'conflict', reason, code: reason });
 
 /** `POST /v1/driver/trips/:id/{arrived,start,complete}` (C1). */
-export type DriverActionConflictReason = 'invalid_transition' | 'idempotency_key_reused';
+export type DriverActionConflictReason = 'invalid_transition' | 'too_far_from_pickup' | 'idempotency_key_reused';
 export const driverActionConflict = (reason: DriverActionConflictReason): ApiError => ({ kind: 'conflict', reason });
 
 /** `PUT /v1/favorite-driver` (M5 §9): nunca houve corrida CONCLUÍDA com este motorista. */

@@ -166,6 +166,15 @@ async function advanceTo(tripId: string, path: readonly string[], driverId?: str
   }
 }
 
+/** Última posição do motorista no servidor: "Cheguei" só vale perto do embarque. */
+async function driverAt(driverId: string, lat: number, lng: number, accuracyM: number | null = null): Promise<void> {
+  await owner.query(
+    `INSERT INTO driver_presence (driver_id, lat, lng, accuracy_m, mocked, fix_at) VALUES ($1, $2, $3, $4, false, now())
+     ON CONFLICT (driver_id) DO UPDATE SET lat = $2, lng = $3, accuracy_m = $4, fix_at = now()`,
+    [driverId, lat, lng, accuracyM],
+  );
+}
+
 async function pickupCodeOf(tripId: string): Promise<string> {
   return (await owner.query<{ code: string }>(`SELECT code FROM trip_pickup_codes WHERE trip_id = $1`, [tripId])).rows[0]!.code;
 }
@@ -466,6 +475,7 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     assert.deepEqual(reopened.body.data.destination.point, { latitude: DESTINATION.lat, longitude: DESTINATION.lng });
     assert.ok(!('origin' in passengerSnapshot.body.data) && !('destination' in passengerSnapshot.body.data));
 
+    await driverAt(driver.account.id, ORIGIN.lat, ORIGIN.lng);
     const arrived = await call(app, 'POST', `/v1/driver/trips/${tripId}/arrived`, { bearer: driver.accessToken, idempotencyKey: randomUUID() });
     assert.equal(arrived.status, 200);
     assert.equal(arrived.body.data.status, 'driver_arrived');
@@ -566,9 +576,40 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     assert.equal(afterAccept.status, 'driver_en_route', 'acceptOffer precisa deixar a corrida em driver_en_route (§2.1), não travada em driver_assigned');
 
     // arrived() PELA ROTA: sem a segunda transição do aceite, isto caía SEMPRE em 409 invalid_transition.
+    await driverAt(driver.account.id, ORIGIN.lat, ORIGIN.lng);
     const arrived = await call(app, 'POST', `/v1/driver/trips/${tripId}/arrived`, { bearer: driver.accessToken, idempotencyKey: randomUUID() });
     assert.equal(arrived.status, 200, JSON.stringify(arrived.body));
     assert.equal(arrived.body.data.status, 'driver_arrived');
+  });
+
+  test('"Cheguei ao embarque" só vale no local do passageiro; recusa não muda a corrida nem avisa o passageiro', async () => {
+    const { passenger, driver, vehicleId } = await newPassengerAndDriver(app);
+    const quoteId = await insertFareQuote(passenger.account.id);
+    const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
+    const tripId = requested.body.data.tripId;
+    await advanceTo(tripId, ['driver_assigned', 'driver_en_route'], driver.account.id, vehicleId);
+    const arrive = (key: string = randomUUID()) => call(app, 'POST', `/v1/driver/trips/${tripId}/arrived`, { bearer: driver.accessToken, idempotencyKey: key });
+    const refused = async (why: string) => {
+      const reply = await arrive();
+      assert.equal(reply.status, 409, why);
+      assert.equal(reply.body.error.code, 'too_far_from_pickup', why);
+      const { rows } = await owner.query<{ status: string; arrived_at: Date | null }>('SELECT status, arrived_at FROM trips WHERE id = $1', [tripId]);
+      assert.deepEqual(rows[0], { status: 'driver_en_route', arrived_at: null }, why);
+    };
+    const METERS = 1 / 111_195; // graus de latitude por metro
+
+    await owner.query('DELETE FROM driver_presence WHERE driver_id = $1', [driver.account.id]);
+    await refused('sem posição conhecida');
+    await driverAt(driver.account.id, ORIGIN.lat + 160 * METERS, ORIGIN.lng);
+    await refused('a 160 m');
+    await driverAt(driver.account.id, ORIGIN.lat + 500 * METERS, ORIGIN.lng, 5_000);
+    await refused('a 500 m com GPS ruim');
+
+    await driverAt(driver.account.id, ORIGIN.lat + 140 * METERS, ORIGIN.lng);
+    const key = randomUUID();
+    assert.equal((await arrive(key)).status, 200, 'a 140 m, dentro da folga do servidor');
+    await driverAt(driver.account.id, ORIGIN.lat + 900 * METERS, ORIGIN.lng);
+    assert.equal((await arrive(key)).status, 200, 'repetir a mesma chave depois de sair do lugar devolve o mesmo resultado');
   });
 
   /**
@@ -583,6 +624,7 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     const requested = await call(app, 'POST', '/v1/trips', { bearer: passenger.accessToken, idempotencyKey: randomUUID(), body: { quoteId, paymentMethodId: 'test' } });
     const tripId = requested.body.data.tripId;
     await advanceTo(tripId, ['driver_assigned', 'driver_en_route'], driver.account.id, vehicleId);
+    await driverAt(driver.account.id, ORIGIN.lat, ORIGIN.lng);
     await call(app, 'POST', `/v1/driver/trips/${tripId}/arrived`, { bearer: driver.accessToken, idempotencyKey: randomUUID() });
     const code = await pickupCodeOf(tripId);
     const started = await call(app, 'POST', `/v1/driver/trips/${tripId}/start`, { bearer: driver.accessToken, idempotencyKey: randomUUID(), body: { pickupCode: code } });

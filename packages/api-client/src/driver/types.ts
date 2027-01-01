@@ -187,7 +187,7 @@ export interface DriverTripPort extends TripRealtimePort {
    * ponto certo. Nunca `404` — ausência é `null`.
    */
   current(): Promise<Result<DriverTripSnapshot | null>>;
-  /** `driver_en_route` → `driver_arrived`. */
+  /** `driver_en_route` → `driver_arrived`. `409 too_far_from_pickup`: a posição do motorista no servidor não está no embarque. */
   arrived(tripId: TripId, idempotencyKey: string): Promise<Result<DriverTripSnapshot>>;
   /**
    * `driver_arrived` → `in_progress`, só com o código de embarque certo (D-12). Ordem das

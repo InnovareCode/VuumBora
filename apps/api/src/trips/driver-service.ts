@@ -5,12 +5,12 @@
  */
 import type { FastifyBaseLogger } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
-import { cancelTrip as decideCancel, isPickupCodeFormat, PASSENGER_NO_SHOW_WAIT_SECONDS } from '@vuumbora/domain';
+import { cancelTrip as decideCancel, isAtPickup, isPickupCodeFormat, PASSENGER_NO_SHOW_WAIT_SECONDS, PICKUP_SERVER_SLACK_METERS } from '@vuumbora/domain';
 import { decodeCursor } from '../domain/pagination.js';
 import { IdempotencyKeyReusedError, withIdempotency } from './idempotency.js';
 import { toDriverHistoryEntry, toDriverSnapshot, type DriverTripHistoryEntryDto, type DriverTripSnapshotDto } from './mapping.js';
 import { countPickupAttempts, findPickupCode, insertPickupAttempt } from './pickup-code-repository.js';
-import { measureTripDistance, type TrackPoint } from './distance-measurement.js';
+import { haversineMeters, measureTripDistance, type TrackPoint } from './distance-measurement.js';
 import {
   applyTripTransition,
   findPassengerSummary,
@@ -24,7 +24,7 @@ import {
   lockTripById,
   searchTimeoutSecondsForCity,
 } from './repository.js';
-import { findOfferPolicy, pauseDriverOnCancelLimit } from '../dispatch/repository.js';
+import { findDriverPresence, findOfferPolicy, pauseDriverOnCancelLimit } from '../dispatch/repository.js';
 import { enqueueJob } from '../jobs/index.js';
 import { GEO_CITY_CODE } from '../services/geo-service.js';
 import { notifyPassengerDriverArrived, notifyPassengerRideEnded } from '../services/push-notification-service.js';
@@ -61,6 +61,7 @@ type SimpleOutcome<TOk> =
   | { readonly kind: 'ok'; readonly snapshot: TOk }
   | { readonly kind: 'not_found' }
   | { readonly kind: 'invalid_transition' }
+  | { readonly kind: 'too_far_from_pickup' }
   | { readonly kind: 'idempotency_key_reused' }
   | { readonly kind: 'unavailable' };
 
@@ -101,6 +102,12 @@ export async function markArrived(deps: DriverTripServiceDeps, driverId: string,
   // M5 C13 (push remoto): só fica preenchido quando o CORPO rodou de verdade (não num replay idempotente).
   let freshPassengerId: string | undefined;
   const result = await runDriverTransition(deps, driverId, tripId, 'POST /v1/driver/trips/:id/arrived', idempotencyKey, { tripId }, async (trip, client) => {
+    if (trip.status !== 'driver_en_route') return 'invalid_transition';
+    // Só vale no local do passageiro (decisão do dono, 01/01/2027). Sem posição conhecida também não: não há o que conferir.
+    const position = await findDriverPresence(client, driverId);
+    if (!position || !isAtPickup(haversineMeters(position, trip.origin), position.accuracyM, PICKUP_SERVER_SLACK_METERS)) {
+      return { status: 409, body: { kind: 'too_far_from_pickup' } };
+    }
     const updated = await applyTripTransition(client, { tripId: trip.id, from: ['driver_en_route'], to: 'driver_arrived', set: { arrived_at: new Date().toISOString() } });
     if (!updated) return 'invalid_transition';
     await insertTripEvent(client, { tripId: trip.id, fromStatus: 'driver_en_route', toStatus: 'driver_arrived', actorType: 'driver', actorId: driverId, idempotencyKey });

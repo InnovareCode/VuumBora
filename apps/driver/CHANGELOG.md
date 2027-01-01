@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.11.0 (01/01/2027)
+
+### Novidades
+- "Cheguei ao embarque" só libera quando o motorista está no local do passageiro, pelo GPS.
+
 ## 0.10.0 (01/01/2027)
 
 ### Novidades

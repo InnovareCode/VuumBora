@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { BackHandler, Linking, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Check, Navigation } from 'lucide-react-native';
-import { DESTINATION_PROXIMITY_METERS, PASSENGER_NO_SHOW_WAIT_SECONDS, PICKUP_PROXIMITY_METERS } from '@vuumbora/domain';
+import { DESTINATION_PROXIMITY_METERS, PASSENGER_NO_SHOW_WAIT_SECONDS, PICKUP_PROXIMITY_METERS, isAtPickup } from '@vuumbora/domain';
 import {
   AppShell,
   Avatar,
@@ -273,7 +273,9 @@ export default function RideInProgressScreen() {
       : trip && position
         ? straightLineMeters(position, trip.pickup.point)
         : null;
-  const nearPickup = pickupDistanceM !== null && pickupDistanceM <= PICKUP_PROXIMITY_METERS;
+  const nearPickup = pickupDistanceM !== null && isAtPickup(pickupDistanceM, isMock ? null : fix?.accuracyM);
+  /** O servidor confere de novo, com a última posição que ele tem. No simulado não há GPS a conferir. */
+  const canMarkArrived = nearPickup || isMock;
   const showNoShow = devEstado === 'espera-longa' || (trip?.arrivedAt !== undefined && elapsedSinceArrival >= PASSENGER_NO_SHOW_WAIT_SECONDS);
   const destinationDistanceM =
     devEstado === 'confirmar-longe'
@@ -417,12 +419,14 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
   }
 
   async function handleArrived() {
-    if (arrivingLoading || offline) return;
+    if (arrivingLoading || offline || !canMarkArrived) return;
     setActionError(null);
     setArrivingLoading(true);
     const result = await arrived();
     setArrivingLoading(false);
-    if (!result.ok) setActionError(actionErrorMessage(result.error.kind));
+    if (result.ok) return;
+    const tooFar = result.error.kind === 'conflict' && result.error.reason === 'too_far_from_pickup';
+    setActionError(tooFar ? 'Você ainda não está no local do embarque. Chegue mais perto e tente de novo.' : actionErrorMessage(result.error.kind));
   }
 
   /** M08 (D-12). `409`/`404` já releram a corrida em `useActiveTrip`: a fase mostrada passa a ser a do servidor. */
@@ -580,8 +584,12 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
       label: 'Cheguei ao embarque',
       onPress: () => void handleArrived(),
       loading: arrivingLoading,
-      disabled: offline,
-      accessibilityLabel: offline ? 'Cheguei ao embarque, indisponível: sem conexão' : 'Cheguei ao embarque',
+      disabled: offline || !canMarkArrived,
+      accessibilityLabel: offline
+        ? 'Cheguei ao embarque, indisponível: sem conexão'
+        : canMarkArrived
+          ? 'Cheguei ao embarque'
+          : 'Cheguei ao embarque, indisponível: você ainda não está no local',
       testID: 'arrived-button',
     };
     // Par com "Navegar" (rodapé fora do modo navegação): cheia é sempre a ação esperada NAQUELE
@@ -590,6 +598,11 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
     const ArrivedButton = nearPickup ? PrimaryButton : SecondaryButton;
     const arrivedButton = <ArrivedButton {...arrivedButtonProps} {...(nearPickup ? {} : { size: 'prominent' as const })} />;
     const arrivedButtonStandalone = <PrimaryButton {...arrivedButtonProps} />;
+    const arrivalHint = canMarkArrived || offline ? null : (
+      <Text style={styles.arrivalHint} testID="corrida-chegada-dica">
+        {pickupDistanceM === null ? 'Buscando a sua posição…' : 'Cheguei libera no local do embarque.'}
+      </Text>
+    );
     const mapLabel = `Mapa até o embarque em ${pickupAddress}`;
     // O número que manda na tela (docs/visual-seis-regras.md §1): minutos até o ponto, em 48 — a
     // distância some pro rótulo de cima (16/14), nunca disputa tamanho com o minuto.
@@ -658,7 +671,13 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
               durationRemainingS={remaining?.durationRemainingS ?? null}
               distanceRemainingM={remaining?.distanceRemainingM ?? null}
               onExit={handleExitNavigation}
-              actionButton={arrivedButtonStandalone}
+              actionButton={
+                <>
+                  {arrivalHint}
+                  {arrivedButtonStandalone}
+                  {actionAlert}
+                </>
+              }
               badge={mockBadge}
               testID="corrida-navegacao-rodape"
             />
@@ -697,6 +716,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
               <>
                 {navigateButton}
                 {arrivedButton}
+                {arrivalHint}
               </>
             )
           }
@@ -1083,6 +1103,7 @@ const styles = StyleSheet.create({
   // Grade de 8 (docs/visual-seis-regras.md §2) — era 12.
   loading: { gap: theme.spacing['4'] },
   footer: { gap: theme.spacing['4'] },
+  arrivalHint: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), textAlign: 'center' },
   arrivedWaiting: { color: theme.role.textSecondary, ...textStyle('regular', 'small'), ...tabularNums },
   navFloatingControls: { alignItems: 'flex-end', gap: theme.spacing['2'] },
   passengerRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'] },

@@ -470,10 +470,10 @@ export async function findDriverOnlineState(db: Queryable, driverId: string): Pr
 }
 
 /** Posição "agora" do motorista (§5) — usada para exibir distância/ETA até o embarque numa oferta já existente (resposta de `accept`/`current()`), sem gastar outra chamada à Matrix (`haversineEstimate` já basta para exibição). */
-export async function findDriverPresence(db: Queryable, driverId: string): Promise<{ readonly lat: number; readonly lng: number } | null> {
-  const result = await db.query<{ lat: number; lng: number }>(`SELECT lat, lng FROM driver_presence WHERE driver_id = $1`, [driverId]);
+export async function findDriverPresence(db: Queryable, driverId: string): Promise<{ readonly lat: number; readonly lng: number; readonly accuracyM: number | null } | null> {
+  const result = await db.query<{ lat: number; lng: number; accuracy_m: number | null }>(`SELECT lat, lng, accuracy_m FROM driver_presence WHERE driver_id = $1`, [driverId]);
   const row = result.rows[0];
-  return row ? { lat: row.lat, lng: row.lng } : null;
+  return row ? { lat: row.lat, lng: row.lng, accuracyM: row.accuracy_m } : null;
 }
 
 export interface LocationFixInput {

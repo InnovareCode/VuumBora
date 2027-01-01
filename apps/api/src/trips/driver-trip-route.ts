@@ -50,6 +50,7 @@ const ERRORS = {
   not_driver_account: [403, 'Esta conta não é de motorista.'],
   not_found: [404, 'Corrida não encontrada.'],
   invalid_transition: [409, 'Esta corrida não está na fase esperada.'],
+  too_far_from_pickup: [409, 'Você ainda não está no local do embarque.'],
   idempotency_key_reused: [409, 'Esta chave de idempotência já foi usada com outro conteúdo.'],
   rate_limited: [429, 'Muitas tentativas. Peça o código ao passageiro de novo ou cancele.'],
   unavailable: [503, 'Serviço indisponível no momento.'],

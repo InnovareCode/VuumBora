@@ -2,6 +2,11 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.9.0 (01/01/2027)
+
+### Novidades
+- "Cheguei ao embarque" é recusado quando a última posição do motorista não está no local do passageiro (`409 too_far_from_pickup`).
+
 ## 1.8.0 (01/01/2027)
 
 ### Novidades

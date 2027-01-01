@@ -63,9 +63,9 @@ no meio da fase aberta, a menos que o dono peça ou que seja defeito que impeça
 |---|---|---|
 | **1. Apps 0.3.0** (em curso) | Visual novo, certo em qualquer celular, voz da navegação, entrada com Google na homologação | A Íris aprova e os dois APKs chegam ao dono |
 | **2. Teste do dono** | Ele testa os dois apps do zero; a equipe só corrige o que ele apontar, sem função nova | Ele diz que os apps estão bons |
-| **3. Produção pronta** | Trabalhador das corridas, chave dos avisos, backup fora do servidor, limpezas diárias de dados, mensagem à Mapbox | Uma corrida completa funciona em produção, com backup restaurado em teste |
-| **4. Funções que faltam** | Modo claro, conversa entre passageiro e motorista, lugares salvos, documentos do motorista (depende do armazenamento), tarifa definitiva (valores do dono), comentário na avaliação e aviso de emergência ligado ao servidor (a rota existe, o app ainda não a chama) | Cada função aprovada pela Íris e vista pelo dono |
-| **5. Pagamento** | Pix e cartão, repasse ao motorista | Uma corrida paga e repassada em ambiente de teste do provedor escolhido |
+| **3. Produção pronta** | Trabalhador das corridas, chave dos avisos, backup fora do servidor, limpezas diárias de dados, mensagem à Mapbox | Trabalhador e avisos no ar em produção, e backup externo restaurado em teste. A corrida completa em produção passou para a fase 5: o servidor recusa toda corrida lá enquanto não houver cobrança (`ALLOW_UNBILLED_TRIPS` é forçado a falso) |
+| **4. Funções que faltam** | Modo claro, conversa entre passageiro e motorista, lugares salvos, documentos do motorista (depende do armazenamento), tarifa definitiva (valores do dono), comentário na avaliação e aviso de emergência ligado ao servidor | Cada função aprovada pela Íris e vista pelo dono |
+| **5. Pagamento** | Pix e cartão, repasse ao motorista | Uma corrida paga e repassada em ambiente de teste do provedor escolhido e, depois, a primeira corrida completa em produção (pede também a tarifa definitiva e `QUOTE_SIGNING_SECRET`) |
 | **6. Abertura ao público** | Advogado (decisão do dono: no final), textos publicados, entrada com Google em produção, exigências de Natal, loja do Google e depois iPhone | Cadastro aberto |
 
 ### Percentual por fase (01/01/2027)
@@ -77,9 +77,9 @@ Conta de itens prontos sobre itens da fase (meio item = feito em parte). Mede o 
 | Base (antes das fases) | 10 de 10 = 100% | Site, contas, painel, cadastro do motorista, preço e categorias, corrida completa, mapas, antifraude, pedidos de privacidade, e-mails | nada |
 | 1. Apps | 5 de 5 = 100% | Visual novo, telas em qualquer celular, voz da navegação, entrada com Google (homologação), sons e avisos | nada |
 | 2. Teste do dono | 6 de 7 = 86% | Corrida com rota, e-mails, código de embarque, sons, entrada com Google nos dois apps, visual aprovado | Navegação na rua |
-| 3. Produção pronta | 6,5 de 10 = 65% | Servidor 1.8.0 e painel 1.2.0 no ar, segredos e papel restrito, e-mail oficial, limpezas diárias (código), Mapbox (decisão do dono: segue como está); em parte: backup (restauração provada, falta o destino externo) | Trabalhador das corridas, chave dos avisos, destino do backup, corrida completa em produção |
-| 4. Funções que faltam | 1,5 de 7 = 21% | Em parte: documentos, tarifa no painel, emergência no servidor | Modo claro, conversa, lugares salvos, comentário na avaliação e o resto das três em parte |
-| 5. Pagamento | 1 de 5 = 20% | Configuração no painel, com provedor de mentira | Provedor real, pagar no app, repasse e tela de ganhos, conciliação |
+| 3. Produção pronta | 6,5 de 9 = 72% | Servidor 1.8.0 e painel 1.2.0 no ar, segredos e papel restrito, e-mail oficial, limpezas diárias (código), Mapbox (decisão do dono: segue como está); em parte: backup (restauração provada, falta o destino externo) | Trabalhador das corridas, chave dos avisos, destino do backup |
+| 4. Funções que faltam | 2 de 7 = 29% | Emergência avisa a central (no teste); em parte: documentos, tarifa no painel | Modo claro, conversa, lugares salvos, comentário na avaliação e o resto das duas em parte |
+| 5. Pagamento | 1 de 6 = 17% | Configuração no painel, com provedor de mentira | Provedor real, pagar no app, repasse e tela de ganhos, conciliação, primeira corrida completa em produção |
 | 6. Abertura ao público | 0,5 de 7 = 7% | Rascunho dos textos legais | Advogado e publicação, Google em produção, STTU, loja do Google, iPhone, beta em Natal, lançamento |
 
 ## 2. A fila ordenada

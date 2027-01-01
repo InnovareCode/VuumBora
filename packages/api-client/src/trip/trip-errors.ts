@@ -41,6 +41,7 @@ export const DRIVER_TRIP_ERRORS = {
   not_driver_account: { status: 403, message: 'Esta conta não é de motorista.' },
   not_found: { status: 404, message: 'Corrida não encontrada.' },
   invalid_transition: { status: 409, message: 'Esta corrida não está na fase esperada.' },
+  too_far_from_pickup: { status: 409, message: 'Você ainda não está no local do embarque.' },
   idempotency_key_reused: { status: 409, message: 'Esta chave de idempotência já foi usada com outro conteúdo.' },
   rate_limited: { status: 429, message: 'Muitas tentativas. Peça o código ao passageiro de novo ou cancele.' },
   unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
