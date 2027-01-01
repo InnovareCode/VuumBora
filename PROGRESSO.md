@@ -12,7 +12,8 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 - **Servidor 1.2.1 em produção** com ok do dono. As migrações 0059 a 0062 já estavam no banco oficial desde a tarde.
 - **Motorista 0.4.0** entregue: abertura com a marca, chave Online/Offline, "Finalizar corrida" verde.
 - **Motorista 0.5.0 e servidor 1.3.0:** "Continuar com o Google" também no motorista. Sem migração nova. O servidor 1.3.0
-  está só na homologação. O Google exige um cliente OAuth Android próprio para `com.vuumbora.driver`.
+  está só na homologação. Cliente OAuth Android de `com.vuumbora.driver` criado em 31/12 com ok do dono (chave de teste;
+  a versão da loja vai precisar da impressão digital da loja). Falta provar a entrada com conta real no celular.
 - **Em produção o login Google segue desligado** (`GOOGLE_OAUTH_AUDIENCES` ausente).
 
 ## Estado em 31/12/2026 (noite): apps 0.3.x com o visual novo e e-mails com a marca
