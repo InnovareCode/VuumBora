@@ -13,6 +13,9 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
   variaveis no Easypanel). Em producao fica desligado ate criar o mesmo la.
 - **Confirmado pelo dono em celular real** (01/01/2027): a novidade baixou sozinha e entrou com o botao "Atualizar agora". Entrar sem
   tocar, ao reabrir, foi provado so no emulador; o reinicio apos 5 min fora do app ainda nao foi testado.
+- **Oficial em 01/01/2027:** migracoes 0063 e 0064 aplicadas (copia antes) e servidor 1.6.0 no ar. La a atualizacao automatica segue
+  desligada (falta volume e variaveis).
+- **Selo da InnovareCode** no rodape (motorista 0.8.4, passageiro 0.4.4), entregue pelo ar na homologacao.
 - **Chave que assina** fica fora do repositorio; o dono precisa guardar uma copia.
 - **Passageiro:** corrida concluida volta ao inicio em 25 s sem toque. **InnovareCode** no rodape dos dois apps.
 
