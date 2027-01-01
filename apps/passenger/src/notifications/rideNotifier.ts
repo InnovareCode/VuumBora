@@ -65,7 +65,19 @@ export async function prepareRideNotifications(): Promise<void> {
   if (!current.granted && current.canAskAgain) await Notifications.requestPermissionsAsync();
 }
 
-export async function showRideNotification(kind: RideAlertKind, text: { readonly title: string; readonly body: string }): Promise<void> {
+/**
+ * `imageUri` (`docs/contrato-foto-motorista.md`): a MESMA etiqueta (`NOTIFICATION_ID`/`tag:
+ * 'corrida-atual'`, `apps/api/src/services/push-notification-service.ts`) do push remoto — este
+ * aviso LOCAL substitui o remoto na bandeja do Android assim que é agendado. Sem repassar a foto
+ * aqui, um aviso remoto com foto seria apagado por um local sem ela. `content.image` é lido pelo
+ * nativo do `expo-notifications` (`ArgumentsNotificationContentBuilder.java`, `IMAGE_KEY`), que
+ * baixa a própria URL (https, até 8s) — não precisa ser um arquivo local.
+ */
+export async function showRideNotification(
+  kind: RideAlertKind,
+  text: { readonly title: string; readonly body: string },
+  imageUri?: string,
+): Promise<void> {
   const { id, sound, soundMs = 0, vibrationPattern } = CHANNELS[kind];
   if (!(await soundTurn.take(soundMs))) return;
   const onScreen = AppState.currentState === 'active';
@@ -75,7 +87,7 @@ export async function showRideNotification(kind: RideAlertKind, text: { readonly
   await Notifications.dismissNotificationAsync(NOTIFICATION_ID).catch(() => undefined);
   await Notifications.scheduleNotificationAsync({
     identifier: NOTIFICATION_ID,
-    content: { title: text.title, body: text.body, ...(onScreen ? {} : { sound: sound ?? true }) },
+    content: { title: text.title, body: text.body, ...(onScreen ? {} : { sound: sound ?? true }), ...(imageUri ? { image: imageUri } : {}) },
     trigger: Platform.OS === 'android' ? { channelId: onScreen ? ON_SCREEN_CHANNEL_ID : id } : null,
   });
 }

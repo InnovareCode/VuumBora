@@ -365,7 +365,7 @@ export async function markSubmitted(db: Queryable, driverId: string, documentId:
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** `driver_availability_blockers()` (0025): a definição ÚNICA de "pode ficar online". Vazia = pode. */
-export async function availabilityBlockers(db: Queryable, driverId: string): Promise<string[]> {
-  const result = await db.query<{ blocker: string }>(`SELECT blocker FROM driver_availability_blockers($1)`, [driverId]);
-  return result.rows.map((row) => row.blocker);
+export async function availabilityBlockers(db: Queryable, driverId: string): Promise<{ blocker: string; typeCode: string | null }[]> {
+  const result = await db.query<{ blocker: string; type_code: string | null }>(`SELECT blocker, type_code FROM driver_availability_blockers($1)`, [driverId]);
+  return result.rows.map((row) => ({ blocker: row.blocker, typeCode: row.type_code }));
 }

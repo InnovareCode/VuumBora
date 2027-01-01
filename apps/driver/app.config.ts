@@ -94,7 +94,7 @@ const config: ExpoConfig = {
       'expo-image-picker',
       {
         cameraPermission:
-          'O VuumBora Motorista usa a câmera para você fotografar a CNH, o documento do veículo e os outros documentos do seu cadastro.',
+          'O VuumBora Motorista usa a câmera para você tirar sua foto, confirmar sua identidade e fotografar a CNH, o documento do veículo e os outros documentos do seu cadastro.',
         photosPermission:
           'O VuumBora Motorista acessa suas fotos para você escolher a imagem de um documento e enviá-la no seu cadastro.',
         microphonePermission: false,

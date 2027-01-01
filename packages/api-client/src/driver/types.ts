@@ -368,11 +368,16 @@ export interface DriverPreferencesPort {
 /**
  * Só do motorista fica offline sozinho (N20) — motivo em §9. Mora aqui (não no arquivo neutro)
  * pelo mesmo motivo de `OfferEvent`: só o motorista recebe este quadro.
+ *
+ * **`selfie_required`** (contrato da foto do motorista, 01/01/2027): o passageiro não reconheceu quem
+ * chegou (`driver-mismatch`) ou a selfie de conferência não deu para ver — o servidor tira o motorista
+ * do ar sozinho até ele confirmar com uma selfie nova. A corrida em andamento, se houver, **continua
+ * normal**; o texto do app nunca diz que foi um passageiro que avisou.
  */
 export interface DriverAvailabilityEvent {
   readonly type: 'driver.availability';
   readonly online: false;
-  readonly reason: 'missed_offers' | 'document_expired' | 'suspended' | 'cancel_limit';
+  readonly reason: 'missed_offers' | 'document_expired' | 'suspended' | 'cancel_limit' | 'selfie_required';
 }
 
 /**

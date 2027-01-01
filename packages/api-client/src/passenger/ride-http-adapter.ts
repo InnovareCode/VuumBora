@@ -75,10 +75,11 @@ function parseMoney(value: unknown): Money | null {
 
 function parseDriverSummary(value: unknown): TripDriverSummary | null {
   if (!isRecord(value) || !isText(value['driverId']) || !isText(value['firstName']) || !isText(value['plate'])) return null;
-  const { vehicleModel, vehicleColor, rating } = value;
+  const { vehicleModel, vehicleColor, rating, photoUrl } = value;
   if (vehicleModel !== undefined && !isText(vehicleModel)) return null;
   if (vehicleColor !== undefined && !isText(vehicleColor)) return null;
   if (rating !== undefined && !isFiniteNumber(rating)) return null;
+  if (photoUrl !== undefined && !isText(photoUrl)) return null;
   return {
     driverId: value['driverId'],
     firstName: value['firstName'],
@@ -86,6 +87,7 @@ function parseDriverSummary(value: unknown): TripDriverSummary | null {
     ...(isText(vehicleModel) ? { vehicleModel } : {}),
     ...(isText(vehicleColor) ? { vehicleColor } : {}),
     ...(isFiniteNumber(rating) ? { rating } : {}),
+    ...(isText(photoUrl) ? { photoUrl } : {}),
   };
 }
 
@@ -118,6 +120,11 @@ function parseRoute(value: unknown): QuoteRoute | null {
 function parseRequestOutcome(value: unknown): { readonly tripId: TripId; readonly status: TripStatus } | null {
   if (!isRecord(value) || !isText(value['tripId']) || !isText(value['status'])) return null;
   return { tripId: value['tripId'] as TripId, status: value['status'] as TripStatus };
+}
+
+function parseAlertOutcome(value: unknown): { readonly alertId: string } | null {
+  if (!isRecord(value) || !isText(value['alertId'])) return null;
+  return { alertId: value['alertId'] };
 }
 
 function parseCancelOutcome(value: unknown): { readonly status: TripStatus; readonly cancellationFee?: Money } | null {
@@ -253,6 +260,16 @@ export function createPassengerRideHttpAdapter(options: PassengerRideHttpOptions
       return result.ok ? { ok: true, data: undefined, origin: result.origin } : result;
     },
     share: (_tripId: TripId, _idempotencyKey: string): Promise<Result<TripShareLink>> => Promise.resolve(notYetAvailable()),
+
+    reportDriverMismatch: (tripId: TripId, idempotencyKey: string) =>
+      request({
+        method: 'POST',
+        path: `/v1/trips/${encodeURIComponent(tripId)}/driver-mismatch`,
+        body: {},
+        fields: FIELDS,
+        parse: parseAlertOutcome,
+        headers: { 'Idempotency-Key': idempotencyKey },
+      }),
 
     subscribe: subscriber.subscribe,
   };

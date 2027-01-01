@@ -610,7 +610,7 @@ describe('POST /v1/driver/documents/upload-url', () => {
   test('200: URL do armazenamento com validade de 300 s, cabeçalhos assinados, chave sob o prefixo do PRÓPRIO motorista; a URL não vai ao log', async () => {
     const driver = await linkedDriver();
     const logStart = logBuffer.length;
-    const reply = await call('POST', '/v1/driver/documents/upload-url', { token: driver.token, body: { typeCode: 'profile_photo', contentType: 'image/png', sizeBytes: 2048, sha256: SHA } });
+    const reply = await call('POST', '/v1/driver/documents/upload-url', { token: driver.token, body: { typeCode: 'profile_photo', contentType: 'image/jpeg', sizeBytes: 2048, sha256: SHA } });
     assert.equal(reply.status, 200, reply.raw);
     const data = reply.body.data;
     assert.match(data.documentId, /^[0-9a-f-]{36}$/);
@@ -619,7 +619,7 @@ describe('POST /v1/driver/documents/upload-url', () => {
     assert.deepEqual(Object.keys(data.headers).sort(), ['Content-Length', 'Content-Type', 'x-amz-checksum-sha256']);
     assert.equal(Date.parse(data.expiresAt) - clockMs, 300_000);
     const row = await owner.query(`SELECT status, storage_key, size_bytes, sha256 FROM driver_documents WHERE id = $1`, [data.documentId]);
-    assert.deepEqual(row.rows[0], { status: 'awaiting_upload', storage_key: `driver-docs/${driver.accountId}/${data.documentId}.png`, size_bytes: 2048, sha256: SHA });
+    assert.deepEqual(row.rows[0], { status: 'awaiting_upload', storage_key: `driver-docs/${driver.accountId}/${data.documentId}.jpg`, size_bytes: 2048, sha256: SHA });
     const signature = new URL(data.uploadUrl).searchParams.get('X-Local-Signature')!;
     assert.ok(!logBuffer.slice(logStart).includes(signature), 'URL assinada no log');
   });

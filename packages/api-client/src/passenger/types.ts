@@ -17,7 +17,7 @@ import type { QuoteRoute } from './geo-types';
 import type { Money, Place, TripId, TripStatus } from '@vuumbora/domain';
 import type { FareEstimate } from '@vuumbora/domain/passenger';
 import type { Result } from '../index';
-import type { FavoriteDriver, TripBaseSnapshot, TripFailureReason, TripHistoryPage, TripRealtimePort, TripSharePort } from '../trip/types';
+import type { FavoriteDriver, SafetyAlertResult, TripBaseSnapshot, TripFailureReason, TripHistoryPage, TripRealtimePort, TripSharePort } from '../trip/types';
 
 /**
  * §5.3: oferta pequena = espera maior. NÃO bloqueia o pedido — só avisa antes (ver B1). `'unknown'`
@@ -98,6 +98,13 @@ export interface TripDriverSummary {
   readonly vehicleColor?: string;
   /** Nota média do motorista (1 a 5). Ausente = motorista sem avaliação ainda (recém-aprovado). */
   readonly rating?: number;
+  /**
+   * `docs/contrato-foto-motorista.md` §Passageiro: URL https completa, a mesma foto aprovada do
+   * cadastro (`profile_photo`). Gira no máximo 1x/hora e vale de 1 a 2 horas — nunca guardada além
+   * da sessão em memória. Ausente: motorista sem foto aprovada (não devia acontecer — sem ela o
+   * motorista não fica online — mas a tela trata como "sem foto", nunca erro).
+   */
+  readonly photoUrl?: string;
 }
 
 /**
@@ -232,6 +239,14 @@ export interface PassengerRidePort extends TripRealtimePort, TripSharePort {
    * corrida foi concluída com ele).
    */
   rate(tripId: TripId, input: RateTripInput, idempotencyKey: string): Promise<Result<void>>;
+  /**
+   * `POST /v1/trips/:id/driver-mismatch` (0065, `docs/contrato-foto-motorista.md` §Passageiro):
+   * "não é o motorista da foto" — registra o alerta e pede selfie de conferência ao motorista. Um
+   * alerta por corrida: repetir (retry de rede, outro toque) devolve o MESMO `alertId`, nunca cria
+   * um segundo. `404 not_found`: corrida inexistente ou de outra pessoa (mesma resposta das duas).
+   * `409 conflict` (`invalid_transition`): sem motorista atribuído ainda, ou corrida já encerrada.
+   */
+  reportDriverMismatch(tripId: TripId, idempotencyKey: string): Promise<Result<SafetyAlertResult>>;
 }
 
 /** `POST /v1/trips/:id/rating` (M5 §9). */

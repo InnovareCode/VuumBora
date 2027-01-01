@@ -21,6 +21,14 @@ export const SAFETY_ALERT_ROLES = ADMIN_TRIP_ROLES;
 export const SAFETY_ALERT_RAISED_BY_ROLES = ['passenger', 'driver'] as const;
 export type SafetyAlertRaisedByRole = (typeof SAFETY_ALERT_RAISED_BY_ROLES)[number];
 
+/**
+ * `kind` (docs/contrato-foto-motorista.md, "Painel"): `driver_mismatch` é o aviso do passageiro de que
+ * quem chegou não parece ser a pessoa da foto aprovada — mesmo quadro do SOS porque os dois exigem
+ * atenção imediata da operação, não a fila de conferência (que tem prazo).
+ */
+export const SAFETY_ALERT_KINDS = ['sos', 'driver_mismatch'] as const;
+export type SafetyAlertKind = (typeof SAFETY_ALERT_KINDS)[number];
+
 export interface SafetyAlertPoint {
   readonly latitude: number;
   readonly longitude: number;
@@ -30,6 +38,7 @@ export interface SafetyAlertPoint {
 export interface AdminSafetyAlertSummary {
   readonly alertId: string;
   readonly tripId: string;
+  readonly kind: SafetyAlertKind;
   readonly raisedByRole: SafetyAlertRaisedByRole;
   readonly raisedById: string;
   readonly point?: SafetyAlertPoint;

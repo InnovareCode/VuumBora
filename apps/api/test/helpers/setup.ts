@@ -33,5 +33,6 @@ process.env['ADMIN_TOTP_ENCRYPTION_KEY'] = presetKey !== undefined ? presetKey :
 // Limite por IP alto: os testes fazem dezenas de logins do mesmo 127.0.0.1. O teste do limite por IP fixa um valor
 // baixo antes de importar este arquivo (ip-limit-env.ts).
 process.env['ADMIN_LOGIN_RATE_LIMIT_MAX'] = presetLoginLimit !== undefined ? presetLoginLimit : '1000';
+process.env['API_PUBLIC_URL'] = 'https://api.teste.vuumbora.dev';
 process.env['ADMIN_TOTP_MAX_ATTEMPTS'] = '5';
 process.env['ADMIN_TOTP_LOCK_MINUTES'] = '15';

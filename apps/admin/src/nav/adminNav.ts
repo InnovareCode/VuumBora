@@ -1,6 +1,7 @@
-import { Banknote, CreditCard, FileCheck2, FileLock2, Gauge, Mail, Percent, Plug, Radio, ShieldAlert, ShieldCheck, SlidersHorizontal, Siren, Tags, UserCheck, Users } from 'lucide-react';
+import { Banknote, CreditCard, FileCheck2, FileLock2, Gauge, Mail, Percent, Plug, Radio, ScanFace, ShieldAlert, ShieldCheck, SlidersHorizontal, Siren, Tags, UserCheck, Users } from 'lucide-react';
 import type { AdminRole } from '../api/types';
 import { DOCUMENT_REVIEW_ROLES } from '../api/documentReviewTypes';
+import { IDENTITY_CHECK_ROLES } from '../api/identityCheckTypes';
 import { ADMIN_TRIP_ROLES } from '../api/adminTripTypes';
 import { SAFETY_ALERT_ROLES } from '../api/safetyAlertTypes';
 import { DISPATCH_SETTINGS_ROLES } from '../api/dispatchSettingsTypes';
@@ -55,6 +56,16 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         // tela de acesso negado do `AppShell` casa por prefixo e cobre as duas rotas.
         roles: DOCUMENT_REVIEW_ROLES,
       },
+      {
+        label: 'Conferir selfies',
+        href: '/identity-checks',
+        icon: ScanFace,
+        hint: 'Comparar a selfie de conferência com a foto aprovada do motorista',
+        // `IDENTITY_CHECK_ROLES` é o MESMO array de `DOCUMENT_REVIEW_ROLES` (docs/contrato-foto-motorista.md,
+        // "Painel"): quem já compara CPF/CNH contra o arquivo é quem compara a selfie contra a foto aprovada.
+        // O servidor devolve 403 para os demais; isto só evita oferecer uma porta que o papel não abre.
+        roles: IDENTITY_CHECK_ROLES,
+      },
     ],
   },
   {
@@ -73,10 +84,10 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         roles: ADMIN_TRIP_ROLES,
       },
       {
-        label: 'Alertas de SOS',
+        label: 'Alertas de segurança',
         href: '/safety-alerts',
         icon: Siren,
-        hint: 'Todo acionamento de SOS no app, do mais recente para o mais antigo',
+        hint: 'SOS e avisos de que o motorista não bate com a foto aprovada, do mais recente para o mais antigo',
         // Espelha o MESMO `preHandler` (`requireTripOpsAccess`) de "Corridas ao vivo" — é a rota
         // `/v1/admin/safety-alerts` do mesmo arquivo de rota. O servidor devolve 403 para os demais;
         // isto só evita oferecer uma porta que o papel não abre.

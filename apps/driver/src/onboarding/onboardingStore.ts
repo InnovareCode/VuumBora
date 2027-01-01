@@ -17,6 +17,7 @@ import type { ApiError, Result } from '@vuumbora/api-client';
 import type { DriverVerification } from '@vuumbora/api-client/driver';
 import { applyDevScenario, type DevScenario } from './devScenarios';
 import { getOnboardingClient, registerOnboardingDevHook, resetOnboardingClient } from './onboardingClient';
+import { registerIdentityCheckDevHook, resetIdentityCheckClient } from './identityCheckClient';
 import { describeOnboardingError, type OnboardingErrorView } from './onboardingErrors';
 import type { NotStartedReason } from './verificationModel';
 
@@ -144,7 +145,9 @@ export function resetOnboarding(): void {
   generation += 1;
   inFlight = null;
   resetOnboardingClient();
+  resetIdentityCheckClient(); // mesmo ciclo de vida do cadastro: outra conta não herda pedido de selfie da anterior
   useOnboardingStore.setState({ view: { status: 'idle' }, refreshing: false, appliedScenario: undefined });
 }
 
 registerOnboardingDevHook(refreshOnboarding);
+registerIdentityCheckDevHook();

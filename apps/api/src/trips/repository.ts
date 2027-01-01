@@ -143,7 +143,8 @@ export async function getCurrentTripForDriver(db: Queryable, driverId: string): 
 /** Veículo exato ligado à corrida (travado no aceite, `trips.vehicle_id`) — nunca "o veículo ativo hoje" (pode ter trocado desde então). */
 export async function findDriverSummaryForTripVehicle(db: Queryable, driverId: string, vehicleId: string): Promise<DriverSummaryRow | null> {
   const result = await db.query<DriverSummaryRow>(
-    `SELECT a.id AS driver_id, a.full_name, v.plate, v.brand, v.model, v.color
+    `SELECT a.id AS driver_id, a.full_name, v.plate, v.brand, v.model, v.color,
+            (SELECT d.id FROM driver_documents d WHERE d.driver_id = a.id AND d.type_code = 'profile_photo' AND d.status = 'approved') AS photo_document_id
        FROM accounts a, vehicles v
       WHERE a.id = $1 AND v.id = $2`,
     [driverId, vehicleId],

@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Link } from 'react-router-dom';
-import { RefreshCw, Siren } from 'lucide-react';
+import { RefreshCw, ShieldAlert, Siren } from 'lucide-react';
 import { useSafetyAlerts } from '../hooks/useSafetyAlerts';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestState';
 import { PageHeader } from '../components/PageHeader';
@@ -13,10 +13,29 @@ const RAISED_BY_LABEL: Readonly<Record<AdminSafetyAlertSummary['raisedByRole'], 
   driver: 'Motorista',
 };
 
+/** Selo por `kind` (docs/contrato-foto-motorista.md): SOS continua vermelho; "outra pessoa" tem ícone e texto próprios. */
+function AlertKindPill({ kind }: { readonly kind: AdminSafetyAlertSummary['kind'] }) {
+  if (kind === 'driver_mismatch') {
+    return (
+      <span className="inline-flex w-fit items-center gap-1.5 rounded-pill bg-danger-fill px-2.5 py-1 text-caption font-bold text-white">
+        <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+        Não é o motorista da foto
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex w-fit items-center gap-1.5 rounded-pill bg-danger-fill px-2.5 py-1 text-caption font-bold text-white">
+      <Siren className="h-3.5 w-3.5" aria-hidden="true" />
+      SOS
+    </span>
+  );
+}
+
 /**
- * Quadro `ops.sos` (§8/C15): toda vez que alguém aperta o SOS do app, o alerta cai aqui. Ele já nasce
- * no servidor (`trip_safety_alerts`) — sem esta tela, a operação não fica sabendo. Mais recente
- * primeiro, paginado por cursor (a tabela cresce sem teto, nunca "tudo de uma vez").
+ * Quadro `ops.sos` (§8/C15 + docs/contrato-foto-motorista.md): todo acionamento de SOS e todo aviso de
+ * "não é o motorista da foto" caem aqui. Os dois nascem no servidor — sem esta tela, a operação não
+ * fica sabendo. Mais recente primeiro, paginado por cursor (a tabela cresce sem teto, nunca "tudo de
+ * uma vez").
  */
 export function SafetyAlertsPage() {
   const { items, loading, loadingMore, refreshing, error, errorKind, nextCursor, reload, loadMore } = useSafetyAlerts();
@@ -28,8 +47,8 @@ export function SafetyAlertsPage() {
       header={
         <PageHeader
           icon={Siren}
-          title="Alertas de SOS"
-          description="Cada acionamento de SOS no app, do mais recente para o mais antigo."
+          title="Alertas de segurança"
+          description="Acionamentos de SOS e avisos de que o motorista não bate com a foto aprovada, do mais recente para o mais antigo."
           actions={
             <button
               type="button"
@@ -46,13 +65,13 @@ export function SafetyAlertsPage() {
     >
       {loading ? <LoadingState label="Carregando alertas…" /> : null}
       {!loading && error ? <ErrorState message={error} {...(errorKind !== 'forbidden' ? { onRetry: () => void reload() } : {})} /> : null}
-      {empty ? <EmptyState title="Nenhum alerta de SOS" hint="Quando alguém acionar o SOS no app, ele aparece aqui." /> : null}
+      {empty ? <EmptyState title="Nenhum alerta de segurança" hint="Quando alguém acionar o SOS ou avisar que o motorista não bate com a foto, aparece aqui." /> : null}
 
       {!loading && !error && items.length > 0 ? (
         <div>
           <div className="relative overflow-x-auto rounded-xxl border border-border bg-surface">
             <table className="w-full text-left text-small">
-              <caption className="sr-only">Alertas de SOS, do mais recente para o mais antigo</caption>
+              <caption className="sr-only">Alertas de segurança, do mais recente para o mais antigo</caption>
               <thead>
                 <tr className="border-b border-border text-caption font-bold uppercase tracking-wider text-text-muted">
                   <th scope="col" className="px-4 py-3">
@@ -101,10 +120,7 @@ const AlertRow = memo(function AlertRow({ item }: { readonly item: AdminSafetyAl
     // urgência, não só uma condição de alguns — por isso o destaque é da linha inteira, sempre.
     <tr className="border-b border-border bg-danger/5 last:border-0">
       <td className="px-4 pb-3 pt-1 align-top shadow-[inset_4px_0_0_var(--color-danger)]">
-        <span className="inline-flex w-fit items-center gap-1.5 rounded-pill bg-danger-fill px-2.5 py-1 text-caption font-bold text-white">
-          <Siren className="h-3.5 w-3.5" aria-hidden="true" />
-          SOS
-        </span>
+        <AlertKindPill kind={item.kind} />
         <p className="-mt-0 pt-1 text-caption text-text-secondary">{formatDateTime(item.createdAt)}</p>
       </td>
       <td className="px-4 py-3 align-top">

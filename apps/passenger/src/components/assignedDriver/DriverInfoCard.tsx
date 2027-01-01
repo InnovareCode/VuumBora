@@ -1,9 +1,10 @@
-import { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { memo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Car } from 'lucide-react-native';
-import { gradientColors, gradientLocations, theme, textStyle, tabularNums } from '@vuumbora/ui';
+import { Avatar, gradientColors, gradientLocations, theme, textStyle, tabularNums } from '@vuumbora/ui';
 import type { AssignedDriverInfo } from '../../data/mockDriverAssignment';
+import { DriverPhotoViewer } from './DriverPhotoViewer';
 
 // Mesmo "único elemento claro da tela" da pílula de busca (`gradient.searchLight`, direção de arte
 // §4/§9 item 1) — reaproveitado aqui porque é o token de "bloco claro" que já existe no DS, para a
@@ -20,43 +21,71 @@ export interface DriverInfoCardProps {
 }
 
 /**
- * Dados do motorista — SEM cartão/avatar/estrelas em volta (proposta aprovada 30/12/2026: "sem
- * cartão dentro do painel"; o painel de vidro já É a superfície, não precisa de outra por dentro).
- * Duas linhas só: apoio "Nome · nota" (vírgula/ponto, texto — nenhum glifo de estrela amarela) e,
- * embaixo, modelo+cor à esquerda / placa à direita. Reutilizado por P08 (full) e P09 (compact) —
- * modelo+cor aparecem nos dois (antes sumiam no `compact`, achado do dono: "onde o modelo sumiu").
+ * Dados do motorista — SEM cartão em volta (proposta aprovada 30/12/2026: "sem cartão dentro do
+ * painel"; o painel de vidro já É a superfície, não precisa de outra por dentro). Foto redonda ao
+ * lado do texto (`docs/contrato-foto-motorista.md`, pedido do dono em 01/01/2027): 72pt no `full`,
+ * 40pt no `compact` — é a conferência de quem está chegando, não decoração, por isso maior que um
+ * avatar comum. Tocar na foto abre em tela cheia (`DriverPhotoViewer`) com nome, carro e placa —
+ * útil sobretudo com letra grande, quando a foto pequena encolhe mas a pessoa ainda quer conferir
+ * o rosto de perto. Duas linhas de texto: apoio "Nome · nota" (vírgula/ponto, texto — nenhum glifo
+ * de estrela amarela) e, embaixo, modelo+cor à esquerda / placa à direita. Reutilizado por P08
+ * (full) e P09 (compact) — modelo+cor aparecem nos dois (antes sumiam no `compact`, achado do
+ * dono: "onde o modelo sumiu").
  */
 export const DriverInfoCard = memo(function DriverInfoCard({ driver, variant = 'full', testID }: DriverInfoCardProps) {
   const compact = variant === 'compact';
+  const [photoOpen, setPhotoOpen] = useState(false);
+
   return (
-    <View style={styles.block} testID={testID}>
-      <Text style={[styles.support, compact && styles.supportCompact]} numberOfLines={1}>
-        {driver.name}
-        {driver.rating !== undefined ? ` · ${driver.rating.toFixed(1).replace('.', ',')}` : ''}
-      </Text>
-      <View style={styles.detailRow}>
-        {/* Modelo e cor em linhas próprias: é por eles e pela placa que o passageiro acha o carro na rua. */}
-        <View style={styles.vehicleBlock}>
-          <Text style={[styles.vehicle, compact && styles.vehicleCompact]} numberOfLines={1}>
-            {driver.vehicleModel}
-          </Text>
-          <Text style={styles.vehicleColor} numberOfLines={1}>
-            {driver.vehicleColor}
-          </Text>
+    <View style={styles.row} testID={testID}>
+      <Pressable
+        onPress={() => setPhotoOpen(true)}
+        disabled={!driver.photoUri}
+        accessibilityRole="imagebutton"
+        accessibilityLabel={`Ver foto de ${driver.name} em tela cheia`}
+        hitSlop={8}
+        {...(testID ? { testID: `${testID}-photo-button` } : {})}
+      >
+        <Avatar name={driver.name} {...(driver.photoUri ? { imageUri: driver.photoUri } : {})} size={compact ? 40 : 72} {...(testID ? { testID: `${testID}-avatar` } : {})} />
+      </Pressable>
+      <View style={styles.block}>
+        <Text style={[styles.support, compact && styles.supportCompact]} numberOfLines={1}>
+          {driver.name}
+          {driver.rating !== undefined ? ` · ${driver.rating.toFixed(1).replace('.', ',')}` : ''}
+        </Text>
+        <View style={styles.detailRow}>
+          {/* Modelo e cor em linhas próprias: é por eles e pela placa que o passageiro acha o carro na rua. */}
+          <View style={styles.vehicleBlock}>
+            <Text style={[styles.vehicle, compact && styles.vehicleCompact]} numberOfLines={1}>
+              {driver.vehicleModel}
+            </Text>
+            <Text style={styles.vehicleColor} numberOfLines={1}>
+              {driver.vehicleColor}
+            </Text>
+          </View>
+          <LinearGradient colors={PLATE_COLORS} locations={PLATE_LOCATIONS} style={[styles.plateBlock, compact && styles.plateBlockCompact]}>
+            <Car size={compact ? 14 : 16} color={theme.role.textOnLightMuted} strokeWidth={1.75} />
+            <Text style={[styles.plate, compact && styles.plateCompact]} numberOfLines={1}>
+              {driver.plate}
+            </Text>
+          </LinearGradient>
         </View>
-        <LinearGradient colors={PLATE_COLORS} locations={PLATE_LOCATIONS} style={[styles.plateBlock, compact && styles.plateBlockCompact]}>
-          <Car size={compact ? 14 : 16} color={theme.role.textOnLightMuted} strokeWidth={1.75} />
-          <Text style={[styles.plate, compact && styles.plateCompact]} numberOfLines={1}>
-            {driver.plate}
-          </Text>
-        </LinearGradient>
       </View>
+      {driver.photoUri ? (
+        <DriverPhotoViewer
+          visible={photoOpen}
+          driver={driver}
+          onClose={() => setPhotoOpen(false)}
+          {...(testID ? { testID: `${testID}-photo-viewer` } : {})}
+        />
+      ) : null}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  block: { gap: theme.spacing['1'] },
+  row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
+  block: { flexShrink: 1, gap: theme.spacing['1'] },
   support: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   supportCompact: { ...textStyle('regular', 'small') },
   detailRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing['2'] },

@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Car, Clock, HelpCircle } from 'lucide-react-native';
-import type { PassengerTripHistoryEntry, TripDriverSummary } from '@vuumbora/api-client/passenger';
+import { Clock, HelpCircle } from 'lucide-react-native';
+import type { PassengerTripHistoryEntry } from '@vuumbora/api-client/passenger';
 import {
   ErrorState,
   ListRow,
@@ -17,6 +17,8 @@ import {
   textStyle,
   type StatusBadgeVariant,
 } from '@vuumbora/ui';
+import { DriverInfoCard } from '../../src/components/assignedDriver/DriverInfoCard';
+import { toAssignedDriverInfo } from '../../src/data/mockDriverAssignment';
 import { formatDistanceM, formatDurationS } from '../../src/geo/geoFormat';
 import { formatMoneyBRL } from '../../src/utils/money';
 import { formatTripHistoryDate } from '../../src/utils/time';
@@ -32,12 +34,6 @@ const STATUS: Record<'completed' | 'cancelled' | 'failed', { readonly label: str
 
 function cardStatus(status: string): 'completed' | 'cancelled' | 'failed' {
   return status === 'completed' || status === 'cancelled' ? status : 'failed';
-}
-
-/** "HB20 Branco • XYZ-2E45", degradando sem modelo/cor (`TripDriverSummary` opcionais, PP-12). */
-function vehicleLabel(driver: TripDriverSummary): string {
-  const vehicle = [driver.vehicleModel, driver.vehicleColor].filter((part): part is string => Boolean(part)).join(' ');
-  return vehicle ? `${driver.firstName} • ${vehicle} • ${driver.plate}` : `${driver.firstName} • ${driver.plate}`;
 }
 
 function NotFoundState() {
@@ -147,6 +143,8 @@ function TripReceiptCard({ entry: trip, fromMock }: { readonly entry: PassengerT
         <StatusBadge variant={statusInfo.variant} label={statusInfo.label} />
       </View>
 
+      {trip.driver ? <DriverInfoCard driver={toAssignedDriverInfo(trip.driver)} variant="compact" testID="trip-detail-driver-card" /> : null}
+
       <PanelGroup>
         <TripDetailRow
           icon={<RouteMarkerIcon kind="passenger" size={18} />}
@@ -160,14 +158,6 @@ function TripReceiptCard({ entry: trip, fromMock }: { readonly entry: PassengerT
           value={trip.destination.address}
           testID="trip-detail-destination"
         />
-        {trip.driver ? (
-          <TripDetailRow
-            icon={<Car size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
-            label="Motorista e veículo"
-            value={vehicleLabel(trip.driver)}
-            testID="trip-detail-driver"
-          />
-        ) : null}
         <TripDetailRow
           icon={<Clock size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
           label="Distância e duração"

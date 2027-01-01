@@ -58,7 +58,14 @@ export const acceptConflict = (reason: AcceptConflictReason): ApiError => ({ kin
  * `PUT /v1/driver/availability` (§3 do `docs/plano-m3-m4.md`, fatia K0): `document_expired` substituiu
  * o antigo `not_eligible`. Leva também o `code` (= `reason`), como o adaptador `http` entrega um 409.
  */
-export type AvailabilityConflictReason = 'driver_not_approved' | 'document_expired' | 'offer_pending' | 'cancel_pause';
+export type AvailabilityConflictReason =
+  | 'driver_not_approved'
+  | 'document_expired'
+  | 'offer_pending'
+  | 'cancel_pause'
+  | 'photo_required'
+  | 'photo_under_review'
+  | 'selfie_required';
 export const availabilityConflict = (reason: AvailabilityConflictReason): ApiError => ({ kind: 'conflict', reason, code: reason });
 
 /** `POST /v1/driver/trips/:id/{arrived,start,complete}` (C1). */
@@ -94,3 +101,11 @@ export const safetyConflict = (reason: SafetyConflictReason): ApiError => ({ kin
 /** `POST /v1/trips/:id/share` (M5 §9/C12). */
 export type ShareConflictReason = 'idempotency_key_reused';
 export const shareConflict = (reason: ShareConflictReason): ApiError => ({ kind: 'conflict', reason });
+
+/**
+ * `POST /v1/trips/:id/driver-mismatch` (0065, `docs/contrato-foto-motorista.md`): `invalid_transition`
+ * é sem motorista atribuído OU corrida já encerrada (o servidor junta as duas checagens num só
+ * código — `apps/api/src/trips/relation-service.ts::raiseSafetyAlert`).
+ */
+export type DriverMismatchConflictReason = 'invalid_transition' | 'idempotency_key_reused';
+export const driverMismatchConflict = (reason: DriverMismatchConflictReason): ApiError => ({ kind: 'conflict', reason });

@@ -8,10 +8,11 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   createDocumentUploadHttpAdapter,
+  createDriverIdentityCheckHttpAdapter,
   createDriverJourneyHttpAdapter,
   createDriverOnboardingHttpAdapter,
 } from '../src/driver/onboarding-http-adapter';
-import { DRIVER_AVAILABILITY_ERRORS, DRIVER_ONBOARDING_ERRORS } from '../src/driver/onboarding-types';
+import { DRIVER_AVAILABILITY_ERRORS, DRIVER_IDENTITY_CHECK_ERRORS, DRIVER_ONBOARDING_ERRORS } from '../src/driver/onboarding-types';
 import { catalogError, type ErrorCatalog } from '../src/server-error';
 
 interface Seen { readonly url: string; readonly method: string; readonly headers: Record<string, string>; readonly body: unknown }
@@ -112,6 +113,10 @@ describe('createDriverJourneyHttpAdapter', () => {
     assert.deepEqual(badDate.ok && badDate.data, { phase: 'offline', reason: 'cancel_limit' });
     const unknown = await read({ phase: 'offline', reason: 'motivo_novo' });
     assert.deepEqual(unknown.ok && unknown.data, { phase: 'offline', reason: null });
+    // Contrato da foto do motorista (01/01/2027): o passageiro não reconheceu quem chegou (ou a selfie não deu
+    // para ver) — o servidor tira o motorista do ar sozinho até ele confirmar com uma selfie nova.
+    const selfie = await read({ phase: 'offline', reason: 'selfie_required' });
+    assert.deepEqual(selfie.ok && selfie.data, { phase: 'offline', reason: 'selfie_required' });
     assert.equal((await read({ reason: 'missed_offers' })).ok, false);
   });
 });
@@ -164,5 +169,42 @@ describe('createDocumentUploadHttpAdapter', () => {
     const expired = { kind: 'forbidden', code: 'upload_url_expired' };
     assert.deepEqual(await uploader.upload({ ...target, expiresAt: new Date(Date.now() - 1).toISOString() }, { uri: 'data:,x' }), { ok: false, error: expired });
     assert.deepEqual(await uploader.upload({ ...target, expiresAt: new Date(Date.now() + 60_000).toISOString() }, { uri: 'data:,x' }), { ok: false, error: expired });
+  });
+});
+
+describe('createDriverIdentityCheckHttpAdapter', () => {
+  test('cada erro do catálogo vira EXATAMENTE o erro do mock (mesmo kind, code e campo)', async () => {
+    for (const [code, entry] of Object.entries(DRIVER_IDENTITY_CHECK_ERRORS)) {
+      const { impl } = fakeFetch(() => ({ status: entry.status, body: { ok: false, error: { code, message: entry.message } } }));
+      const result = await createDriverIdentityCheckHttpAdapter(options(impl)).requestUploadUrl({ contentType: 'image/jpeg', sizeBytes: 1, sha256: 'a'.repeat(64) });
+      assert.equal(result.ok, false);
+      assert.deepEqual(!result.ok && result.error, catalogError(DRIVER_IDENTITY_CHECK_ERRORS, code as keyof typeof DRIVER_IDENTITY_CHECK_ERRORS), code);
+    }
+  });
+
+  test('fio: caminho/corpo de upload-url e submit, com o checkId (não documentId) na URL assinada', async () => {
+    const { impl, calls } = fakeFetch((seen) => ({
+      status: 200,
+      body: seen.url.endsWith('/upload-url')
+        ? { ok: true, data: { checkId: 'chk-1', uploadUrl: 'https://armazenamento.teste/o/chk-1', method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, expiresAt: new Date(Date.now() + 60_000).toISOString() } }
+        : { ok: true, data: { status: 'submitted' } },
+    }));
+    const port = createDriverIdentityCheckHttpAdapter(options(impl));
+    const urlResult = await port.requestUploadUrl({ contentType: 'image/jpeg', sizeBytes: 12_345, sha256: 'b'.repeat(64) });
+    assert.ok(urlResult.ok && urlResult.data.checkId === 'chk-1');
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/driver/identity-check/upload-url');
+    assert.deepEqual(calls[0]!.body, { contentType: 'image/jpeg', sizeBytes: 12_345, sha256: 'b'.repeat(64) });
+
+    const submitResult = await port.submit('chk-1');
+    assert.ok(submitResult.ok && submitResult.data.status === 'submitted');
+    assert.equal(calls[1]!.url, 'https://api.teste.vuumbora.dev/v1/driver/identity-check/chk-1/submit');
+  });
+
+  test('upload() é o MESMO PUT assinado do envio de documento: URL vencida vira forbidden/upload_url_expired', async () => {
+    const forbidden = (async (input: string | URL) =>
+      String(input).startsWith('data:') ? new Response(new Uint8Array([1])) : new Response(null, { status: 403 })) as typeof fetch;
+    const port = createDriverIdentityCheckHttpAdapter(options(forbidden), { fetch: forbidden });
+    const target = { checkId: 'chk-1', uploadUrl: 'https://armazenamento.teste/o/chk-1', method: 'PUT' as const, headers: { 'Content-Type': 'image/jpeg' }, expiresAt: new Date(Date.now() + 60_000).toISOString() };
+    assert.deepEqual(await port.upload(target, { uri: 'data:,x' }), { ok: false, error: { kind: 'forbidden', code: 'upload_url_expired' } });
   });
 });

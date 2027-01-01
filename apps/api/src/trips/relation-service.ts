@@ -24,12 +24,15 @@ import {
   findFavoriteDriver,
   findTripIdByShareToken,
   insertOrGetShareLink,
+  findDriverMismatchAlert,
   insertSafetyAlert,
   insertTripRating,
   upsertFavoriteDriver as upsertFavoriteDriverRow,
   type PgError,
+  type SafetyAlertKind,
 } from './relation-repository.js';
 import { findDriverSummaryForTripVehicle, getTripById, TERMINAL_STATUSES } from './repository.js';
+import { requireSelfieAfterReport } from '../services/identity-check-service.js';
 import { IdempotencyKeyReusedError, withIdempotency } from './idempotency.js';
 import type { TripStatus } from './types.js';
 
@@ -175,6 +178,8 @@ export interface RaiseSafetyAlertInput {
 export type RaiseSafetyAlertOutcome =
   | { readonly kind: 'ok'; readonly alertId: string }
   | { readonly kind: 'not_found' }
+  /** Só `driver_mismatch`: sem motorista atribuído ou corrida encerrada. */
+  | { readonly kind: 'invalid_transition' }
   | { readonly kind: 'idempotency_key_reused' }
   | { readonly kind: 'unavailable' };
 
@@ -186,7 +191,24 @@ export function safetyAlertNoticeMessage(input: {
   readonly tripId: string;
   readonly raisedByRole: 'passenger' | 'driver';
   readonly point: { readonly lat: number; readonly lng: number } | null;
+  readonly kind?: SafetyAlertKind;
 }): { readonly subject: string; readonly text: string; readonly html: string } {
+  if (input.kind === 'driver_mismatch') {
+    const what = 'Um passageiro avisou que quem chegou não é o motorista da foto.';
+    const next = 'Abra o painel administrativo (Operação > Alertas de segurança) e fale com o passageiro. Quando o motorista enviar a selfie pedida, ela aparece em Conferir selfies.';
+    return {
+      subject: `VuumBora: passageiro não reconheceu o motorista (${input.tripId.slice(0, 8)})`,
+      text: [what, '', `Corrida: ${input.tripId}`, '', next].join('\n'),
+      html: renderMailHtml({
+        preheader: `Passageiro não reconheceu o motorista (${input.tripId.slice(0, 8)})`,
+        heading: 'Não é o motorista da foto',
+        greeting: 'Olá!',
+        paragraphs: [what, `Corrida: ${input.tripId}`],
+        warnings: [next],
+        warningsLabel: 'Ação necessária',
+      }),
+    };
+  }
   const who = input.raisedByRole === 'passenger' ? 'o passageiro' : 'o motorista';
   const where = input.point ? `Localização informada: ${input.point.lat.toFixed(5)}, ${input.point.lng.toFixed(5)}.` : 'Sem localização no momento do alerta.';
   return {
@@ -219,7 +241,7 @@ export function safetyAlertNoticeMessage(input: {
  */
 async function notifySafetyAlertByEmail(
   deps: RelationServiceDeps,
-  input: { readonly tripId: string; readonly raisedByRole: 'passenger' | 'driver'; readonly point: { readonly lat: number; readonly lng: number } | null },
+  input: { readonly tripId: string; readonly raisedByRole: 'passenger' | 'driver'; readonly point: { readonly lat: number; readonly lng: number } | null; readonly kind: SafetyAlertKind },
 ): Promise<void> {
   const recipients = await listActiveAdminEmailsByRole(deps.pool, SAFETY_ALERT_RECIPIENT_ROLES);
   if (recipients.length === 0) {
@@ -256,6 +278,7 @@ export async function raiseSafetyAlert(
   tripId: string,
   input: RaiseSafetyAlertInput,
   idempotencyKey: string,
+  kind: SafetyAlertKind = 'sos',
 ): Promise<RaiseSafetyAlertOutcome> {
   const client = await deps.pool.connect();
   let freshAlertId: string | null = null;
@@ -263,15 +286,22 @@ export async function raiseSafetyAlert(
     await client.query('BEGIN');
     const outcome = await withIdempotency<{ kind: string; alertId?: string }>(
       client,
-      { accountId: actorId, route: `POST /v1/${role === 'driver' ? 'driver/trips' : 'trips'}/:id/sos`, idempotencyKey, requestBody: { tripId, point: input.point ?? null } },
+      { accountId: actorId, route: `POST /v1/${role === 'driver' ? 'driver/trips' : 'trips'}/:id/${kind === 'sos' ? 'sos' : 'driver-mismatch'}`, idempotencyKey, requestBody: { tripId, point: input.point ?? null } },
       async () => {
         const trip = await getTripById(client, tripId);
         if (!trip) return { status: 404, body: { kind: 'not_found' } };
         const isOwner = role === 'passenger' ? trip.passengerId === actorId : trip.driverId === actorId;
         if (!isOwner) return { status: 404, body: { kind: 'not_found' } };
 
+        if (kind === 'driver_mismatch') {
+          // Um aviso por corrida: tocar de novo devolve o mesmo, sem encher o painel nem pedir outra selfie.
+          const existing = await findDriverMismatchAlert(client, tripId);
+          if (existing) return { status: 200, body: { kind: 'ok', alertId: existing } };
+          if (!trip.driverId || TERMINAL_STATUSES.has(trip.status)) return { status: 409, body: { kind: 'invalid_transition' } };
+          await requireSelfieAfterReport(client, trip.driverId, tripId, actorId);
+        }
         const point = input.point ? { lat: input.point.latitude, lng: input.point.longitude } : null;
-        const alertId = await insertSafetyAlert(client, { tripId, role, actorId, point });
+        const alertId = await insertSafetyAlert(client, { tripId, role, actorId, point, kind });
         freshAlertId = alertId;
         return { status: 200, body: { kind: 'ok', alertId } };
       },
@@ -282,7 +312,7 @@ export async function raiseSafetyAlert(
       if (freshAlertId === alertId) {
         const point = input.point ? { lat: input.point.latitude, lng: input.point.longitude } : null;
         runInBackground(
-          () => notifySafetyAlertByEmail(deps, { tripId, raisedByRole: role, point }),
+          () => notifySafetyAlertByEmail(deps, { tripId, raisedByRole: role, point, kind }),
           (err) => deps.log.warn({ event: 'safety_alert_email_failed_internal', ...describeErrorForLog(err) }),
         );
       }

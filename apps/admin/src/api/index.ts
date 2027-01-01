@@ -5,6 +5,8 @@ import { createHttpDriverApplicationAdapter, createMockDriverApplicationAdapter,
 import { createHttpAdminUserAdapter, createMockAdminUserAdapter, type AdminUserPort } from './adminUsers';
 import { createHttpDocumentReviewAdapter, type DocumentReviewPort } from './documentReview';
 import { createMockDocumentReviewAdapter } from './documentReviewMock';
+import { createHttpIdentityCheckAdapter, type IdentityCheckPort } from './identityCheck';
+import { createMockIdentityCheckAdapter } from './identityCheckMock';
 import { createHttpAdminTripAdapter, type AdminTripPort } from './adminTrip';
 import { createMockAdminTripHandle } from './adminTripMock';
 import { createHttpAdminPassengerAdapter, type AdminPassengerPort } from './adminPassenger';
@@ -26,6 +28,7 @@ export type { EmailSettingsPort } from './emailSettings';
 export type { DriverApplicationPort } from './driverApplications';
 export type { AdminUserPort } from './adminUsers';
 export type { DocumentReviewPort } from './documentReview';
+export type { IdentityCheckPort } from './identityCheck';
 export type { AdminTripPort } from './adminTrip';
 export type { AdminPassengerPort } from './adminPassenger';
 export type { SafetyAlertPort } from './safetyAlert';
@@ -42,6 +45,7 @@ export * from './platformFeeTypes';
 export * from './privacyTypes';
 export * from './riskTypes';
 export * from './documentReviewTypes';
+export * from './identityCheckTypes';
 export * from './adminTripTypes';
 export * from './adminPassengerTypes';
 export * from './safetyAlertTypes';
@@ -61,6 +65,7 @@ export interface Api {
   readonly driverApplications: DriverApplicationPort;
   readonly adminUsers: AdminUserPort;
   readonly documentReview: DocumentReviewPort;
+  readonly identityCheck: IdentityCheckPort;
   readonly adminTrip: AdminTripPort;
   readonly adminPassenger: AdminPassengerPort;
   readonly safetyAlert: SafetyAlertPort;
@@ -93,6 +98,7 @@ export function createApi(): Api {
       adminUsers: createMockAdminUserAdapter(),
       // O papel vem da sessão mock a cada chamada: o 403 por papel aparece igual ao do servidor.
       documentReview: createMockDocumentReviewAdapter({ role: readMockSessionRole }),
+      identityCheck: createMockIdentityCheckAdapter({ role: readMockSessionRole }),
       ...(() => {
         // `adminTrip` e `adminPassenger` compartilham a MESMA lista de corridas mockada: bloquear um
         // passageiro cancela a corrida dele de verdade nesta tela, não só no servidor real.
@@ -126,6 +132,7 @@ export function createApi(): Api {
     driverApplications: createHttpDriverApplicationAdapter(baseUrl),
     adminUsers: createHttpAdminUserAdapter(baseUrl),
     documentReview: createHttpDocumentReviewAdapter(baseUrl),
+    identityCheck: createHttpIdentityCheckAdapter(baseUrl),
     adminTrip: createHttpAdminTripAdapter(baseUrl),
     adminPassenger: createHttpAdminPassengerAdapter(baseUrl),
     safetyAlert: createHttpSafetyAlertAdapter(baseUrl),

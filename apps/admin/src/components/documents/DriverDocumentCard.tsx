@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useRef } from 'react';
-import { CheckCircle2, Lock, XCircle } from 'lucide-react';
+import { CheckCircle2, Eye, Lock, XCircle } from 'lucide-react';
 import type { AdminDriverDocument } from '../../api';
 import { cn } from '../../lib/cn';
 import { formatDateTime } from '../../lib/format';
@@ -37,6 +37,9 @@ export const DriverDocumentCard = memo(function DriverDocumentCard({
 }) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Mesmo código do contrato da foto do motorista (docs/contrato-foto-motorista.md): é a foto que o
+  // passageiro vê na corrida, diferente de CNH/CRLV/antecedentes, que ficam só no painel.
+  const isProfilePhoto = document.typeCode === 'profile_photo';
 
   useEffect(() => {
     if (focusTick > 0) headingRef.current?.focus();
@@ -101,6 +104,13 @@ export const DriverDocumentCard = memo(function DriverDocumentCard({
         </div>
       ) : null}
 
+      {isProfilePhoto ? (
+        <p className="mt-3 flex items-start gap-1.5 rounded-xl border border-info/30 bg-info/10 px-3 py-2.5 text-small font-semibold text-text">
+          <Eye className="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden="true" />
+          Esta foto será vista pelo passageiro.
+        </p>
+      ) : null}
+
       <div className="mt-4">
         <DocumentViewer
           documentId={document.documentId}
@@ -108,6 +118,7 @@ export const DriverDocumentCard = memo(function DriverDocumentCard({
           driverName={driverName}
           contentType={document.contentType}
           onForbidden={onForbidden}
+          featured={isProfilePhoto}
         />
       </div>
 

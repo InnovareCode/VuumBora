@@ -439,7 +439,7 @@ export interface DriverOnlineStateRow {
   readonly pausedUntil: Date | null;
 }
 
-export type OfflineReason = 'missed_offers' | 'document_expired' | 'suspended' | 'under_review' | 'cancel_limit';
+export type OfflineReason = 'missed_offers' | 'document_expired' | 'suspended' | 'under_review' | 'cancel_limit' | 'selfie_required';
 
 /**
  * `online=TRUE` confia em quem chama já ter conferido `driver_availability_blockers()` (mesma checagem de

@@ -30,9 +30,11 @@ import {
 } from '../../../src/onboarding/verificationModel';
 import { useSession } from '../../../src/session/SessionProvider';
 
+/** `profile_photo` (contrato da foto do motorista, 01/01/2027) tem tela própria — câmera frontal, prévia redonda. */
 function openItem(item: ChecklistItem): void {
   if (item.kind === 'profile') router.push('/cadastro/dados');
   else if (item.kind === 'vehicle') router.push('/cadastro/veiculo');
+  else if (item.typeCode === 'profile_photo') router.push('/cadastro/foto');
   else router.push({ pathname: '/cadastro/documento', params: { tipo: item.typeCode } });
 }
 

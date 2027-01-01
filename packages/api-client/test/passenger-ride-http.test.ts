@@ -222,3 +222,41 @@ describe('createPassengerRideHttpAdapter: rate() e share()', () => {
     assert.equal(calls.length, 0);
   });
 });
+
+describe('createPassengerRideHttpAdapter: status() repassa driver.photoUrl e reportDriverMismatch()', () => {
+  test('status(): driver.photoUrl passa inteiro quando o servidor manda', async () => {
+    const { impl } = fakeFetch(() => ({
+      status: 200,
+      body: { ok: true, data: { tripId: 'trip-1', status: 'driver_assigned', seq: 1, driver: { driverId: 'd1', firstName: 'Ana', plate: 'ABC1D23', photoUrl: 'https://cdn.teste/foto.jpg' } } },
+    }));
+    const result = await createPassengerRideHttpAdapter(options(impl)).status('trip-1' as TripId);
+    assert.ok(result.ok);
+    assert.equal(result.data.driver?.photoUrl, 'https://cdn.teste/foto.jpg');
+  });
+
+  test('status(): sem photoUrl no servidor, o campo nem existe no resultado', async () => {
+    const { impl } = fakeFetch(() => ({
+      status: 200,
+      body: { ok: true, data: { tripId: 'trip-1', status: 'driver_assigned', seq: 1, driver: { driverId: 'd1', firstName: 'Ana', plate: 'ABC1D23' } } },
+    }));
+    const result = await createPassengerRideHttpAdapter(options(impl)).status('trip-1' as TripId);
+    assert.ok(result.ok);
+    assert.ok(!('photoUrl' in (result.data.driver ?? {})));
+  });
+
+  test('reportDriverMismatch(): POST na rota certa, com Idempotency-Key e corpo vazio; devolve { alertId }', async () => {
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body: { ok: true, data: { alertId: 'alert-1' } } }));
+    const result = await createPassengerRideHttpAdapter(options(impl)).reportDriverMismatch('trip-1' as TripId, 'idem-mismatch');
+    assert.ok(result.ok && result.data.alertId === 'alert-1');
+    assert.equal(calls[0]!.url, 'https://api.teste.vuumbora.dev/v1/trips/trip-1/driver-mismatch');
+    assert.equal(calls[0]!.method, 'POST');
+    assert.equal(calls[0]!.headers['Idempotency-Key'], 'idem-mismatch');
+    assert.deepEqual(calls[0]!.body, {});
+  });
+
+  test('reportDriverMismatch(): sem motorista atribuído chega como conflito com o motivo', async () => {
+    const { impl } = fakeFetch(() => ({ status: 409, body: { ok: false, error: { code: 'invalid_transition', message: 'Esta corrida não tem motorista a caminho.' } } }));
+    const result = await createPassengerRideHttpAdapter(options(impl)).reportDriverMismatch('trip-1' as TripId, 'k1');
+    assert.ok(!result.ok && result.error.kind === 'conflict' && result.error.code === 'invalid_transition');
+  });
+});

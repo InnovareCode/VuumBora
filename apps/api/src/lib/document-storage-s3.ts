@@ -19,7 +19,7 @@
  *
  * Nunca loga nada: URL assinada é credencial temporária.
  */
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
   assertStorageKey,
@@ -139,11 +139,29 @@ export function createS3DocumentStorage(config: S3DocumentStorageConfig, options
     }
   }
 
+  async function read(key: string): Promise<Buffer | null> {
+    assertStorageKey(key);
+    try {
+      const found = await client.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }));
+      return found.Body ? Buffer.from(await found.Body.transformToByteArray()) : null;
+    } catch (err) {
+      if (httpStatusOf(err) === 404 || (err as { name?: unknown } | null)?.name === 'NoSuchKey') return null;
+      throw err;
+    }
+  }
+
+  async function remove(key: string): Promise<void> {
+    assertStorageKey(key);
+    await client.send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
+  }
+
   return {
     kind: 's3',
     presignUpload,
     presignView,
     inspect,
+    read,
+    remove,
     close: async () => client.destroy(),
   };
 }

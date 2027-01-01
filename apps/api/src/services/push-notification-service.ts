@@ -10,8 +10,8 @@
  * CONTA DE SERVIÇO (RS256, `node:crypto`, sem dependência nova) — nunca a legada Server Key. Sem
  * `FCM_SERVICE_ACCOUNT_JSON` (`lib/push-config.ts`), toda função aqui é um no-op silencioso.
  *
- * Conteúdo do push (aceite): SEM endereço, nome ou código — só o tipo do evento e o id da corrida/oferta
- * (`data`), que o app usa para buscar o resto via API/socket, nunca para mostrar direto.
+ * Conteúdo do push: sem endereço nem código de embarque. Os dois avisos do passageiro sobre o motorista levam nome, carro,
+ * placa e foto (pedido do dono, 01/01/2027): é por eles que a pessoa confere quem chegou, mesmo com o app fechado.
  *
  * Idempotência: cada chamador só invoca a função certa no PRÓPRIO ponto da transição de estado (uma vez
  * por mudança real) — não há deduplicação aqui dentro; é a mesma garantia que já impede e-mail duplicado em
@@ -22,6 +22,9 @@ import { pool } from '../db.js';
 import { runInBackground, withTimeout } from '../lib/background-tasks.js';
 import { loadPushConfig, type PushConfig } from '../lib/push-config.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
+import { driverPhotoUrl } from '../lib/driver-photo-url.js';
+import { firstNameOf } from '../trips/mapping.js';
+import { findDriverSummaryForTripVehicle, getTripById } from '../trips/repository.js';
 import { deletePushDeviceTokenByValue, findPushTokensForAccount } from '../repositories/push-device-repository.js';
 
 export interface PushLog {
@@ -128,6 +131,8 @@ export interface PushPayload {
   readonly tag: string;
   readonly title: string;
   readonly body: string;
+  /** Endereço da imagem; o próprio Android baixa (até 1 MB) e, se falhar, mostra o aviso sem ela. */
+  readonly imageUrl?: string;
   /** SEM endereço, nome ou código (aceite) — só o tipo do evento e ids. */
   readonly data: Readonly<Record<string, string>>;
   readonly priority: PushPriority;
@@ -145,7 +150,7 @@ async function sendToToken(config: PushConfig, token: string, payload: PushPaylo
       android: {
         priority: payload.priority === 'high' ? 'high' : 'normal',
         ttl: `${Math.max(0, Math.round(payload.ttlSeconds))}s`,
-        notification: { channel_id: payload.channelId, tag: payload.tag, title: payload.title, body: payload.body },
+        notification: { channel_id: payload.channelId, tag: payload.tag, title: payload.title, body: payload.body, ...(payload.imageUrl ? { image: payload.imageUrl } : {}) },
       },
       data: payload.data,
     },
@@ -215,10 +220,10 @@ export async function sendPushToAccount(accountId: string, payload: PushPayload,
   await sendToTokens(config, tokens, payload, log, deps);
 }
 
-function fireAndForget(accountId: string, payload: PushPayload, log: PushLog | undefined, kind: string): void {
+function fireAndForget(accountId: string, payload: PushPayload | (() => Promise<PushPayload>), log: PushLog | undefined, kind: string): void {
   const effectiveLog = log ?? consoleLog;
   runInBackground(
-    () => sendPushToAccount(accountId, payload, effectiveLog),
+    async () => sendPushToAccount(accountId, typeof payload === 'function' ? await payload() : payload, effectiveLog),
     (err) => effectiveLog.warn({ event: 'push_notify_failed_internal', kind, ...describeErrorForLog(err) }),
   );
 }
@@ -263,10 +268,24 @@ export function notifyDriverRideCancelled(driverId: string, tripId: string, log?
 
 // ==================================================================== passageiro (aceite: 3 eventos)
 
+/** Nome, carro, placa e foto do motorista da corrida. Falhou a consulta, o aviso sai sem eles: perder o aviso é pior. */
+export async function withDriver(payload: PushPayload, tripId: string, bodyOf: (driver: { readonly name: string; readonly car: string; readonly plate: string }) => string): Promise<PushPayload> {
+  try {
+    const trip = await getTripById(pool, tripId);
+    const driver = trip?.driverId && trip.vehicleId ? await findDriverSummaryForTripVehicle(pool, trip.driverId, trip.vehicleId) : null;
+    if (!driver) return payload;
+    const imageUrl = driverPhotoUrl(driver.photo_document_id);
+    const body = bodyOf({ name: firstNameOf(driver.full_name), car: `${driver.model} ${driver.color.toLowerCase()}`, plate: driver.plate });
+    return { ...payload, body, ...(imageUrl ? { imageUrl } : {}) };
+  } catch {
+    return payload;
+  }
+}
+
 export function notifyPassengerRideAccepted(passengerId: string, tripId: string, log?: PushLog): void {
   fireAndForget(
     passengerId,
-    {
+    () => withDriver({
       channelId: 'corrida-aceita',
       tag: 'corrida-atual',
       title: 'Motorista a caminho',
@@ -274,7 +293,7 @@ export function notifyPassengerRideAccepted(passengerId: string, tripId: string,
       data: { type: 'ride_accepted', tripId },
       priority: 'high',
       ttlSeconds: 120,
-    },
+    }, tripId, ({ name, car, plate }) => `${name} vem de ${car}, placa ${plate}.`),
     log,
     'ride_accepted',
   );
@@ -283,15 +302,15 @@ export function notifyPassengerRideAccepted(passengerId: string, tripId: string,
 export function notifyPassengerDriverArrived(passengerId: string, tripId: string, log?: PushLog): void {
   fireAndForget(
     passengerId,
-    {
+    () => withDriver({
       channelId: 'motorista-chegou',
       tag: 'corrida-atual',
       title: 'Seu motorista chegou',
-      body: 'Ele está te esperando no ponto de embarque.',
+      body: 'Seu motorista espera no ponto de embarque.',
       data: { type: 'driver_arrived', tripId },
       priority: 'high',
       ttlSeconds: 120,
-    },
+    }, tripId, ({ name, car, plate }) => `Confira a foto e a placa ${plate}. ${name} espera com ${car}.`),
     log,
     'driver_arrived',
   );

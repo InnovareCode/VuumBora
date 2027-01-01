@@ -26,7 +26,7 @@ export function useRideAlerts(): void {
       if (!kind || !state.assignedDriver) return;
       if (kind === 'near') nearSent = true;
       if (kind === 'accepted') acceptedAt = Date.now();
-      quietly(showRideNotification(kind, rideAlertText(kind, state.assignedDriver, state.pickupEtaMinutes)));
+      quietly(showRideNotification(kind, rideAlertText(kind, state.assignedDriver, state.pickupEtaMinutes), state.assignedDriver.photoUri));
     });
   }, []);
 }

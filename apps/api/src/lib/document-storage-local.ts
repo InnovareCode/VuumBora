@@ -236,6 +236,17 @@ export async function startLocalDocumentStorage(options: LocalDocumentStorageOpt
     return stored ? { sizeBytes: stored.body.length, sha256Hex: stored.sha256Hex } : null;
   }
 
+  async function read(key: string): Promise<Buffer | null> {
+    assertStorageKey(key);
+    return objects.get(key)?.body ?? null;
+  }
+
+  async function remove(key: string): Promise<void> {
+    assertStorageKey(key);
+    totalBytes -= objects.get(key)?.body.length ?? 0;
+    objects.delete(key);
+  }
+
   async function close(): Promise<void> {
     objects.clear();
     totalBytes = 0;
@@ -243,5 +254,5 @@ export async function startLocalDocumentStorage(options: LocalDocumentStorageOpt
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
-  return { kind: 'local', baseUrl, presignUpload, presignView, inspect, close, objectCount: () => objects.size };
+  return { kind: 'local', baseUrl, presignUpload, presignView, inspect, read, remove, close, objectCount: () => objects.size };
 }

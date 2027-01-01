@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
-import { ClipboardList, HelpCircle, LogOut, Shield, User } from 'lucide-react-native';
+import { Camera, ClipboardList, HelpCircle, LogOut, Shield, User } from 'lucide-react-native';
 import {
   AppVersion,
   Avatar,
@@ -23,7 +23,7 @@ import {
 import { buildDriverTabs } from '../../src/navigation/driverTabs';
 import { useOnboarding } from '../../src/onboarding/useOnboarding';
 import { useSummaryAction } from '../../src/onboarding/useSummaryAction';
-import { notStartedSummary, shortStatusLabel } from '../../src/onboarding/verificationModel';
+import { buildChecklist, findDocument, itemStateLabel, notStartedSummary, shortStatusLabel } from '../../src/onboarding/verificationModel';
 import { useDailySummary } from '../../src/components/home/useDailySummary';
 import { useDriverName } from '../../src/identity/useDriverName';
 import { useSession } from '../../src/session/SessionProvider';
@@ -59,6 +59,7 @@ export default function DriverProfileScreen() {
   const { view: onboarding } = useOnboarding();
   const summaryAction = useSummaryAction();
   const notStarted = onboarding.status === 'not_started' ? notStartedSummary(onboarding.reason) : undefined;
+  const photoItem = onboarding.status === 'ready' ? findDocument(buildChecklist(onboarding.verification), 'profile_photo') : undefined;
   const { devEstado } = useLocalSearchParams<{ devEstado?: string }>();
   const forcedState = __DEV__ && isDevState(devEstado) ? devEstado : undefined;
 
@@ -154,6 +155,16 @@ export default function DriverProfileScreen() {
               {...(onboarding.status === 'ready' ? { value: shortStatusLabel(onboarding.verification) } : {})}
               onPress={() => router.push('/cadastro')}
               testID="perfil-row-cadastro"
+            />
+          ) : null}
+          {photoItem ? (
+            <ListRow
+              bare
+              icon={<Camera size={20} color={theme.role.textSecondary} strokeWidth={1.75} />}
+              label="Sua foto"
+              value={itemStateLabel(photoItem)}
+              onPress={() => router.push('/cadastro/foto')}
+              testID="perfil-row-foto"
             />
           ) : null}
           <ListRow

@@ -25,13 +25,17 @@ import type { DocumentRequirement, DriverDocumentSummary, DriverVehicleInput } f
 import type { DriverAvailabilityInput, DriverAvailabilitySnapshot, DriverJourneyPort } from './types';
 import {
   DRIVER_AVAILABILITY_ERRORS,
+  DRIVER_IDENTITY_CHECK_ERRORS,
   DRIVER_ONBOARDING_ERRORS,
   type DocumentUploadPort,
   type DocumentUploadRequest,
   type DocumentUploadTarget,
+  type DriverIdentityCheckPort,
   type DriverOnboardingInput,
   type DriverOnboardingPort,
   type DriverVerification,
+  type IdentityCheckUploadRequest,
+  type IdentityCheckUploadTarget,
   type LinkApplicationResult,
   type UploadSource,
 } from './onboarding-types';
@@ -43,6 +47,7 @@ const VERIFICATION_STATUSES = new Set(['not_started', 'pending_documents', 'unde
 const DOCUMENT_STATUSES = new Set(['submitted', 'approved', 'rejected', 'expired']);
 const ONBOARDING_FIELDS: FieldByCode = fieldsOfCatalog(DRIVER_ONBOARDING_ERRORS);
 const AVAILABILITY_FIELDS: FieldByCode = fieldsOfCatalog(DRIVER_AVAILABILITY_ERRORS);
+const IDENTITY_CHECK_FIELDS: FieldByCode = fieldsOfCatalog(DRIVER_IDENTITY_CHECK_ERRORS);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -212,7 +217,14 @@ export function createDriverJourneyHttpAdapter(options: DriverHttpOptions): Driv
           const pausedUntil = data['pausedUntil'];
           return {
             phase: data['phase'],
-            reason: reason === 'missed_offers' || reason === 'document_expired' || reason === 'suspended' || reason === 'cancel_limit' ? reason : null,
+            reason:
+              reason === 'missed_offers' ||
+              reason === 'document_expired' ||
+              reason === 'suspended' ||
+              reason === 'cancel_limit' ||
+              reason === 'selfie_required'
+                ? reason
+                : null,
             ...(typeof pausedUntil === 'string' && Number.isFinite(Date.parse(pausedUntil)) ? { pausedUntil } : {}),
           };
         },
@@ -239,41 +251,105 @@ export interface DocumentUploadHttpOptions {
   readonly timeoutMs?: number;
 }
 
+/** O que o PUT direto ao armazenamento usa de um alvo assinado — documento (`documentId`) e selfie (`checkId`) têm o mesmo formato por fora. */
+type SignedUploadTarget = Pick<DocumentUploadTarget, 'uploadUrl' | 'method' | 'headers' | 'expiresAt'>;
+
+/**
+ * O PUT do arquivo na URL assinada (não é rota da API). Lê o arquivo de `source.uri` (`file://`, `content://` ou
+ * `blob:`) pelo próprio `fetch`. Compartilhado por `createDocumentUploadHttpAdapter` e
+ * `createDriverIdentityCheckHttpAdapter`: o destino (armazenamento) não distingue documento de selfie, só o `checkId`/
+ * `documentId` que NUNCA vai neste PUT (fica só no `submit`/`submitDocument` depois).
+ */
+async function putSignedUpload(
+  target: SignedUploadTarget,
+  source: UploadSource,
+  onProgress: ((fraction: number) => void) | undefined,
+  options: { readonly fetch: typeof fetch; readonly timeoutMs: number; readonly allowInsecureHttp: boolean },
+): Promise<Result<void>> {
+  const expired: ApiError = { kind: 'forbidden', code: 'upload_url_expired' };
+  if (!isRecord(source) || !nonEmptyString(source.uri)) return failWith({ kind: 'validation', fields: { form: 'Arquivo inválido.' }, code: 'invalid_body' });
+  if (!isAllowedUploadUrl(target.uploadUrl, options.allowInsecureHttp)) {
+    return failWith({ kind: 'unknown', message: 'URL de envio sem https.' });
+  }
+  if (Date.parse(target.expiresAt) <= Date.now()) return failWith(expired);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs);
+  try {
+    const file = await (await options.fetch(source.uri)).blob();
+    // `Content-Length` é calculado pelo runtime a partir do corpo (o navegador proíbe defini-lo); o valor assinado é o mesmo.
+    const headers: Record<string, string> = {};
+    for (const [name, value] of Object.entries(target.headers)) {
+      if (name.toLowerCase() !== 'content-length') headers[name] = value;
+    }
+    const response = await options.fetch(target.uploadUrl, { method: 'PUT', headers, body: file, signal: controller.signal, credentials: 'omit' });
+    if (response.ok) {
+      onProgress?.(1);
+      return succeed(undefined, 'real');
+    }
+    if (response.status === 403) return failWith(expired);
+    if (response.status >= 500) return failWith({ kind: 'unavailable', retryable: true });
+    return failWith({ kind: 'unknown', message: `envio recusado (HTTP ${response.status})` });
+  } catch {
+    return failWith(NETWORK_ERROR);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** O PUT do arquivo na URL assinada. Lê o arquivo de `source.uri` (`file://`, `content://` ou `blob:`) pelo próprio `fetch`. */
 export function createDocumentUploadHttpAdapter(options: DocumentUploadHttpOptions = {}): DocumentUploadPort {
   const fetchImpl = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? 120_000;
-  const expired: ApiError = { kind: 'forbidden', code: 'upload_url_expired' };
+  const allowInsecureHttp = options.allowInsecureHttp === true;
+  return {
+    upload: (target: DocumentUploadTarget, source: UploadSource, onProgress?: (fraction: number) => void) =>
+      putSignedUpload(target, source, onProgress, { fetch: fetchImpl, timeoutMs, allowInsecureHttp }),
+  };
+}
+
+/**
+ * `POST /v1/driver/identity-check/*` (contrato da foto do motorista, 01/01/2027): selfie de conferência, pedida ao
+ * ficar online (periódica) ou depois de um aviso do passageiro. MESMOS erros do mock (`DRIVER_IDENTITY_CHECK_ERRORS`).
+ */
+export function createDriverIdentityCheckHttpAdapter(options: DriverHttpOptions, uploadOptions: DocumentUploadHttpOptions = {}): DriverIdentityCheckPort {
+  const request = createAuthedRequester(options, 'createDriverIdentityCheckHttpAdapter');
+  // Deliberadamente SEPARADO do `timeoutMs`/`fetch` do requester autenticado acima (JSON, 15 s): o PUT do arquivo é
+  // outra chamada, sem token, e pode ser bem mais lenta em 3G — mesma separação de `onboardingClient.ts` entre
+  // `createDriverOnboardingHttpAdapter` (porta) e `createDocumentUploadHttpAdapter` (upload).
+  const fetchImpl = uploadOptions.fetch ?? fetch;
+  const timeoutMs = uploadOptions.timeoutMs ?? 120_000;
+  const allowInsecureHttp = uploadOptions.allowInsecureHttp === true;
+
+  function parseTarget(value: unknown): IdentityCheckUploadTarget | null {
+    if (!isRecord(value) || !nonEmptyString(value['checkId']) || !nonEmptyString(value['uploadUrl']) || value['method'] !== 'PUT') return null;
+    if (!isIso(value['expiresAt']) || !isRecord(value['headers'])) return null;
+    const headers: Record<string, string> = {};
+    for (const [name, headerValue] of Object.entries(value['headers'])) {
+      if (typeof headerValue !== 'string') return null;
+      headers[name] = headerValue;
+    }
+    if (!isAllowedUploadUrl(value['uploadUrl'], allowInsecureHttp)) return null;
+    return { checkId: value['checkId'], uploadUrl: value['uploadUrl'], method: 'PUT', headers, expiresAt: value['expiresAt'] as string };
+  }
 
   return {
-    async upload(target: DocumentUploadTarget, source: UploadSource, onProgress?: (fraction: number) => void): Promise<Result<void>> {
-      if (!isRecord(source) || !nonEmptyString(source.uri)) return failWith({ kind: 'validation', fields: { form: 'Arquivo inválido.' }, code: 'invalid_body' });
-      if (!isAllowedUploadUrl(target.uploadUrl, options.allowInsecureHttp === true)) {
-        return failWith({ kind: 'unknown', message: 'URL de envio sem https.' });
-      }
-      if (Date.parse(target.expiresAt) <= Date.now()) return failWith(expired);
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-      try {
-        const file = await (await fetchImpl(source.uri)).blob();
-        // `Content-Length` é calculado pelo runtime a partir do corpo (o navegador proíbe defini-lo); o valor assinado é o mesmo.
-        const headers: Record<string, string> = {};
-        for (const [name, value] of Object.entries(target.headers)) {
-          if (name.toLowerCase() !== 'content-length') headers[name] = value;
-        }
-        const response = await fetchImpl(target.uploadUrl, { method: 'PUT', headers, body: file, signal: controller.signal, credentials: 'omit' });
-        if (response.ok) {
-          onProgress?.(1);
-          return succeed(undefined, 'real');
-        }
-        if (response.status === 403) return failWith(expired);
-        if (response.status >= 500) return failWith({ kind: 'unavailable', retryable: true });
-        return failWith({ kind: 'unknown', message: `envio recusado (HTTP ${response.status})` });
-      } catch {
-        return failWith(NETWORK_ERROR);
-      } finally {
-        clearTimeout(timer);
-      }
-    },
+    requestUploadUrl: (input: IdentityCheckUploadRequest) =>
+      request({
+        method: 'POST',
+        path: '/v1/driver/identity-check/upload-url',
+        body: { contentType: input.contentType, sizeBytes: input.sizeBytes, sha256: input.sha256 },
+        fields: IDENTITY_CHECK_FIELDS,
+        parse: parseTarget,
+      }),
+    upload: (target: IdentityCheckUploadTarget, source: UploadSource, onProgress?: (fraction: number) => void) =>
+      putSignedUpload(target, source, onProgress, { fetch: fetchImpl, timeoutMs, allowInsecureHttp }),
+    submit: (checkId: string) =>
+      request({
+        method: 'POST',
+        path: `/v1/driver/identity-check/${encodeURIComponent(checkId)}/submit`,
+        body: {},
+        fields: IDENTITY_CHECK_FIELDS,
+        parse: (data) => (isRecord(data) && data['status'] === 'submitted' ? { status: 'submitted' as const } : null),
+      }),
   };
 }

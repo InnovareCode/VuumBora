@@ -1,4 +1,12 @@
-import { SAFETY_ALERT_RAISED_BY_ROLES, type AdminSafetyAlertSummary, type SafetyAlertListPage, type SafetyAlertPoint, type SafetyAlertRaisedByRole } from './safetyAlertTypes';
+import {
+  SAFETY_ALERT_KINDS,
+  SAFETY_ALERT_RAISED_BY_ROLES,
+  type AdminSafetyAlertSummary,
+  type SafetyAlertKind,
+  type SafetyAlertListPage,
+  type SafetyAlertPoint,
+  type SafetyAlertRaisedByRole,
+} from './safetyAlertTypes';
 
 /**
  * Validação da resposta do quadro `ops.sos` (§8/C15) — mesmo padrão autocontido e FALHA FECHADA de
@@ -50,6 +58,11 @@ function raisedByRole(source: Obj, name: string): Parsed<SafetyAlertRaisedByRole
   return oneOf(SAFETY_ALERT_RAISED_BY_ROLES, value) ? ok(value) : fail(`campo "${name}": ator desconhecido (${typeOf(value)})`);
 }
 
+function alertKind(source: Obj, name: string): Parsed<SafetyAlertKind> {
+  const value = source[name];
+  return oneOf(SAFETY_ALERT_KINDS, value) ? ok(value) : fail(`campo "${name}": tipo de alerta desconhecido (${typeOf(value)})`);
+}
+
 function parsePoint(raw: unknown, what: string): Parsed<SafetyAlertPoint> {
   if (!isRecord(raw)) return fail(`${what}: esperado objeto, veio ${typeOf(raw)}`);
   const latitude = finiteNumber(raw, 'latitude');
@@ -65,6 +78,8 @@ function parseAlert(raw: unknown, what: string): Parsed<AdminSafetyAlertSummary>
   if (!alertId.ok) return fail(`${what}: ${alertId.reason}`);
   const tripId = text(raw, 'tripId');
   if (!tripId.ok) return fail(`${what}: ${tripId.reason}`);
+  const kind = alertKind(raw, 'kind');
+  if (!kind.ok) return fail(`${what}: ${kind.reason}`);
   const role = raisedByRole(raw, 'raisedByRole');
   if (!role.ok) return fail(`${what}: ${role.reason}`);
   const raisedById = text(raw, 'raisedById');
@@ -80,6 +95,7 @@ function parseAlert(raw: unknown, what: string): Parsed<AdminSafetyAlertSummary>
   return ok({
     alertId: alertId.value,
     tripId: tripId.value,
+    kind: kind.value,
     raisedByRole: role.value,
     raisedById: raisedById.value,
     ...(point ? { point } : {}),

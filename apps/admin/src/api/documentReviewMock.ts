@@ -60,7 +60,10 @@ const REQUIREMENTS: readonly Requirement[] = [
   { typeCode: 'crlv', label: 'Documento do veículo (CRLV)', required: true, hasExpiry: true },
   { typeCode: 'antecedentes', label: 'Certidão de antecedentes criminais', required: true, hasExpiry: true },
   { typeCode: 'inss', label: 'Comprovante de inscrição no INSS', required: true, hasExpiry: false },
-  { typeCode: 'foto_perfil', label: 'Foto de perfil', required: true, hasExpiry: false },
+  // Mesmo código do contrato da foto do motorista (docs/contrato-foto-motorista.md): "A foto é o
+  // documento `profile_photo`". Igual ao `PROVISIONAL_REQUIREMENTS` do K0 (`@vuumbora/api-client`) —
+  // este painel não importa aquele pacote em runtime, mas o CÓDIGO precisa ser o mesmo dos dois lados.
+  { typeCode: 'profile_photo', label: 'Foto de perfil', required: true, hasExpiry: false },
 ];
 
 /** Catálogo PROVISÓRIO de motivos (N2), o mesmo de `PROVISIONAL_REJECTION_REASONS` do K0. */
@@ -426,7 +429,7 @@ function seed(nowMs: number, drivers: Map<string, MockDriver>, documents: Map<st
   addDocument('demo-ana', 'crlv', 'submitted', 3);
   addDocument('demo-ana', 'antecedentes', 'submitted', 2);
   addDocument('demo-ana', 'inss', 'submitted', 2);
-  addDocument('demo-ana', 'foto_perfil', 'submitted', 1);
+  addDocument('demo-ana', 'profile_photo', 'submitted', 1);
 
   // 2) Correção pedida na CNH, os outros aprovados.
   addDriver('demo-bruno', 'Bruno Exemplo', 'RTY2B34', '11144477735');
@@ -435,11 +438,11 @@ function seed(nowMs: number, drivers: Map<string, MockDriver>, documents: Map<st
     internalNote: 'Foto com reflexo no número.',
   });
   for (const typeCode of ['crlv', 'antecedentes']) addDocument('demo-bruno', typeCode, 'approved', 30, { expiresOn: '2027-06-30' });
-  for (const typeCode of ['inss', 'foto_perfil']) addDocument('demo-bruno', typeCode, 'approved', 30);
+  for (const typeCode of ['inss', 'profile_photo']) addDocument('demo-bruno', typeCode, 'approved', 30);
 
   // 3) Aprovada.
   const carla = addDriver('demo-carla', 'Carla Exemplo', 'UIO3C45', '39053344705');
   for (const typeCode of ['cnh', 'crlv', 'antecedentes']) addDocument('demo-carla', typeCode, 'approved', 200, { expiresOn: '2027-12-31' });
-  for (const typeCode of ['inss', 'foto_perfil']) addDocument('demo-carla', typeCode, 'approved', 200);
+  for (const typeCode of ['inss', 'profile_photo']) addDocument('demo-carla', typeCode, 'approved', 200);
   carla.accountStatus = 'approved';
 }

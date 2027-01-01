@@ -125,6 +125,8 @@ export interface DriverSummaryRow {
   readonly brand: string;
   readonly model: string;
   readonly color: string;
+  /** Documento `profile_photo` aprovado. */
+  readonly photo_document_id: string | null;
 }
 
 /** Resumo do passageiro (só o primeiro nome), para o snapshot do motorista. */

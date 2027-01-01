@@ -5,6 +5,7 @@
  *   POST /v1/trips/:id/rating          avaliação do passageiro (só `completed`, 1x, até 7 dias)
  *   GET/PUT/DELETE /v1/favorite-driver  favorito do passageiro (`set()` sobrescreve; nunca é lista)
  *   POST /v1/trips/:id/sos              SOS do passageiro
+ *   POST /v1/trips/:id/driver-mismatch  "não é o motorista da foto" (0065)
  *   POST /v1/driver/trips/:id/sos       SOS do motorista ATRIBUÍDO (A3)
  *   POST /v1/trips/:id/share            link de viagem compartilhada (criado pelo passageiro)
  *   GET  /v1/share/:token               leitura PÚBLICA do link — SEM sessão, SEM Bearer
@@ -53,6 +54,7 @@ const ERRORS = {
   not_passenger_account: [403, 'Esta conta não é de passageiro.'],
   not_driver_account: [403, 'Esta conta não é de motorista.'],
   not_found: [404, 'Corrida não encontrada.'],
+  invalid_transition: [409, 'Esta corrida não tem motorista a caminho.'],
   not_completed: [409, 'Esta corrida ainda não terminou.'],
   already_rated: [409, 'Esta corrida já foi avaliada.'],
   rating_window_closed: [409, 'O prazo para avaliar esta corrida já passou.'],
@@ -153,6 +155,7 @@ export function registerTripRelationRoutes(app: FastifyInstance, setup: Relation
     app.put('/v1/favorite-driver', limit(), down);
     app.delete('/v1/favorite-driver', limit(), down);
     app.post('/v1/trips/:id/sos', limit(), down);
+    app.post('/v1/trips/:id/driver-mismatch', limit(), down);
     app.post('/v1/driver/trips/:id/sos', limit(), down);
     app.post('/v1/trips/:id/share', limit(), down);
     return;
@@ -220,6 +223,19 @@ export function registerTripRelationRoutes(app: FastifyInstance, setup: Relation
       return refuseGeneric(request, reply, 'trip_sos_refused', outcome);
     } catch (err) {
       return internalFailure(request, reply, err, 'trip_sos_failed_internal');
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/v1/trips/:id/driver-mismatch', passengerOnly, async (request, reply) => {
+    if (!isUuid(request.params.id)) return refuse(request, reply, 'trip_driver_mismatch_refused', 'not_found');
+    const idempotencyKey = readIdempotencyKey(request, reply);
+    if (!idempotencyKey) return refuse(request, reply, 'trip_driver_mismatch_refused', 'idempotency_key_required');
+    try {
+      const outcome = await raiseSafetyAlert(deps, 'passenger', request.authAccount!.accountId, request.params.id, {}, idempotencyKey, 'driver_mismatch');
+      if (outcome.kind === 'ok') return ok(reply, { alertId: outcome.alertId });
+      return refuseGeneric(request, reply, 'trip_driver_mismatch_refused', outcome);
+    } catch (err) {
+      return internalFailure(request, reply, err, 'trip_driver_mismatch_failed_internal');
     }
   });
 

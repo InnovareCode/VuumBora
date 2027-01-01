@@ -74,7 +74,11 @@ export async function insertTripRating(client: PoolClient, input: InsertTripRati
 
 // ---------------------------------------------------------------- trip_safety_alerts
 
+/** `driver_mismatch` (0065): o passageiro diz que não é o motorista da foto. */
+export type SafetyAlertKind = 'sos' | 'driver_mismatch';
+
 export interface InsertSafetyAlertInput {
+  readonly kind?: SafetyAlertKind;
   readonly tripId: string;
   readonly role: 'passenger' | 'driver';
   readonly actorId: string;
@@ -89,14 +93,20 @@ export interface InsertSafetyAlertInput {
  */
 export async function insertSafetyAlert(client: PoolClient, input: InsertSafetyAlertInput): Promise<string> {
   const result = await client.query<{ id: string }>(
-    `INSERT INTO trip_safety_alerts (trip_id, raised_by_role, raised_by_id, point_lat, point_lng) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-    [input.tripId, input.role, input.actorId, input.point?.lat ?? null, input.point?.lng ?? null],
+    `INSERT INTO trip_safety_alerts (trip_id, raised_by_role, raised_by_id, point_lat, point_lng, kind) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [input.tripId, input.role, input.actorId, input.point?.lat ?? null, input.point?.lng ?? null, input.kind ?? 'sos'],
   );
   return result.rows[0]!.id;
 }
 
+export async function findDriverMismatchAlert(db: Queryable, tripId: string): Promise<string | null> {
+  const result = await db.query<{ id: string }>(`SELECT id FROM trip_safety_alerts WHERE trip_id = $1 AND kind = 'driver_mismatch' LIMIT 1`, [tripId]);
+  return result.rows[0]?.id ?? null;
+}
+
 export interface SafetyAlertAdminRow {
   readonly id: string;
+  readonly kind: SafetyAlertKind;
   readonly trip_id: string;
   readonly raised_by_role: 'passenger' | 'driver';
   readonly raised_by_id: string;
@@ -129,7 +139,7 @@ export async function listSafetyAlertsForAdmin(db: Queryable, filter: ListSafety
   }
   values.push(filter.limit + 1);
   const result = await db.query<SafetyAlertAdminRow>(
-    `SELECT id, trip_id, raised_by_role, raised_by_id, point_lat, point_lng, created_at FROM trip_safety_alerts
+    `SELECT id, kind, trip_id, raised_by_role, raised_by_id, point_lat, point_lng, created_at FROM trip_safety_alerts
       ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
       ORDER BY created_at DESC, id DESC LIMIT $${values.length}`,
     values,

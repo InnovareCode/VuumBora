@@ -1,7 +1,9 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import type { TripId } from '@vuumbora/domain';
 import { HeroMetric, MockBadge, RouteProgressBar, useRouteProgress, theme, textStyle, tabularNums } from '@vuumbora/ui';
 import { DriverInfoCard } from '../assignedDriver/DriverInfoCard';
+import { DriverMismatchAction } from './DriverMismatchAction';
 import type { AssignedDriverInfo } from '../../data/mockDriverAssignment';
 import { formatDistanceM } from '../../geo/geoFormat';
 import { formatElapsedClock } from '../../utils/time';
@@ -119,6 +121,8 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
       ) : null}
 
       <DriverInfoCard driver={driver} testID="assigned-driver-card" />
+
+      <DriverMismatchAction tripId={tripId as TripId | undefined} testID="driver-mismatch-action" />
 
       {simulated ? <MockBadge label="corrida simulada" testID="assigned-driver-mock-badge" /> : null}
     </View>

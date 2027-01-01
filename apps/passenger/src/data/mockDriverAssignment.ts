@@ -49,5 +49,9 @@ export function toAssignedDriverInfo(summary: TripDriverSummary): AssignedDriver
     vehicleModel: summary.vehicleModel ?? 'Veículo não informado',
     vehicleColor: summary.vehicleColor ?? '—',
     plate: summary.plate,
+    // docs/contrato-foto-motorista.md §Passageiro: mesma foto aprovada do cadastro, via URL que o
+    // servidor já assina — nunca fabricada aqui. Sem ela (motorista sem foto aprovada, não devia
+    // acontecer), a tela cai nas iniciais do `Avatar`.
+    ...(summary.photoUrl ? { photoUri: summary.photoUrl } : {}),
   };
 }

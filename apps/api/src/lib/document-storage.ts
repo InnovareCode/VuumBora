@@ -3,8 +3,9 @@
  * passa pela API nem entra no banco: o app envia direto ao armazenamento por uma URL ASSINADA (PUT) e o painel abre o
  * arquivo por outra URL assinada (GET). A API só assina, confere o objeto no `submit` e guarda os metadados.
  *
- * Dois adaptadores com o MESMO contrato:
+ * Três adaptadores com o MESMO contrato:
  *  - `document-storage-s3.ts`: o padrão S3 (Magalu Cloud, AWS). Configurado por ambiente (`document-storage-config.ts`).
+ *  - `document-storage-volume.ts`: diretório cifrado do próprio servidor, servido por esta API.
  *  - `document-storage-local.ts`: servidor HTTP local em memória, para teste e desenvolvimento. Recusa produção.
  *
  * Regras que valem para os dois (e que os testes provam no local):
@@ -55,11 +56,15 @@ export interface StoredObjectInfo {
 }
 
 export interface DocumentStorage {
-  readonly kind: 's3' | 'local';
+  readonly kind: 's3' | 'local' | 'volume';
   presignUpload(input: PresignUploadInput): Promise<PresignedUpload>;
   presignView(input: PresignViewInput): Promise<PresignedView>;
   /** `null` = o objeto não existe. Falha de rede ou de credencial LANÇA (a rota responde 503, nunca "não existe"). */
   inspect(key: string): Promise<StoredObjectInfo | null>;
+  /** O arquivo inteiro, para a própria API servir (a foto do motorista ao passageiro). `null` = não existe. */
+  read(key: string): Promise<Buffer | null>;
+  /** Apagar o que não existe não é erro. */
+  remove(key: string): Promise<void>;
   close(): Promise<void>;
 }
 

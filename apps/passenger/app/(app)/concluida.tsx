@@ -26,6 +26,7 @@ import {
 const starIcon = ({ filled, size, color }: StarRatingIconProps) => (
   <Star size={size} color={color} fill={filled ? color : 'none'} strokeWidth={1.75} />
 );
+import { DriverInfoCard } from '../../src/components/assignedDriver/DriverInfoCard';
 import { PAYMENT_METHODS } from '../../src/data/paymentMethods';
 import { formatMoneyBRL } from '../../src/utils/money';
 import { passengerRide } from '../../src/ride/passengerRideClient';
@@ -178,6 +179,8 @@ export default function TripCompletedScreen() {
         ) : null}
 
         <View style={styles.divider} />
+
+        {assignedDriver ? <DriverInfoCard driver={assignedDriver} variant="compact" testID="trip-completed-driver-card" /> : null}
 
         {ratingSubmitted && rating ? (
           <View style={styles.ratingDoneRow} testID="rating-submitted">

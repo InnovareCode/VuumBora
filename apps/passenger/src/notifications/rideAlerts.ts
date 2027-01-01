@@ -35,16 +35,31 @@ export function nextRideAlert(
 export interface AlertDriver {
   readonly name: string;
   readonly plate: string;
+  readonly vehicleModel?: string;
+  readonly vehicleColor?: string;
+  /** `docs/contrato-foto-motorista.md`: repassada ao `rideNotifier` — NÃO entra no texto, só na foto do aviso. */
+  readonly photoUri?: string;
+}
+
+/** "Onix Branco", degradando sem modelo/cor (`TripDriverSummary` opcionais) — nunca um "·" solto. */
+function vehicleOf(driver: AlertDriver): string {
+  return [driver.vehicleModel, driver.vehicleColor].filter((part): part is string => Boolean(part)).join(' ');
 }
 
 export function rideAlertText(kind: RideAlertKind, driver: AlertDriver, etaMinutes: number | undefined): { readonly title: string; readonly body: string } {
   const eta = etaMinutes === undefined ? '' : etaMinutes <= 0 ? ' Chega em menos de 1 min.' : ` Chega em ${etaMinutes} min.`;
+  const vehicle = vehicleOf(driver);
+  // Frase nova, sentença própria — maiúscula continua certa com ou sem o carro: "Onix Branco, placa
+  // ABC1D23." ou, sem modelo/cor, "Placa ABC1D23.".
+  const car = vehicle ? ` ${vehicle}, placa ${driver.plate}.` : ` Placa ${driver.plate}.`;
   switch (kind) {
     case 'accepted':
-      return { title: 'Motorista a caminho', body: `${driver.name} aceitou sua corrida.${eta} Placa ${driver.plate}.` };
+      return { title: 'Motorista a caminho', body: `${driver.name} aceitou sua corrida.${eta}${car}` };
     case 'near':
-      return { title: 'Seu motorista está perto', body: `${driver.name} está quase aí. Vá para o ponto de embarque. Placa ${driver.plate}.` };
-    case 'arrived':
-      return { title: 'Seu motorista chegou', body: `Confira a placa ${driver.plate} e diga o código de embarque a ${driver.name}.` };
+      return { title: 'Seu motorista está perto', body: `${driver.name} está quase aí. Vá para o ponto de embarque.${car}` };
+    case 'arrived': {
+      const toCheck = vehicle ? `o ${vehicle}, placa ${driver.plate},` : `a placa ${driver.plate}`;
+      return { title: 'Seu motorista chegou', body: `Confira ${toCheck} e diga o código de embarque a ${driver.name}.` };
+    }
   }
 }

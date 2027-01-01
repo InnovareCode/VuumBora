@@ -75,6 +75,8 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   driver_category_eligibility: ['INSERT', 'UPDATE'],
   // 0024 (D1): motorista, veículo e documento — a API cria e muda estado, nunca apaga (descarte é do operador).
   driver_documents: ['INSERT', 'UPDATE'],
+  // 0065: selfie de conferência — a API pede, recebe e decide; nunca apaga a linha.
+  driver_identity_checks: ['INSERT', 'UPDATE'],
   // 0028 (C2): estado online registrado (N12) — o gatilho de saída (SECURITY DEFINER) zera; a API nunca apaga.
   driver_online_state: ['INSERT', 'UPDATE'],
   // 0028 (C2): UPSERT de preferências (acceptsPets/acceptsFavorite).

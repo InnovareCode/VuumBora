@@ -352,6 +352,6 @@ export type AvailabilityOutcome =
  */
 export async function setAvailability(pool: Pool, accountId: string, online: boolean): Promise<AvailabilityOutcome> {
   if (!online) return { kind: 'ok', phase: 'offline' };
-  const conflict = availabilityConflict(await repo.availabilityBlockers(pool, accountId));
+  const conflict = availabilityConflict((await repo.availabilityBlockers(pool, accountId)).map((row) => row.blocker));
   return conflict ? { kind: conflict } : { kind: 'ok', phase: 'online' };
 }

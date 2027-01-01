@@ -44,6 +44,10 @@ const DocumentReviewDriverPage = lazy(() =>
   import('./pages/DocumentReviewDriverPage').then((m) => ({ default: m.DocumentReviewDriverPage })),
 );
 
+// Conferência de selfie (docs/contrato-foto-motorista.md): mesmos papéis da fila de documentos, mesma razão de lazy por rota.
+const IdentityChecksQueuePage = lazy(() => import('./pages/IdentityChecksQueuePage').then((m) => ({ default: m.IdentityChecksQueuePage })));
+const IdentityCheckDetailPage = lazy(() => import('./pages/IdentityCheckDetailPage').then((m) => ({ default: m.IdentityCheckDetailPage })));
+
 // Operação ao vivo (C15): só `dono`/`operacao` abrem, e não é a primeira tela de ninguém — lazy por rota.
 const ActiveTripsPage = lazy(() => import('./pages/ActiveTripsPage').then((m) => ({ default: m.ActiveTripsPage })));
 const TripDetailPage = lazy(() => import('./pages/TripDetailPage').then((m) => ({ default: m.TripDetailPage })));
@@ -132,6 +136,22 @@ export function App() {
           element={
             <Suspense fallback={<LoadingState label="Carregando…" />}>
               <DocumentReviewDriverPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/identity-checks"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <IdentityChecksQueuePage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/identity-checks/:checkId"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <IdentityCheckDetailPage />
             </Suspense>
           }
         />

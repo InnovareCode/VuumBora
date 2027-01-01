@@ -2,6 +2,13 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.9.0 (01/01/2027)
+
+### Novidades
+- "Sua foto": tela própria para tirar a foto de perfil pela câmera frontal (sem galeria), com prévia redonda e "Tirar de novo". Dá para trocar a foto pelo Perfil; a atual vale até a nova ser aprovada.
+- "Confirme que é você": selfie de conferência pedida de tempos em tempos. Com sucesso, volta ao início e liga o motorista online sozinho.
+- "Ficar online" agora entende os avisos do servidor sobre foto e selfie (foto obrigatória, foto em análise, selfie obrigatória) e leva direto para a tela certa.
+
 ## 0.8.4 (01/01/2027)
 
 ### Correções

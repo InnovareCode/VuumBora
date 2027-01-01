@@ -7,6 +7,8 @@
  *   GET  /v1/driver/verification             estado do cadastro e a lista vigente          → DriverVerification
  *   POST /v1/driver/documents/upload-url     URL assinada de envio (≤ 300 s)               → { documentId, uploadUrl, method, headers, expiresAt }
  *   POST /v1/driver/documents/:id/submit     confirma o envio (o servidor confere o objeto) → { status: 'submitted' }
+ *   POST /v1/driver/identity-check/upload-url  selfie de conferência                     → { checkId, uploadUrl, method, headers, expiresAt }
+ *   POST /v1/driver/identity-check/:id/submit  confirma a selfie                         → { status: 'submitted' }
  *   GET  /v1/driver/availability             o servidor ainda o considera online?         → { phase, reason }
  *   PUT  /v1/driver/availability             só a REGRA de ficar online no M3              → { phase }
  *
@@ -34,6 +36,7 @@ import { DOCUMENT_MAX_SIZE_BYTES } from '../lib/document-storage.js';
 import type { DocumentStorageSetup } from '../lib/document-storage-config.js';
 import { rateLimitKey } from '../lib/ip-bucket.js';
 import type { LegalConfig } from '../lib/legal-config.js';
+import * as selfies from '../services/identity-check-service.js';
 import * as service from '../services/driver-onboarding-service.js';
 import { readAvailability, setAvailabilityPersisted } from '../dispatch/availability-service.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
@@ -61,6 +64,10 @@ const ERRORS = {
   /** A3 (antifraude): contenção `no_new_offers` vigente (`risk_holds`) — texto nunca diz qual regra disparou (§A6). */
   under_review: [409, 'Sua conta está em análise. Fale com contato@vuumbora.com.br'],
   /** M5 §9 (acréscimo C5): desligar com uma oferta de corrida pendente é recusado. */
+  photo_required: [409, 'Tire sua foto para ficar online. O passageiro confere quem está chegando.'],
+  photo_under_review: [409, 'Sua foto está em análise. Assim que for aprovada, você pode ficar online.'],
+  selfie_required: [409, 'Confirme que é você com uma selfie para ficar online.'],
+  selfie_not_required: [409, 'Nenhuma selfie foi pedida agora.'],
   offer_pending: [409, 'Você tem uma oferta de corrida esperando resposta. Aceite ou recuse antes de ficar offline.'],
   cancel_pause: [409, 'Você cancelou corridas demais hoje e está em pausa. Tente de novo mais tarde.'],
   file_too_large: [413, 'O arquivo passa de 10 MB.'],
@@ -209,6 +216,8 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
   app.post('/v1/driver/documents/upload-url', { ...limit(), ...driverOnly }, async (request, reply) => {
     const parsed = parseUploadRequest(request.body, DOCUMENT_MAX_SIZE_BYTES);
     if (!parsed.ok) return refuse(request, reply, 'driver_upload_url_refused', parsed.code);
+    // A foto vai para o passageiro sem metadados, e só de JPEG sabemos tirá-los (`lib/strip-jpeg-metadata.ts`).
+    if (parsed.value.typeCode === 'profile_photo' && parsed.value.contentType !== 'image/jpeg') return refuse(request, reply, 'driver_upload_url_refused', 'invalid_body');
     const documents = await options.documents();
     if (!documents) return storageUnavailable(request, reply, 'upload-url');
     try {
@@ -242,6 +251,36 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     }
   });
 
+  app.post('/v1/driver/identity-check/upload-url', { ...limit(), ...driverOnly }, async (request, reply) => {
+    const parsed = parseUploadRequest({ ...(request.body as object | null), typeCode: 'selfie' }, selfies.SELFIE_MAX_SIZE_BYTES);
+    if (!parsed.ok) return refuse(request, reply, 'driver_selfie_url_refused', parsed.code);
+    if (parsed.value.contentType !== 'image/jpeg') return refuse(request, reply, 'driver_selfie_url_refused', 'invalid_body');
+    const documents = await options.documents();
+    if (!documents) return storageUnavailable(request, reply, 'selfie-upload-url');
+    try {
+      const { sizeBytes, sha256 } = parsed.value;
+      const outcome = await selfies.requestSelfieUpload(pool, request.authAccount!.accountId, { sizeBytes, sha256 }, documents.storage, documents.urlTtlSeconds);
+      if (outcome.kind !== 'ok') return refuse(request, reply, 'driver_selfie_url_refused', outcome.kind);
+      return ok(reply, { checkId: outcome.checkId, uploadUrl: outcome.uploadUrl, method: 'PUT', headers: outcome.headers, expiresAt: outcome.expiresAt.toISOString() });
+    } catch (err) {
+      return internalFailure(request, reply, err, 'driver_selfie_url_failed_internal');
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/v1/driver/identity-check/:id/submit', { ...limit(), ...driverOnly }, async (request, reply) => {
+    if (!isUuid(request.params.id)) return refuse(request, reply, 'driver_selfie_submit_refused', 'not_found');
+    const documents = await options.documents();
+    if (!documents) return storageUnavailable(request, reply, 'selfie-submit');
+    try {
+      const outcome = await selfies.submitSelfie(pool, request.authAccount!.accountId, request.params.id.toLowerCase(), documents.storage);
+      if (outcome.kind !== 'ok') return refuse(request, reply, 'driver_selfie_submit_refused', outcome.kind);
+      request.log.info({ event: 'driver_selfie_submitted', accountId: request.authAccount!.accountId, checkId: request.params.id });
+      return ok(reply, { status: 'submitted' as const });
+    } catch (err) {
+      return internalFailure(request, reply, err, 'driver_selfie_submit_failed_internal');
+    }
+  });
+
   app.get('/v1/driver/availability', { ...limit(), ...driverOnly }, async (request, reply) => {
     try {
       return ok(reply, await readAvailability(pool, request.authAccount!.accountId));
@@ -256,7 +295,7 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     try {
       // M5 (fatia C5, `dispatch/availability-service.ts`): agora PERSISTE o estado (antes só aplicava a
       // regra do M3) — `driver_online_state`/`driver_presence` (migração 0028).
-      const outcome = await setAvailabilityPersisted(pool, request.authAccount!.accountId, input.online, input.point);
+      const outcome = await setAvailabilityPersisted(pool, request.authAccount!.accountId, input.online, input.point, (await options.documents()) !== null);
       if (outcome.kind !== 'ok') return refuse(request, reply, 'driver_availability_refused', outcome.kind);
       return ok(reply, { phase: outcome.phase });
     } catch (err) {

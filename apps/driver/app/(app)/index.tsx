@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Linking } from 'react-native';
-import { useIsFocused, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { AppShell, BottomTabBar, InlineAlert, MapFrame, MockBadge, NetworkBanner, SecondaryButton, theme, tokens } from '@vuumbora/ui';
 import { buildDriverTabs } from '../../src/navigation/driverTabs';
 import { DriverHeader } from '../../src/components/home/DriverHeader';
 import { OnlineToggle } from '../../src/components/home/OnlineToggle';
-import { forcedOfflineMessage, onlineToggleErrorMessage, type OnlineToggleErrorInfo } from '../../src/components/home/onlineToggleError';
+import {
+  forcedOfflineAction,
+  forcedOfflineMessage,
+  onlineToggleErrorMessage,
+  type OnlineToggleErrorInfo,
+} from '../../src/components/home/onlineToggleError';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import { DailySummarySection } from '../../src/components/home/DailySummarySection';
 import { useDailySummary } from '../../src/components/home/useDailySummary';
@@ -221,15 +226,23 @@ export default function DriverHomeScreen() {
         {renderStatus()}
         {mayGoOnline && toggleError ? (
           <InlineAlert key={toggleErrorAttempt} tone="warning" message={toggleError.message} testID="online-toggle-error">
-            {toggleError.openSettings ? (
+            {toggleError.action === 'open_settings' ? (
               <SecondaryButton flat label="Abrir configurações" onPress={() => void Linking.openSettings?.()} testID="online-toggle-open-settings" />
+            ) : toggleError.action === 'go_photo' ? (
+              <SecondaryButton flat label="Tirar minha foto" onPress={() => router.push('/cadastro/foto')} testID="online-toggle-go-photo" />
+            ) : toggleError.action === 'go_selfie' ? (
+              <SecondaryButton flat label="Confirmar identidade" onPress={() => router.push('/confirmar-identidade')} testID="online-toggle-go-selfie" />
             ) : (
               <SecondaryButton flat label="Tentar de novo" onPress={() => handleToggleOnline(lastToggleIntent)} testID="online-toggle-retry" />
             )}
           </InlineAlert>
         ) : null}
         {forcedOffline && !toggleError ? (
-          <InlineAlert tone="warning" message={forcedOfflineMessage(forcedOffline)} testID="forced-offline" />
+          <InlineAlert tone="warning" message={forcedOfflineMessage(forcedOffline)} testID="forced-offline">
+            {forcedOfflineAction(forcedOffline.reason) === 'go_selfie' ? (
+              <SecondaryButton flat label="Confirmar identidade" onPress={() => router.push('/confirmar-identidade')} testID="forced-offline-go-selfie" />
+            ) : null}
+          </InlineAlert>
         ) : null}
         <AppUpdate visible={focused} canRestart={!isOnline && !togglingOnline} />
         <DailySummarySection {...dailySummary} />

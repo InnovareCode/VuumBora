@@ -23,6 +23,7 @@ function seedAlerts(nowMs: number): MockAlert[] {
     {
       alertId: 'sos-1',
       tripId: '11111111-1111-4111-8111-111111111111',
+      kind: 'sos',
       raisedByRole: 'passenger',
       raisedById: 'a1a1a1a1-0000-4000-8000-000000000001',
       point: { latitude: -5.805, longitude: -35.209 },
@@ -31,14 +32,27 @@ function seedAlerts(nowMs: number): MockAlert[] {
     {
       alertId: 'sos-2',
       tripId: '33333333-3333-4333-8333-333333333333',
+      kind: 'sos',
       raisedByRole: 'driver',
       raisedById: 'd3d3d3d3-0000-4000-8000-000000000003',
       // Sem ponto: o app não mandou coordenada no instante do alerta.
       createdAtMs: agoMs(2.3),
     },
     {
+      // `driver_mismatch` (docs/contrato-foto-motorista.md): o passageiro avisou que quem chegou não
+      // parece ser a pessoa da foto aprovada. Mesmo quadro do SOS; o selo é que muda.
       alertId: 'sos-3',
+      tripId: '44444444-4444-4444-8444-444444444444',
+      kind: 'driver_mismatch',
+      raisedByRole: 'passenger',
+      raisedById: 'a4a4a4a4-0000-4000-8000-000000000004',
+      point: { latitude: -5.795, longitude: -35.205 },
+      createdAtMs: agoMs(1.2),
+    },
+    {
+      alertId: 'sos-4',
       tripId: '22222222-2222-4222-8222-222222222222',
+      kind: 'sos',
       raisedByRole: 'passenger',
       raisedById: 'a2a2a2a2-0000-4000-8000-000000000002',
       point: { latitude: -5.79, longitude: -35.211 },

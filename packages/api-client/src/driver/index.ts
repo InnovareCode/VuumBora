@@ -42,16 +42,20 @@ export type {
 } from './types';
 
 /** M3 (fatia K0 do `docs/plano-m3-m4.md`): vínculo, etapa 2, veículo, verificação e documentos. */
-export { DRIVER_AVAILABILITY_ERRORS, DRIVER_ONBOARDING_ERRORS } from './onboarding-types';
+export { DRIVER_AVAILABILITY_ERRORS, DRIVER_IDENTITY_CHECK_ERRORS, DRIVER_ONBOARDING_ERRORS } from './onboarding-types';
 export type {
   DriverAvailabilityErrorCode,
   DocumentUploadPort,
   DocumentUploadRequest,
   DocumentUploadTarget,
+  DriverIdentityCheckErrorCode,
+  DriverIdentityCheckPort,
   DriverOnboardingErrorCode,
   DriverOnboardingInput,
   DriverOnboardingPort,
   DriverVerification,
+  IdentityCheckUploadRequest,
+  IdentityCheckUploadTarget,
   LinkApplicationResult,
   UploadSource,
 } from './onboarding-types';
@@ -66,11 +70,25 @@ export type {
 } from '../documents/types';
 export { createMockDriverOnboarding } from './onboarding-mock-adapter';
 /** D4: os mesmos contratos contra a API real (`/v1/driver/*`), com o token do `SessionManager`. */
-export { createDocumentUploadHttpAdapter, createDriverJourneyHttpAdapter, createDriverOnboardingHttpAdapter } from './onboarding-http-adapter';
+export {
+  createDocumentUploadHttpAdapter,
+  createDriverIdentityCheckHttpAdapter,
+  createDriverJourneyHttpAdapter,
+  createDriverOnboardingHttpAdapter,
+} from './onboarding-http-adapter';
 export type { DocumentUploadHttpOptions, DriverHttpOptions } from './onboarding-http-adapter';
 export type { MockDriverOnboarding, MockDriverOnboardingControl, MockDriverOnboardingOptions, MockReviewDecision } from './onboarding-mock-adapter';
 export { createDocumentStore } from '../documents/mock-store';
 export type { DocumentStore, DocumentStoreOptions } from '../documents/mock-store';
+
+/** Selfie de CONFERÊNCIA (`docs/contrato-foto-motorista.md`, 01/01/2027) — distinta do mock do cadastro acima. */
+export { createMockDriverIdentityCheck } from './identity-check-mock-adapter';
+export type {
+  IdentityCheckReason,
+  MockDriverIdentityCheck,
+  MockDriverIdentityCheckControl,
+  MockDriverIdentityCheckOptions,
+} from './identity-check-mock-adapter';
 
 export { createMockDriverRidePort } from './mock-adapter';
 export type {

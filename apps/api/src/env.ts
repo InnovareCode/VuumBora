@@ -135,6 +135,9 @@ const schema = z.object({
   /** Teto por CONTA de pedidos de URL de envio de documento (`POST /v1/driver/documents/upload-url`) por hora. */
   DRIVER_UPLOAD_URLS_PER_HOUR: z.coerce.number().int().positive().default(30),
 
+  /** Endereço público desta API, sem barra no fim: monta o endereço da foto do motorista. Vazio = app mostra as iniciais. */
+  API_PUBLIC_URL: z.string().trim().optional(),
+
   /** Atualizações dos apps (docs/atualizacao-dos-apps.md): pasta num volume e endereço público deste servidor. Vazio = desligado. */
   APP_UPDATES_DIR: z.string().trim().optional(),
   APP_UPDATES_PUBLIC_URL: z.string().trim().optional(),

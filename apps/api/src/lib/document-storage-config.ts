@@ -3,22 +3,26 @@
  * errada NÃO derruba o boot (o resto da API segue de pé). As rotas que precisam do armazenamento falham FECHADO (503
  * `unavailable`) e o boot registra o motivo — só NOMES de variável, nunca valor.
  *
- *   DOCUMENT_STORAGE_DRIVER                 s3 | local (vazio = sem armazenamento: envio de documento responde 503)
+ *   DOCUMENT_STORAGE_DRIVER                 s3 | volume | local (vazio = sem armazenamento: envio de documento responde 503)
  *   DOCUMENT_STORAGE_S3_ENDPOINT            https://... (Magalu: https://br-se1.magaluobjects.com; vazio = AWS)
  *   DOCUMENT_STORAGE_S3_REGION              ex.: br-se1 (Magalu) ou sa-east-1 (AWS)
  *   DOCUMENT_STORAGE_S3_BUCKET              nome do bucket
  *   DOCUMENT_STORAGE_S3_ACCESS_KEY_ID       credencial restrita ao prefixo driver-docs/
  *   DOCUMENT_STORAGE_S3_SECRET_ACCESS_KEY
  *   DOCUMENT_STORAGE_S3_FORCE_PATH_STYLE    true | false (padrão false)
+ *   DOCUMENT_STORAGE_VOLUME_DIR             pasta num volume; exige API_PUBLIC_URL e ADMIN_TOTP_ENCRYPTION_KEY (os arquivos ficam cifrados)
  *   DOCUMENT_STORAGE_LOCAL_HOST / _PORT / _PUBLIC_URL   só desenvolvimento (o local exige NODE_ENV=development ou test)
  *   DOCUMENT_URL_TTL_SECONDS                validade das URLs assinadas, 1..300 (padrão 300)
  */
 import { DOCUMENT_URL_MAX_TTL_SECONDS, type DocumentStorage } from './document-storage.js';
 import { startLocalDocumentStorage } from './document-storage-local.js';
+import { createVolumeDocumentStorage } from './document-storage-volume.js';
+import { parseEncryptionKey } from './secret-box.js';
 import { createS3DocumentStorage, type S3DocumentStorageConfig } from './document-storage-s3.js';
 
 export type DocumentStorageConfig =
   | { readonly kind: 's3'; readonly s3: S3DocumentStorageConfig; readonly urlTtlSeconds: number }
+  | { readonly kind: 'volume'; readonly dir: string; readonly publicUrl: string; readonly masterKey: Buffer; readonly urlTtlSeconds: number }
   | { readonly kind: 'local'; readonly host: string; readonly port: number; readonly publicBaseUrl?: string; readonly urlTtlSeconds: number };
 
 export type DocumentStorageConfigResult =
@@ -43,7 +47,7 @@ export function loadDocumentStorageConfig(source: Source = process.env): Documen
   const reasons: string[] = [];
   if (urlTtlSeconds === null) reasons.push(`DOCUMENT_URL_TTL_SECONDS: inteiro entre 1 e ${DOCUMENT_URL_MAX_TTL_SECONDS}`);
 
-  if (driver === '') return { ok: false, reasons: ['DOCUMENT_STORAGE_DRIVER: ausente (s3 ou local)', ...reasons] };
+  if (driver === '') return { ok: false, reasons: ['DOCUMENT_STORAGE_DRIVER: ausente (s3, volume ou local)', ...reasons] };
 
   if (driver === 'local') {
     // Só com NODE_ENV explicitamente de desenvolvimento ou teste: ausente vale produção, como em env.ts e auth-config.
@@ -67,7 +71,19 @@ export function loadDocumentStorageConfig(source: Source = process.env): Documen
     };
   }
 
-  if (driver !== 's3') return { ok: false, reasons: ['DOCUMENT_STORAGE_DRIVER: use s3 ou local', ...reasons] };
+  if (driver === 'volume') {
+    const dir = trimmed(source, 'DOCUMENT_STORAGE_VOLUME_DIR');
+    if (dir === '') reasons.push('DOCUMENT_STORAGE_VOLUME_DIR: obrigatória');
+    const publicUrl = trimmed(source, 'API_PUBLIC_URL');
+    if (!/^https?:\/\/[^\s/?#]+$/.test(publicUrl)) reasons.push('API_PUBLIC_URL: https://host, sem barra no fim');
+    const keyText = trimmed(source, 'ADMIN_TOTP_ENCRYPTION_KEY');
+    const masterKey = keyText === '' ? null : parseEncryptionKey(keyText);
+    if (!masterKey) reasons.push('ADMIN_TOTP_ENCRYPTION_KEY: ausente ou inválida');
+    if (reasons.length > 0 || urlTtlSeconds === null || !masterKey) return { ok: false, reasons };
+    return { ok: true, config: { kind: 'volume', dir, publicUrl, masterKey, urlTtlSeconds } };
+  }
+
+  if (driver !== 's3') return { ok: false, reasons: ['DOCUMENT_STORAGE_DRIVER: use s3, volume ou local', ...reasons] };
 
   const endpoint = trimmed(source, 'DOCUMENT_STORAGE_S3_ENDPOINT');
   if (endpoint !== '' && !/^https:\/\/[^\s/?#]+\/?$/.test(endpoint)) reasons.push('DOCUMENT_STORAGE_S3_ENDPOINT: https://host (sem caminho)');
@@ -111,6 +127,7 @@ export async function documentStorageFromEnv(onProblem: (reasons: readonly strin
   }
   const { config } = loaded;
   if (config.kind === 's3') return { storage: createS3DocumentStorage(config.s3), urlTtlSeconds: config.urlTtlSeconds };
+  if (config.kind === 'volume') return { storage: createVolumeDocumentStorage(config), urlTtlSeconds: config.urlTtlSeconds };
   try {
     const storage = await startLocalDocumentStorage({
       host: config.host,

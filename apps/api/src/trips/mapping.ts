@@ -8,6 +8,7 @@
  * no handoff da C4): não é o valor final que o motorista vai receber quando a taxa entrar.
  */
 import { isPickupCodeVisible, toApproximatePlace } from '@vuumbora/domain';
+import { driverPhotoUrl } from '../lib/driver-photo-url.js';
 import type { DriverSummaryRow, PassengerSummaryRow, TripRecord } from './types.js';
 
 /** Exportada (não só local): `relation-service.ts` (favorito/link público) reusa, em vez de duplicar. */
@@ -37,10 +38,15 @@ export interface TripDriverSummaryDto {
   readonly plate: string;
   readonly vehicleModel?: string;
   readonly vehicleColor?: string;
+  readonly photoUrl?: string;
 }
 
 function driverSummaryOf(driver: DriverSummaryRow): TripDriverSummaryDto {
-  return { driverId: driver.driver_id, firstName: firstNameOf(driver.full_name), plate: driver.plate, vehicleModel: driver.model, vehicleColor: driver.color };
+  const photoUrl = driverPhotoUrl(driver.photo_document_id);
+  return {
+    driverId: driver.driver_id, firstName: firstNameOf(driver.full_name), plate: driver.plate, vehicleModel: driver.model, vehicleColor: driver.color,
+    ...(photoUrl ? { photoUrl } : {}),
+  };
 }
 
 export interface PassengerTripSnapshotDto {

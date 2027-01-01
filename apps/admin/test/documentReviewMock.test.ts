@@ -125,7 +125,7 @@ describe('aprovar', () => {
     const { port } = mock();
     const withExpiry = ['cnh', 'crlv', 'antecedentes'];
     const statuses: string[] = [];
-    for (const type of ['cnh', 'crlv', 'antecedentes', 'inss', 'foto_perfil']) {
+    for (const type of ['cnh', 'crlv', 'antecedentes', 'inss', 'profile_photo']) {
       const decision = ok(
         await port.approve(`demo-ana-${type}`, withExpiry.includes(type) ? { expiresOn: '2030-01-01' } : {}, `k-${type}`),
       );

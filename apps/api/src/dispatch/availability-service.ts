@@ -10,12 +10,15 @@
 import type { Pool } from 'pg';
 import { availabilityConflict } from '../domain/driver-onboarding.js';
 import { availabilityBlockers } from '../repositories/driver-repository.js';
+import { findOpenCheck, isPeriodicCheckDue, openCheck, profilePhotoState } from '../repositories/identity-check-repository.js';
 import { findDriverOnlineState, hasPendingOfferForDriver, upsertDriverOnlineState, upsertDriverPresence, type OfflineReason } from './repository.js';
 
 export type AvailabilityOutcome =
   | { readonly kind: 'ok'; readonly phase: 'online' | 'offline' }
   /** `under_review` (A3): contenção `no_new_offers` vigente (`risk_holds`) — a varredura abre o caso, o dono decide. */
   | { readonly kind: 'driver_not_approved' | 'document_expired' | 'under_review' }
+  /** 0065: a foto é o que falta no cadastro, ou é hora da selfie (docs/contrato-foto-motorista.md). */
+  | { readonly kind: 'photo_required' | 'photo_under_review' | 'selfie_required' }
   /** §9 (acréscimo C5): desligar com uma oferta de corrida pendente é recusado — responda a oferta primeiro. */
   | { readonly kind: 'offer_pending' }
   /** 0064: cancelou demais hoje; `GET` da disponibilidade diz até quando. */
@@ -45,8 +48,9 @@ export interface AvailabilityPoint {
 /**
  * `point` é obrigatório (e já validado) quando `online: true` — `routes/driver-route.ts#parseAvailabilityBody`
  * garante isso ANTES de chamar esta função (400 `invalid_body` sem ele, nem chega aqui).
+ * `selfieAvailable: false` (sem armazenamento de arquivos) não abre a selfie de rotina, que ninguém conseguiria enviar.
  */
-export async function setAvailabilityPersisted(pool: Pool, driverId: string, online: boolean, point: AvailabilityPoint | null): Promise<AvailabilityOutcome> {
+export async function setAvailabilityPersisted(pool: Pool, driverId: string, online: boolean, point: AvailabilityPoint | null, selfieAvailable = true): Promise<AvailabilityOutcome> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -75,15 +79,26 @@ export async function setAvailabilityPersisted(pool: Pool, driverId: string, onl
       return { kind: 'ok', phase: 'offline' };
     }
 
-    const conflict = availabilityConflict(await availabilityBlockers(client, driverId));
+    const blockers = await availabilityBlockers(client, driverId);
+    const conflict = availabilityConflict(blockers.map((row) => row.blocker));
     if (conflict) {
+      // Motorista aprovado a quem só falta a foto: o app leva à câmera em vez de mandar esperar.
+      const onlyPhoto = blockers.every((row) => row.blocker === 'document_missing' && row.typeCode === 'profile_photo');
+      const photo = onlyPhoto ? await profilePhotoState(client, driverId) : null;
       await client.query('ROLLBACK');
-      return { kind: conflict };
+      return { kind: photo === null ? conflict : photo === 'submitted' ? 'photo_under_review' : 'photo_required' };
     }
 
     if ((await findDriverOnlineState(client, driverId))?.pausedUntil) {
       await client.query('ROLLBACK');
       return { kind: 'cancel_pause' };
+    }
+
+    const pending = await findOpenCheck(client, driverId);
+    if (pending || (selfieAvailable && (await isPeriodicCheckDue(client, driverId)))) {
+      if (!pending) await openCheck(client, driverId, 'periodic');
+      await client.query('COMMIT');
+      return { kind: 'selfie_required' };
     }
 
     await upsertDriverOnlineState(client, driverId, true);

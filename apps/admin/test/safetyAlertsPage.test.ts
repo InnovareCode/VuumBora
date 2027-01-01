@@ -34,7 +34,7 @@ const forbidden = <T,>(): Result<T> => ({ ok: false, error: { kind: 'forbidden' 
 const contractMismatch = <T,>(): Result<T> => ({ ok: false, error: { kind: 'contract_mismatch' } });
 
 function alert(overrides: Partial<AdminSafetyAlertSummary> = {}): AdminSafetyAlertSummary {
-  return { alertId: 'sos-1', tripId: TRIP_ID, raisedByRole: 'passenger', raisedById: RAISED_BY_ID, createdAt: new Date().toISOString(), ...overrides };
+  return { alertId: 'sos-1', tripId: TRIP_ID, kind: 'sos', raisedByRole: 'passenger', raisedById: RAISED_BY_ID, createdAt: new Date().toISOString(), ...overrides };
 }
 
 function fakeApi(role: AdminRole, overrides: Partial<SafetyAlertPort> = {}) {
@@ -89,7 +89,7 @@ describe('SafetyAlertsPage: resposta fora do contrato', () => {
     assert.ok(text.includes(CONTRACT), 'faltou a mensagem de incompatibilidade');
     assert.equal(text.includes('undefined'), false, 'vazou "undefined" na tela');
     assert.equal(findAll(view!.container, (el) => el.tagName === 'TABLE').length, 0, 'não deveria haver tabela nenhuma');
-    assert.equal(text.includes('Nenhum alerta de SOS'), false, 'erro não pode se disfarçar de vazio');
+    assert.equal(text.includes('Nenhum alerta de segurança'), false, 'erro não pode se disfarçar de vazio');
   });
 });
 
@@ -97,7 +97,7 @@ describe('SafetyAlertsPage: estado vazio', () => {
   test('lista vazia mostra o aviso de "nenhum alerta", sem tabela', async () => {
     await open('operacao', { list: async () => ok<SafetyAlertListPage>({ items: [] }) });
     const text = view!.text();
-    assert.ok(text.includes('Nenhum alerta de SOS'));
+    assert.ok(text.includes('Nenhum alerta de segurança'));
     assert.equal(findAll(view!.container, (el) => el.tagName === 'TABLE').length, 0);
   });
 });
@@ -118,6 +118,12 @@ describe('SafetyAlertsPage: caminho feliz', () => {
     const text = view!.text();
     assert.ok(text.includes('Sem localização'));
     assert.equal(text.includes('undefined'), false);
+  });
+
+  test('driver_mismatch mostra o selo "Não é o motorista da foto", não "SOS"', async () => {
+    await open('dono', { list: async () => ok<SafetyAlertListPage>({ items: [alert({ kind: 'driver_mismatch' })] }) });
+    const text = view!.text();
+    assert.ok(text.includes('Não é o motorista da foto'), 'faltou o selo de driver_mismatch');
   });
 });
 

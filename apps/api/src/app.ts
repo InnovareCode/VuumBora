@@ -41,6 +41,9 @@ import { registerPrivacyExportRoutes } from './routes/privacy-export-route.js';
 import { registerAdminRiskRoutes } from './routes/admin-risk-route.js';
 import { registerAdminRiskRuleRoutes } from './routes/admin-risk-rule-route.js';
 import { registerDriverApplicationRoute } from './routes/driver-application-route.js';
+import { registerFileRoutes } from './routes/files-route.js';
+import { registerAdminIdentityCheckRoutes } from './routes/admin-identity-check-route.js';
+import { purgeSelfieFiles } from './services/identity-check-service.js';
 import { registerDriverRoutes } from './routes/driver-route.js';
 import { registerGeoRoutes, type GeoSetup } from './routes/geo-route.js';
 import { registerHealthRoute } from './routes/health-route.js';
@@ -280,6 +283,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   /** Rotas de documento chamam isto a cada requisição — valor fixo para os testes que injetam, vivo em produção. */
   const getDocuments: () => Promise<DocumentStorageSetup | null> = documentsRuntime ? documentsRuntime.current : async () => documents;
 
+  // Aqui e não no worker: o volume dos arquivos é montado só neste serviço.
+  const selfiePurge = setInterval(() => {
+    void getDocuments()
+      .then((setup) => (setup ? purgeSelfieFiles(pool, setup.storage, app.log) : undefined))
+      .catch((err: unknown) => app.log.warn({ event: 'selfie_purge_failed', ...describeErrorForLog(err) }));
+  }, 3_600_000);
+  selfiePurge.unref();
+  app.addHook('onClose', async () => clearInterval(selfiePurge));
+
   // ANTES de qualquer `register`: o hook só vê as rotas registradas depois dele e é herdado pelos contextos filhos.
   if (options.onRoute) app.addHook('onRoute', options.onRoute);
   options.rootHooksForTest?.(app);
@@ -381,6 +393,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerAuthRoutes(instance, { legal, mail, google: options.google });
     // Cadastro do motorista (M3, fatia D4): Bearer de conta `driver`, mesma família pública (sem cookie, sem credentials no CORS).
     registerDriverRoutes(instance, { legal, documents: getDocuments });
+    // Arquivos por URL assinada: documentos no volume do servidor e a foto do motorista para o passageiro.
+    await registerFileRoutes(instance, getDocuments);
     // Busca, área, categorias e cotação do passageiro (M4, fatias G3/G4): Bearer de conta, mesma família pública.
     registerGeoRoutes(instance, { ...geo, ...(geoRuntime ? { runtime: geoRuntime } : {}) });
     // Núcleo da corrida (M5, fatia C4): Bearer de conta, mesma família pública. N17: fora da homologação,
@@ -442,6 +456,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerAdminDriverCategoryRoutes(instance);
     // Revisão de documentos do motorista (M3, fatia D5): revisor_documentos e dono; a visualização usa o armazenamento.
     registerAdminDocumentReviewRoutes(instance, { documents: getDocuments });
+    registerAdminIdentityCheckRoutes(instance, { documents: getDocuments });
     registerAdminUserRoutes(instance);
     // Primeiro acesso (F07): SEM sessão, mesma classe de limite do login (pré-autenticação, mesmo risco de martelo).
     registerAdminUserActivationRoute(instance, {

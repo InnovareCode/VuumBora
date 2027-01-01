@@ -11,7 +11,7 @@ describe('avatarDiameter', () => {
   });
 
   it('a escala inteira é a das fichas, na grade de 4 pt e em ordem crescente', () => {
-    assert.deepEqual([...AVATAR_DIAMETERS], [32, 40, 48, 56, 64, 88]);
+    assert.deepEqual([...AVATAR_DIAMETERS], [32, 40, 48, 56, 64, 72, 88]);
     for (const d of AVATAR_DIAMETERS) {
       assert.equal(d % 4, 0, `${d} fora da grade de 4 pt`);
       assert.equal(avatarDiameter(d), d);
@@ -34,5 +34,6 @@ describe('avatarInitialsFontSize', () => {
     assert.equal(avatarInitialsFontSize(48), 18);
     assert.equal(avatarInitialsFontSize(56), 21);
     assert.equal(avatarInitialsFontSize(88), 33);
+    assert.equal(avatarInitialsFontSize(72), 27);
   });
 });

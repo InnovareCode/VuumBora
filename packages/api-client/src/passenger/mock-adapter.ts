@@ -35,6 +35,7 @@ import { createMockRealtimeConnection } from '../trip/realtime-mock';
 import { createMockSafetyPort } from '../trip/safety-mock';
 import {
   cancelConflict,
+  driverMismatchConflict,
   failWith,
   favoriteConflict,
   notFound,
@@ -52,6 +53,7 @@ import type {
   FavoriteDriver,
   PublicShareViewPort,
   RealtimeConnection,
+  SafetyAlertResult,
   SafetyPort,
   SharedTripSnapshot,
   TripEvent,
@@ -222,6 +224,13 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
   const rateCache = createIdempotencyCache<Result<void>>();
   /** `rate()`: uma corrida avaliada não pode ser avaliada de novo (M5 §9). */
   const ratedTrips = new Set<TripId>();
+
+  // ---- "não é o motorista da foto" (0065) ----
+  const driverMismatchCache = createIdempotencyCache<Result<SafetyAlertResult>>();
+  let mismatchCounter = 0;
+  const nextMismatchId = () => `mismatch-${++mismatchCounter}`;
+  /** Um alerta por corrida (espelha o servidor, `relation-service.ts`): repetir devolve o MESMO id. */
+  const driverMismatchAlertByTrip = new Map<TripId, string>();
 
   // ---- link compartilhado (M5 §9/C12): um token por corrida, nunca trocado ----
   let shareCounter = 0;
@@ -503,6 +512,32 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
   }
 
   /**
+   * `POST /v1/trips/:id/driver-mismatch` (0065): mesma validação do servidor (`!trip.driverId ||
+   * TERMINAL_STATUSES.has(trip.status)` → `invalid_transition`). Um alerta por corrida: achado
+   * ANTES da checagem de idempotência normal, porque vale mesmo com uma `idempotencyKey` nova —
+   * é a regra de negócio "um por corrida", não a de retry.
+   */
+  async function reportDriverMismatch(tripId: TripId, idempotencyKey: string): Promise<Result<SafetyAlertResult>> {
+    const body = fingerprint({ tripId });
+    const cached = driverMismatchCache.get(idempotencyKey);
+    if (cached) return cached.fingerprint === body ? cached.result : failWith(driverMismatchConflict('idempotency_key_reused'));
+
+    const result = ((): Result<SafetyAlertResult> => {
+      const record = store.get(tripId);
+      if (!record) return failWith(notFound());
+      const existing = driverMismatchAlertByTrip.get(tripId);
+      if (existing) return succeed({ alertId: existing }); // mesmo aviso, nunca um segundo
+      if (!record.assignedDriverId || isTerminalStatus(record.status)) return failWith(driverMismatchConflict('invalid_transition'));
+      const alertId = nextMismatchId();
+      driverMismatchAlertByTrip.set(tripId, alertId);
+      return succeed({ alertId });
+    })();
+
+    driverMismatchCache.set(idempotencyKey, body, result);
+    return result;
+  }
+
+  /**
    * `GET /v1/trips/:id/receipt` (M5 §9): mesmo formato de um item de `history()` — reaproveita
    * `historyEntries` (só guarda corrida TERMINAL, PP-12), nunca recalcula nada. `404 not_found`:
    * corrida inexistente neste mock (o mock não tem "conta de outro passageiro" para simular o
@@ -642,7 +677,7 @@ export function createMockPassengerRidePort(options: MockPassengerRideOptions = 
   const { connection: realtimeConnection } = createMockRealtimeConnection({ clock, store, accountType: 'passenger' });
 
   return {
-    port: { quote, request, status, current, cancel, subscribe, history, rate, share, receipt, liveRoute },
+    port: { quote, request, status, current, cancel, subscribe, history, rate, share, receipt, liveRoute, reportDriverMismatch },
     favoritePort,
     safetyPort,
     publicSharePort,

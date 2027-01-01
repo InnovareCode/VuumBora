@@ -36,7 +36,7 @@ export function driverDetail(): AdminDriverDetail {
       cnh: { number: '01234567890', category: 'B', expiresOn: '2031-01-01', ear: true },
     },
     vehicle: { vehicleId: 'v1', plate: 'ABC1D23', brand: 'Marca', model: 'Modelo', year: 2021, color: 'Branco' },
-    documents: [driverDocument(), driverDocument({ documentId: 'doc-foto', typeCode: 'foto_perfil', typeLabel: 'Foto de perfil' })],
+    documents: [driverDocument(), driverDocument({ documentId: 'doc-foto', typeCode: 'profile_photo', typeLabel: 'Foto de perfil' })],
   };
 }
 

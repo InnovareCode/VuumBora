@@ -2,6 +2,16 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.7.0 (01/01/2027)
+
+- Foto do motorista: o passageiro da corrida recebe o endereço da foto aprovada junto com nome, carro e placa.
+- O aviso de corrida aceita e o de motorista chegou levam nome, carro, placa e foto, mesmo com o app fechado.
+- Motorista sem foto aprovada não fica online, e o app recebe o motivo certo (falta a foto ou está em análise).
+- Selfie de conferência: pedida a cada 7 dias ou depois de um aviso do passageiro; a equipe compara com a foto no painel.
+- "Não é o motorista da foto": avisa o painel e tira o motorista de novas corridas até a selfie.
+- Documentos do motorista podem ficar num volume do próprio servidor, cifrados (`DOCUMENT_STORAGE_DRIVER=volume`).
+- Migração 0065: aplicar antes de publicar.
+
 ## 1.6.0 (01/01/2027)
 
 ### Novidades

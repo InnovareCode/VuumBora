@@ -37,12 +37,15 @@ export function DocumentViewer({
   driverName,
   contentType,
   onForbidden,
+  featured = false,
 }: {
   readonly documentId: string;
   readonly typeLabel: string;
   readonly driverName: string;
   readonly contentType: string;
   readonly onForbidden: () => void;
+  /** Foto de perfil (`profile_photo`): é a que o passageiro vê, então aparece maior que um documento comum. */
+  readonly featured?: boolean;
 }) {
   const api = useApi();
   const panelId = useId();
@@ -147,7 +150,15 @@ export function DocumentViewer({
                 referrerPolicy="no-referrer"
                 decoding="async"
                 onError={() => setState((prev) => (prev.phase === 'open' ? { ...prev, broken: true } : prev))}
-                className="mx-auto max-h-[70vh] w-auto max-w-full rounded-lg object-contain"
+                className={
+                  // `featured`: caixa com tamanho PRÓPRIO (não depende da altura da janela) — é a foto que o
+                  // passageiro vê para reconhecer o motorista, por isso maior e mais previsível que um
+                  // documento qualquer (achado do dono: a logomarca "quase imperceptível" nasceu de um
+                  // tamanho que dependia só do conteúdo ao redor; aqui o tamanho é fixo, não um efeito colateral).
+                  featured
+                    ? 'mx-auto aspect-square w-full max-w-sm rounded-xl object-cover sm:max-w-md'
+                    : 'mx-auto max-h-[70vh] w-auto max-w-full rounded-lg object-contain'
+                }
               />
             ) : null}
             {isImageContentType(contentType) && state.broken ? (

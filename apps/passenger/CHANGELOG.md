@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.5.0 (01/01/2027)
+
+### Novidades
+- A foto do motorista aparece ao lado do nome, do carro e da placa — no aceite, na chegada, durante a viagem, na corrida concluída e no comprovante. Tocar na foto mostra em tela cheia.
+- Botão discreto "Não é o motorista da foto" no aceite e na chegada, para avisar a equipe antes de entrar no carro.
+
 ## 0.4.4 (01/01/2027)
 
 ### Correções

@@ -2,6 +2,15 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.2.0 (01/01/2027)
+
+### Novidades
+- Conferir selfies: tela nova para comparar a selfie de conferência do motorista com a foto aprovada e decidir se é a mesma pessoa, se não dá para ver bem ou se é outra pessoa.
+- Alertas de segurança passam a cobrir também o aviso de "não é o motorista da foto", além do SOS.
+
+### Correções
+- Na revisão de documentos, a foto de perfil do motorista aparece maior, com o aviso de que é a foto que o passageiro vê.
+
 ## 1.1.1 (31/12/2026)
 
 ### Correções

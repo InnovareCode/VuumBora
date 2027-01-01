@@ -178,6 +178,7 @@ export async function adminCancelTrip(
 
 export interface AdminSafetyAlertSummaryDto {
   readonly alertId: string;
+  readonly kind: 'sos' | 'driver_mismatch';
   readonly tripId: string;
   readonly raisedByRole: 'passenger' | 'driver';
   readonly raisedById: string;
@@ -211,6 +212,7 @@ export async function listSafetyAlertsForAdminPanel(deps: AdminTripServiceDeps, 
   const page = await listSafetyAlertsForAdmin(deps.pool, { cursor, limit });
   const items: AdminSafetyAlertSummaryDto[] = page.rows.map((row) => ({
     alertId: row.id,
+    kind: row.kind,
     tripId: row.trip_id,
     raisedByRole: row.raised_by_role,
     raisedById: row.raised_by_id,

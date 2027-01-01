@@ -55,6 +55,13 @@ describe('lista', () => {
     assert.ok(withoutPoint, 'a semente devia ter pelo menos um alerta sem localização');
   });
 
+  test('semente: tem SOS e driver_mismatch', async () => {
+    const { port } = mock();
+    const page = ok(await port.list());
+    assert.ok(page.items.some((item) => item.kind === 'sos'));
+    assert.ok(page.items.some((item) => item.kind === 'driver_mismatch'));
+  });
+
   test('a saída do mock passa pelo validador de resposta', async () => {
     const { port } = mock();
     const page = ok(await port.list());
@@ -113,7 +120,14 @@ describe('validador: falha fechada', () => {
 
   test('raisedByRole desconhecido é rejeitado', () => {
     const parsed = parseSafetyAlertListResponse({
-      items: [{ alertId: 's1', tripId: 't1', raisedByRole: 'robot', raisedById: 'a1', createdAt: new Date(NOW).toISOString() }],
+      items: [{ alertId: 's1', tripId: 't1', kind: 'sos', raisedByRole: 'robot', raisedById: 'a1', createdAt: new Date(NOW).toISOString() }],
+    });
+    assert.equal(parsed.ok, false);
+  });
+
+  test('kind desconhecido (nem "sos" nem "driver_mismatch") é rejeitado', () => {
+    const parsed = parseSafetyAlertListResponse({
+      items: [{ alertId: 's1', tripId: 't1', kind: 'outro', raisedByRole: 'passenger', raisedById: 'a1', createdAt: new Date(NOW).toISOString() }],
     });
     assert.equal(parsed.ok, false);
   });

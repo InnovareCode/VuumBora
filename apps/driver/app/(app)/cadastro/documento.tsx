@@ -94,6 +94,13 @@ const STEP_LABEL: Record<'url' | 'upload' | 'submit', string> = {
  */
 export default function CadastroDocumentoScreen() {
   const { tipo } = useLocalSearchParams<{ tipo?: string }>();
+  // `profile_photo` tem tela própria (`/cadastro/foto`, contrato da foto do motorista, 01/01/2027): câmera frontal,
+  // sempre JPEG — o servidor recusa PNG/PDF para este tipo com `invalid_body`. Redireciona mesmo chegando por um
+  // link antigo/direto, em vez de deixar esta tela genérica (que aceita arquivo e PNG) oferecer um envio que falha.
+  useEffect(() => {
+    if (tipo === 'profile_photo') router.replace('/cadastro/foto');
+  }, [tipo]);
+  if (tipo === 'profile_photo') return null;
   return <DocumentUploadView key={tipo ?? ''} typeCode={tipo ?? ''} />;
 }
 

@@ -267,6 +267,93 @@ describe('cancel (B3)', () => {
   });
 });
 
+describe('reportDriverMismatch (0065) — "não é o motorista da foto"', () => {
+  test('sem motorista atribuído ainda: 409 conflict invalid_transition', async () => {
+    const mock = fresh();
+    const { tripId } = await quotedAndRequested(mock);
+    mock.control.advance(tripId, 'searching_driver');
+    const result = await mock.port.reportDriverMismatch(tripId, 'k1');
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.deepEqual(result.error, { kind: 'conflict', reason: 'invalid_transition' });
+  });
+
+  test('tripId desconhecido: not_found', async () => {
+    const mock = fresh();
+    const result = await mock.port.reportDriverMismatch('nao-existe' as TripId, 'k1');
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.error.kind, 'not_found');
+  });
+
+  test('motorista atribuído (driver_assigned): sucesso, com alertId', async () => {
+    const mock = fresh();
+    const { tripId } = await quotedAndRequested(mock);
+    mock.control.advance(tripId, 'searching_driver');
+    mock.control.advance(tripId, 'driver_assigned', 'd1');
+    const result = await mock.port.reportDriverMismatch(tripId, 'k1');
+    assert.ok(result.ok);
+    if (result.ok) assert.ok(result.data.alertId.length > 0);
+  });
+
+  test('corrida já terminal (completed): 409 conflict invalid_transition', async () => {
+    const mock = fresh();
+    const { tripId } = await quotedAndRequested(mock);
+    for (const to of ['searching_driver', 'driver_assigned', 'driver_en_route', 'driver_arrived', 'in_progress', 'completed'] as const) {
+      mock.control.advance(tripId, to, to === 'driver_assigned' ? 'd1' : undefined);
+    }
+    const result = await mock.port.reportDriverMismatch(tripId, 'k1');
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.deepEqual(result.error, { kind: 'conflict', reason: 'invalid_transition' });
+  });
+
+  test('um alerta por corrida: idempotencyKey NOVA depois do primeiro aviso devolve o MESMO alertId, não um segundo', async () => {
+    const mock = fresh();
+    const { tripId } = await quotedAndRequested(mock);
+    mock.control.advance(tripId, 'searching_driver');
+    mock.control.advance(tripId, 'driver_assigned', 'd1');
+    const first = await mock.port.reportDriverMismatch(tripId, 'k1');
+    const second = await mock.port.reportDriverMismatch(tripId, 'k2'); // chave DIFERENTE de propósito
+    assert.ok(first.ok && second.ok);
+    if (first.ok && second.ok) assert.equal(second.data.alertId, first.data.alertId);
+  });
+
+  test('A4: a MESMA idempotencyKey repetida devolve o MESMO resultado em cache, sem tocar a corrida de novo', async () => {
+    const mock = fresh();
+    const { tripId } = await quotedAndRequested(mock);
+    mock.control.advance(tripId, 'searching_driver');
+    mock.control.advance(tripId, 'driver_assigned', 'd1');
+    const first = await mock.port.reportDriverMismatch(tripId, 'mesma-chave');
+    const second = await mock.port.reportDriverMismatch(tripId, 'mesma-chave');
+    assert.deepEqual(first, second);
+  });
+
+  test('R6: a MESMA idempotencyKey usada em OUTRA corrida é 409 idempotency_key_reused', async () => {
+    const mock = fresh();
+    const { tripId: tripA } = await quotedAndRequested(mock);
+    mock.control.advance(tripA, 'searching_driver');
+    mock.control.advance(tripA, 'driver_assigned', 'd1');
+    const first = await mock.port.reportDriverMismatch(tripA, 'mesma-chave');
+    assert.ok(first.ok);
+    // I4 (C0): só dá para pedir a corrida B agora que a A já terminou — um passageiro tem no
+    // máximo uma corrida NÃO terminal por vez.
+    assert.ok((await mock.port.cancel(tripA, {}, 'cancel-for-b')).ok);
+
+    const quoteResult = await mock.port.quote({ origin: ORIGIN, destination: DESTINATION });
+    assert.ok(quoteResult.ok);
+    if (!quoteResult.ok) throw new Error('cotação de apoio deveria passar');
+    const category = firstCategory(quoteResult.data);
+    const requestResult = await mock.port.request({ quoteId: category.quoteId, paymentMethodId: 'pm_1' }, 'req-b');
+    assert.ok(requestResult.ok);
+    if (!requestResult.ok) throw new Error('pedido de apoio deveria passar');
+    const tripB = requestResult.data.tripId;
+    mock.control.advance(tripB, 'searching_driver');
+    mock.control.advance(tripB, 'driver_assigned', 'd2');
+
+    const second = await mock.port.reportDriverMismatch(tripB, 'mesma-chave');
+    assert.equal(second.ok, false);
+    if (!second.ok) assert.deepEqual(second.error, { kind: 'conflict', reason: 'idempotency_key_reused' });
+  });
+});
+
 describe('control + subscribe — a progressão que substitui o setTimeout do simulador', () => {
   test('B5: ao assinar, chega IMEDIATAMENTE um evento com o estado atual e o seq do snapshot', async () => {
     const mock = fresh();

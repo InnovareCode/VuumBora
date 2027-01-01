@@ -121,6 +121,51 @@ export interface DocumentUploadPort {
   upload(target: DocumentUploadTarget, source: UploadSource, onProgress?: (fraction: number) => void): Promise<Result<void>>;
 }
 
+/**
+ * Selfie de CONFERÊNCIA (`docs/contrato-foto-motorista.md`, 01/01/2027) — distinta da foto do perfil
+ * (`profile_photo`, documento comum de `DriverOnboardingPort`): só existe quando há um pedido ABERTO
+ * (periódico, ou depois de um aviso do passageiro), nunca por iniciativa do motorista. Mesmo formato de
+ * URL assinada do envio de documento, com `checkId` no lugar de `documentId`.
+ */
+export interface IdentityCheckUploadRequest {
+  readonly contentType: 'image/jpeg';
+  /** Até 2 MiB (o contrato é mais apertado que o de documento: é só um rosto, não uma página). */
+  readonly sizeBytes: number;
+  readonly sha256: string;
+}
+
+export interface IdentityCheckUploadTarget {
+  readonly checkId: string;
+  readonly uploadUrl: string;
+  readonly method: 'PUT';
+  readonly headers: Readonly<Record<string, string>>;
+  readonly expiresAt: string;
+}
+
+export interface DriverIdentityCheckPort {
+  /** `409 selfie_not_required` quando não há pedido aberto agora — a tela não chega a oferecer a câmera sem checar antes. */
+  requestUploadUrl(input: IdentityCheckUploadRequest): Promise<Result<IdentityCheckUploadTarget>>;
+  /** Mesmo PUT direto ao armazenamento do envio de documento; porta própria para o mock simular progresso e falha. */
+  upload(target: IdentityCheckUploadTarget, source: UploadSource, onProgress?: (fraction: number) => void): Promise<Result<void>>;
+  /** `409 upload_missing` (objeto ausente, ou tamanho/hash diferentes) · `404 not_found` (não é deste motorista, ou já decidido). */
+  submit(checkId: string): Promise<Result<{ readonly status: 'submitted' }>>;
+}
+
+/** Catálogo FECHADO dos `code` da selfie de conferência (mock e http usam o mesmo). */
+export const DRIVER_IDENTITY_CHECK_ERRORS = {
+  invalid_body: { status: 400, message: 'Dados inválidos.' },
+  unauthorized: { status: 401, message: 'Sessão expirada.' },
+  not_driver_account: { status: 403, message: 'Esta conta não é de motorista.' },
+  not_found: { status: 404, message: 'Não encontramos este envio.' },
+  selfie_not_required: { status: 409, message: 'Nenhuma selfie foi pedida agora.' },
+  upload_missing: { status: 409, message: 'O arquivo não chegou completo. Envie de novo.' },
+  file_too_large: { status: 413, message: 'O arquivo passa de 2 MB.', field: 'sizeBytes' },
+  rate_limited: { status: 429, message: 'Muitas tentativas. Aguarde um pouco.' },
+  unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
+} as const satisfies ErrorCatalog;
+
+export type DriverIdentityCheckErrorCode = keyof typeof DRIVER_IDENTITY_CHECK_ERRORS;
+
 /** Catálogo FECHADO dos `code` do cadastro do motorista (mock e http usam o mesmo). */
 export const DRIVER_ONBOARDING_ERRORS = {
   invalid_body: { status: 400, message: 'Dados inválidos.' },
@@ -164,6 +209,11 @@ export const DRIVER_AVAILABILITY_ERRORS = {
   driver_not_approved: { status: 409, message: 'Seu cadastro ainda não está aprovado para ficar online.' },
   document_expired: { status: 409, message: 'Um documento obrigatório venceu. Envie a versão atualizada para ficar online.' },
   consent_outdated: { status: 409, message: 'Os Termos ou a Política mudaram. Leia a versão atual e aceite de novo.' },
+  /** Contrato da foto do motorista (01/01/2027, `docs/contrato-foto-motorista.md`): sem `profile_photo` aprovada não fica online. */
+  photo_required: { status: 409, message: 'Tire sua foto para ficar online. O passageiro confere quem está chegando.' },
+  photo_under_review: { status: 409, message: 'Sua foto está em análise. Assim que for aprovada, você pode ficar online.' },
+  /** Selfie de conferência pendente (periódica, ou pedida depois de um aviso do passageiro). */
+  selfie_required: { status: 409, message: 'Confirme que é você com uma selfie para ficar online.' },
   /** Fase A3 do antifraude (`docs/arquitetura-antifraude-e-fila-lgpd.md` §A3): contenção `no_new_offers` vigente. */
   under_review: { status: 409, message: 'Sua conta está em análise. Fale com contato@vuumbora.com.br' },
   /** M5 §9 (acréscimo C5): desligar com uma oferta de corrida pendente é recusado — responda a oferta primeiro. */

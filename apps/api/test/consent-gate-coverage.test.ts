@@ -76,6 +76,10 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'POST /v1/driver-applications': { kind: 'public' },
   'GET /v1/legal/current': { kind: 'public' },
   // Atualização dos apps: o app pergunta antes do login; quem publica se prova pela assinatura do conteúdo.
+  // Foto do motorista e documentos no volume: a assinatura no endereço é a credencial (docs/contrato-foto-motorista.md).
+  'GET /v1/driver-photos/:id/:expires/:file': { kind: 'public' },
+  'GET /v1/files/*': { kind: 'public' },
+  'PUT /v1/files/*': { kind: 'public' },
   'GET /v1/app-updates/:app/status': { kind: 'public' },
   'GET /v1/app-updates/:app/manifest': { kind: 'public' },
   'GET /v1/app-updates/files/:sha256': { kind: 'public' },
@@ -106,6 +110,8 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'GET /v1/driver/verification': { kind: 'account-exempt', reason: 'leitura do próprio cadastro: nunca pode ser bloqueada por aceite pendente' },
   'POST /v1/driver/documents/upload-url': { kind: 'account-exempt', reason: 'envio de documento do cadastro: não cria compromisso com passageiro' },
   'POST /v1/driver/documents/:id/submit': { kind: 'account-exempt', reason: 'confirmação do envio de documento do cadastro: não cria compromisso com passageiro' },
+  'POST /v1/driver/identity-check/upload-url': { kind: 'account-exempt', reason: 'selfie de conferência: prova quem é, não cria compromisso com passageiro' },
+  'POST /v1/driver/identity-check/:id/submit': { kind: 'account-exempt', reason: 'selfie de conferência: prova quem é, não cria compromisso com passageiro' },
   // Ficar ONLINE é o compromisso: o portão vale para `online: true` (ficar offline nunca é bloqueado, R7: `onlyWhen`).
   'GET /v1/driver/availability': { kind: 'account-exempt', reason: 'leitura do próprio estado online: não cria compromisso' },
   'PUT /v1/driver/availability': { kind: 'account-gated' },
@@ -149,6 +155,7 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   'PUT /v1/favorite-driver': { kind: 'account-exempt', reason: 'marcar motorista favorito é preferência de pareamento futuro, não um compromisso novo' },
   'DELETE /v1/favorite-driver': { kind: 'account-exempt', reason: 'remover preferência é o oposto de um compromisso novo' },
   'POST /v1/trips/:id/sos': { kind: 'account-exempt', reason: 'SOS é segurança: nunca pode ser bloqueado por aceite pendente' },
+  'POST /v1/trips/:id/driver-mismatch': { kind: 'account-exempt', reason: 'aviso de segurança: nunca pode ser bloqueado por aceite pendente' },
   'POST /v1/driver/trips/:id/sos': { kind: 'account-exempt', reason: 'SOS é segurança: nunca pode ser bloqueado por aceite pendente' },
   'POST /v1/trips/:id/share': { kind: 'account-exempt', reason: 'compartilhar uma corrida já pedida: não cria compromisso novo' },
   // `GET /v1/share/:token` é a página pública do link (sem sessão, sem Authorization): visitante nunca tem conta aqui.

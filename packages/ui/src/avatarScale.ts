@@ -4,13 +4,17 @@
  *  - 32: linha compacta (cartão do motorista em tela curta);
  *  - 40: painel da corrida — P09 ("Avatar 40, nome + veículo numa linha") e M07;
  *  - 48: M09 (corrida em andamento, motorista);
- *  - 56: P08 (motorista atribuído) e M08 (embarque);
+ *  - 56: M08 (embarque);
  *  - 64: perfil a 320 de largura (P13, M13);
+ *  - 72: `DriverInfoCard` full — P08 (motorista atribuído), concluída e comprovante, com a FOTO
+ *    real do motorista (`docs/contrato-foto-motorista.md`, pedido do dono em 01/01/2027). Substitui
+ *    o 56 da ficha antiga de P08, que era só inicial — a foto de verdade pede mais destaque, é
+ *    conferência de segurança, não decoração;
  *  - 88: perfil (P13, M13).
  *
  * Sem React aqui, para a regra ser testável no `node --test`.
  */
-export const AVATAR_DIAMETERS = [32, 40, 48, 56, 64, 88] as const;
+export const AVATAR_DIAMETERS = [32, 40, 48, 56, 64, 72, 88] as const;
 
 export type AvatarDiameter = (typeof AVATAR_DIAMETERS)[number];
 

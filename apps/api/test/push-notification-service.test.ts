@@ -55,7 +55,7 @@ describe('sendToTokens', () => {
     await sendToTokens(
       SERVICE_ACCOUNT,
       [{ platform: 'android', pushToken: 'tok-1' }, { platform: 'android', pushToken: 'tok-2' }],
-      PAYLOAD,
+      { ...PAYLOAD, imageUrl: 'https://api.teste/foto.jpg' },
       { warn: (obj) => warnings.push(obj) },
       { fetchImpl: fakeFetch({}, calls) },
     );
@@ -66,7 +66,8 @@ describe('sendToTokens', () => {
     assert.equal(fcmCalls.length, 2);
     for (const call of fcmCalls) {
       assert.equal((call.init.headers as Record<string, string>)['authorization'], 'Bearer fake-access-token');
-      const sent = JSON.parse(String(call.init.body)) as { message: { android: { priority: string; ttl: string; notification: { channel_id: string; tag: string } } } };
+      const sent = JSON.parse(String(call.init.body)) as { message: { android: { priority: string; ttl: string; notification: { channel_id: string; tag: string; image?: string } } } };
+      assert.equal(sent.message.android.notification.image, 'https://api.teste/foto.jpg');
       assert.equal(sent.message.android.priority, 'high');
       assert.equal(sent.message.android.ttl, '15s');
       assert.equal(sent.message.android.notification.channel_id, 'corrida-nova');
