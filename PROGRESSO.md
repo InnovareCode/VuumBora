@@ -7,6 +7,13 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 01/01/2027 (noite): apps se atualizam sozinhos (servidor 1.6.0, motorista 0.8.0, passageiro 0.4.0)
+
+- **Como funciona e como publicar:** `docs/atualizacao-dos-apps.md`. Ligado so na homologacao (volume `app-updates` e duas
+  variaveis no Easypanel). Em producao fica desligado ate criar o mesmo la.
+- **Chave que assina** fica fora do repositorio; o dono precisa guardar uma copia.
+- **Passageiro:** corrida concluida volta ao inicio em 25 s sem toque. **InnovareCode** no rodape dos dois apps.
+
 ## Estado em 01/01/2027 (noite): corrida chama 5 motoristas juntos (servidor 1.5.0, motorista 0.7.0)
 
 - **Rodada:** os 5 mais proximos recebem ao mesmo tempo; o primeiro que aceita leva; sem aceite, vai aos proximos 5. O

@@ -95,7 +95,7 @@ async function publicar() {
   }
   const saida = mkdtempSync(join(tmpdir(), 'vb-atualizacao-'));
   try {
-    execFileSync(process.execPath, [join(dirname(requireDoExpo.resolve('@expo/cli/package.json')), 'build', 'bin', 'cli'), 'export', '--platform', 'android', '--output-dir', saida], { cwd: dir, env: ambienteDoBuild, stdio: ['ignore', 'ignore', 'inherit'] });
+    execFileSync(process.execPath, [join(dirname(requireDoExpo.resolve('@expo/cli/package.json')), requireDoExpo('@expo/cli/package.json').bin['expo-internal']), 'export', '--platform', 'android', '--output-dir', saida], { cwd: dir, env: ambienteDoBuild, stdio: ['ignore', 'ignore', 'inherit'] });
     const { fileMetadata } = JSON.parse(readFileSync(join(saida, 'metadata.json'), 'utf8'));
     const arquivos = new Map();
     const files = new Map();
