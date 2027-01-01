@@ -7,6 +7,14 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 01/01/2027 (noite): foto do motorista (servidor 1.7.0, painel 1.2.0, motorista 0.9.0, passageiro 0.5.0)
+
+- Só no ambiente de teste. Contrato em `docs/contrato-foto-motorista.md`; migração 0065; fotos em volume próprio (`DOCUMENT_STORAGE_DRIVER=volume`).
+- Provado no emulador contra o servidor de teste: sem foto não fica online, câmera, envio, foto na notificação com o app fechado, foto na corrida, "Não é o motorista da foto", selfie e volta para online.
+- Painel 1.2.0 conferido contra um servidor local; não existe painel de teste no ar, então no teste a foto é aprovada pelo banco.
+- Motorista 0.9.0 exige baixar o app (parte nativa 2) e é a versão mínima no teste. Passageiro 0.5.0 foi pelo ar.
+- Falta: teste em celular de verdade (câmera frontal) e, com ok do dono, levar ao oficial: migração 0065, volume, três variáveis, servidor e painel.
+
 ## Estado em 01/01/2027 (noite): apps se atualizam sozinhos (servidor 1.6.0, motorista 0.8.0, passageiro 0.4.0)
 
 - **Como funciona e como publicar:** `docs/atualizacao-dos-apps.md`. Ligado so na homologacao (volume `app-updates` e duas
