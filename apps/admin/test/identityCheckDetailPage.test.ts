@@ -107,6 +107,17 @@ describe('IdentityCheckDetailPage: abre já mostrando as fotos e os três botõe
 });
 
 describe('IdentityCheckDetailPage: decisões', () => {
+  for (const [caso, photoUrl] of [['sem foto aprovada', null], ['com as duas imagens', 'data:image/svg+xml,foto']] as const) {
+    test(`${caso}: dizer se é a mesma pessoa só com as duas imagens na tela`, async () => {
+      const { view: page } = await openDetail('dono', {
+        view: async () => ok({ selfieUrl: 'data:image/svg+xml,selfie', photoUrl, expiresAt: new Date(Date.now() + 300_000).toISOString() }),
+      });
+      const bloqueado = photoUrl === null;
+      for (const label of ['É a mesma pessoa', 'É outra pessoa']) assert.equal(button(page.container, label).hasAttribute('disabled'), bloqueado, label);
+      assert.equal(button(page.container, 'Não dá para ver bem').hasAttribute('disabled'), false);
+    });
+  }
+
   test('"É a mesma pessoa" confirma e mostra o aviso de sucesso', async () => {
     const { calls } = await openDetail('dono');
     await click(button(view!.container, 'É a mesma pessoa'));

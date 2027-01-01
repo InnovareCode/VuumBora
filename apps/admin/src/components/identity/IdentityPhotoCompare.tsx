@@ -30,7 +30,18 @@ type CompareState =
  * A URL mora só no estado deste componente — nunca em log, `title` nem na barra de endereço (só
  * `<img src>`, sem `<a href>`). Vence em até 300 s; passado isso, sai do estado e pede outra visualização.
  */
-export function IdentityPhotoCompare({ checkId, driverName, onForbidden }: { readonly checkId: string; readonly driverName: string; readonly onForbidden: () => void }) {
+export function IdentityPhotoCompare({
+  checkId,
+  driverName,
+  onForbidden,
+  onComparable,
+}: {
+  readonly checkId: string;
+  readonly driverName: string;
+  readonly onForbidden: () => void;
+  /** As duas imagens estão na tela? Sem isso ninguém decide se é a mesma pessoa. */
+  readonly onComparable: (comparable: boolean) => void;
+}) {
   const api = useApi();
   const [state, setState] = useState<CompareState>({ phase: 'loading' });
   // Resposta que chega depois de desmontar (ou de outra tentativa) não vira estado.
@@ -60,6 +71,13 @@ export function IdentityPhotoCompare({ checkId, driverName, onForbidden }: { rea
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só recarrega ao trocar de conferência, não a cada render de `api`/`onForbidden`.
   }, [checkId]);
+
+  // O vencimento não muda a resposta: quem conferia já viu as duas imagens.
+  const comparable = state.phase === 'open' ? state.photoUrl !== null && !state.brokenPhoto && !state.brokenSelfie : state.phase === 'expired' ? null : false;
+  useEffect(() => {
+    if (comparable !== null) onComparable(comparable);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- avisa só quando a resposta muda, não a cada render do pai.
+  }, [comparable]);
 
   // Vencimento: a URL sai do estado no instante em que deixa de valer.
   const expiresAtMs = state.phase === 'open' ? state.expiresAtMs : null;

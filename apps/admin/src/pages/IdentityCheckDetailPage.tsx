@@ -30,6 +30,7 @@ export function IdentityCheckDetailPage() {
   const [decided, setDecided] = useState<IdentityCheckDecisionResult | null>(null);
   const [conflict, setConflict] = useState(false);
   const [revoked, setRevoked] = useState(false);
+  const [comparable, setComparable] = useState(false);
   const forbiddenRef = useRef<HTMLDivElement>(null);
   const forbidden = revoked || errorKind === 'forbidden';
 
@@ -76,13 +77,14 @@ export function IdentityCheckDetailPage() {
 
           {item && !decided ? (
             <>
-              <IdentityPhotoCompare checkId={item.checkId} driverName={item.driverName} onForbidden={() => setRevoked(true)} />
+              <IdentityPhotoCompare checkId={item.checkId} driverName={item.driverName} onForbidden={() => setRevoked(true)} onComparable={setComparable} />
 
               <div className="flex flex-wrap gap-3 border-t border-border pt-4">
                 <button
                   type="button"
+                  disabled={!comparable}
                   onClick={() => setOpen('match')}
-                  className="flex min-h-11 items-center gap-2 rounded-pill bg-cta px-5 py-2.5 text-small font-bold text-on-cta outline-none transition-colors hover:bg-cta-pressed focus-visible:ring-2 focus-visible:ring-info"
+                  className="disabled:cursor-not-allowed disabled:opacity-50 flex min-h-11 items-center gap-2 rounded-pill bg-cta px-5 py-2.5 text-small font-bold text-on-cta outline-none transition-colors hover:bg-cta-pressed focus-visible:ring-2 focus-visible:ring-info"
                 >
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                   É a mesma pessoa
@@ -97,13 +99,19 @@ export function IdentityCheckDetailPage() {
                 </button>
                 <button
                   type="button"
+                  disabled={!comparable}
                   onClick={() => setOpen('different_person')}
-                  className="flex min-h-11 items-center gap-2 rounded-pill border border-danger/40 px-5 py-2.5 text-small font-bold text-danger outline-none transition-colors hover:bg-danger-fill hover:text-white focus-visible:ring-2 focus-visible:ring-info"
+                  className="disabled:cursor-not-allowed disabled:opacity-50 flex min-h-11 items-center gap-2 rounded-pill border border-danger/40 px-5 py-2.5 text-small font-bold text-danger outline-none transition-colors hover:bg-danger-fill hover:text-white focus-visible:ring-2 focus-visible:ring-info"
                 >
                   <Ban className="h-4 w-4" aria-hidden="true" />
                   É outra pessoa
                 </button>
               </div>
+              {!comparable ? (
+                <p className="text-small text-text-secondary">
+                  Só dá para dizer se é a mesma pessoa vendo as duas imagens. Se elas não abrirem, use “Não dá para ver bem”: o motorista envia outra selfie.
+                </p>
+              ) : null}
             </>
           ) : null}
         </div>

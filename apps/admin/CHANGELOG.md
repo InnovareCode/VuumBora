@@ -5,7 +5,7 @@ Regras em `docs/versoes.md`. Mais nova em cima.
 ## 1.2.0 (01/01/2027)
 
 ### Novidades
-- Conferir selfies: tela nova para comparar a selfie de conferência do motorista com a foto aprovada e decidir se é a mesma pessoa, se não dá para ver bem ou se é outra pessoa.
+- Conferir selfies: tela nova para comparar a selfie de conferência do motorista com a foto aprovada e decidir se é a mesma pessoa, se não dá para ver bem ou se é outra pessoa. Sem as duas imagens na tela, só a opção "não dá para ver bem" fica liberada.
 - Alertas de segurança passam a cobrir também o aviso de "não é o motorista da foto", além do SOS.
 
 ### Correções
