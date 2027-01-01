@@ -78,7 +78,7 @@ Conta de itens prontos sobre itens da fase (meio item = feito em parte). Mede o 
 | 1. Apps | 5 de 5 = 100% | Visual novo, telas em qualquer celular, voz da navegação, entrada com Google (homologação), sons e avisos | nada |
 | 2. Teste do dono | 6 de 7 = 86% | Corrida com rota, e-mails, código de embarque, sons, entrada com Google nos dois apps, visual aprovado | Navegação na rua |
 | 3. Produção pronta | 6,5 de 9 = 72% | Servidor 1.8.0 e painel 1.2.0 no ar, segredos e papel restrito, e-mail oficial, limpezas diárias (código), Mapbox (decisão do dono: segue como está); em parte: backup (restauração provada, falta o destino externo) | Trabalhador das corridas, chave dos avisos, destino do backup |
-| 4. Funções que faltam | 5 de 7 = 71% | No teste: emergência avisa a central, conversa, lugares salvos, comentário na avaliação; em parte: documentos, tarifa no painel | Modo claro e o resto das duas em parte |
+| 4. Funções que faltam | 5,5 de 7 = 79% | No teste: emergência avisa a central, conversa, lugares salvos, comentário na avaliação, documentos do motorista; em parte: tarifa no painel | Modo claro e o resto da tarifa |
 | 5. Pagamento | 1 de 6 = 17% | Configuração no painel, com provedor de mentira | Provedor real, pagar no app, repasse e tela de ganhos, conciliação, primeira corrida completa em produção |
 | 6. Abertura ao público | 0,5 de 7 = 7% | Rascunho dos textos legais | Advogado e publicação, Google em produção, STTU, loja do Google, iPhone, beta em Natal, lançamento |
 
