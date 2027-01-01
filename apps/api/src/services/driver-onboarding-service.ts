@@ -27,6 +27,7 @@ import {
   type VerificationStatus,
 } from '../domain/driver-onboarding.js';
 import type { DocumentStorage } from '../lib/document-storage.js';
+import { driverPhotoUrl } from '../lib/driver-photo-url.js';
 import { insertAccessLog } from '../repositories/identity-repository.js';
 import * as repo from '../repositories/driver-repository.js';
 
@@ -72,6 +73,8 @@ async function attempt<T>(pool: Pool, work: (client: PoolClient) => Promise<T>):
 export interface VerificationView {
   readonly status: VerificationStatus;
   readonly reviewDeadline?: string;
+  /** A foto aprovada em uso, a mesma que o passageiro vê. */
+  readonly photoUrl?: string;
   readonly onboarding: { readonly profileSubmitted: boolean; readonly vehicleRegistered: boolean };
   readonly requirements: readonly {
     readonly typeCode: string;
@@ -135,9 +138,11 @@ export async function getVerification(db: Pool | PoolClient, accountId: string):
     if (pending.length > 0 && slaHours !== null) reviewDeadline = new Date(Math.min(...pending) + slaHours * 3_600_000).toISOString();
   }
 
+  const photoUrl = driverPhotoUrl(await repo.findApprovedPhotoId(db, accountId));
   return {
     status,
     ...(reviewDeadline !== undefined ? { reviewDeadline } : {}),
+    ...(photoUrl ? { photoUrl } : {}),
     onboarding: { profileSubmitted: driver.profileSubmitted, vehicleRegistered: driver.activeVehicleId !== null },
     requirements,
   };

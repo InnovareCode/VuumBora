@@ -89,6 +89,7 @@ export function parseVerification(value: unknown): DriverVerification | null {
   const onboarding = value['onboarding'];
   if (!isRecord(onboarding) || typeof onboarding['profileSubmitted'] !== 'boolean' || typeof onboarding['vehicleRegistered'] !== 'boolean') return null;
   const deadline = value['reviewDeadline'];
+  const photoUrl = value['photoUrl'];
   if (deadline !== undefined && !isIso(deadline)) return null;
   if (!Array.isArray(value['requirements'])) return null;
   const requirements: DocumentRequirement[] = [];
@@ -100,6 +101,7 @@ export function parseVerification(value: unknown): DriverVerification | null {
   return {
     status: value['status'] as DriverVerification['status'],
     ...(typeof deadline === 'string' ? { reviewDeadline: deadline } : {}),
+    ...(nonEmptyString(photoUrl) ? { photoUrl } : {}),
     onboarding: { profileSubmitted: onboarding['profileSubmitted'], vehicleRegistered: onboarding['vehicleRegistered'] },
     requirements,
   };

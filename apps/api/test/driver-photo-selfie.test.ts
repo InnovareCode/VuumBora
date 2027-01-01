@@ -290,9 +290,12 @@ describe('Foto do motorista', () => {
     assert.deepEqual(stripJpegMetadata(withGps), photo);
     assert.equal(stripJpegMetadata(Buffer.from('<svg onload=x>')), null);
     assert.equal(stripJpegMetadata(photo.subarray(0, -2)), null, 'arquivo cortado não passa');
+    const ownPhoto = async () => (await call(app, 'GET', '/v1/driver/verification', { bearer: driver.accessToken })).body.data.photoUrl;
+    assert.match(await ownPhoto(), new RegExp(`/driver-photos/${documentId}/`), 'o motorista vê a própria foto');
     // Trocar: a atual segue valendo (e a pessoa, online) até a nova ser aprovada; aí o endereço antigo deixa de servir.
     const old = driverPhotoUrl(documentId)!;
     const replacement = await sendPhoto(app, driver);
+    assert.match(await ownPhoto(), new RegExp(`/driver-photos/${documentId}/`), 'em análise, continua a aprovada');
     assert.equal((await raw(app, 'GET', pathOf(old))).statusCode, 200);
     assert.equal((await goOnline(app, driver.accessToken)).status, 200);
     assert.equal((await asAdmin(app, reviewer, 'POST', `/documents/${replacement}/approve`, {})).status, 200);

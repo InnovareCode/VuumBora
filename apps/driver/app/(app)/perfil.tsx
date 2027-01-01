@@ -60,6 +60,7 @@ export default function DriverProfileScreen() {
   const summaryAction = useSummaryAction();
   const notStarted = onboarding.status === 'not_started' ? notStartedSummary(onboarding.reason) : undefined;
   const photoItem = onboarding.status === 'ready' ? findDocument(buildChecklist(onboarding.verification), 'profile_photo') : undefined;
+  const photoUri = onboarding.status === 'ready' ? onboarding.verification.photoUrl : undefined;
   const { devEstado } = useLocalSearchParams<{ devEstado?: string }>();
   const forcedState = __DEV__ && isDevState(devEstado) ? devEstado : undefined;
 
@@ -99,7 +100,7 @@ export default function DriverProfileScreen() {
         ) : (
           <>
             <View style={styles.identityBlock}>
-              <Avatar plain name={erro ? 'Motorista' : (driverName ?? 'Motorista')} size={56} testID="perfil-avatar" />
+              <Avatar plain name={erro ? 'Motorista' : (driverName ?? 'Motorista')} size={56} {...(photoUri && !erro ? { imageUri: photoUri } : {})} testID="perfil-avatar" />
               <View style={styles.identityText}>
               <Text style={styles.name} numberOfLines={2}>
                 {erro ? 'Motorista' : (driverName ?? 'Motorista')}

@@ -6,6 +6,8 @@ import { Avatar, GlassIconButton, theme, textStyle, tokens } from '@vuumbora/ui'
 export interface DriverHeaderProps {
   /** Nome da conta; `null` enquanto carrega ou se a leitura falhou (a saudação sai sem nome, nunca com um inventado). */
   readonly driverName: string | null;
+  /** Foto aprovada, a mesma que o passageiro vê. Sem ela, ficam as iniciais. */
+  readonly photoUri?: string;
   readonly notificationCount?: number;
   readonly onPressNotifications?: () => void;
 }
@@ -15,11 +17,11 @@ function firstNameOf(name: string): string {
 }
 
 /** Topo da Home sobre o mapa: saudação em pílula de vidro e, só quando há o que avisar, o sino (PP-15). */
-export const DriverHeader = memo(function DriverHeader({ driverName, notificationCount = 0, onPressNotifications }: DriverHeaderProps) {
+export const DriverHeader = memo(function DriverHeader({ driverName, photoUri, notificationCount = 0, onPressNotifications }: DriverHeaderProps) {
   return (
     <View style={styles.row}>
       <View style={styles.pill}>
-        <Avatar plain name={driverName ?? 'Motorista'} size={32} />
+        <Avatar plain name={driverName ?? 'Motorista'} size={40} {...(photoUri ? { imageUri: photoUri } : {})} testID="home-avatar" />
         <Text style={styles.greeting} numberOfLines={1}>
           {driverName ? `Olá, ${firstNameOf(driverName)}!` : 'Olá!'}
         </Text>
@@ -53,7 +55,8 @@ const styles = StyleSheet.create({
     gap: theme.spacing['2'],
     minHeight: theme.layout.touchTarget,
     borderRadius: theme.radius.pill,
-    paddingLeft: 6,
+    paddingVertical: 4,
+    paddingLeft: 4,
     paddingRight: theme.spacing['4'],
     backgroundColor: tokens.color.overlay.glassOnMap,
   },

@@ -40,6 +40,13 @@ export async function findDriver(db: Queryable, accountId: string): Promise<Driv
   return toSummary(result.rows[0]);
 }
 
+/** A foto aprovada em uso. Não é a do documento mais recente: a nova só vale quando aprovada. */
+export async function findApprovedPhotoId(db: Queryable, accountId: string): Promise<string | null> {
+  const result = await db.query<{ id: string }>(
+    `SELECT id FROM driver_documents WHERE driver_id = $1 AND type_code = 'profile_photo' AND status = 'approved'`, [accountId]);
+  return result.rows[0]?.id ?? null;
+}
+
 /**
  * Trava a linha do motorista até o fim da transação: as mudanças de UM motorista (etapa 2, veículo, pedido de envio)
  * entram uma de cada vez, e a checagem "já existe?" não corre contra a escrita de outra requisição dele.

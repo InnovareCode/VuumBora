@@ -2,6 +2,11 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.7.1 (01/01/2027)
+
+### Novidades
+- O motorista recebe o endereço da própria foto aprovada, para o app mostrar no lugar das iniciais.
+
 ## 1.7.0 (01/01/2027)
 
 - Foto do motorista: o passageiro da corrida recebe o endereço da foto aprovada junto com nome, carro e placa.

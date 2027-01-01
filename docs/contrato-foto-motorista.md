@@ -25,6 +25,7 @@ motorista aprovado. Todo erro segue o envelope do projeto (`{ ok: false, error: 
   `{ checkId, uploadUrl, method: "PUT", headers, expiresAt }` (igual ao envio de documento, com `checkId`). Até 2 MB.
   `409 selfie_not_required` quando não há pedido aberto.
 - `POST /v1/driver/identity-check/:id/submit` → `{ status: "submitted" }`. `409 upload_missing`, `404 not_found`.
+- `GET /v1/driver/verification` traz `photoUrl?` com a foto aprovada em uso (a antiga, enquanto a nova está em análise).
 - A foto usa o que já existe: `POST /v1/driver/documents/upload-url` com `typeCode: "profile_photo"` e `.../:id/submit`.
 
 ## Passageiro

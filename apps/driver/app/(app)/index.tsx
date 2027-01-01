@@ -79,6 +79,7 @@ export default function DriverHomeScreen() {
   /** O que se tentava (ligar/desligar) quando falhou — "Tentar de novo" repete a MESMA intenção. */
   const [lastToggleIntent, setLastToggleIntent] = useState(false);
 
+  const photoUri = view.status === 'ready' ? view.verification.photoUrl : undefined;
   const mayGoOnline = view.status === 'ready' && canGoOnline(view.verification);
   const isOnline = mayGoOnline && onlineStatus === 'online';
   const dailySummary = useDailySummary(isOnline);
@@ -211,7 +212,7 @@ export default function DriverHomeScreen() {
         topContent={
           <>
             <NetworkBanner testID="home-network-banner" />
-            <DriverHeader driverName={driverName} notificationCount={sessionMode === 'mock' ? 3 : 0} />
+            <DriverHeader driverName={driverName} {...(photoUri ? { photoUri } : {})} notificationCount={sessionMode === 'mock' ? 3 : 0} />
           </>
         }
         onPanelHeightChange={setPanelHeight}

@@ -37,6 +37,8 @@ export interface DriverVerification {
   readonly status: VerificationStatus;
   /** ISO 8601. Só em `under_review`: o prazo do documento enviado há mais tempo (`review_sla_hours`, N2). */
   readonly reviewDeadline?: string;
+  /** A foto aprovada em uso (a que o passageiro vê). Vale de uma a duas horas; ausente sem foto aprovada. */
+  readonly photoUrl?: string;
   readonly onboarding: {
     readonly profileSubmitted: boolean;
     readonly vehicleRegistered: boolean;

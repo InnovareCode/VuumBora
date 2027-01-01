@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.9.1 (01/01/2027)
+
+### Novidades
+- A sua foto aparece no lugar das iniciais, ao lado do "Olá" na tela inicial e em Meu perfil. Sem foto aprovada, continuam as iniciais.
+
 ## 0.9.0 (01/01/2027)
 
 ### Novidades

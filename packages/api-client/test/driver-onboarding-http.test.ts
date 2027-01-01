@@ -75,9 +75,10 @@ describe('createDriverOnboardingHttpAdapter', () => {
     assert.equal(!bad.ok && bad.error.kind, 'unknown');
     const right = fakeFetch(() => ({
       status: 200,
-      body: { ok: true, data: { status: 'under_review', reviewDeadline: '2026-11-29T12:00:00.000Z', onboarding: { profileSubmitted: true, vehicleRegistered: true }, requirements: [{ typeCode: 'cnh', label: 'CNH', required: true, hasExpiry: true, document: { id: 'd1', status: 'submitted' } }] } },
+      body: { ok: true, data: { status: 'under_review', reviewDeadline: '2026-11-29T12:00:00.000Z', photoUrl: 'https://api.teste.vuumbora.dev/v1/driver-photos/d2/1/x.jpg', onboarding: { profileSubmitted: true, vehicleRegistered: true }, requirements: [{ typeCode: 'cnh', label: 'CNH', required: true, hasExpiry: true, document: { id: 'd1', status: 'submitted' } }] } },
     }));
     const good = await createDriverOnboardingHttpAdapter(options(right.impl)).verification();
+    assert.equal(good.ok && good.data.photoUrl, 'https://api.teste.vuumbora.dev/v1/driver-photos/d2/1/x.jpg');
     assert.ok(good.ok && good.origin === 'real' && good.data.requirements[0]!.document!.status === 'submitted');
   });
 
