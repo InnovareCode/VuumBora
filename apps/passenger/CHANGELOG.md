@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.5.3 (01/01/2027)
+
+### Correções
+- Selo da InnovareCode menor e apagado, sem disputar com os textos da tela.
+
 ## 0.5.2 (01/01/2027)
 
 ### Correções

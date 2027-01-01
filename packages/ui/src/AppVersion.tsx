@@ -36,24 +36,23 @@ export function AppVersion({ version, testID = 'app-version' }: AppVersionProps)
   );
 }
 
-/** Bem discreto, a pedido do dono, sem o nome deixar de ser lido. */
-const LOGO_WIDTH = 50;
+/** Selo, não conteúdo: pequeno e apagado para não disputar com os textos (pedido do dono). Menor que isto o nome não se lê. */
+const LOGO_WIDTH = 36;
 
 const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'center',
-    gap: theme.spacing['2'],
-    paddingLeft: theme.spacing['3'],
-    paddingRight: 6,
-    paddingVertical: 5,
+    gap: 6,
+    paddingLeft: theme.spacing['2'],
+    paddingRight: 4,
+    paddingVertical: 3,
     borderRadius: theme.radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.role.border,
     backgroundColor: theme.role.surfaceElevated,
+    opacity: 0.7,
   },
   logo: { width: LOGO_WIDTH, height: Math.round((LOGO_WIDTH * 187) / 325) },
-  version: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: theme.radius.pill, backgroundColor: theme.role.screen },
-  versionText: { color: theme.role.textSecondary, ...textStyle('semibold', 'caption'), fontSize: 9, lineHeight: 12 },
+  version: { paddingHorizontal: 5, paddingVertical: 1, borderRadius: theme.radius.pill, backgroundColor: theme.role.screen },
+  versionText: { color: theme.role.textSecondary, ...textStyle('semibold', 'caption'), fontSize: 8, lineHeight: 11 },
 });
