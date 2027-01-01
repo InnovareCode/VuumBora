@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.8.2 (01/01/2027)
+
+### Correções
+- Identificação da InnovareCode e número da versão em uma linha só, menores.
+
 ## 0.8.1 (01/01/2027)
 
 ### Correções

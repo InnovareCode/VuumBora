@@ -11,28 +11,23 @@ export interface AppVersionProps {
 }
 
 /**
- * Rodapé dos apps: a marca de quem desenvolve (pedido do dono, 01/01/2027; só o símbolo oficial, sem recolorir;
- * discreta e sem círculo, porque o nome já está escrito ao lado) e a versão instalada (`docs/versoes.md`), que é o que o suporte pergunta primeiro.
+ * Rodapé dos apps: a marca de quem desenvolve (pedido do dono, 01/01/2027; só o símbolo oficial,
+ * sem recolorir, discreta e sem círculo) e a versão instalada (`docs/versoes.md`), que é o que o suporte pergunta primeiro.
+ * Sempre uma linha: se a letra do celular for grande, o texto encolhe.
  */
 export function AppVersion({ version, testID = 'app-version' }: AppVersionProps) {
   return (
     <View style={styles.root}>
-      {version ? (
-        <Text style={[styles.text, tabularNums]} testID={testID}>
-          Versão {version}
-        </Text>
-      ) : null}
-      <View style={styles.developer}>
-        <Image source={developerLogo} style={styles.logo} resizeMode="contain" accessible={false} />
-        <Text style={styles.text}>Desenvolvido por InnovareCode</Text>
-      </View>
+      <Image source={developerLogo} style={styles.logo} resizeMode="contain" accessible={false} />
+      <Text style={[styles.text, tabularNums]} numberOfLines={1} adjustsFontSizeToFit testID={testID}>
+        Desenvolvido por InnovareCode{version ? ` · v${version}` : ''}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { alignItems: 'center', gap: 2 },
-  developer: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['1'] },
-  logo: { width: 22, height: 14 },
-  text: { flexShrink: 1, color: theme.role.textSecondary, ...textStyle('regular', 'caption') },
+  root: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.spacing['1'] },
+  logo: { width: 18, height: 11 },
+  text: { flexShrink: 1, color: theme.role.textSecondary, ...textStyle('regular', 'caption'), fontSize: 11, lineHeight: 14 },
 });
