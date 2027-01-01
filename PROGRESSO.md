@@ -16,6 +16,8 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 - **Limite:** com o app fechado de vez, o toque do aviso do Android (14 s) segue ate o fim, mesmo que outro aceite.
 - Foto aprovada do motorista no lugar das iniciais, na tela inicial e em Meu perfil. Entregue pelo ar, so no ambiente de teste.
 - O dono confirmou o login com Google nos dois apps.
+- **Visual novo dos dois apps aprovado pelo dono** (motorista 0.9.5, passageiro 0.5.3), com o selo da InnovareCode pequeno e
+  apagado, no formato da ModaShop.
 
 ## Estado em 01/01/2027 (noite): foto do motorista (servidor 1.7.0, painel 1.2.0, motorista 0.9.0, passageiro 0.5.0)
 
