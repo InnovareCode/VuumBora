@@ -3,7 +3,7 @@
 // nada na tela (achado real). Roda com: npm test --workspace=apps/driver (node --import tsx --test).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { onlineToggleErrorMessage } from '../src/components/home/onlineToggleError.ts';
+import { forcedOfflineMessage, onlineToggleErrorMessage } from '../src/components/home/onlineToggleError.ts';
 
 test('permissão de localização negada: pede para abrir as configurações', () => {
   const info = onlineToggleErrorMessage({ kind: 'unavailable', retryable: true, code: 'denied' });
@@ -41,4 +41,10 @@ test('erro desconhecido/rede: mensagem genérica, nunca quebra', () => {
   assert.equal(typeof unknown.message, 'string');
   assert.equal(network.openSettings, false);
   assert.equal(unknown.openSettings, false);
+});
+
+test('pausa por cancelamentos: diz a hora de voltar; sem ela, não inventa', () => {
+  const until = new Date(2027, 0, 1, 14, 30);
+  assert.match(forcedOfflineMessage({ reason: 'cancel_limit', pausedUntil: until.toISOString() }), /às 14:30\.$/);
+  assert.match(forcedOfflineMessage({ reason: 'cancel_limit' }), /mais tarde/);
 });

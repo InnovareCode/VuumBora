@@ -7,6 +7,7 @@
  */
 import type { ApiError } from '@vuumbora/api-client';
 import type { DriverAvailabilitySnapshot } from '@vuumbora/api-client/driver';
+import { formatClockTime } from '../../utils/offerFormat';
 
 export interface OnlineToggleErrorInfo {
   readonly message: string;
@@ -14,8 +15,12 @@ export interface OnlineToggleErrorInfo {
 }
 
 /** O servidor desligou o motorista sem ele pedir: diz o porquê e o que fazer. */
-export function forcedOfflineMessage(reason: DriverAvailabilitySnapshot['reason']): string {
+export function forcedOfflineMessage({ reason, pausedUntil }: Pick<DriverAvailabilitySnapshot, 'reason' | 'pausedUntil'>): string {
   switch (reason) {
+    case 'cancel_limit':
+      return pausedUntil
+        ? `Você cancelou várias corridas hoje e está em pausa. Volte a ficar online às ${formatClockTime(new Date(pausedUntil))}.`
+        : 'Você cancelou várias corridas hoje e está em pausa. Tente ficar online mais tarde.';
     case 'missed_offers':
       return 'Você ficou offline porque não respondeu às últimas corridas. Fique online para voltar a receber.';
     case 'document_expired':

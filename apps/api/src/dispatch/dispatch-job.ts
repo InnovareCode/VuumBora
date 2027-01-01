@@ -11,11 +11,11 @@
  * diferentes, o que elimina de propósito a classe de bug "fila guardada ficou presa/desatualizada". Pode
  * virar uma otimização pura depois, sem mudar comportamento.
  *
- * Não toca `src/trips/**`: importa (nunca edita) `applyTripTransition` — a única porta de escrita de
- * `trips.status` — e os tipos de `trips/types.ts`.
+ * Cada execução abre uma RODADA (0064): a corrida vai aos `offer_batch_size` mais próximos ao mesmo tempo. A rodada seguinte
+ * só sai quando esta acaba sem aceite (todos recusaram ou o prazo venceu).
  */
 import type { PoolClient } from 'pg';
-import { applyTripTransition, getTripById, lockTripById } from '../trips/repository.js';
+import { getTripById, lockTripById } from '../trips/repository.js';
 import type { ClaimedJob } from '../jobs/types.js';
 import { enqueueJob, enqueueOrRescheduleJob } from '../jobs/index.js';
 import { notifyDriverNewOffer } from '../services/push-notification-service.js';
@@ -25,12 +25,14 @@ import {
   findDispatchSettings,
   findFavoriteCandidate,
   findFavoriteDriverId,
+  findOfferPolicy,
   findSearchStartedAt,
   hasPendingOfferForTrip,
   insertOffer,
   listExcludedDriverIds,
   type CandidateRow,
 } from './repository.js';
+import type { TripOfferRow } from './types.js';
 
 /** Reagendar em 5 s (§3.2 passo 5: "sem candidato, reagenda dispatch em 5s"). */
 const NO_CANDIDATE_RETRY_MS = 5_000;
@@ -105,21 +107,26 @@ export function createDispatchJobHandler(deps: DispatchJobDeps) {
     const normalWithEta = normalCandidates.map((candidate, i) => ({ candidate, estimate: estimates[cursor + i]! }));
     normalWithEta.sort((a, b) => a.estimate.durationS - b.estimate.durationS || a.candidate.onlineSince.getTime() - b.candidate.onlineSince.getTime());
 
-    let chosen: { readonly candidate: CandidateRow; readonly isFavorite: boolean; readonly estimate: MatrixEstimate } | null = null;
+    // Favorito que qualifica recebe sozinho, antes de todo mundo (§3.3). Senão, a rodada vai aos mais próximos de uma vez.
+    let round: readonly { readonly driverId: string; readonly isFavorite: boolean }[] = [];
     if (favorite && favoriteEstimate) {
       const nearestEtaS = normalWithEta[0]?.estimate.durationS;
       const withinWindow = favoriteEstimate.durationS <= settings.favoriteMaxEtaS;
       const withinMultiple = nearestEtaS === undefined || favoriteEstimate.durationS <= settings.favoriteMaxMultiple * nearestEtaS;
-      if (withinWindow && withinMultiple) chosen = { candidate: favorite, isFavorite: true, estimate: favoriteEstimate };
+      if (withinWindow && withinMultiple) round = [{ driverId: favorite.driverId, isFavorite: true }];
     }
-    if (!chosen) {
-      const first = normalWithEta[0];
-      if (!first) {
-        // Só o favorito existia e não qualificou (§3.3: "custo zero, segue a fila normal", mas a fila normal está vazia).
-        await enqueueJob(client, { kind: 'dispatch', tripId: trip.id, runAt: new Date(Date.now() + NO_CANDIDATE_RETRY_MS) });
-        return;
-      }
-      chosen = { candidate: first.candidate, isFavorite: false, estimate: first.estimate };
+    if (round.length === 0) {
+      const { batchSize } = await findOfferPolicy(client, deps.cityCode);
+      round = normalWithEta
+        .slice(0, batchSize)
+        .map(({ candidate }) => ({ driverId: candidate.driverId, isFavorite: false }))
+        // Ordem fixa: duas corridas escolhendo os mesmos motoristas em ordens diferentes travariam uma à outra (deadlock).
+        .sort((a, b) => (a.driverId < b.driverId ? -1 : 1));
+    }
+    if (round.length === 0) {
+      // Só o favorito existia e não qualificou (§3.3: "custo zero, segue a fila normal", mas a fila normal está vazia).
+      await enqueueJob(client, { kind: 'dispatch', tripId: trip.id, runAt: new Date(Date.now() + NO_CANDIDATE_RETRY_MS) });
+      return;
     }
 
     // Transação CURTA (§3.2 passo 4, texto do plano: "SELECT ... FOR UPDATE na corrida"): trava de verdade
@@ -129,23 +136,24 @@ export function createDispatchJobHandler(deps: DispatchJobDeps) {
     if (!locked || locked.status !== 'searching_driver') return;
     if (await hasPendingOfferForTrip(client, trip.id)) return;
 
-    const result = await insertOffer(client, { tripId: trip.id, driverId: chosen.candidate.driverId, isFavorite: chosen.isFavorite, ttlSeconds: settings.offerTtlSeconds });
-    if (result.kind === 'conflict') {
-      // I1/I2 (§3.1): este motorista foi vencido por outra corrida (ou esta corrida já ganhou oferta por
-      // outro trabalho) entre a leitura e o INSERT. NÃO é motivo de exclusão (o motorista pode ficar livre
-      // de novo em segundos) — só tenta de novo; a próxima leitura de candidatos já o filtra naturalmente
-      // enquanto ele tiver oferta pendente alhures.
+    const offers: TripOfferRow[] = [];
+    for (const { driverId, isFavorite } of round) {
+      const result = await insertOffer(client, { tripId: trip.id, driverId, isFavorite, ttlSeconds: settings.offerTtlSeconds });
+      // I2: outra corrida ofereceu a ele primeiro. Não é exclusão (ele fica livre em segundos): esta rodada segue sem ele.
+      if (result.kind === 'ok') offers.push(result.offer);
+    }
+    const first = offers[0];
+    if (!first) {
       await enqueueJob(client, { kind: 'dispatch', tripId: trip.id });
       return;
     }
 
-    // current_offer_id (I5): condição extra do aceite (`offer-service.ts`), além de `trip_offers.status`.
-    await applyTripTransition(client, { tripId: trip.id, from: ['searching_driver'], to: 'searching_driver', set: { current_offer_id: result.offer.id } });
-    await enqueueOrRescheduleJob(client, { kind: 'expire_offer', tripId: trip.id, payload: { offerId: result.offer.id }, runAt: result.offer.expiresAt });
+    // Toda a rodada nasce na mesma transação, então vence no mesmo instante: um trabalho só encerra todas.
+    await enqueueOrRescheduleJob(client, { kind: 'expire_offer', tripId: trip.id, payload: { offerId: first.id }, runAt: first.expiresAt });
 
     // M5 C13 (push remoto): best-effort, nunca bloqueia nem derruba este trabalho — ver cabeçalho de
     // `services/push-notification-service.ts`. Validade do push == validade da oferta (aceite).
-    const offerTtlSeconds = Math.max(0, (result.offer.expiresAt.getTime() - Date.now()) / 1000);
-    notifyDriverNewOffer(chosen.candidate.driverId, result.offer.id, offerTtlSeconds);
+    const offerTtlSeconds = Math.max(0, (first.expiresAt.getTime() - Date.now()) / 1000);
+    for (const offer of offers) notifyDriverNewOffer(offer.driverId, offer.id, offerTtlSeconds);
   };
 }

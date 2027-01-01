@@ -10,25 +10,31 @@
 import type { Pool } from 'pg';
 import { availabilityConflict } from '../domain/driver-onboarding.js';
 import { availabilityBlockers } from '../repositories/driver-repository.js';
-import { findDriverOnlineState, hasPendingOfferForDriver, upsertDriverOnlineState, upsertDriverPresence } from './repository.js';
+import { findDriverOnlineState, hasPendingOfferForDriver, upsertDriverOnlineState, upsertDriverPresence, type OfflineReason } from './repository.js';
 
 export type AvailabilityOutcome =
   | { readonly kind: 'ok'; readonly phase: 'online' | 'offline' }
   /** `under_review` (A3): contenção `no_new_offers` vigente (`risk_holds`) — a varredura abre o caso, o dono decide. */
   | { readonly kind: 'driver_not_approved' | 'document_expired' | 'under_review' }
   /** §9 (acréscimo C5): desligar com uma oferta de corrida pendente é recusado — responda a oferta primeiro. */
-  | { readonly kind: 'offer_pending' };
+  | { readonly kind: 'offer_pending' }
+  /** 0064: cancelou demais hoje; `GET` da disponibilidade diz até quando. */
+  | { readonly kind: 'cancel_pause' };
 
 export interface AvailabilitySnapshot {
   readonly phase: 'online' | 'offline';
   /** Por que o SERVIDOR o tirou do ar; `null` quando está online ou nunca ligou. */
-  readonly reason: 'missed_offers' | 'document_expired' | 'suspended' | null;
+  readonly reason: OfflineReason | null;
+  /** ISO 8601: pausa por cancelamentos ainda valendo. */
+  readonly pausedUntil?: string;
 }
 
 /** Leitura para o app descobrir que foi desligado sem ter pedido (ofertas perdidas, documento vencido, suspensão). */
 export async function readAvailability(pool: Pool, driverId: string): Promise<AvailabilitySnapshot> {
   const state = await findDriverOnlineState(pool, driverId);
-  return state?.online ? { phase: 'online', reason: null } : { phase: 'offline', reason: state?.offlineReason ?? null };
+  return state?.online
+    ? { phase: 'online', reason: null }
+    : { phase: 'offline', reason: state?.offlineReason ?? null, ...(state?.pausedUntil ? { pausedUntil: state.pausedUntil.toISOString() } : {}) };
 }
 
 export interface AvailabilityPoint {
@@ -73,6 +79,11 @@ export async function setAvailabilityPersisted(pool: Pool, driverId: string, onl
     if (conflict) {
       await client.query('ROLLBACK');
       return { kind: conflict };
+    }
+
+    if ((await findDriverOnlineState(client, driverId))?.pausedUntil) {
+      await client.query('ROLLBACK');
+      return { kind: 'cancel_pause' };
     }
 
     await upsertDriverOnlineState(client, driverId, true);

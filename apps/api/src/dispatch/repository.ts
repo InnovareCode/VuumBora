@@ -8,6 +8,7 @@
  * C4: "nasce aqui, não em dispatch/**, para não haver duas portas de escrita em trips.status").
  */
 import type { Pool, PoolClient } from 'pg';
+import { BUSINESS_TIME_ZONE } from '../domain/birth-date.js';
 import type { DispatchSettingsRow, TripOfferRow, TripOfferStatus } from './types.js';
 
 type Queryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
@@ -56,6 +57,24 @@ export async function findDispatchSettings(db: Queryable, cityCode: string): Pro
   );
   const row = result.rows[0];
   return row ? mapSettingsRow(row) : DEFAULT_SETTINGS;
+}
+
+/** Regras da 0064, dado do operador: quantos recebem a mesma corrida e quando cancelar demais vira pausa. Ainda fora do painel. */
+export interface OfferPolicy {
+  readonly batchSize: number;
+  readonly cancelLimit: number;
+  readonly cancelPauseMinutes: number;
+}
+
+const DEFAULT_OFFER_POLICY: OfferPolicy = { batchSize: 5, cancelLimit: 3, cancelPauseMinutes: 30 };
+
+export async function findOfferPolicy(db: Queryable, cityCode: string): Promise<OfferPolicy> {
+  const result = await db.query<{ offer_batch_size: number; driver_cancel_limit: number; driver_cancel_pause_minutes: number }>(
+    `SELECT offer_batch_size, driver_cancel_limit, driver_cancel_pause_minutes FROM dispatch_settings WHERE city_code = $1`,
+    [cityCode],
+  );
+  const row = result.rows[0];
+  return row ? { batchSize: row.offer_batch_size, cancelLimit: row.driver_cancel_limit, cancelPauseMinutes: row.driver_cancel_pause_minutes } : DEFAULT_OFFER_POLICY;
 }
 
 /** Visão ADMIN (painel): a mesma linha, mais a chave e o que o painel precisa para concorrência otimista/auditoria. */
@@ -306,7 +325,7 @@ export async function findFavoriteCandidate(db: Queryable, input: FindFavoriteCa
 
 function mapOfferRow(row: {
   id: string; trip_id: string; driver_id: string; status: TripOfferStatus; is_favorite: boolean;
-  decline_reason: string | null; revoked_reason: 'cancelled' | 'expired' | null; created_at: Date; expires_at: Date; responded_at: Date | null;
+  decline_reason: string | null; revoked_reason: 'cancelled' | 'expired' | 'taken' | null; created_at: Date; expires_at: Date; responded_at: Date | null;
 }): TripOfferRow {
   return {
     id: row.id, tripId: row.trip_id, driverId: row.driver_id, status: row.status, isFavorite: row.is_favorite,
@@ -319,9 +338,8 @@ const OFFER_COLUMNS = 'id, trip_id, driver_id, status, is_favorite, decline_reas
 export type InsertOfferResult = { readonly kind: 'ok'; readonly offer: TripOfferRow } | { readonly kind: 'conflict' };
 
 /**
- * I1/I2 (§3.1) protegem o `INSERT`: se a corrida já tem oferta pendente, ou o motorista já tem uma (outra
- * corrida escolheu-o primeiro), o `unique_violation` (23505) vira `{kind:'conflict'}` — quem chama tenta o
- * próximo candidato da fila, sem derrubar o trabalho. SAVEPOINT em volta (mesma lição da C4, bug 1): sem
+ * I2 (§3.1) protege o `INSERT`: se o motorista já tem oferta pendente (outra corrida escolheu-o primeiro), o
+ * `unique_violation` (23505) vira `{kind:'conflict'}` — quem chama segue sem ele, sem derrubar o trabalho. SAVEPOINT em volta (mesma lição da C4, bug 1): sem
  * ele, o 23505 esperado deixaria a transação ABORTADA para o resto do `dispatch-job`.
  */
 export async function insertOffer(client: PoolClient, input: { readonly tripId: string; readonly driverId: string; readonly isFavorite: boolean; readonly ttlSeconds: number }): Promise<InsertOfferResult> {
@@ -357,9 +375,17 @@ export async function findPendingOfferForDriver(db: Queryable, driverId: string)
   return result.rows[0] ? mapOfferRow(result.rows[0] as never) : null;
 }
 
-export async function findPendingOfferForTrip(db: Queryable, tripId: string): Promise<TripOfferRow | null> {
-  const result = await db.query(`SELECT ${OFFER_COLUMNS} FROM trip_offers WHERE trip_id = $1 AND status = 'pending'`, [tripId]);
-  return result.rows[0] ? mapOfferRow(result.rows[0] as never) : null;
+/**
+ * Encerra a rodada de `anchorOfferId`: toda oferta ainda pendente da corrida que vence até o mesmo instante dela. O prazo é
+ * comparado DENTRO do banco: passar por `Date` corta os microssegundos e nenhuma oferta casaria. Na ordem do motorista.
+ */
+export async function expirePendingOffers(client: PoolClient, tripId: string, anchorOfferId: string): Promise<readonly string[]> {
+  const result = await client.query<{ driver_id: string }>(
+    `UPDATE trip_offers SET status = 'expired' WHERE trip_id = $1 AND status = 'pending'
+        AND expires_at <= (SELECT a.expires_at FROM trip_offers a WHERE a.id = $2) RETURNING driver_id`,
+    [tripId, anchorOfferId],
+  );
+  return result.rows.map((row) => row.driver_id).sort();
 }
 
 /** `0` linhas = já não estava `pending` (outro caminho resolveu primeiro) — idempotente, quem chama decide o que fazer. */
@@ -379,16 +405,6 @@ export async function markOfferDeclined(client: PoolClient, offerId: string, dri
   return (result.rowCount ?? 0) > 0;
 }
 
-export async function markOfferExpired(client: PoolClient, offerId: string): Promise<boolean> {
-  const result = await client.query(`UPDATE trip_offers SET status = 'expired' WHERE id = $1 AND status = 'pending'`, [offerId]);
-  return (result.rowCount ?? 0) > 0;
-}
-
-export async function markOfferRevoked(client: PoolClient, offerId: string, reason: 'cancelled' | 'expired'): Promise<boolean> {
-  const result = await client.query(`UPDATE trip_offers SET status = 'revoked', revoked_reason = $2 WHERE id = $1 AND status = 'pending'`, [offerId, reason]);
-  return (result.rowCount ?? 0) > 0;
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Disponibilidade e presença (§5, §9, N12, N20 — migração 0028)
 // ---------------------------------------------------------------------------------------------------------------------
@@ -398,9 +414,9 @@ export async function hasPendingOfferForDriver(db: Queryable, driverId: string):
   return (result.rowCount ?? 0) > 0;
 }
 
-/** §3.2 passo 4: "se já tem oferta pendente, sai sem fazer nada" — lido de `trip_offers` (I1), não de `trips.current_offer_id`. */
+/** §3.2 passo 4: "se já tem oferta pendente, sai sem fazer nada" — lido de `trip_offers`, não de `trips.current_offer_id`. */
 export async function hasPendingOfferForTrip(db: Queryable, tripId: string): Promise<boolean> {
-  const result = await db.query(`SELECT 1 FROM trip_offers WHERE trip_id = $1 AND status = 'pending'`, [tripId]);
+  const result = await db.query(`SELECT 1 FROM trip_offers WHERE trip_id = $1 AND status = 'pending' LIMIT 1`, [tripId]);
   return (result.rowCount ?? 0) > 0;
 }
 
@@ -418,8 +434,12 @@ export async function findSearchStartedAt(db: Queryable, tripId: string): Promis
 export interface DriverOnlineStateRow {
   readonly online: boolean;
   readonly consecutiveMissedOffers: number;
-  readonly offlineReason: 'missed_offers' | 'document_expired' | 'suspended' | null;
+  readonly offlineReason: OfflineReason | null;
+  /** Pausa por cancelamentos ainda valendo; `null` = nenhuma. */
+  readonly pausedUntil: Date | null;
 }
+
+export type OfflineReason = 'missed_offers' | 'document_expired' | 'suspended' | 'under_review' | 'cancel_limit';
 
 /**
  * `online=TRUE` confia em quem chama já ter conferido `driver_availability_blockers()` (mesma checagem de
@@ -429,24 +449,24 @@ export interface DriverOnlineStateRow {
  * corrida silenciosamente deixada online.
  */
 export async function upsertDriverOnlineState(client: PoolClient, driverId: string, online: boolean): Promise<DriverOnlineStateRow> {
-  const result = await client.query<{ online: boolean; consecutive_missed_offers: number; offline_reason: 'missed_offers' | 'document_expired' | 'suspended' | null }>(
+  const result = await client.query<{ online: boolean; consecutive_missed_offers: number; offline_reason: OfflineReason | null; paused_until: Date | null }>(
     `INSERT INTO driver_online_state (driver_id, online) VALUES ($1, $2)
      ON CONFLICT (driver_id) DO UPDATE SET online = EXCLUDED.online, offline_reason = CASE WHEN EXCLUDED.online THEN NULL ELSE driver_online_state.offline_reason END
-     RETURNING online, consecutive_missed_offers, offline_reason`,
+     RETURNING online, consecutive_missed_offers, offline_reason, paused_until`,
     [driverId, online],
   );
   const row = result.rows[0]!;
-  return { online: row.online, consecutiveMissedOffers: row.consecutive_missed_offers, offlineReason: row.offline_reason };
+  return { online: row.online, consecutiveMissedOffers: row.consecutive_missed_offers, offlineReason: row.offline_reason, pausedUntil: row.paused_until };
 }
 
 /** O estado persistido, só leitura; `null` = nunca ligou. */
-export async function findDriverOnlineState(db: Queryable, driverId: string): Promise<Pick<DriverOnlineStateRow, 'online' | 'offlineReason'> | null> {
-  const result = await db.query<{ online: boolean; offline_reason: DriverOnlineStateRow['offlineReason'] }>(
-    `SELECT online, offline_reason FROM driver_online_state WHERE driver_id = $1`,
+export async function findDriverOnlineState(db: Queryable, driverId: string): Promise<Pick<DriverOnlineStateRow, 'online' | 'offlineReason' | 'pausedUntil'> | null> {
+  const result = await db.query<{ online: boolean; offline_reason: OfflineReason | null; paused_until: Date | null }>(
+    `SELECT online, offline_reason, CASE WHEN paused_until > now() THEN paused_until END AS paused_until FROM driver_online_state WHERE driver_id = $1`,
     [driverId],
   );
   const row = result.rows[0];
-  return row ? { online: row.online, offlineReason: row.offline_reason } : null;
+  return row ? { online: row.online, offlineReason: row.offline_reason, pausedUntil: row.paused_until } : null;
 }
 
 /** Posição "agora" do motorista (§5) — usada para exibir distância/ETA até o embarque numa oferta já existente (resposta de `accept`/`current()`), sem gastar outra chamada à Matrix (`haversineEstimate` já basta para exibição). */
@@ -528,6 +548,27 @@ export async function incrementMissedOffersAndMaybeForceOffline(client: PoolClie
     return { consecutiveMissedOffers: row.consecutive_missed_offers, forcedOffline: true };
   }
   return { consecutiveMissedOffers: row.consecutive_missed_offers, forcedOffline: false };
+}
+
+/**
+ * Conta os cancelamentos depois do aceite no dia de Natal e, ao chegar no limite, tira o motorista do ar até a pausa acabar.
+ * Chamar na MESMA transação do cancelamento, depois do `trip_events` dele. Passageiro ausente não conta: o motorista foi e
+ * esperou. Do limite em diante, cada novo cancelamento do dia pausa de novo.
+ */
+export async function pauseDriverOnCancelLimit(client: PoolClient, driverId: string, policy: OfferPolicy): Promise<boolean> {
+  const counted = await client.query<{ total: number }>(
+    `SELECT count(*)::int AS total FROM trip_events
+      WHERE actor_type = 'driver' AND actor_id = $1 AND to_status IN ('searching_driver', 'cancelled')
+        AND reason IS DISTINCT FROM 'passenger_no_show'
+        AND created_at >= date_trunc('day', now() AT TIME ZONE '${BUSINESS_TIME_ZONE}') AT TIME ZONE '${BUSINESS_TIME_ZONE}'`,
+    [driverId],
+  );
+  if ((counted.rows[0]?.total ?? 0) < policy.cancelLimit) return false;
+  await client.query(
+    `UPDATE driver_online_state SET online = FALSE, offline_reason = 'cancel_limit', paused_until = now() + make_interval(mins => $2) WHERE driver_id = $1`,
+    [driverId, policy.cancelPauseMinutes],
+  );
+  return true;
 }
 
 /** O motorista respondeu a tempo (aceitou ou recusou): a sequência de "perdidas" zera. */

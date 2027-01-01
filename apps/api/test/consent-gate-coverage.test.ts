@@ -156,6 +156,7 @@ const ROUTE_POLICY: Readonly<Record<string, Policy>> = {
   // M5, fatia C5 (despacho): ofertas e posição não criam compromisso NOVO — a oferta já nasce de uma
   // corrida que o passageiro pediu (compromisso dela é o `POST /v1/trips`, já `account-gated`).
   'GET /v1/driver/offers/current': { kind: 'account-exempt', reason: 'leitura da própria oferta pendente: não cria compromisso' },
+  'GET /v1/driver/offers/:id': { kind: 'account-exempt', reason: 'leitura de como a própria oferta terminou: não cria compromisso' },
   'POST /v1/driver/offers/:id/accept': { kind: 'account-exempt', reason: 'aceite de corrida já pedida pelo passageiro: não é compromisso novo do motorista com o passageiro' },
   'POST /v1/driver/offers/:id/decline': { kind: 'account-exempt', reason: 'recusar é o oposto de um compromisso novo' },
   'POST /v1/driver/locations': { kind: 'account-exempt', reason: 'envio de posição: telemetria contínua, não cria compromisso' },

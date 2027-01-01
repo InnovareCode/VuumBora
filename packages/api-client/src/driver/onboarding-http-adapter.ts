@@ -209,7 +209,12 @@ export function createDriverJourneyHttpAdapter(options: DriverHttpOptions): Driv
         parse: (data) => {
           if (!isRecord(data) || (data['phase'] !== 'online' && data['phase'] !== 'offline')) return null;
           const reason = data['reason'];
-          return { phase: data['phase'], reason: reason === 'missed_offers' || reason === 'document_expired' || reason === 'suspended' ? reason : null };
+          const pausedUntil = data['pausedUntil'];
+          return {
+            phase: data['phase'],
+            reason: reason === 'missed_offers' || reason === 'document_expired' || reason === 'suspended' || reason === 'cancel_limit' ? reason : null,
+            ...(typeof pausedUntil === 'string' && Number.isFinite(Date.parse(pausedUntil)) ? { pausedUntil } : {}),
+          };
         },
       }),
     setAvailability: (input: DriverAvailabilityInput) =>

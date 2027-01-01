@@ -2,6 +2,19 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.5.0 (01/01/2027)
+
+### Novidades
+- A corrida é oferecida aos 5 motoristas mais próximos ao mesmo tempo. O primeiro que aceita leva, os outros param de ser chamados na hora; se ninguém aceita, vai aos próximos 5.
+- Motorista que aceita e cancela 3 corridas no mesmo dia fica 30 minutos sem receber chamados. Passageiro ausente não conta.
+- O aplicativo passa a saber se a oferta expirou, se outro motorista aceitou ou se o passageiro cancelou.
+
+### Correções
+- Passageiro que cancela durante a busca libera na hora os motoristas que estavam sendo chamados.
+
+### Banco
+- Exige a migração 0064, aplicada antes da publicação.
+
 ## 1.4.0 (01/01/2027)
 
 ### Novidades

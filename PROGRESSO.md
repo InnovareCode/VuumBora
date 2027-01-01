@@ -7,15 +7,22 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 01/01/2027 (noite): corrida chama 5 motoristas juntos (servidor 1.5.0, motorista 0.7.0)
+
+- **Rodada:** os 5 mais proximos recebem ao mesmo tempo; o primeiro que aceita leva; sem aceite, vai aos proximos 5. O
+  favorito que qualifica segue recebendo sozinho antes. Numeros em `dispatch_settings` (ainda fora do painel).
+- **Regra de trava:** corrida ANTES das ofertas, e motoristas da rodada em ordem de id. Os testes provam as duas: sem a
+  primeira ha corrida com dono e na fila; sem a segunda o Postgres acusa deadlock.
+- **Pausa:** 3 cancelamentos no dia (fuso de Natal) = 30 min offline. Passageiro ausente nao conta.
+- **Migracao `0064`** antes do Deploy. Producao espera o ok do dono.
+
 ## Estado em 01/01/2027 (tarde): motorista 0.6.0, teste do dono com 2 motoristas
 
 - **Oferta presa:** sem a confirmacao do servidor, a tela nunca fechava. Agora encerra sozinha; provado com a internet cortada.
 - **Corrida que nao aparecia:** tocar no aviso abria a oferta, a primeira busca falhava e o app desistia. Agora ha uma
   leitura so para o app inteiro (`offerFeed.ts`) e a busca repete. Com o app atras pode levar uns 5 s para surgir.
 - **Corrida finalizada** volta ao painel em 10 s, e a corrida seguinte chega em seguida.
-- **DECISAO EM ABERTO (dono):** hoje a corrida chama um motorista por vez, 15 s cada. O dono sugeriu chamar todos juntos, o
-  primeiro que aceitar leva, com limite para quem aceita e desiste. Hoje quem desiste antes da chegada devolve a corrida
-  a busca e sai daquela corrida; nao ha limite automatico.
+- **Decidido pelo dono:** chamar os 5 mais proximos juntos e limitar cancelamentos (feito, ver acima).
 
 ## Estado em 01/01/2027 (tarde): fase 3 comecou, limpezas e backup
 

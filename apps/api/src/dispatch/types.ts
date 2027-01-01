@@ -73,7 +73,7 @@ export interface TripOfferRow {
   readonly status: TripOfferStatus;
   readonly isFavorite: boolean;
   readonly declineReason: string | null;
-  readonly revokedReason: 'cancelled' | 'expired' | null;
+  readonly revokedReason: 'cancelled' | 'expired' | 'taken' | null;
   readonly createdAt: Date;
   readonly expiresAt: Date;
   readonly respondedAt: Date | null;

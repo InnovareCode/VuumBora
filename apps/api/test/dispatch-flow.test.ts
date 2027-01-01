@@ -27,8 +27,9 @@ import { OWNER_DATABASE_URL } from './helpers/runtime-role-env.js';
 import { createDispatchJobHandler, type DispatchJobDeps } from '../src/dispatch/dispatch-job.js';
 import { createExpireOfferJobHandler } from '../src/dispatch/expire-job.js';
 import { handleSearchTimeoutJob } from '../src/dispatch/search-timeout-job.js';
-import { acceptOffer, declineOffer, getCurrentOffer } from '../src/dispatch/offer-service.js';
-import { setAvailabilityPersisted } from '../src/dispatch/availability-service.js';
+import { cancelDriverTrip } from '../src/trips/driver-service.js';
+import { acceptOffer, declineOffer, getCurrentOffer, getOfferResult } from '../src/dispatch/offer-service.js';
+import { readAvailability, setAvailabilityPersisted } from '../src/dispatch/availability-service.js';
 import { findCandidates } from '../src/dispatch/repository.js';
 import { claimAndRun } from '../src/jobs/index.js';
 import { createJobRegistry } from '../src/jobs/registry.js';
@@ -185,6 +186,10 @@ async function completedTripBetween(passengerId: string, driverId: string, vehic
   await owner.query(`UPDATE trips SET status = 'completed', completed_at = now(), final_price_cents = 1500 WHERE id = $1`, [tripId]);
 }
 
+/** Quantos motoristas recebem a corrida por rodada (0064); o `afterEach` volta ao padrão (5). */
+const setBatchSize = (size: number) => owner.query(`UPDATE dispatch_settings SET offer_batch_size = $1 WHERE city_code = 'natal'`, [size]);
+const QUIET = { pool: apiPool, log: { warn: () => undefined, error: () => undefined, info: () => undefined } as never };
+
 async function tripStatus(tripId: string): Promise<string> {
   return (await owner.query<{ status: string }>(`SELECT status FROM trips WHERE id = $1`, [tripId])).rows[0]!.status;
 }
@@ -225,6 +230,7 @@ afterEach(async () => {
   // Zera a fila entre testes: `claimAndRun` pega o pendente mais antigo da TABELA INTEIRA (mesma armadilha
   // documentada no C3) — um `dispatch`/`expire_offer` deixado pendente por um teste vazaria para o próximo.
   await owner.query(`DELETE FROM jobs`);
+  await owner.query(`UPDATE dispatch_settings SET offer_batch_size = 5 WHERE city_code = 'natal'`);
   if (driversThisTest.length === 0) return;
   await owner.query(`UPDATE driver_online_state SET online = false WHERE driver_id = ANY($1::uuid[])`, [driversThisTest]);
   driversThisTest = [];
@@ -272,6 +278,7 @@ describe('candidatos e elegibilidade (§3.2 passo 1, §3.4)', () => {
 
 describe('dispatch-job: sequência e exclusão (§3.1, §3.2)', () => {
   test('oferta vai ao candidato MAIS PRÓXIMO (haversine); recusa exclui e a próxima vai ao segundo', async () => {
+    await setBatchSize(1);
     const zone = freshZone();
     const passengerId = await insertAccount(owner, 'passenger', 'seq-passageiro');
     const near = await driverWithVehicle('seq-near');
@@ -430,6 +437,7 @@ describe('favorito (§3.3): primeira chance, respeitando o teto de distância', 
 
 describe('expire_offer (§2.2, N20, N21)', () => {
   test('oferta vencida (relógio controlado: expires_at no passado): expira, exclui, e dispara o próximo dispatch', async () => {
+    await setBatchSize(1);
     const zone = freshZone();
     const passengerId = await insertAccount(owner, 'passenger', 'exp-passageiro');
     const slow = await driverWithVehicle('exp-lento');
@@ -526,5 +534,171 @@ describe('search_timeout (§3.2 passo 5, N14)', () => {
 
     await runInTransaction((client) => handleSearchTimeoutJob(syntheticJob('search_timeout', tripId), client));
     assert.equal(await tripStatus(tripId), 'driver_en_route');
+  });
+});
+
+describe('Rodada (0064): a corrida vai aos mais próximos ao mesmo tempo', () => {
+  /** `count` motoristas online, do mais perto ao mais longe (~150 m entre eles). */
+  async function driversInLine(label: string, count: number): Promise<string[]> {
+    const drivers = await Promise.all(Array.from({ length: count }, (_, i) => driverWithVehicle(`${label}-${i}`)));
+    for (const [i, driver] of drivers.entries()) await goOnlineAt(driver.driverId, ORIGIN.lat + 0.001 * (i + 1), ORIGIN.lng);
+    return drivers.map((driver) => driver.driverId);
+  }
+  const dispatch = (tripId: string) => runInTransaction((client) => createDispatchJobHandler(DEPS)(syntheticJob('dispatch', tripId), client));
+  async function offersOf(tripId: string, status = 'pending'): Promise<{ id: string; driverId: string }[]> {
+    const rows = (await owner.query<{ id: string; driver_id: string }>(`SELECT id, driver_id FROM trip_offers WHERE trip_id = $1 AND status = $2`, [tripId, status])).rows;
+    return rows.map((row) => ({ id: row.id, driverId: row.driver_id }));
+  }
+  const newTrip = async (label: string, zone = freshZone()) => tripSearching(await insertAccount(owner, 'passenger', label), zone);
+  const missedOf = async (driverId: string) =>
+    (await owner.query<{ n: number }>(`SELECT consecutive_missed_offers AS n FROM driver_online_state WHERE driver_id = $1`, [driverId])).rows[0]!.n;
+
+  test('7 online: só os 5 mais próximos recebem; todos aceitam no mesmo segundo e UM leva', async () => {
+    const drivers = await driversInLine('rodada', 7);
+    const tripId = await newTrip('rodada-passageiro');
+    await dispatch(tripId);
+    const offers = await offersOf(tripId);
+    assert.deepEqual(offers.map((o) => o.driverId).sort(), drivers.slice(0, 5).sort());
+
+    const outcomes = await Promise.all(offers.map((o) => acceptOffer(QUIET, o.driverId, o.id, randomUUID())));
+    assert.deepEqual(outcomes.map((o) => o.kind).sort(), ['offer_taken', 'offer_taken', 'offer_taken', 'offer_taken', 'ok']);
+    const winner = offers[outcomes.findIndex((o) => o.kind === 'ok')]!;
+    const trip = (await owner.query<{ driver_id: string; status: string }>(`SELECT driver_id, status FROM trips WHERE id = $1`, [tripId])).rows[0]!;
+    assert.deepEqual(trip, { driver_id: winner.driverId, status: 'driver_en_route' });
+
+    assert.deepEqual(await offersOf(tripId), []);
+    for (const offer of offers.filter((o) => o !== winner)) {
+      assert.equal(await getOfferResult(apiPool, offer.driverId, offer.id), 'taken');
+      assert.equal(await getOfferResult(apiPool, winner.driverId, offer.id), null, 'oferta de outro motorista não é lida');
+      assert.equal(await missedOf(offer.driverId), 0, 'perder a corrida para outro não conta como oferta ignorada');
+    }
+  });
+
+  test('a rodada seguinte só sai quando o último recusa, e vai aos próximos', async () => {
+    await setBatchSize(2);
+    const drivers = await driversInLine('proxima', 3);
+    const tripId = await newTrip('proxima-passageiro');
+    await dispatch(tripId);
+    const [a, b] = await offersOf(tripId);
+    await declineOffer(QUIET, a!.driverId, a!.id, undefined);
+    await drainJobs();
+    assert.deepEqual(await offersOf(tripId), [b!], 'quem ainda não respondeu continua sozinho na rodada');
+    await declineOffer(QUIET, b!.driverId, b!.id, undefined);
+    await drainJobs();
+    assert.deepEqual((await offersOf(tripId)).map((o) => o.driverId), [drivers[2]]);
+  });
+
+  test('prazo vencido encerra a rodada inteira, mesmo se a oferta do trabalho já foi recusada', async () => {
+    const drivers = await driversInLine('vence', 3);
+    const tripId = await newTrip('vence-passageiro');
+    await dispatch(tripId);
+    const job = (await owner.query<{ payload: { offerId: string } }>(`SELECT payload FROM jobs WHERE trip_id = $1 AND kind = 'expire_offer'`, [tripId])).rows[0]!;
+    const anchor = (await offersOf(tripId)).find((o) => o.id === job.payload.offerId)!;
+    await declineOffer(QUIET, anchor.driverId, anchor.id, undefined);
+    await runInTransaction((client) => handleExpireOfferJob(syntheticJob('expire_offer', tripId, job.payload), client));
+    const ignored = drivers.filter((id) => id !== anchor.driverId);
+    assert.deepEqual((await offersOf(tripId, 'expired')).map((o) => o.driverId).sort(), ignored.sort());
+    for (const id of ignored) assert.equal(await missedOf(id), 1);
+    assert.equal(await missedOf(anchor.driverId), 0);
+  });
+
+  test('a busca acaba (cancelada ou sem motorista): as ofertas somem na hora e os motoristas ficam livres', async () => {
+    const drivers = await driversInLine('fim', 3);
+    const tripId = await newTrip('fim-passageiro');
+    await dispatch(tripId);
+    const [offer] = await offersOf(tripId);
+    await runInTransaction((client) => handleSearchTimeoutJob(syntheticJob('search_timeout', tripId), client));
+    assert.deepEqual(await offersOf(tripId), []);
+    assert.equal(await getOfferResult(apiPool, offer!.driverId, offer!.id), 'cancelled');
+    assert.equal((await acceptOffer(QUIET, offer!.driverId, offer!.id, randomUUID())).kind, 'offer_expired');
+    for (const id of drivers) assert.equal(await getCurrentOffer(apiPool, id), null);
+  });
+
+  test('duas corridas ao mesmo tempo com os MESMOS motoristas: ninguém recebe duas, nada trava', async () => {
+    const drivers = await driversInLine('disputa', 5);
+    // A segunda sai da outra ponta da fila: o mais próximo de uma é o mais longe da outra, a ordem que travaria as duas.
+    const otherEnd = { origin: { lat: ORIGIN.lat + 0.006, lng: ORIGIN.lng }, destination: DESTINATION };
+    for (let round = 0; round < 8; round += 1) {
+      const trips = await Promise.all([newTrip(`disputa-a${round}`), newTrip(`disputa-b${round}`, otherEnd)]);
+      await Promise.all(trips.map(dispatch));
+      const offers = (await Promise.all(trips.map((id) => offersOf(id)))).flat();
+      assert.deepEqual(offers.map((o) => o.driverId).sort(), [...drivers].sort());
+      await Promise.all(trips.map((id) => runInTransaction((client) => handleSearchTimeoutJob(syntheticJob('search_timeout', id), client))));
+    }
+  });
+
+  test('aceite no instante em que o prazo é processado: a corrida tem dono OU volta para a fila, nunca os dois', async () => {
+    const drivers = await driversInLine('corrida-prazo', 4);
+    for (let round = 0; round < 6; round += 1) {
+      const tripId = await newTrip(`corrida-prazo-${round}`);
+      await owner.query(`UPDATE driver_online_state SET consecutive_missed_offers = 0 WHERE driver_id = ANY($1::uuid[])`, [drivers]);
+      await dispatch(tripId);
+      const offers = await offersOf(tripId);
+      const last = offers.at(-1)!;
+      const [accepted] = await Promise.all([
+        acceptOffer(QUIET, last.driverId, last.id, randomUUID()),
+        runInTransaction((client) => handleExpireOfferJob(syntheticJob('expire_offer', tripId, { offerId: offers[0]!.id }), client)),
+      ]);
+      assert.deepEqual(await offersOf(tripId), []);
+      assert.equal(await tripStatus(tripId), accepted.kind === 'ok' ? 'driver_en_route' : 'searching_driver');
+      const queued = (await owner.query(`SELECT 1 FROM jobs WHERE trip_id = $1 AND kind = 'dispatch' AND status = 'pending'`, [tripId])).rowCount;
+      if (accepted.kind !== 'ok') assert.equal(queued, 1);
+      await owner.query(`UPDATE trips SET status = 'cancelled', cancelled_at = now(), cancelled_by = 'admin' WHERE id = $1`, [tripId]);
+      await owner.query(`DELETE FROM jobs`);
+    }
+  });
+});
+
+describe('Pausa por cancelamento (0064): 3 no dia, 30 minutos', () => {
+  async function acceptedTrip(driverId: string, label: string): Promise<string> {
+    const tripId = await tripSearching(await insertAccount(owner, 'passenger', label), freshZone());
+    await runInTransaction((client) => createDispatchJobHandler(DEPS)(syntheticJob('dispatch', tripId), client));
+    const offer = await pendingOfferFor(tripId);
+    assert.equal((await acceptOffer(QUIET, driverId, offer!.id, randomUUID())).kind, 'ok');
+    return tripId;
+  }
+  const point = { latitude: ORIGIN.lat, longitude: ORIGIN.lng };
+  const endTrip = (tripId: string) => owner.query(`UPDATE trips SET status = 'cancelled', cancelled_at = now(), cancelled_by = 'admin' WHERE id = $1 AND status <> 'cancelled'`, [tripId]);
+
+  test('o 3º cancelamento do dia pausa; ontem e passageiro ausente não contam; acabou a pausa, volta', async () => {
+    const { driverId } = await driverWithVehicle('pausa-motorista');
+    await goOnlineAt(driverId, ORIGIN.lat, ORIGIN.lng);
+
+    // Um de ontem (fuso de Natal): fora da conta.
+    const old = await acceptedTrip(driverId, 'pausa-ontem');
+    await owner.query(
+      `INSERT INTO trip_events (trip_id, from_status, to_status, actor_type, actor_id, created_at)
+       VALUES ($1, 'driver_en_route', 'searching_driver', 'driver', $2, (date_trunc('day', now() AT TIME ZONE 'America/Fortaleza') - interval '1 minute') AT TIME ZONE 'America/Fortaleza')`,
+      [old, driverId],
+    );
+    await endTrip(old);
+
+    // Passageiro ausente: esperou os 5 minutos e encerrou.
+    const noShow = await acceptedTrip(driverId, 'pausa-ausente');
+    await owner.query(`UPDATE trips SET status = 'driver_arrived', arrived_at = now() - interval '6 minutes' WHERE id = $1`, [noShow]);
+    assert.equal((await cancelDriverTrip(QUIET, driverId, noShow, 'passenger_no_show', randomUUID())).kind, 'ok');
+
+    for (const n of [1, 2, 3]) {
+      const before = await readAvailability(apiPool, driverId);
+      assert.equal(before.phase, 'online', `antes do cancelamento ${n} ele ainda está online`);
+      const tripId = await acceptedTrip(driverId, `pausa-${n}`);
+      const key = randomUUID();
+      assert.deepEqual(await cancelDriverTrip(QUIET, driverId, tripId, 'other', key), { kind: 'ok', status: 'searching_driver' });
+      // Repetir o mesmo pedido (rede que caiu) não conta de novo.
+      assert.equal((await cancelDriverTrip(QUIET, driverId, tripId, 'other', key)).kind, 'ok');
+      await endTrip(tripId);
+      await owner.query(`DELETE FROM jobs`);
+    }
+
+    const paused = await readAvailability(apiPool, driverId);
+    assert.equal(paused.phase, 'offline');
+    assert.equal(paused.reason, 'cancel_limit');
+    const minutes = (Date.parse(paused.pausedUntil!) - Date.now()) / 60_000;
+    assert.ok(minutes > 29 && minutes <= 30.1, `pausa de ${minutes} min`);
+    assert.deepEqual(await setAvailabilityPersisted(apiPool, driverId, true, point), { kind: 'cancel_pause' });
+
+    await owner.query(`UPDATE driver_online_state SET paused_until = now() - interval '1 second' WHERE driver_id = $1`, [driverId]);
+    assert.deepEqual(await setAvailabilityPersisted(apiPool, driverId, true, point), { kind: 'ok', phase: 'online' });
+    assert.deepEqual(await readAvailability(apiPool, driverId), { phase: 'online', reason: null });
   });
 });

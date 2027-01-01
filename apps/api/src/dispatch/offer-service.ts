@@ -16,6 +16,7 @@ import {
   findDriverPresence,
   findOfferById,
   findPendingOfferForDriver,
+  hasPendingOfferForTrip,
   lockOfferById,
   markOfferAccepted,
   markOfferDeclined,
@@ -78,6 +79,15 @@ export async function getCurrentOffer(pool: Pool, driverId: string): Promise<Rid
   return buildRideOfferDto(pool, offer);
 }
 
+export type OfferResult = 'pending' | 'accepted' | 'declined' | 'expired' | 'taken' | 'cancelled';
+
+/** Como terminou uma oferta DESTE motorista (o app pergunta quando ela some): sem isto "outro aceitou" parecia "expirou". */
+export async function getOfferResult(pool: Pool, driverId: string, offerId: string): Promise<OfferResult | null> {
+  const offer = await findOfferById(pool, offerId);
+  if (!offer || offer.driverId !== driverId) return null;
+  return offer.status === 'revoked' ? (offer.revokedReason ?? 'cancelled') : offer.status;
+}
+
 export type AcceptOutcome =
   | { readonly kind: 'ok'; readonly tripId: string }
   | { readonly kind: 'not_found' }
@@ -89,12 +99,10 @@ export type AcceptOutcome =
 /**
  * I5 (§3.1): dois `UPDATE` condicionais na mesma transação, NA ORDEM do próprio plano — primeiro a oferta
  * (`trip_offers`), só então a corrida (`trips`). O gatilho `trip_offers_guard` nunca deixa um `status`
- * terminal voltar a mudar — por isso a oferta tem de ser a ÚLTIMA coisa capaz de falhar por concorrência
- * "normal" (I1/I2 já garantiram, antes do aceite, que não existe disputa de dois motoristas pela mesma
- * oferta). O `UPDATE` de `trips` depois dela é defensivo: cobre o caso (gap conhecido, ver handoff) de a
- * corrida ter saído de `searching_driver` por cancelamento SEM revogar a oferta pendente — aí a oferta já
- * ficou `accepted` mas a corrida não muda; devolve `offer_expired` e fica como dado órfão, nunca como
- * atribuição incorreta (a corrida continua com o status real dela).
+ * terminal voltar a mudar. Desde a 0064 vários motoristas disputam a mesma corrida: a trava na corrida, pega
+ * ANTES da oferta, é quem garante um vencedor só, e sair da busca encerra as demais (`applyTripTransition`).
+ * O `UPDATE` de `trips` depois da oferta é defensivo: se falhar, devolve `offer_expired`, nunca uma atribuição
+ * incorreta.
  *
  * `driver_assigned` -> `driver_en_route` (§2.1) é a SEGUNDA transição, do `system`, NA MESMA transação
  * do aceite — nunca uma ação separada do motorista. Bug real (encontrado pelo Atlas, 03/12/2026): esta
@@ -115,21 +123,26 @@ export async function acceptOffer(deps: OfferServiceDeps, driverId: string, offe
       client,
       { accountId: driverId, route: 'POST /v1/driver/offers/:id/accept', idempotencyKey, requestBody: { offerId } },
       async () => {
+        // Trava a CORRIDA antes da oferta, como todos os caminhos que mexem nas duas: na rodada, vários aceitam no mesmo
+        // segundo; aqui viram fila, o primeiro leva e os outros já leem a própria oferta como 'taken'.
+        const target = await findOfferById(client, offerId);
+        const trip = target ? await lockTripById(client, target.tripId) : null;
         const offer = await lockOfferById(client, offerId);
         if (!offer || offer.driverId !== driverId) return { status: 404, body: { kind: 'not_found' } };
         if (offer.status === 'accepted') return { status: 409, body: { kind: 'offer_taken' } };
+        if (offer.status === 'revoked' && offer.revokedReason === 'taken') return { status: 409, body: { kind: 'offer_taken' } };
         if (offer.status !== 'pending') return { status: 409, body: { kind: 'offer_expired' } };
 
-        const accepted = await markOfferAccepted(client, offer.id, driverId);
-        if (!accepted) return { status: 409, body: { kind: 'offer_expired' } }; // venceu o prazo entre o lock e aqui (clock_timestamp)
-
+        // Antes de marcar: sem veículo a oferta segue pendente e vence sozinha, e a busca continua.
         const vehicle = await findActiveVehicle(client, driverId);
         if (!vehicle) {
           deps.log.warn({ event: 'offer_accept_no_active_vehicle', offerId });
           return { status: 409, body: { kind: 'offer_expired' } };
         }
 
-        const trip = await lockTripById(client, offer.tripId);
+        const accepted = await markOfferAccepted(client, offer.id, driverId);
+        if (!accepted) return { status: 409, body: { kind: 'offer_expired' } }; // venceu o prazo entre o lock e aqui (clock_timestamp)
+
         const updatedTrip = trip
           ? await applyTripTransition(client, {
               tripId: trip.id,
@@ -189,6 +202,8 @@ export async function declineOffer(deps: OfferServiceDeps, driverId: string, off
   const client = await deps.pool.connect();
   try {
     await client.query('BEGIN');
+    const target = await findOfferById(client, offerId);
+    if (target) await lockTripById(client, target.tripId); // mesma ordem do aceite
     const declined = await markOfferDeclined(client, offerId, driverId, reason ?? null);
     if (declined) {
       const offer = await findOfferById(client, offerId);
@@ -197,8 +212,8 @@ export async function declineOffer(deps: OfferServiceDeps, driverId: string, off
         // N21: recusa de oferta de FAVORITO não conta na taxa de aceitação — o dado (`is_favorite`) já está
         // gravado na linha para quem for calcular essa métrica depois (não implementada nesta fatia).
         await resetMissedOffers(client, driverId); // respondeu a tempo: zera a sequência de "perdidas" (N20)
-        await applyTripTransition(client, { tripId: offer.tripId, from: ['searching_driver'], to: 'searching_driver', set: { current_offer_id: null } });
-        await enqueueJob(client, { kind: 'dispatch', tripId: offer.tripId });
+        // A próxima rodada só sai quando o último desta recusar; enquanto isso os outros ainda podem aceitar.
+        if (!(await hasPendingOfferForTrip(client, offer.tripId))) await enqueueJob(client, { kind: 'dispatch', tripId: offer.tripId });
       }
     }
     await client.query('COMMIT');

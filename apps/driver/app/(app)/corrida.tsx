@@ -40,7 +40,7 @@ import { openEmergencyCall } from '../../src/support/openSupportChannel';
 import { openNavigation } from '../../src/navigation/openNavigation';
 import { arrivalAwareBannerPrimary, etaAtMs, instructionsOf } from '../../src/navigation/guidance';
 import { isGpsStale } from '../../src/navigation/navigationLocationPolicy';
-import { getRideMode, getServerClockOffsetMs, setDriverNavigationActive } from '../../src/ride/driverRideClient';
+import { getRideMode, getServerClockOffsetMs, setDriverNavigationActive, syncAvailabilityFromServer } from '../../src/ride/driverRideClient';
 import { useDriverFix, setDriverFix } from '../../src/ride/activeRideStore';
 import { straightLineMeters, type RidePhase } from '../../src/ride/rideTripModel';
 import { useActiveTrip } from '../../src/ride/useActiveTrip';
@@ -366,6 +366,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
     setCancelling(true);
     const result = await cancel(cancelDialog === 'no_show' ? 'passenger_no_show' : undefined);
     if (result.ok) {
+      void syncAvailabilityFromServer(); // o cancelamento pode ter colocado o motorista em pausa: o painel já abre dizendo
       router.dismissTo('/'); // volta ao painel ONLINE (o motorista não perde o turno)
       return;
     }
@@ -527,7 +528,8 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
       visible={cancelDialog !== null}
       title={noShow ? 'O passageiro não apareceu?' : 'Cancelar a corrida?'}
       description={
-        phase === 'arrived' ? 'A corrida termina e o passageiro precisa pedir outra.' : 'O passageiro volta para a fila e outro motorista é chamado.'
+        (phase === 'arrived' ? 'A corrida termina e o passageiro precisa pedir outra.' : 'O passageiro volta para a fila e outro motorista é chamado.') +
+        (noShow ? '' : ' Cancelar várias corridas no mesmo dia pausa seus chamados por um tempo.')
       }
       confirmLabel={noShow ? 'Encerrar corrida' : 'Cancelar corrida'}
       cancelLabel="Continuar"

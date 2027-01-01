@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.7.0 (01/01/2027)
+
+### Novidades
+- A corrida nova toca nos 5 motoristas mais próximos ao mesmo tempo. Quando outro aceita, a tela avisa "Outro motorista aceitou antes" e volta ao painel.
+- Cancelar 3 corridas aceitas no mesmo dia pausa os chamados por 30 minutos, e o painel mostra a hora de voltar. Passageiro que não apareceu não conta.
+
 ## 0.6.0 (01/01/2027)
 
 ### Novidades

@@ -1,14 +1,14 @@
 /**
  * Trabalho `expire_offer` (M5, fatia C5 — `docs/plano-m5.md` §2.2/§3.2 passo 4/N20/N21). Agendado por
- * `dispatch-job.ts` para `offer.expiresAt` (via `enqueueOrRescheduleJob`, `jobs/queue.ts`): cada oferta NOVA
+ * `dispatch-job.ts` para o fim da RODADA (todas as ofertas dela vencem no mesmo instante) (via `enqueueOrRescheduleJob`, `jobs/queue.ts`): cada rodada NOVA
  * substitui o prazo da anterior, nunca convive com dois `expire_offer` pendentes LIVRES na mesma corrida (o
  * índice `jobs_one_free_pending_per_trip_kind`, 0038, só permite um).
  */
 import type { PoolClient } from 'pg';
-import { applyTripTransition, getTripById, insertDispatchExclusion } from '../trips/repository.js';
+import { insertDispatchExclusion, lockTripById } from '../trips/repository.js';
 import { enqueueJob } from '../jobs/index.js';
 import type { ClaimedJob } from '../jobs/types.js';
-import { findDispatchSettings, incrementMissedOffersAndMaybeForceOffline, lockOfferById, markOfferExpired, markOfferRevoked } from './repository.js';
+import { expirePendingOffers, findDispatchSettings, findOfferById, hasPendingOfferForTrip, incrementMissedOffersAndMaybeForceOffline } from './repository.js';
 
 export interface ExpireOfferJobDeps {
   readonly cityCode: string;
@@ -20,29 +20,28 @@ export function createExpireOfferJobHandler(deps: ExpireOfferJobDeps) {
     const offerId = typeof job.payload['offerId'] === 'string' ? (job.payload['offerId'] as string) : null;
     if (!offerId) return; // trabalho mal formado — nada a fazer.
 
-    const offer = await lockOfferById(client, offerId);
-    // Já resolvida por outro caminho (aceite, recusa, ou já expirada/revogada antes): idempotente, sem efeito.
-    if (!offer || offer.status !== 'pending') return;
+    const anchor = await findOfferById(client, offerId);
+    if (!anchor) return;
+    // Leitura SEM trava: se a rodada já se resolveu, sai sem disputar a corrida com um `dispatch` novo que pode estar nela.
+    if (!(await hasPendingOfferForTrip(client, anchor.tripId))) return;
 
-    const trip = await getTripById(client, offer.tripId);
-    if (!trip) return; // nunca deveria acontecer (FK) — nada a fazer.
+    // Corrida antes das ofertas: a mesma ordem do aceite e da recusa (`offer-service.ts`).
+    const trip = await lockTripById(client, anchor.tripId);
+    // Fora da busca, `applyTripTransition` já encerrou as ofertas.
+    if (!trip || trip.status !== 'searching_driver') return;
 
-    if (trip.status !== 'searching_driver') {
-      // A corrida saiu da busca por outro caminho (cancelamento, etc.) enquanto esta oferta ainda estava no
-      // ar: §2.2 — "corrida cancelada/failed → revoked", não `expired`. Sem novo `dispatch` (a busca acabou).
-      await markOfferRevoked(client, offer.id, 'cancelled');
-      return;
-    }
+    const driverIds = await expirePendingOffers(client, trip.id, anchor.id);
+    if (driverIds.length === 0) return; // responderam entre a leitura e a trava.
 
-    await markOfferExpired(client, offer.id);
-    // §3.2 passo 1: motorista que deixou a oferta vencer sai da busca DESTA corrida.
-    await insertDispatchExclusion(client, trip.id, offer.driverId, 'expired');
-    // N20: a sequência de "perdidas" só incrementa aqui — recusa dentro do prazo NÃO conta (offer-service.ts zera).
     // Configuração editável pelo painel desde 03/12/2026 (antes: constante MISSED_OFFERS_THRESHOLD).
     const settings = await findDispatchSettings(client, deps.cityCode);
-    await incrementMissedOffersAndMaybeForceOffline(client, offer.driverId, settings.missedOffersThreshold);
-    // Libera a vaga de "oferta vigente" e tenta o próximo candidato imediatamente.
-    await applyTripTransition(client, { tripId: trip.id, from: ['searching_driver'], to: 'searching_driver', set: { current_offer_id: null } });
-    await enqueueJob(client, { kind: 'dispatch', tripId: trip.id });
+    for (const driverId of driverIds) {
+      // §3.2 passo 1: motorista que deixou a oferta vencer sai da busca DESTA corrida.
+      await insertDispatchExclusion(client, trip.id, driverId, 'expired');
+      // N20: a sequência de "perdidas" só incrementa aqui — recusa dentro do prazo NÃO conta (offer-service.ts zera), nem
+      // perder a corrida para outro motorista da rodada.
+      await incrementMissedOffersAndMaybeForceOffline(client, driverId, settings.missedOffersThreshold);
+    }
+    if (!(await hasPendingOfferForTrip(client, trip.id))) await enqueueJob(client, { kind: 'dispatch', tripId: trip.id });
   };
 }

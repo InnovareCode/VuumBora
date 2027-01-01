@@ -352,6 +352,17 @@ export function createDriverOfferHttpAdapter(options: DispatchOfferHttpOptions):
   const current = (): Promise<Result<RideOffer | null>> =>
     request<RideOffer | null>({ method: 'GET', path: '/v1/driver/offers/current', fields: OFFER_FIELDS, parse: parseRideOffer, nullable: true });
 
+  /** Como a oferta acabou: a leitura de `current()` só mostra que ela sumiu. Sem resposta, "expirou" é o palpite seguro. */
+  async function endReason(offerId: string): Promise<'expired' | 'taken' | 'cancelled'> {
+    const result = await request({
+      method: 'GET',
+      path: `/v1/driver/offers/${encodeURIComponent(offerId)}`,
+      fields: OFFER_FIELDS,
+      parse: (data) => (isRecord(data) && isText(data['result']) ? { result: data['result'] } : null),
+    });
+    return result.ok && (result.data.result === 'taken' || result.data.result === 'cancelled') ? result.data.result : 'expired';
+  }
+
   return {
     current,
     accept: (offer, idempotencyKey) =>
@@ -386,10 +397,13 @@ export function createDriverOfferHttpAdapter(options: DispatchOfferHttpOptions):
         applied = turn;
         const next = result.data;
         if (next && (!previous || previous.offerId !== next.offerId)) {
-          if (previous) onEvent({ type: 'offer.revoked', offerId: previous.offerId, reason: 'taken' }); // trocou sem passar por null: a anterior não é mais desta leitura
+          if (previous) onEvent({ type: 'offer.revoked', offerId: previous.offerId, reason: 'expired' }); // trocou sem passar por null: a anterior já acabou
           onEvent({ type: 'offer.created', offer: next });
         } else if (!next && previous) {
-          onEvent({ type: 'offer.revoked', offerId: previous.offerId, reason: 'expired' }); // polling não distingue expirada de tomada por outro — ver nota de classe no handoff
+          const { offerId } = previous;
+          void endReason(offerId).then((reason) => {
+            if (!stopped) onEvent({ type: 'offer.revoked', offerId, reason });
+          });
         }
         previous = next;
       }

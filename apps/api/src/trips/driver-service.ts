@@ -24,6 +24,7 @@ import {
   lockTripById,
   searchTimeoutSecondsForCity,
 } from './repository.js';
+import { findOfferPolicy, pauseDriverOnCancelLimit } from '../dispatch/repository.js';
 import { enqueueJob } from '../jobs/index.js';
 import { GEO_CITY_CODE } from '../services/geo-service.js';
 import { notifyPassengerDriverArrived, notifyPassengerRideEnded } from '../services/push-notification-service.js';
@@ -241,6 +242,7 @@ export async function cancelDriverTrip(deps: DriverTripServiceDeps, driverId: st
           if (!updated) return { status: 409, body: { kind: 'invalid_transition' } };
           await insertTripEvent(client, { tripId: trip.id, fromStatus: trip.status, toStatus: 'cancelled', actorType: 'driver', actorId: driverId, reason: reason ?? null, idempotencyKey });
           freshCancelledPassengerId = trip.passengerId;
+          await pauseDriverOnCancelLimit(client, driverId, await findOfferPolicy(client, GEO_CITY_CODE));
           return { status: 200, body: { kind: 'ok', status: 'cancelled' as TripStatus } };
         }
 
@@ -255,6 +257,7 @@ export async function cancelDriverTrip(deps: DriverTripServiceDeps, driverId: st
         if (!updated) return { status: 409, body: { kind: 'invalid_transition' } };
         await insertDispatchExclusion(client, trip.id, driverId, 'returned');
         await insertTripEvent(client, { tripId: trip.id, fromStatus: trip.status, toStatus: 'searching_driver', actorType: 'driver', actorId: driverId, reason: reason ?? null, idempotencyKey });
+        await pauseDriverOnCancelLimit(client, driverId, await findOfferPolicy(client, GEO_CITY_CODE));
         await enqueueJob(client, { kind: 'dispatch', tripId: trip.id });
         const searchTimeoutSeconds = await searchTimeoutSecondsForCity(client, GEO_CITY_CODE);
         await enqueueJob(client, { kind: 'search_timeout', tripId: trip.id, runAt: new Date(Date.now() + searchTimeoutSeconds * 1000) });

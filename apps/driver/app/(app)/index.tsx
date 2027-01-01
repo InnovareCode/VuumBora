@@ -139,7 +139,8 @@ export default function DriverHomeScreen() {
     setTimeout(() => {
       void setDriverAvailability(next).then((result) => {
         setTogglingOnline(false);
-        if (result.ok) {
+        // Em pausa por cancelamentos, o aviso fixo da Home já diz até que horas.
+        if (result.ok || (result.error.kind === 'conflict' && result.error.reason === 'cancel_pause')) {
           setToggleError(null);
         } else {
           // Permissão negada, GPS desligado, sem sinal ou recusa do servidor (ex.: o estado mudou por
@@ -226,7 +227,7 @@ export default function DriverHomeScreen() {
           </InlineAlert>
         ) : null}
         {forcedOffline && !toggleError ? (
-          <InlineAlert tone="warning" message={forcedOfflineMessage(forcedOffline.reason)} testID="forced-offline" />
+          <InlineAlert tone="warning" message={forcedOfflineMessage(forcedOffline)} testID="forced-offline" />
         ) : null}
         <DailySummarySection {...dailySummary} />
         {sessionMode === 'mock' ? (

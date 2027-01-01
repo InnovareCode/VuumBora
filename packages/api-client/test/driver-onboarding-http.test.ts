@@ -105,6 +105,11 @@ describe('createDriverJourneyHttpAdapter', () => {
     const read = async (data: unknown) => createDriverJourneyHttpAdapter(options(fakeFetch(() => ({ status: 200, body: { ok: true, data } })).impl)).availability();
     const forced = await read({ phase: 'offline', reason: 'missed_offers' });
     assert.deepEqual(forced.ok && forced.data, { phase: 'offline', reason: 'missed_offers' });
+    const pausedUntil = '2027-01-01T17:30:00.000Z';
+    const paused = await read({ phase: 'offline', reason: 'cancel_limit', pausedUntil });
+    assert.deepEqual(paused.ok && paused.data, { phase: 'offline', reason: 'cancel_limit', pausedUntil });
+    const badDate = await read({ phase: 'offline', reason: 'cancel_limit', pausedUntil: 'logo' });
+    assert.deepEqual(badDate.ok && badDate.data, { phase: 'offline', reason: 'cancel_limit' });
     const unknown = await read({ phase: 'offline', reason: 'motivo_novo' });
     assert.deepEqual(unknown.ok && unknown.data, { phase: 'offline', reason: null });
     assert.equal((await read({ reason: 'missed_offers' })).ok, false);

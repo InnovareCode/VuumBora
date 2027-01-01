@@ -244,17 +244,14 @@ describe('I6: transição fora do grafo é recusada mesmo se um bug passar', () 
   });
 });
 
-describe('I1/I2: no máximo uma oferta pendente por corrida e por motorista', () => {
-  test('I1: segunda oferta PENDENTE para a MESMA corrida é recusada (23505)', async () => {
+describe('Ofertas pendentes: várias por corrida (rodada, 0064), uma por motorista (I2)', () => {
+  test('a MESMA corrida tem oferta pendente para dois motoristas ao mesmo tempo', async () => {
     const tripId = await insertTrip(owner, { passengerId: await newPassenger() });
     await setStatus(owner, tripId, 'searching_driver');
     const d1 = await approvedDriverWithVehicle('i1-d1', reviewerId);
     const d2 = await approvedDriverWithVehicle('i1-d2', reviewerId);
     await insertOffer(owner, tripId, d1.driverId);
-    await rejectsWith(insertOffer(owner, tripId, d2.driverId), '23505');
-    // Prova por mutação: a MESMA corrida aceita uma SEGUNDA oferta pendente se a primeira não é mais pendente.
-    await owner.query(`UPDATE trip_offers SET status = 'revoked', revoked_reason = 'cancelled' WHERE trip_id = $1`, [tripId]);
-    await assert.doesNotReject(insertOffer(owner, tripId, d2.driverId), 'liberada a vaga, uma nova oferta pendente é aceita');
+    await assert.doesNotReject(insertOffer(owner, tripId, d2.driverId));
   });
 
   test('I2: o MESMO motorista não recebe duas ofertas pendentes (de corridas diferentes) ao mesmo tempo', async () => {

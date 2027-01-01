@@ -652,7 +652,14 @@ export async function setDriverAvailability(online: boolean): Promise<Result<{ r
     }
     const result = await httpRide.journeyPort.setAvailability({ online: true, point: position.fix.point });
     if (!isCurrent()) return failWith(SUPERSEDED_ERROR);
-    if (!result.ok) return result;
+    if (!result.ok) {
+      if (result.error.kind === 'conflict' && result.error.reason === 'cancel_pause') {
+        // Em pausa: o aviso da Home diz até que horas, e só o servidor sabe.
+        const state = await httpRide.journeyPort.availability();
+        if (isCurrent()) setDriverForcedOffline(state.ok && state.data.phase === 'offline' ? state.data : { reason: 'cancel_limit' });
+      }
+      return result;
+    }
     httpRide.locationSender.enqueue(position.fix);
     httpRide.locationSender.start();
     const started = await startLocationTrackingOrRevert(ONLINE_LOCATION_INTERVAL_MS);
@@ -764,7 +771,7 @@ export async function syncAvailabilityFromServer(): Promise<void> {
   onlineMarker.clear();
   stopDriverLocationTracking();
   httpRide.locationSender.stop();
-  setDriverForcedOffline(result.data.reason);
+  setDriverForcedOffline(result.data);
 }
 
 /** Só para `recoverUncertainAccept`: a mesma leitura com repetição, sem derrubar o motorista quando não há corrida. */

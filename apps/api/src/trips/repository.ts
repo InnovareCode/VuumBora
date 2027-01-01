@@ -60,7 +60,17 @@ export async function applyTripTransition(client: PoolClient, input: ApplyTransi
   const sql = `UPDATE trips SET status = $1${setSql ? ', ' + setSql : ''} WHERE id = $2 AND status = ANY($3) RETURNING *`;
   const values: unknown[] = [input.to, input.tripId, input.from, ...setEntries.map(([, v]) => v)];
   const result = await client.query<TripDbRow>(sql, values);
-  return result.rows[0] ? mapTripRow(result.rows[0]) : null;
+  const row = result.rows[0];
+  if (!row) return null;
+  // Saiu da busca: as ofertas ainda no ar acabam NA MESMA transação, e os motoristas ficam livres na hora. O UPDATE acima já
+  // travou a corrida, então nenhum outro caminho mexe nessas ofertas ao mesmo tempo (ver `offer-service.ts`).
+  if (input.from.includes('searching_driver') && input.to !== 'searching_driver') {
+    await client.query(`UPDATE trip_offers SET status = 'revoked', revoked_reason = $2 WHERE trip_id = $1 AND status = 'pending'`, [
+      input.tripId,
+      input.to === 'driver_assigned' ? 'taken' : 'cancelled',
+    ]);
+  }
+  return mapTripRow(row);
 }
 
 export interface InsertTripEventInput {

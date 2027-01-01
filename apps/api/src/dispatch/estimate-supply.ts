@@ -107,6 +107,8 @@ export function createSupplyEstimator(pool: Pool, options: SupplyEstimatorOption
       radiusKm: settings.supplyRadiusKm,
       excludeDriverIds: [],
       limit: CANDIDATE_SAMPLE_LIMIT,
+      // Na rodada (0064) vários ficam com oferta na mão por segundos: sumir com eles diria "sem motorista" à toa.
+      includeWithPendingOffer: true,
     });
     if (candidates.length === 0) return NO_SUPPLY_ESTIMATE;
 

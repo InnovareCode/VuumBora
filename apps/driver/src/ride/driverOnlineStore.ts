@@ -17,7 +17,7 @@ export type DriverOnlineStatus = 'offline' | 'online';
 interface DriverOnlineState {
   readonly status: DriverOnlineStatus;
   /** O SERVIDOR desligou o motorista (ele não pediu): o aviso que a Home mostra até ele ligar ou desligar de novo. */
-  readonly forcedOffline: { readonly reason: DriverAvailabilitySnapshot['reason'] } | null;
+  readonly forcedOffline: Pick<DriverAvailabilitySnapshot, 'reason' | 'pausedUntil'> | null;
 }
 
 export const useDriverOnlineStore = create<DriverOnlineState>(() => ({ status: 'offline', forcedOffline: null }));
@@ -28,8 +28,8 @@ export function setDriverOnlineState(online: boolean): void {
 }
 
 /** SÓ `driverRideClient.ts` chama isto. */
-export function setDriverForcedOffline(reason: DriverAvailabilitySnapshot['reason']): void {
-  useDriverOnlineStore.setState({ status: 'offline', forcedOffline: { reason } });
+export function setDriverForcedOffline(why: Pick<DriverAvailabilitySnapshot, 'reason' | 'pausedUntil'>): void {
+  useDriverOnlineStore.setState({ status: 'offline', forcedOffline: why });
 }
 
 /** Hook de leitura para as telas (hoje só a Home). */

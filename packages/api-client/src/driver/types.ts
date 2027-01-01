@@ -49,6 +49,8 @@ export interface DriverAvailabilitySnapshot {
   readonly phase: DriverPhase;
   /** Só com `phase: 'offline'`; `null` = não foi o servidor quem desligou (ou motivo que este app não conhece). */
   readonly reason: DriverAvailabilityEvent['reason'] | null;
+  /** ISO 8601: cancelou corridas demais hoje e só volta a ficar online depois disto. */
+  readonly pausedUntil?: string;
 }
 
 /** Provisório — valores finais saem no M6 (decisão 15). */
@@ -370,7 +372,7 @@ export interface DriverPreferencesPort {
 export interface DriverAvailabilityEvent {
   readonly type: 'driver.availability';
   readonly online: false;
-  readonly reason: 'missed_offers' | 'document_expired' | 'suspended';
+  readonly reason: 'missed_offers' | 'document_expired' | 'suspended' | 'cancel_limit';
 }
 
 /**

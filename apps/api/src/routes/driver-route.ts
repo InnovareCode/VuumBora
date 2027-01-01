@@ -62,6 +62,7 @@ const ERRORS = {
   under_review: [409, 'Sua conta está em análise. Fale com contato@vuumbora.com.br'],
   /** M5 §9 (acréscimo C5): desligar com uma oferta de corrida pendente é recusado. */
   offer_pending: [409, 'Você tem uma oferta de corrida esperando resposta. Aceite ou recuse antes de ficar offline.'],
+  cancel_pause: [409, 'Você cancelou corridas demais hoje e está em pausa. Tente de novo mais tarde.'],
   file_too_large: [413, 'O arquivo passa de 10 MB.'],
   invalid_cpf: [422, 'CPF inválido.'],
   cnh_without_ear: [422, 'A CNH precisa ter a observação EAR (exerce atividade remunerada).'],

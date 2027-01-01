@@ -168,6 +168,7 @@ export const DRIVER_AVAILABILITY_ERRORS = {
   under_review: { status: 409, message: 'Sua conta está em análise. Fale com contato@vuumbora.com.br' },
   /** M5 §9 (acréscimo C5): desligar com uma oferta de corrida pendente é recusado — responda a oferta primeiro. */
   offer_pending: { status: 409, message: 'Você tem uma oferta de corrida esperando resposta. Aceite ou recuse antes de ficar offline.' },
+  cancel_pause: { status: 409, message: 'Você cancelou corridas demais hoje e está em pausa. Tente de novo mais tarde.' },
   rate_limited: { status: 429, message: 'Muitas tentativas. Aguarde um pouco.' },
   unavailable: { status: 503, message: 'Serviço indisponível no momento.' },
 } as const satisfies ErrorCatalog;

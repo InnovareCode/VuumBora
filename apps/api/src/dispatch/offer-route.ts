@@ -2,6 +2,7 @@
  * Rotas de OFERTA do motorista (M5, fatia C5 — `docs/plano-m5.md` §9 `DriverOfferPort`):
  *
  *   GET  /v1/driver/offers/current        oferta PENDENTE deste motorista, ou null   → RideOffer | null
+ *   GET  /v1/driver/offers/:id             como ela terminou (outro aceitou, expirou…) → { result }
  *   POST /v1/driver/offers/:id/accept     aceite atômico (I5)                         → { tripId }
  *   POST /v1/driver/offers/:id/decline    idempotente, nunca falha                    → void
  *
@@ -18,7 +19,7 @@ import { requireDriverAccount } from '../hooks/require-driver-account.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
 import { rateLimitKey } from '../lib/ip-bucket.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
-import { acceptOffer, declineOffer, getCurrentOffer, type OfferServiceDeps } from './offer-service.js';
+import { acceptOffer, declineOffer, getCurrentOffer, getOfferResult, type OfferServiceDeps } from './offer-service.js';
 
 const ERRORS = {
   invalid_body: [400, 'Dados inválidos.'],
@@ -87,6 +88,7 @@ export function registerDispatchOfferRoutes(app: FastifyInstance, setup: Dispatc
       return { ok: false, error: { code: 'unavailable', message: ERRORS.unavailable[1] } };
     };
     app.get('/v1/driver/offers/current', limit(), down);
+    app.get('/v1/driver/offers/:id', limit(), down);
     app.post('/v1/driver/offers/:id/accept', limit(), down);
     app.post('/v1/driver/offers/:id/decline', limit(), down);
     return;
@@ -105,6 +107,16 @@ export function registerDispatchOfferRoutes(app: FastifyInstance, setup: Dispatc
       return ok(reply, await getCurrentOffer(setup.pool, request.authAccount!.accountId));
     } catch (err) {
       return internalFailure(request, reply, err, 'dispatch_offer_current_failed_internal');
+    }
+  });
+
+  app.get<{ Params: { id: string } }>('/v1/driver/offers/:id', driverOnly, async (request, reply) => {
+    if (!isUuid(request.params.id)) return refuse(request, reply, 'dispatch_offer_result_refused', 'not_found');
+    try {
+      const result = await getOfferResult(setup.pool, request.authAccount!.accountId, request.params.id);
+      return result ? ok(reply, { result }) : refuse(request, reply, 'dispatch_offer_result_refused', 'not_found');
+    } catch (err) {
+      return internalFailure(request, reply, err, 'dispatch_offer_result_failed_internal');
     }
   });
 

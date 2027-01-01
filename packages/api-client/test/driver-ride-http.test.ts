@@ -288,6 +288,26 @@ describe('createDriverOfferHttpAdapter', () => {
     assert.ok(events.some((e) => e.type === 'offer.revoked'));
     unsubscribe();
   });
+
+  test('subscribeOffers(): a oferta que sumiu diz COMO acabou; sem resposta, "expirou"', async () => {
+    for (const [answer, expected] of [
+      [{ status: 200, body: { ok: true, data: { result: 'taken' } } }, 'taken'],
+      [{ status: 200, body: { ok: true, data: { result: 'cancelled' } } }, 'cancelled'],
+      [{ status: 200, body: { ok: true, data: { result: 'expired' } } }, 'expired'],
+      [{ status: 404, body: { ok: false, error: { code: 'not_found', message: 'x' } } }, 'expired'],
+    ] as const) {
+      let gone = false;
+      const { impl } = fakeFetch((seen) => (seen.url.endsWith('/offers/current') ? { status: 200, body: { ok: true, data: gone ? null : OFFER } } : answer));
+      const port = createDriverOfferHttpAdapter({ ...options(impl), pollIntervalMs: 10 });
+      const revoked = new Promise((resolve) => {
+        const stop = port.subscribeOffers((e) => {
+          if (e.type === 'offer.created') gone = true;
+          else (stop(), resolve(e));
+        });
+      });
+      assert.deepEqual(await revoked, { type: 'offer.revoked', offerId: OFFER.offerId, reason: expected });
+    }
+  });
 });
 
 describe('createDriverLocationHttpAdapter', () => {

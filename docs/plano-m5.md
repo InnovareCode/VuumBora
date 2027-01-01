@@ -270,7 +270,8 @@ Tudo **aditivo** sobre `packages/api-client` da F08/PP-12; o adaptador `http` tr
 | `GET /v1/trips/:id` · **`GET /v1/trips/current`** | `status` · **`current()`** (novo) | `current()` devolve a corrida não terminal ou `null` — o app reabre no ponto certo depois de fechado. Snapshot ganha `failureReason?: 'no_driver_found'` |
 | `POST /v1/trips/:id/cancel` · `GET /v1/trips?cursor` | `cancel` · `history` | sem mudança |
 | **`GET /v1/driver/offers/current`** | `DriverOfferPort.current()` (novo) | oferta pendente dele ou `null` (ressincronização das ofertas) |
-| `POST /v1/driver/offers/:id/accept` · `/decline` | `accept` · `decline` | sem mudança (oferta revogada → `409 offer_expired`) |
+| `GET /v1/driver/offers/:id` (0064) | interno de `subscribeOffers` | como a oferta terminou: `taken`, `cancelled`, `expired`… |
+| `POST /v1/driver/offers/:id/accept` · `/decline` | `accept` · `decline` | outro aceitou antes → `409 offer_taken`; oferta revogada → `409 offer_expired` |
 | `GET /v1/driver/trips/:id` · **`/current`** · `/arrived` · `/start` · `/complete` · `/cancel` · `GET /v1/driver/trips?cursor` | `DriverTripPort` | `current()` novo; `cancel` com `passenger_no_show` cedo → `400` |
 | `PUT /v1/driver/availability` | `setAvailability` | passa a **persistir** o estado; `point` obrigatório ao ligar; desligar com oferta pendente a recusa |
 | `POST /v1/driver/locations` | `DriverLocationPort.sendLocations` | até 60 pontos; `429` por conta |
