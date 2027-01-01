@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.8.4 (01/01/2027)
+
+### Correções
+- Identificação da InnovareCode em um selo, com o símbolo, o nome da marca e o número da versão.
+
 ## 0.8.3 (01/01/2027)
 
 ### Correções

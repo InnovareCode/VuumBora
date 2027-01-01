@@ -11,23 +11,47 @@ export interface AppVersionProps {
 }
 
 /**
- * Rodapé dos apps: a marca de quem desenvolve (pedido do dono, 01/01/2027; só o símbolo,
- * discreto e sem círculo, com o azul da marca clareado porque o original some no fundo escuro) e a versão instalada (`docs/versoes.md`), que é o que o suporte pergunta primeiro.
- * Sempre uma linha: se a letra do celular for grande, o texto encolhe.
+ * Selo do rodapé dos apps (pedido do dono, 01/01/2027): a marca de quem desenvolve, com o nome escrito, e a versão
+ * instalada (`docs/versoes.md`), que é o que o suporte pergunta primeiro. A arte é a oficial em uma linha, com as cores
+ * clareadas: o azul original some no fundo escuro. Cabe em 320 px; letra grande do celular só aumenta a versão até 1,3x.
  */
 export function AppVersion({ version, testID = 'app-version' }: AppVersionProps) {
   return (
-    <View style={styles.root}>
-      <Image source={developerLogo} style={styles.logo} resizeMode="contain" accessible={false} />
-      <Text style={[styles.text, tabularNums]} numberOfLines={1} adjustsFontSizeToFit testID={testID}>
-        Desenvolvido por InnovareCode{version ? ` · v${version}` : ''}
-      </Text>
+    <View
+      style={styles.badge}
+      accessible
+      accessibilityLabel={`Desenvolvido por InnovareCode${version ? `, versão ${version}` : ''}`}
+      testID={testID}
+    >
+      <Image source={developerLogo} style={styles.logo} resizeMode="contain" />
+      {version ? (
+        <>
+          <View style={styles.divider} />
+          <Text style={[styles.version, tabularNums]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+            v{version}
+          </Text>
+        </>
+      ) : null}
     </View>
   );
 }
 
+const LOGO_HEIGHT = 17;
+
 const styles = StyleSheet.create({
-  root: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  logo: { width: 32, height: 20 },
-  text: { flexShrink: 1, color: theme.role.textSecondary, ...textStyle('regular', 'caption'), fontSize: 11, lineHeight: 14 },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: theme.spacing['2'],
+    paddingHorizontal: theme.spacing['3'],
+    paddingVertical: 6,
+    borderRadius: theme.radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: theme.role.border,
+    backgroundColor: theme.role.surfaceElevated,
+  },
+  logo: { width: Math.round((LOGO_HEIGHT * 680) / 72), height: LOGO_HEIGHT },
+  divider: { width: StyleSheet.hairlineWidth, height: 12, backgroundColor: theme.role.textSecondary },
+  version: { color: theme.role.textSecondary, ...textStyle('regular', 'caption'), fontSize: 11, lineHeight: 14 },
 });
