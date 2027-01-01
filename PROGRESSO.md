@@ -13,9 +13,11 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
   recentes, e a corrida foi aceita nos dois casos. O dono confirmou os sons.
 - Internet caindo no meio da corrida: aviso "Sem conexao", mapa e rota continuam, botao de etapa bloqueado; ao voltar,
   reconecta sozinho e a corrida foi ate o fim.
-- **Dois defeitos achados, nao corrigidos:** (1) recusar a "Precisao de localizacao" do Google impede ficar online, com
-  mensagem vaga (`driverLocationPort.ts`, `getCurrentPositionAsync`); (2) se o Android encerra o app inteiro, abrir pelo
-  aviso leva a Home, deixa o motorista offline e perde a oferta (`alignOffline` em `driverRideClient.ts`).
+- **Motorista 0.5.1 e passageiro 0.3.5** corrigem 4 defeitos: (1) recusar a "Precisao de localizacao" do Google nao impede
+  mais ficar online nem achar o passageiro (`accuracyPrompt.ts`); (2) app encerrado pelo Android com o motorista no ar volta
+  online ao reabrir em ate 5 min (`onlineMarker.ts`); (3) rota de volta ao mapa ao reabrir durante a busca; (4) cantos do
+  campo de destino no Android. Provados no celular virtual, com uma corrida inteira no 0.5.1.
+- Correcao do registro anterior: com o app encerrado, tocar no aviso ABRE a oferta se ela ainda nao venceu.
 
 ## Estado em 31/12/2026 (fim da noite): motorista 0.4.0 e 0.5.0, e-mails no sistema oficial
 

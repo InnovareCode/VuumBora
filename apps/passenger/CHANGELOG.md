@@ -2,6 +2,13 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.3.5 (01/01/2027)
+
+### Correções
+- Reabrir o app enquanto ele procura motorista mostra de novo a rota no mapa.
+- O destaque do campo de endereço fica com os cantos arredondados também no Android.
+- Recusar a "Precisão de localização" do Google não impede mais o app de achar você pelo GPS.
+
 ## 0.3.4 (31/12/2026)
 
 ### Correções

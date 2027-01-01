@@ -245,6 +245,18 @@ async function refreshLiveRoute(): Promise<void> {
   useRideRequestStore.setState({ liveRoute, ...driverLocationUpdate({ ...state, liveRoute }, state.driverPoint) });
 }
 
+/**
+ * App reaberto enquanto ainda procura motorista: a rota da cotação não sobreviveu e o mapa ficava só com os dois pontos.
+ * Pede de novo o trajeto e usa SÓ a linha; preço e categoria continuam os do pedido. Falhou: o mapa segue sem a linha.
+ */
+async function restoreSearchRoute(tripId: string): Promise<void> {
+  const { phase, origin, destination, quoteRoute } = useRideRequestStore.getState();
+  if (quoteRoute || !origin || !destination || (phase !== 'requested' && phase !== 'searching_driver')) return;
+  const result = await quotePort.createQuotes({ origin: toQuotePoint(origin), destination: toQuotePoint(destination) }).catch(() => undefined);
+  if (!result?.ok || useRideRequestStore.getState().tripId !== tripId) return;
+  useRideRequestStore.setState({ quoteRoute: result.data.route });
+}
+
 function needsLiveRoute(state: EtaState): boolean {
   const { phase, origin, destination, driverPoint } = state;
   if (!driverPoint) return false;
@@ -517,6 +529,7 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
         });
       },
     });
+    void restoreSearchRoute(snapshot.tripId);
     return true;
   },
 }));

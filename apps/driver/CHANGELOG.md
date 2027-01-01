@@ -2,6 +2,13 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.5.1 (01/01/2027)
+
+### Correções
+- Dá para ficar online mesmo recusando a "Precisão de localização" do Google: o app segue com o GPS do celular.
+- Se o Android encerrar o app enquanto você está online, abrir de novo em até 5 minutos mantém você online.
+- O aviso de localização não encontrada agora diz o que fazer.
+
 ## 0.5.0 (31/12/2026)
 
 ### Novidades

@@ -7,6 +7,8 @@
  * "Permitir" (ficha P03 §5), `requestForegroundPermissionsAsync` é que abre o diálogo do sistema.
  */
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
+import { createAccuracyPrompt } from './accuracyPrompt';
 import type { LocationFix, LocationPermission, LocationPort } from './locationPort.types';
 
 /** Mesmo prazo do `locationPort.web.ts`: além disso, a P03 mostra "Não achamos sua localização" com "Tentar de novo". */
@@ -15,6 +17,12 @@ const POSITION_TIMEOUT_MS = 10_000;
 const POSITION_MAX_AGE_MS = 60_000;
 
 const TIMEOUT_SENTINEL = Symbol('locationPort.timeout');
+
+/** Só existe no Android; no iPhone a precisão faz parte da própria permissão. */
+const offerBetterAccuracy = createAccuracyPrompt({
+  networkEnabled: async () => Platform.OS !== 'android' || (await Location.getProviderStatusAsync()).networkAvailable !== false,
+  prompt: () => Location.enableNetworkProviderAsync(),
+});
 
 function toLocationFix(location: Location.LocationObject): LocationFix {
   const { latitude, longitude, accuracy } = location.coords;
@@ -66,7 +74,8 @@ async function currentPosition(options?: { readonly fresh?: boolean }): Promise<
   }
 
   try {
-    const location = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }));
+    await offerBetterAccuracy(); // fora do prazo da leitura: a pessoa pode demorar a responder
+    const location = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false }));
     return toLocationFix(location);
   } catch (error) {
     if (error === TIMEOUT_SENTINEL) return { ok: false, reason: 'timeout' };

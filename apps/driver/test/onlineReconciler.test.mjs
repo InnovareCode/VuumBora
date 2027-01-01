@@ -62,3 +62,37 @@ test('repetição agendada morre se a conta saiu antes dela', async () => {
   await settle();
   assert.deepEqual(s.log, []);
 });
+
+test('app encerrado com o motorista no ar: volta online em vez de cair para offline', async () => {
+  const run = async (interrupted) => {
+    const log = [];
+    await createOnlineReconciler({
+      currentTrip: async () => ok(null),
+      resume: () => log.push('resume'),
+      alignOffline: () => log.push('offline'),
+      wasInterrupted: async () => interrupted,
+      resumeOnline: () => log.push('online'),
+    }).reconcile();
+    return log;
+  };
+  assert.deepEqual(await run(true), ['online']);
+  assert.deepEqual(await run(false), ['offline']);
+});
+
+test('saiu da conta enquanto o servidor respondia: não liga nem desliga nada', async () => {
+  const log = [];
+  let answer;
+  const reconciler = createOnlineReconciler({
+    currentTrip: async () => ok(null),
+    resume: () => log.push('resume'),
+    alignOffline: () => log.push('offline'),
+    wasInterrupted: () => new Promise((resolve) => (answer = resolve)),
+    resumeOnline: () => log.push('online'),
+  });
+  const pending = reconciler.reconcile();
+  await settle();
+  reconciler.begin();
+  answer(true);
+  await pending;
+  assert.deepEqual(log, []);
+});

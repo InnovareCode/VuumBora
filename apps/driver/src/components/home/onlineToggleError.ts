@@ -35,7 +35,7 @@ export function onlineToggleErrorMessage(error: ApiError): OnlineToggleErrorInfo
     return { message: 'Ative o GPS do aparelho para ficar online.', openSettings: false };
   }
   if (error.kind === 'unavailable' && (error.code === 'timeout' || error.code === 'position_unavailable')) {
-    return { message: 'Não conseguimos encontrar sua localização agora. Tente de novo.', openSettings: false };
+    return { message: 'Não conseguimos encontrar sua localização. Vá para um lugar aberto e tente de novo.', openSettings: false };
   }
   if (error.kind === 'conflict' && error.reason === 'driver_not_approved') {
     return { message: 'Seu cadastro ainda não foi aprovado.', openSettings: false };

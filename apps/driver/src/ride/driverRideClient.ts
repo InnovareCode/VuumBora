@@ -32,6 +32,7 @@ import { shouldForwardNavigationFix } from '../navigation/navigationLocationPoli
 import { getActiveTripId, setActiveTripId, setDriverFix } from './activeRideStore';
 import { setDriverForcedOffline, setDriverOnlineState } from './driverOnlineStore';
 import { createLocationQueueStorage } from './locationQueueStorage';
+import { createOnlineMarker } from './onlineMarker';
 import { createOnlineReconciler } from './onlineReconciler';
 import { rideModeConfig } from './mode';
 import { createActionKeys, type RidePhase } from './rideTripModel';
@@ -448,6 +449,8 @@ export function endActiveTrip(): void {
   notifyDriverTripPhaseChanged(false);
 }
 
+const onlineMarker = createOnlineMarker(createLocationQueueStorage());
+
 /** `true` só enquanto a captura contínua (http) está ligada — guarda local, nunca reflete o mock. */
 let trackingOnline = false;
 
@@ -459,6 +462,7 @@ let lastNavForwardAtMs = 0;
 function handleLocationFix(fix: DriverPositionFix): void | Promise<void> {
   if (!trackingOnline) return; // leitura que chegou depois de parar
   setDriverFix(fix);
+  onlineMarker.touch(Date.now());
   if (navigationActive) {
     // GPS a 1 s (`NAV_LOCATION_INTERVAL_MS`) alimenta `setDriverFix` acima a cada leitura (câmera e motor de
     // guiamento) — mas só repassa ao servidor no ritmo de sempre, nunca 5x mais: "sem aumentar os envios" (F4).
@@ -504,6 +508,7 @@ export function onDriverTrackingFailure(listener: TrackingFailureListener): () =
  * deixa o servidor achando que o motorista está online sem ninguém mandando posição de verdade. */
 function revertAfterTrackingFailure(reason: DriverPositionFailureReason): void {
   trackingOnline = false;
+  onlineMarker.clear();
   httpRide?.locationSender.stop();
   void httpRide?.locationSender.flushNow();
   setDriverOnlineState(false);
@@ -605,6 +610,7 @@ export async function setDriverAvailability(online: boolean): Promise<Result<{ r
   // Intenção nova: um "ligar" ou uma reconciliação ainda esperando resposta não pode mais escrever por cima desta.
   const isCurrent = reconciler.begin();
   if (!online) {
+    onlineMarker.clear();
     stopDriverLocationTracking();
     httpRide.locationSender.stop();
     void httpRide.locationSender.flushNow();
@@ -663,6 +669,7 @@ export function resetDriverRideOnSignOut(): void {
   if (!httpRide) return;
   reconciler.begin(); // resposta atrasada da conta que saiu não religa nada na próxima
   acceptRecovery.begin();
+  onlineMarker.clear();
   acceptUncertain = false;
   setActiveTripId(null);
   setDriverOnlineState(false);
@@ -688,6 +695,21 @@ function resumeTrip(trip: DriverTripSnapshot): void {
 const reconciler = createOnlineReconciler({
   currentTrip: () => getDriverTripPort().current(),
   resume: resumeTrip,
+  wasInterrupted: async () => {
+    if (!httpRide) return false;
+    const offer = await httpRide.offerPort.current();
+    if (offer.ok && offer.data) return true;
+    if (!(await onlineMarker.wasRecentlyOnline(Date.now()))) return false;
+    const server = await httpRide.journeyPort.availability();
+    return server.ok && server.data.phase === 'online';
+  },
+  resumeOnline: () => {
+    // Captura já ligada (app vivo), ou aceitou a oferta enquanto a resposta vinha: o ritmo certo já está valendo.
+    if (trackingOnline || getActiveTripId() !== null) return;
+    httpRide?.locationSender.start();
+    setDriverOnlineState(true);
+    startLocationTracking(ONLINE_LOCATION_INTERVAL_MS);
+  },
   alignOffline: () => {
     // Tela recriada com o app ainda vivo (fechado pelos recentes e aberto de novo, às vezes pelo aviso de corrida): a
     // captura nunca parou, então ele segue online. Só o servidor pode dizer o contrário.
@@ -695,6 +717,7 @@ const reconciler = createOnlineReconciler({
       void syncAvailabilityFromServer();
       return;
     }
+    onlineMarker.clear();
     setDriverOnlineState(false);
     void httpRide?.journeyPort.setAvailability({ online: false });
   },
@@ -712,6 +735,7 @@ export async function syncAvailabilityFromServer(): Promise<void> {
   const result = await httpRide.journeyPort.availability();
   // Ligou, desligou ou aceitou uma corrida enquanto a resposta vinha: ela já é velha.
   if (!result.ok || result.data.phase === 'online' || asked !== availabilityIntent || !shouldAsk()) return;
+  onlineMarker.clear();
   stopDriverLocationTracking();
   httpRide.locationSender.stop();
   setDriverForcedOffline(result.data.reason);

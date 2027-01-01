@@ -18,6 +18,8 @@
  */
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import { Platform } from 'react-native';
+import { createAccuracyPrompt } from './accuracyPrompt';
 import { DRIVER_LOCATION_TASK_NAME, setDriverLocationTaskListener } from './driverLocationTask';
 import {
   createTrackingQueue,
@@ -33,6 +35,12 @@ import {
 /** Mesmo prazo do `locationPort.ts` do passageiro. */
 const POSITION_TIMEOUT_MS = 10_000;
 const TIMEOUT_SENTINEL = Symbol('driverLocationPort.timeout');
+
+/** Só existe no Android; no iPhone a precisão faz parte da própria permissão. */
+const offerBetterAccuracy = createAccuracyPrompt({
+  networkEnabled: async () => Platform.OS !== 'android' || (await Location.getProviderStatusAsync()).networkAvailable !== false,
+  prompt: () => Location.enableNetworkProviderAsync(),
+});
 
 function toFix(location: Location.LocationObject): DriverPositionFix {
   const { latitude, longitude, heading, speed, accuracy } = location.coords;
@@ -71,7 +79,8 @@ async function currentPosition(): Promise<DriverPositionResult> {
   if (!servicesEnabled) return { ok: false, reason: 'services_disabled' };
 
   try {
-    const location = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }));
+    await offerBetterAccuracy(); // fora do prazo da leitura: a pessoa pode demorar a responder
+    const location = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false }));
     return { ok: true, fix: toFix(location) };
   } catch (error) {
     if (error === TIMEOUT_SENTINEL) return { ok: false, reason: 'timeout' };

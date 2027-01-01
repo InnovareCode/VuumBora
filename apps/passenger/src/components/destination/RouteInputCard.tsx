@@ -197,6 +197,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: theme.spacing['3'],
     minHeight: 52,
+    // Fundo SEMPRE definido: no Android, o fundo que só aparece ao focar nasce sem o raio, com cantos retos.
+    backgroundColor: theme.role.surface,
     borderRadius: ROW_RADIUS,
     marginHorizontal: -theme.spacing['2'],
     paddingHorizontal: theme.spacing['2'],
