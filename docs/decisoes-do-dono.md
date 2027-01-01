@@ -1216,3 +1216,9 @@ continua valendo, porque é barata e não depende de lembrar em que dia o reposi
 agora não apaga o histórico do git — quem clonar o repositório lê no `git log`. A correção de
 verdade é decisão dele: ou o número já está dado e não há mais o que proteger, ou o repositório
 precisa deixar de ser público. Levantado pelo Órion em 04/12/2026, na auditoria da F4.
+
+## 01/01/2027: "Cheguei ao embarque" só no local do passageiro
+
+Palavras do dono: "o motorista só pode clicar em cheguei ao embarque se a localização dele bater com a localização do ponto de
+origem". Revoga a N19 (`plano-m5.md`) para a chegada; concluir longe do destino continua sem bloquear. A distância de 100 m foi
+escolha da equipe, por causa da imprecisão do GPS, e o dono pode mudar.

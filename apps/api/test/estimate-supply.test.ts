@@ -101,6 +101,8 @@ function freshOrigin(): { readonly lat: number; readonly lng: number } {
 before(async () => {
   await prepararBanco({ databaseUrl: OWNER_DATABASE_URL, pool: owner, log: () => undefined });
   reviewerId = await admin('revisor_documentos');
+  // Outros arquivos deixam motoristas online neste banco; com o raio de 10 km, um deles entrava na conta de vez em quando.
+  await owner.query(`UPDATE driver_online_state SET online = false WHERE online`);
 });
 after(async () => {
   await shutdown();

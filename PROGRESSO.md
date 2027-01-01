@@ -7,6 +7,16 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 01/01/2027 (noite): "Cheguei" so no local e botoes lado a lado (servidor 1.9.0, motorista 0.11.0, no teste)
+
+- **"Cheguei ao embarque" so vale a ate 100 m do ponto** (mais a imprecisao do GPS, ate 50 m; o servidor da mais 50 m de folga). Provado em
+  corrida real no Android: a 1,6 km o botao nao age e a chamada direta ao servidor leva 409; perto, libera. Revoga a N19 para a chegada.
+- "Navegar" e "Cheguei" / "Finalizar" ficam numa linha so. "Ligar 190" avisa a central nos dois apps (passageiro 0.6.0).
+- **Cards premium:** proposta animada entregue ao dono; so entra nos apps depois do ok dele.
+- **Servico das corridas no oficial:** criado, nao implantado; faltam duas variaveis que so o dono cola.
+- Corrida completa no oficial passou para a fase 5: o servidor recusa toda corrida la sem cobranca.
+- CI: `estimate-supply.test.ts` falhava as vezes por motoristas online deixados por outros arquivos; agora comeca sem ninguem online.
+
 ## Estado em 01/01/2027 (noite): oficial em dia (servidor 1.8.0, painel 1.2.0) e motorista 0.9.6
 
 - **Oficial, com ok do dono:** copia do banco (`pre-0065-prod-20270101.dump`), migracoes 0065 e 0066, volumes `documentos` e
