@@ -7,6 +7,16 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 01/01/2027 (noite): oficial em dia (servidor 1.8.0, painel 1.2.0) e motorista 0.9.6
+
+- **Oficial, com ok do dono:** copia do banco (`pre-0065-prod-20270101.dump`), migracoes 0065 e 0066, volumes `documentos` e
+  `app-updates`, cinco variaveis, servidor 1.8.0 e painel 1.2.0. Conferido no conteiner: versao, papel `vuumbora_api`, gravacao nos
+  volumes. Nao ha motorista nem corrida la ainda; envio de foto e corrida completa nao foram testados no oficial.
+- **Ainda fora do oficial** (pedir ok): trabalhador, chave dos avisos com o app fechado, backup externo. Nenhum app foi publicado la.
+- **Motorista 0.9.6 (teste):** com o painel da tela inicial minimizado, o aviso de atualizacao sumia e o app parava de procurar.
+  Visto pelo dono na 0.9.0 e reproduzido no emulador, que foi da 0.9.0 a 0.9.6 pelo ar. O aviso com o painel minimizado na versao
+  nova so se ve na proxima publicacao.
+
 ## Estado em 01/01/2027 (noite): chamada que para na hora e a propria foto (servidor 1.8.0, motorista 0.9.2)
 
 - **Visto pelo dono:** um motorista aceitava e o outro celular seguia chamando por 3 a 5 s. O app so sabia perguntando. Agora o
