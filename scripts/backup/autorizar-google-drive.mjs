@@ -7,7 +7,8 @@
  *
  * 1. Abre o navegador para o dono autorizar (escopo `drive.file`: só os arquivos que esta cópia criar, nada mais do Drive).
  * 2. Copia para a área de transferência TODAS as variáveis do serviço `vuumbora-backup`, para colar de uma vez.
- * 3. Copia, em separado, a frase que abre as cópias: ela precisa ficar guardada FORA do servidor.
+ * 3. Termina. A frase que abre as cópias é a linha BACKUP_PASSPHRASE: o dono a copia da própria aba Ambiente e guarda FORA
+ *    do servidor. O comando não a copia em separado: isso trocava a área de transferência antes da colagem (02/01/2027, 2x).
  *
  * Nada é gravado em disco. Ver docs/backup-e-restauracao.md, seção 5.
  */
@@ -15,7 +16,6 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 
 export const SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -128,15 +128,9 @@ async function main() {
   console.log('Conexão do banco conferida.');
   console.log('Abrindo o navegador. Entre com a conta Google que vai guardar as cópias e autorize.');
   const token = await authorize(client, (url) => spawn('rundll32', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore' }).unref());
-  const passphrase = randomBytes(32).toString('base64url');
-  const ask = createInterface({ input: process.stdin, output: process.stdout });
-  copy(serviceEnv(databaseUrl, client, token, passphrase));
-  await ask.question('\n1 de 2: variáveis copiadas. Na aba Ambiente do vuumbora-backup, apague tudo, cole e clique em Guardar. Só depois volte aqui e aperte Enter.');
-  copy(passphrase);
-  await ask.question('\n2 de 2: a frase que abre as cópias está copiada. Guarde no seu gerenciador de senhas. Sem ela, as cópias não abrem. Aperte Enter.');
-  copy(' ');
-  ask.close();
-  console.log('\nPronto. A área de transferência foi limpa.');
+  copy(serviceEnv(databaseUrl, client, token, randomBytes(32).toString('base64url')));
+  console.log('\nPRONTO: as 10 linhas estão copiadas. Não copie mais nada antes de colar.');
+  console.log('Na aba Ambiente do vuumbora-backup: Ctrl+A, Delete, Ctrl+V e Guardar.');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
