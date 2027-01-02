@@ -358,7 +358,8 @@ hora), `after_hours` (horas depois da conclusão), `end_of_day` (hora do dia).
 - **Subida:** trabalho diário `driver_level_recalc` às 04:00. Sobe **um** nível por vez, quando cumpre
   todos os critérios do nível seguinte.
 - **Descida automática imediata** (no evento): contenção antifraude ativa, contestação de cartão
-  confirmada ou saldo devedor acima de `debt_demotion_cents` (painel). Volta para `novo`.
+  confirmada ou saldo devedor acima de `debt_demotion_cents` (R$ 100, aprovado pelo dono em
+  02/01/2027; editável no painel). Volta para `novo`.
 - **Descida no recálculo diário:** nota ou taxa de cancelamento abaixo do critério do nível atual por
   7 dias seguidos. Desce um nível.
 - **Painel:** o dono ou o financeiro pode fixar um nível com motivo e prazo (`pinned_until`), auditado.
