@@ -15,7 +15,7 @@
   "scripts": {
     "versao": "node scripts/versoes.mjs",
     "atualizacao": "node scripts/atualizacao.mjs",
-    "check:versoes": "node --test scripts/test/versoes.test.mjs && node scripts/versoes.mjs",
+    "check:versoes": "node --test scripts/test/versoes.test.mjs scripts/test/autorizar-google-drive.test.mjs && node scripts/versoes.mjs",
     "passenger": "npm run start --workspace @vuumbora/passenger",
     "driver": "npm run start --workspace @vuumbora/driver",
     "api": "npm run dev --workspace @vuumbora/api",

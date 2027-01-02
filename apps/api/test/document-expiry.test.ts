@@ -59,14 +59,19 @@ async function submitted(driverId: string, typeCode: string): Promise<string> {
   return docId;
 }
 
-/** Documento APROVADO com a validade pedida (tipo de documento pessoal com validade). */
+/**
+ * Documento APROVADO com a validade pedida (tipo de documento pessoal com validade). O banco recusa aprovar documento já
+ * vencido, e quem decide "vencido" é o relógio real: aprova com validade relativa a hoje e só então põe a data da fixture.
+ * Com a data fixa direto na aprovação, este arquivo quebrou sozinho em 02/01/2027 e quebraria de novo em 08/03/2027.
+ */
 async function approved(driverId: string, expiresOn: string, typeCode = 'criminal_record'): Promise<string> {
   const docId = await submitted(driverId, typeCode);
   const result = await owner.query(
-    `UPDATE driver_documents SET status = 'approved', reviewed_by = $2, expires_on = $3::date WHERE id = $1 AND status = 'submitted'`,
-    [docId, reviewerId, expiresOn],
+    `UPDATE driver_documents SET status = 'approved', reviewed_by = $2, expires_on = current_date + 30 WHERE id = $1 AND status = 'submitted'`,
+    [docId, reviewerId],
   );
   assert.equal(result.rowCount, 1);
+  await setExpiry(docId, `'${expiresOn}'::date`);
   return docId;
 }
 

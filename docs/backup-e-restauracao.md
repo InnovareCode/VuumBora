@@ -93,7 +93,7 @@ sh scripts/backup/restore-postgres.sh backups/vuumbora-AAAAMMDDTHHMMSSZ.dump.enc
 ```
 
 Sem cifra (arquivo `.dump`), omita `BACKUP_PASSPHRASE`. Baixar do destino externo:
-`rclone copy r2:vuumbora-backups/postgres/<arquivo> .`
+pelo próprio Google Drive, pasta `vuumbora-backups/postgres`.
 
 Ensaio completo, quando quiser reconferir:
 
@@ -130,11 +130,15 @@ Sem estes dois itens um backup perfeito não restaura o sistema:
 
 **Ação do dono**, projeto `vuumbora`:
 
-Destino escolhido pelo dono em 02/01/2027: **Cloudflare R2**.
+Destino escolhido pelo dono em 02/01/2027: **Google Drive** (o Cloudflare R2 pede cartão).
 
-1. **Destino externo.** Crie um bucket em um provedor **diferente** do servidor
-   (Cloudflare R2 ou Backblaze B2 têm plano gratuito/barato; qualquer S3). Crie
-   uma chave de API só com permissão naquele bucket. Anote endpoint, chave e segredo.
+1. **Autorizar o Drive.** No projeto `vuumbora` do Google Cloud: ativar a Google Drive API e criar um cliente OAuth do tipo
+   **App para computador**; baixar o JSON dele. Na máquina do dono:
+   `node scripts/backup/autorizar-google-drive.mjs "<arquivo.json>"`. Apagar o JSON depois.
+   - O acesso pedido é `drive.file`: a cópia só enxerga a pasta `vuumbora-backups`, que ela mesma cria.
+   - O app no Google tem de estar **Em produção**: em "Teste" a autorização vence em 7 dias e a cópia para em silêncio.
+   - Trocar o cliente OAuth faz a cópia deixar de ver os arquivos antigos (e a retenção deixa de apagá-los).
+   - Conta de serviço não serve: não tem espaço próprio no Drive.
 2. **Monitor do backup.** Em healthchecks.io (gratuito) crie um check com período
    de 1 dia e tolerância de 3 h; copie a URL de ping.
 3. **Novo serviço do tipo App**, nome `vuumbora-backup`:
@@ -144,25 +148,18 @@ Destino escolhido pelo dono em 02/01/2027: **Cloudflare R2**.
 
    | Variável | Valor |
    |---|---|
-   | `DATABASE_URL` | a mesma string **interna** do `vuumbora-backend` |
-   | `BACKUP_PASSPHRASE` | frase longa gerada por você (`openssl rand -base64 32`) |
-   | `RCLONE_REMOTE` | `destino:nome-do-bucket/postgres` |
-   | `RCLONE_CONFIG_DESTINO_TYPE` | `s3` |
-   | `RCLONE_CONFIG_DESTINO_PROVIDER` | `Cloudflare` (R2) ou o do seu provedor |
-   | `RCLONE_CONFIG_DESTINO_ENDPOINT` | endpoint do bucket |
-   | `RCLONE_CONFIG_DESTINO_ACCESS_KEY_ID` / `..._SECRET_ACCESS_KEY` | a chave do passo 1 |
-   | `RCLONE_CONFIG_DESTINO_NO_CHECK_BUCKET` | `true`: a chave só mexe em arquivos, e sem isto o rclone tenta criar o bucket e o envio é negado |
-   | `HEALTHCHECK_URL` | a URL do passo 2 |
-   | `BACKUP_ON_START` | `1` só no primeiro dia |
+   | `DATABASE_URL` | a conexão **interna** do banco com a conta **dona** (página Credenciais do `vuumbora-banco`); a do backend usa o papel restrito e não lê tudo |
+   | as demais | o comando do passo 1 copia todas de uma vez (`BACKUP_PASSPHRASE`, `RCLONE_*`, `BACKUP_ON_START=1`) |
+   | `HEALTHCHECK_URL` | opcional: a URL do passo 2 |
 
    - Aba Volumes: monte um volume em `/backups` (cópia local de 14 dias).
    - Sem domínio e sem porta: este serviço não recebe tráfego.
 4. **Prove o primeiro backup:** ao subir, `BACKUP_ON_START=1` roda um backup na
    hora. Nos logs do serviço deve aparecer `[backup] ok: vuumbora-....dump.enc`;
-   o arquivo deve estar no bucket; o healthchecks.io deve marcar verde.
+   o arquivo deve estar no Drive; o healthchecks.io deve marcar verde.
    Depois **troque `BACKUP_ON_START` para `0`**.
 5. **Primeira restauração de verdade**, num Postgres que não seja o de produção
-   (a sua máquina serve): baixe o arquivo do bucket e rode o passo "Restaurar num
+   (a sua máquina serve): baixe o arquivo do Drive e rode o passo "Restaurar num
    banco novo". Backup que nunca foi restaurado é esperança, não backup.
 
 Rotina daqui para frente: o monitor avisa se um dia o backup não chegar; **a cada
