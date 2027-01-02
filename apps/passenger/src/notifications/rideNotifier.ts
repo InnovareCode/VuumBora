@@ -9,7 +9,7 @@
  */
 import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { createChatChannel } from './chatNotifier';
+import { createChatChannel, isChatMessage, shouldShowChatPush } from './chatNotifier';
 import { isRemotePushTrigger, shouldSuppressForegroundPush } from './pushForeground';
 import type { RideAlertKind } from './rideAlerts';
 import { playRideSound, stopRideSound } from './rideSound';
@@ -35,10 +35,12 @@ Notifications.setNotificationHandler({
     const suppress = shouldSuppressForegroundPush({
       isRemotePush: isRemotePushTrigger(notification.request.trigger),
       appIsActive: AppState.currentState === 'active',
-    });
+    }) && !(isChatMessage(notification) && shouldShowChatPush(notification));
     return { shouldShowBanner: !suppress, shouldShowList: !suppress, shouldPlaySound: !suppress, shouldSetBadge: false };
   },
 });
+
+void createChatChannel().catch(() => undefined);
 
 /** Canal e permissão. Chamado ao pedir a corrida: é quando o aviso faz sentido para a pessoa. Recusada, a corrida segue igual. */
 export async function prepareRideNotifications(): Promise<void> {
@@ -53,7 +55,6 @@ export async function prepareRideNotifications(): Promise<void> {
       });
     }
   }
-  await createChatChannel();
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(ON_SCREEN_CHANNEL_ID, {
       name: 'Corrida, com o app aberto',

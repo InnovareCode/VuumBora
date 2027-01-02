@@ -27,7 +27,7 @@ export function distanceM(a: GeoPoint, b: GeoPoint): number {
   return Math.hypot(x, (b.latitude - a.latitude) * rad) * EARTH_RADIUS_M;
 }
 
-function toMinutes(seconds: number): number {
+export function toMinutes(seconds: number): number {
   return seconds < 30 ? 0 : Math.max(1, Math.round(seconds / 60));
 }
 
@@ -68,7 +68,7 @@ function routeProgress(driver: GeoPoint, points: readonly GeoPoint[]): RouteProg
 }
 
 export interface PickupEstimate {
-  readonly minutes: number;
+  readonly seconds: number;
   readonly distanceM: number;
   /** Traço do motorista até o embarque; ausente sem rota que sirva. */
   readonly line?: readonly GeoPoint[];
@@ -76,19 +76,19 @@ export interface PickupEstimate {
   readonly needsRoute: boolean;
 }
 
-/** Quanto falta até o embarque: pela rota do servidor, ou pela linha reta enquanto ela não serve. `minutes` 0 = menos de meio minuto. */
+/** Quanto falta até o embarque: pela rota do servidor, ou pela linha reta enquanto ela não serve. */
 export function pickupEstimate(driver: GeoPoint, pickup: GeoPoint, route?: KnownRoute): PickupEstimate {
   if (route && route.points.length > 1) {
     const { offM, remainingM, totalM, ahead } = routeProgress(driver, route.points);
     if (offM <= OFF_ROUTE_REFRESH_M && totalM > 0) {
-      return { minutes: toMinutes((route.durationS * remainingM) / totalM), distanceM: remainingM, line: [driver, ...ahead], needsRoute: false };
+      return { seconds: (route.durationS * remainingM) / totalM, distanceM: remainingM, line: [driver, ...ahead], needsRoute: false };
     }
   }
-  return { minutes: toMinutes(straightLineSeconds(driver, pickup)), distanceM: distanceM(driver, pickup) * DETOUR_FACTOR, needsRoute: true };
+  return { seconds: straightLineSeconds(driver, pickup), distanceM: distanceM(driver, pickup) * DETOUR_FACTOR, needsRoute: true };
 }
 
 export interface TripEstimate {
-  readonly minutes: number;
+  readonly seconds: number;
   /** Traço do carro até o destino: encurta conforme ele anda (pedido do dono, 30/12/2026). */
   readonly line?: readonly GeoPoint[];
   readonly needsRoute: boolean;
@@ -99,10 +99,10 @@ export function tripEstimate(driver: GeoPoint, destination: GeoPoint, route?: Kn
   if (route && route.points.length > 1) {
     const { offM, remainingM, totalM, ahead } = routeProgress(driver, route.points);
     if (offM <= OFF_ROUTE_M && totalM > 0) {
-      return { minutes: toMinutes((route.durationS * remainingM) / totalM), line: [driver, ...ahead], needsRoute: offM > OFF_ROUTE_REFRESH_M };
+      return { seconds: (route.durationS * remainingM) / totalM, line: [driver, ...ahead], needsRoute: offM > OFF_ROUTE_REFRESH_M };
     }
   }
-  return { minutes: toMinutes(straightLineSeconds(driver, destination)), needsRoute: true };
+  return { seconds: straightLineSeconds(driver, destination), needsRoute: true };
 }
 
 /**

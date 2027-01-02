@@ -2,6 +2,12 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.12.0 (01/01/2027)
+
+### Novidades
+- A corrida informa a hora do embarque e a duração prevista da viagem, para o passageiro e o motorista.
+- Cada mensagem da conversa gera o seu próprio aviso no celular; antes a nova substituía a anterior.
+
 ## 1.11.1 (01/01/2027)
 
 ### Correções

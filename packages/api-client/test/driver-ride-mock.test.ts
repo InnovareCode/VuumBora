@@ -343,7 +343,7 @@ describe('C1 — ações do motorista depois do aceite', () => {
     await mock.tripPort.arrived(tripId, 'k1');
     mock.control.setPickupCode(tripId, '1234');
     const result = await mock.tripPort.start(tripId, { pickupCode: '1234' }, 'k2');
-    assert.ok(result.ok);
+    assert.ok(result.ok && result.data.startedAt !== undefined && result.data.tripDurationS !== undefined);
   });
 
   test('complete: in_progress -> completed', async () => {

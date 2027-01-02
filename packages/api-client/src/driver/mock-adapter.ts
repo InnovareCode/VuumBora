@@ -182,6 +182,7 @@ interface TripInfo {
   readonly tripDurationS: number;
   /** Quando `arrived()` passou — M5 §7: é o relógio que mede a janela do `passenger_no_show`. */
   readonly arrivedAtMs?: number;
+  readonly startedAtMs?: number;
 }
 
 interface OfferRecord {
@@ -525,6 +526,8 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
       // apareceu" só depois da janela — inclusive ao reabrir pelo current() (sem isso ele não tem
       // como calcular "já passou dos 5 min" de novo do zero).
       ...(info.arrivedAtMs !== undefined ? { arrivedAt: new Date(info.arrivedAtMs).toISOString() } : {}),
+      ...(info.startedAtMs !== undefined ? { startedAt: new Date(info.startedAtMs).toISOString() } : {}),
+      tripDurationS: info.tripDurationS,
     };
     return info.passengerFirstName !== undefined ? { ...base, passenger: { firstName: info.passengerFirstName } } : base;
   }
@@ -649,6 +652,7 @@ export function createMockDriverRidePort(options: MockDriverRideOptions = {}): M
       }
       store.setStatus(tripId, outcome.state);
       startAttempts.delete(tripId);
+      tripInfoById.set(tripId, { ...found.info, startedAtMs: clock() });
       const after = assignedTripInfo(tripId);
       return after ? succeed(buildSnapshot(tripId, after.status, after.seq, after.info)) : failWith(notFound());
     })();

@@ -87,7 +87,7 @@ export async function sendMessage(
   const fresh = inserted.rows[0];
   if (fresh) {
     const recipient = role === 'passenger' ? trip.driverId : trip.passengerId;
-    if (recipient) notifyTripMessage(recipient, role, tripId, input.text);
+    if (recipient) notifyTripMessage(recipient, role, tripId, fresh.id, input.text);
     return { kind: 'ok', message: toDto(fresh, role) };
   }
   const existing = await pool.query<MessageRow>(

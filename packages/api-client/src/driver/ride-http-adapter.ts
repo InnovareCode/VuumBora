@@ -91,7 +91,7 @@ function parseDriverTripSnapshot(value: unknown): DriverTripSnapshot | null {
   if (!pickup || !destination || !payout || !isText(value['categoryId'])) return null;
   const passenger = value['passenger'];
   const passengerSummary = isRecord(passenger) && isText(passenger['firstName']) ? { firstName: passenger['firstName'] } : undefined;
-  const arrivedAt = value['arrivedAt'];
+  const { arrivedAt, startedAt, tripDurationS } = value;
   return {
     tripId: value['tripId'] as TripId,
     status: value['status'] as DriverTripSnapshot['status'],
@@ -102,6 +102,8 @@ function parseDriverTripSnapshot(value: unknown): DriverTripSnapshot | null {
     estimatedPayout: payout,
     ...(passengerSummary ? { passenger: passengerSummary } : {}),
     ...(isText(arrivedAt) ? { arrivedAt } : {}),
+    ...(isText(startedAt) ? { startedAt } : {}),
+    ...(isFiniteNumber(tripDurationS) ? { tripDurationS } : {}),
   };
 }
 

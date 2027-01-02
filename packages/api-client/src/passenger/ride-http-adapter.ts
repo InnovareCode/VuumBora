@@ -99,7 +99,7 @@ function parsePassengerSnapshot(value: unknown): PassengerTripSnapshot | null {
   const origin = parsePlace(value['origin']);
   const destination = parsePlace(value['destination']);
   const pickupCode = value['pickupCode'];
-  const failureReason = value['failureReason'];
+  const { failureReason, startedAt, tripDurationS } = value;
   return {
     tripId: value['tripId'] as TripId,
     status: value['status'] as TripStatus,
@@ -107,6 +107,8 @@ function parsePassengerSnapshot(value: unknown): PassengerTripSnapshot | null {
     ...(driver ? { driver } : {}),
     ...(isText(pickupCode) ? { pickupCode } : {}),
     ...(failureReason === 'no_driver_found' ? { failureReason } : {}),
+    ...(isText(startedAt) ? { startedAt } : {}),
+    ...(isFiniteNumber(tripDurationS) ? { tripDurationS } : {}),
     ...(origin ? { origin } : {}),
     ...(destination ? { destination } : {}),
   };

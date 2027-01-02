@@ -40,7 +40,7 @@ export interface DriverTripServiceDeps {
 async function toSnapshot(pool: Pool, trip: TripRecord): Promise<DriverTripSnapshotDto> {
   const passenger = await findPassengerSummary(pool, trip.passengerId);
   const quote = await findQuoteRouteAndPrice(pool, trip.fareQuoteId);
-  return toDriverSnapshot(trip, passenger, quote?.priceCents ?? 0);
+  return toDriverSnapshot(trip, passenger, quote?.priceCents ?? 0, quote?.durationS);
 }
 
 export type DriverStatusOutcome = { readonly kind: 'ok'; readonly snapshot: DriverTripSnapshotDto } | { readonly kind: 'not_found' };

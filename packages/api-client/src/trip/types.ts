@@ -29,6 +29,10 @@ export interface TripBaseSnapshot {
   readonly status: TripStatus;
   /** Conta só mudança de ESTADO (B5) — vem também aqui, não só no evento, pra dar ponto de partida depois de ressincronizar. */
   readonly seq: number;
+  /** ISO 8601 — hora do embarque (início da viagem). Ausente antes dele. */
+  readonly startedAt?: string;
+  /** Duração da viagem na cotação, em segundos. No passageiro, só em `current()`. */
+  readonly tripDurationS?: number;
 }
 
 /**

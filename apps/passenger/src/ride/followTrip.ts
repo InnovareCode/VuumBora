@@ -14,6 +14,8 @@ export interface FollowTripHandlers {
   readonly onStatus: (status: TripStatus) => void;
   readonly onDriver: (driver: TripDriverSummary) => void;
   readonly onPickupCode: (code: string | undefined) => void;
+  /** Hora do embarque (ISO 8601), do servidor: o evento pode chegar bem depois, com a conexão de volta. */
+  readonly onBoarded?: (startedAt: string) => void;
   readonly onFailed: (reason: TripFailureReason | undefined) => void;
   readonly onCompleted: () => void;
   /** Posição do motorista (`trip.location`): só depois de o motorista ser conhecido. */
@@ -43,6 +45,14 @@ export function followTrip(port: Pick<PassengerRidePort, 'status' | 'subscribe'>
     handlers.onDriver(result.data.driver);
     handlers.onPickupCode(status === 'in_progress' ? undefined : result.data.pickupCode);
     handlers.onStatus(status);
+    if (result.data.startedAt) handlers.onBoarded?.(result.data.startedAt);
+  }
+
+  async function readBoarding(myTurn: number): Promise<void> {
+    const result = await port.status(tripId).catch(() => undefined);
+    if (stopped || myTurn !== turn) return;
+    if (!result?.ok) timer = setTimeout(() => void readBoarding(myTurn), retryMs);
+    else if (result.data.startedAt) handlers.onBoarded?.(result.data.startedAt);
   }
 
   const unsubscribe = port.subscribe(tripId, (event) => {
@@ -63,6 +73,7 @@ export function followTrip(port: Pick<PassengerRidePort, 'status' | 'subscribe'>
       }
       if (status === 'in_progress') handlers.onPickupCode(undefined); // o código só vale até o embarque (D-12)
       handlers.onStatus(status);
+      if (status === 'in_progress' && handlers.onBoarded) void readBoarding(myTurn);
       return;
     }
     driverKnown = false; // voltou para a busca: o próximo motorista é outro

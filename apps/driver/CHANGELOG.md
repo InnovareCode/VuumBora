@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.16.0 (01/01/2027)
+
+### Novidades
+- Card da corrida: o tempo que falta aparece em minutos e segundos (12:34) e conta para baixo; no canto direito, a hora do embarque e a previsão de chegada ao destino.
+- Cada mensagem da conversa gera o seu próprio aviso, com vibração, também com o app aberto em outra tela; antes um aviso substituía o outro.
+
 ## 0.15.1 (01/01/2027)
 
 ### Correções

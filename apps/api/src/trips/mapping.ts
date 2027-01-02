@@ -56,16 +56,25 @@ export interface PassengerTripSnapshotDto {
   readonly driver?: TripDriverSummaryDto;
   readonly pickupCode?: string;
   readonly failureReason?: 'no_driver_found';
+  /** Hora em que o passageiro embarcou (início da viagem). */
+  readonly startedAt?: string;
 }
 
 /** Só `GET /v1/trips/current` (lida uma vez, ao abrir o app) leva o trajeto; `GET /v1/trips/:id` é consultada em laço e não carrega endereço. */
 export interface PassengerCurrentTripDto extends PassengerTripSnapshotDto {
+  /** Duração da viagem na cotação: com o app reaberto antes do embarque, é dela que sai a previsão de chegada. */
+  readonly tripDurationS?: number;
   readonly origin: PlaceDto;
   readonly destination: PlaceDto;
 }
 
-export function toPassengerCurrentTrip(trip: TripRecord, driver: DriverSummaryRow | null, pickupCode: string | null): PassengerCurrentTripDto {
-  return { ...toPassengerSnapshot(trip, driver, pickupCode), origin: placeOf(trip.origin), destination: placeOf(trip.destination) };
+export function toPassengerCurrentTrip(trip: TripRecord, driver: DriverSummaryRow | null, pickupCode: string | null, tripDurationS: number | undefined): PassengerCurrentTripDto {
+  return {
+    ...toPassengerSnapshot(trip, driver, pickupCode),
+    origin: placeOf(trip.origin),
+    destination: placeOf(trip.destination),
+    ...(tripDurationS !== undefined ? { tripDurationS } : {}),
+  };
 }
 
 export function toPassengerSnapshot(trip: TripRecord, driver: DriverSummaryRow | null, pickupCode: string | null): PassengerTripSnapshotDto {
@@ -76,6 +85,7 @@ export function toPassengerSnapshot(trip: TripRecord, driver: DriverSummaryRow |
     ...(driver ? { driver: driverSummaryOf(driver) } : {}),
     ...(isPickupCodeVisible(trip.status) && pickupCode ? { pickupCode } : {}),
     ...(trip.status === 'failed' && trip.failureReason ? { failureReason: trip.failureReason } : {}),
+    ...(trip.startedAt ? { startedAt: trip.startedAt.toISOString() } : {}),
   };
 }
 
@@ -89,9 +99,12 @@ export interface DriverTripSnapshotDto {
   readonly estimatedPayout: { readonly amountCents: number; readonly currency: 'BRL' };
   readonly passenger?: { readonly firstName: string };
   readonly arrivedAt?: string;
+  readonly startedAt?: string;
+  /** Duração da viagem na cotação. */
+  readonly tripDurationS?: number;
 }
 
-export function toDriverSnapshot(trip: TripRecord, passenger: PassengerSummaryRow | null, quotePriceCents: number): DriverTripSnapshotDto {
+export function toDriverSnapshot(trip: TripRecord, passenger: PassengerSummaryRow | null, quotePriceCents: number, tripDurationS: number | undefined): DriverTripSnapshotDto {
   return {
     tripId: trip.id,
     status: trip.status,
@@ -102,6 +115,8 @@ export function toDriverSnapshot(trip: TripRecord, passenger: PassengerSummaryRo
     estimatedPayout: { amountCents: quotePriceCents, currency: 'BRL' },
     ...(passenger ? { passenger: { firstName: firstNameOf(passenger.full_name) } } : {}),
     ...(trip.arrivedAt ? { arrivedAt: trip.arrivedAt.toISOString() } : {}),
+    ...(trip.startedAt ? { startedAt: trip.startedAt.toISOString() } : {}),
+    ...(tripDurationS !== undefined ? { tripDurationS } : {}),
   };
 }
 

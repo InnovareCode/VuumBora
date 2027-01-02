@@ -121,13 +121,15 @@ describe('createPassengerRideHttpAdapter: fio (método, caminho, Idempotency-Key
       status: 200,
       body: {
         ok: true,
-        data: { tripId: 'trip-1', status: 'driver_assigned', seq: 2, driver: { driverId: 'd1', firstName: 'Ana', plate: 'ABC1D23', vehicleModel: 'Onix', vehicleColor: 'Branco' }, pickupCode: '0482' },
+        data: { tripId: 'trip-1', status: 'driver_assigned', seq: 2, driver: { driverId: 'd1', firstName: 'Ana', plate: 'ABC1D23', vehicleModel: 'Onix', vehicleColor: 'Branco' }, pickupCode: '0482', startedAt: '2027-01-01T12:00:00.000Z', tripDurationS: 480 },
       },
     }));
     const result = await createPassengerRideHttpAdapter(options(impl)).status('trip-1' as TripId);
     assert.ok(result.ok);
     assert.equal(result.data.pickupCode, '0482');
     assert.equal(result.data.driver?.firstName, 'Ana');
+    assert.equal(result.data.startedAt, '2027-01-01T12:00:00.000Z');
+    assert.equal(result.data.tripDurationS, 480);
   });
 
   test('history(): querystring só com o que foi passado', async () => {

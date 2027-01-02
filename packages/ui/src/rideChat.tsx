@@ -31,10 +31,10 @@ export interface RideChatOptions<TTripId extends string> {
   readonly quickReplies: readonly string[];
   readonly hint: string;
   readonly maxLength: number;
-  /** Chamado quando a conversa abre: tira da barra o aviso das mensagens que a pessoa vai ler agora. */
-  readonly onOpened?: () => void;
-  /** Chegou mensagem nova com a conversa fechada. O que já estava lá quando a corrida abriu não conta. */
-  readonly onIncoming?: (text: string) => void;
+  /** Tira da barra os avisos de mensagem: a conversa abriu, ou a corrida acabou e ela não existe mais. */
+  readonly clearAlerts?: () => void;
+  /** Uma chamada por mensagem nova que chega com a conversa fechada. O que já estava lá quando a corrida abriu não conta. */
+  readonly onIncoming?: (text: string, messageId: string) => void;
 }
 export interface RideChatContext<TTripId extends string> {
   readonly tripId: TTripId;
@@ -60,8 +60,6 @@ interface Snapshot<TTripId extends string> {
 const OPEN_REQUEST_MS = 10_000;
 const EMPTY: RideChatState = { loaded: false, open: true, entries: [], unread: 0 };
 
-const lastReceived = (chat: RideChatState): ChatEntry | undefined => chat.entries.filter((entry) => !entry.mine).at(-1);
-
 export function createRideChat<TTripId extends string>(options: RideChatOptions<TTripId>): RideChatParts<TTripId> {
   const listeners = new Set<() => void>();
   let snapshot: Snapshot<TTripId> = { context: null, wanted: false, chat: EMPTY };
@@ -79,7 +77,7 @@ export function createRideChat<TTripId extends string>(options: RideChatOptions<
   function settle(before: boolean): void {
     if (onScreen() === before) return;
     controller?.setViewing(!before);
-    if (!before) options.onOpened?.();
+    if (!before) options.clearAlerts?.();
   }
   AppState.addEventListener('change', (next) => {
     const before = onScreen();
@@ -94,6 +92,7 @@ export function createRideChat<TTripId extends string>(options: RideChatOptions<
     }
     controller?.stop();
     controller = null;
+    if (previous) options.clearAlerts?.();
     if (!context) return update({ context: null, wanted: false, chat: EMPTY });
     const started = options.start(context.tripId);
     controller = started;
@@ -101,8 +100,9 @@ export function createRideChat<TTripId extends string>(options: RideChatOptions<
       const before = snapshot.chat;
       const chat = started.getState();
       update({ chat });
-      const last = lastReceived(chat);
-      if (before.loaded && last && last.key !== lastReceived(before)?.key && !onScreen()) options.onIncoming?.(last.text);
+      if (!before.loaded || onScreen()) return;
+      const known = new Set(before.entries.map((entry) => entry.key));
+      for (const entry of chat.entries) if (!entry.mine && !known.has(entry.key)) options.onIncoming?.(entry.text, entry.key);
     });
     update({ context, chat: started.getState() });
   }

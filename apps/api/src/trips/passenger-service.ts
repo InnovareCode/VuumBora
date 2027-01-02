@@ -163,7 +163,8 @@ export async function getCurrentPassengerTrip(pool: Pool, accountId: string): Pr
   if (!trip) return null;
   const driver = await loadDriverSummary(pool, trip.driverId, trip.vehicleId);
   const pickupCode = isPickupCodeVisible(trip.status) ? await findPickupCode(pool, trip.id).catch(() => null) : null;
-  return toPassengerCurrentTrip(trip, driver, pickupCode);
+  const quote = await findQuoteRouteAndPrice(pool, trip.fareQuoteId);
+  return toPassengerCurrentTrip(trip, driver, pickupCode, quote?.durationS);
 }
 
 export type CancelReason = 'change_of_plans' | 'driver_too_far' | 'found_another_way' | 'other';

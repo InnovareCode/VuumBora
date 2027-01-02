@@ -75,6 +75,7 @@ export interface RideSimulationCallbacks {
   readonly onPickupEta: (minutes: number) => void;
   /** Código de embarque (D-12) lido de `port.status()`: o servidor só o devolve de `driver_assigned` a `driver_arrived`. */
   readonly onPickupCode: (code: string | undefined) => void;
+  readonly onBoarded: (startedAt: string) => void;
   /** SÓ o caminho mock chama isto — o `http` não tem posição/progresso fabricado (ver `InProgressPanel`). */
   readonly onTripProgress: (percent: number, etaMinutes: number) => void;
   /** SÓ o caminho `http`: posição real do motorista. */
@@ -203,12 +204,13 @@ function subscribeStatus(tripId: TripId, myGeneration: number, callbacks: Pick<R
  */
 function subscribeStatusFull(
   tripId: TripId,
-  callbacks: Pick<RideSimulationCallbacks, 'onStatus' | 'onFailed' | 'onDriverAssigned' | 'onPickupCode' | 'onCompleted' | 'onDriverLocation'>,
+  callbacks: Pick<RideSimulationCallbacks, 'onStatus' | 'onFailed' | 'onDriverAssigned' | 'onPickupCode' | 'onBoarded' | 'onCompleted' | 'onDriverLocation'>,
 ): () => void {
   return followTrip(passengerRide.port, tripId, {
     onStatus: callbacks.onStatus,
     onDriver: (driver) => callbacks.onDriverAssigned(toAssignedDriverInfo(driver), undefined),
     onPickupCode: callbacks.onPickupCode,
+    onBoarded: callbacks.onBoarded,
     onFailed: callbacks.onFailed,
     onCompleted: callbacks.onCompleted,
     onLocation: callbacks.onDriverLocation,
@@ -229,7 +231,7 @@ function subscribeStatusFull(
  */
 export function resumeRideSubscription(
   tripId: TripId,
-  callbacks: Pick<RideSimulationCallbacks, 'onStatus' | 'onFailed' | 'onDriverAssigned' | 'onPickupCode' | 'onCompleted' | 'onDriverLocation'>,
+  callbacks: Pick<RideSimulationCallbacks, 'onStatus' | 'onFailed' | 'onDriverAssigned' | 'onPickupCode' | 'onBoarded' | 'onCompleted' | 'onDriverLocation'>,
 ): void {
   stopRideSimulation();
   activeTripId = tripId;
@@ -341,6 +343,7 @@ function continueAfter(tripId: TripId, myGeneration: number, callbacks: RideSimu
     case 'driver_arrived':
       scheduleStep(tripId, myGeneration, callbacks, 'in_progress', 2200, undefined, () => {
         callbacks.onPickupCode(undefined); // o código só vale até o embarque
+        callbacks.onBoarded(new Date().toISOString());
         callbacks.onTripProgress(0, TOTAL_TRIP_ETA_MINUTES);
       });
       break;

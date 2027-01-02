@@ -181,7 +181,9 @@ export { MoneyText, EstimateLabel, formatBRL } from './MoneyText';
 export type { MoneyTextProps, EstimateLabelProps } from './MoneyText';
 
 export { HeroMetric } from './HeroMetric';
-export type { HeroMetricProps } from './HeroMetric';
+export type { HeroMetricProps, HeroMetricTime } from './HeroMetric';
+export { EtaMetric } from './EtaMetric';
+export type { EtaEstimate, EtaMetricProps } from './EtaMetric';
 export { RouteProgressBar } from './RouteProgressBar';
 export type { RouteProgressBarProps } from './RouteProgressBar';
 export { useRouteProgress } from './useRouteProgress';

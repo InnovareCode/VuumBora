@@ -8,7 +8,7 @@
  */
 import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { createChatChannel } from '../notifications/chatNotifier';
+import { createChatChannel, isChatMessage, shouldShowChatPush } from '../notifications/chatNotifier';
 import { isRemotePushTrigger, shouldSuppressForegroundPush } from '../notifications/pushForeground';
 
 /** O canal guarda som, volume e vibração, e não muda depois de criado (mudou, `id` novo). O push do servidor usa o mesmo `id`. */
@@ -24,10 +24,12 @@ Notifications.setNotificationHandler({
     const suppress = shouldSuppressForegroundPush({
       isRemotePush: isRemotePushTrigger(notification.request.trigger),
       appIsActive: AppState.currentState === 'active',
-    });
+    }) && !(isChatMessage(notification) && shouldShowChatPush(notification));
     return { shouldShowBanner: !suppress, shouldShowList: !suppress, shouldPlaySound: !suppress, shouldSetBadge: false };
   },
 });
+
+void createChatChannel().catch(() => undefined);
 
 /** Canal e permissão, pedidos quando o motorista fica online. Recusada, só resta o toque da tela da oferta (`useOfferAlert.ts`). */
 export async function prepareOfferNotifications(): Promise<void> {
@@ -57,7 +59,6 @@ export async function prepareOfferNotifications(): Promise<void> {
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
     });
   }
-  await createChatChannel();
   const current = await Notifications.getPermissionsAsync();
   if (!current.granted && current.canAskAgain) await Notifications.requestPermissionsAsync();
 }

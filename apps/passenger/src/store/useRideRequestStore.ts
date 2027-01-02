@@ -13,7 +13,8 @@ import { geoProblemKey } from '../geo/geoProblems';
 import { selectCategoryAfterQuote } from './quoteSelection';
 import { canResumeActiveTrip } from './resumeGuard';
 import { passengerRide } from '../ride/passengerRideClient';
-import { pickupEstimate, tripEstimate, tripPercent, type KnownRoute } from '../ride/tripEta';
+import type { EtaEstimate } from '@vuumbora/ui';
+import { pickupEstimate, toMinutes, tripEstimate, tripPercent, type KnownRoute } from '../ride/tripEta';
 import { cancelActiveRide, resumeRideSubscription, startRideSimulation, stopRideSimulation } from '../sim/rideSimulator';
 import { uuid } from 'expo';
 
@@ -98,6 +99,12 @@ export interface RideRequestState {
   readonly failureReason?: TripFailureReason | undefined;
   /** Última posição real do motorista (só `http`). */
   readonly driverPoint?: GeoPoint | undefined;
+  /** Quanto falta até o alvo da fase, em segundos: objeto novo a cada posição do motorista. Só em `http`. */
+  readonly eta?: EtaEstimate | undefined;
+  /** Hora do embarque (ISO 8601), do servidor. */
+  readonly boardedAt?: string | undefined;
+  /** Duração da viagem quando o app reabre e a cotação já não existe (`quoteRoute` vale primeiro). */
+  readonly tripDurationS?: number | undefined;
   /** Minutos estimados até o EMBARQUE (P08): fabricado no mock; em `http`, da posição do motorista (`tripEta.ts`). */
   readonly pickupEtaMinutes?: number | undefined;
   /** Metros que faltam até o embarque; ausente sem posição real. */
@@ -192,7 +199,7 @@ export function selectedFareQuote(state: Pick<RideRequestState, 'fareQuotes' | '
 
 type EtaState = Pick<RideRequestState, 'phase' | 'origin' | 'destination' | 'quoteRoute' | 'driverPoint' | 'liveRoute'>;
 
-const NO_PICKUP = { driverPoint: undefined, pickupEtaMinutes: undefined, pickupDistanceM: undefined, liveRoute: undefined, routeLine: undefined } as const;
+const NO_PICKUP = { eta: undefined, boardedAt: undefined, driverPoint: undefined, pickupEtaMinutes: undefined, pickupDistanceM: undefined, liveRoute: undefined, routeLine: undefined } as const;
 
 /** A rota da viagem: a do servidor, se já foi pedida; senão a da cotação (que não sobrevive ao app fechado). */
 function tripRoute(state: Pick<EtaState, 'quoteRoute' | 'liveRoute'>): KnownRoute | undefined {
@@ -207,14 +214,15 @@ function driverLocationUpdate(state: EtaState, point: GeoPoint): Partial<RideReq
     const estimate = tripEstimate(point, state.destination.point, tripRoute(state));
     return {
       driverPoint: point,
-      tripEtaMinutes: estimate.minutes,
+      eta: { seconds: estimate.seconds },
+      tripEtaMinutes: toMinutes(estimate.seconds),
       routeLine: estimate.line,
       ...(state.origin ? { tripProgressPercent: tripPercent(state.origin.point, point, state.destination.point) } : {}),
     };
   }
   if (!state.origin) return { driverPoint: point };
   const estimate = pickupEstimate(point, state.origin.point, state.liveRoute);
-  return { driverPoint: point, pickupEtaMinutes: estimate.minutes, pickupDistanceM: estimate.distanceM, routeLine: estimate.line };
+  return { driverPoint: point, eta: { seconds: estimate.seconds }, pickupEtaMinutes: toMinutes(estimate.seconds), pickupDistanceM: estimate.distanceM, routeLine: estimate.line };
 }
 
 /** Mudança de fase: a previsão passa a ser a da fase nova já com o último ponto; de volta à busca, nada do motorista antigo sobra. */
@@ -412,6 +420,7 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
         onDriverAssigned: (driver, pickupEtaMinutes) => set({ assignedDriver: driver, ...(pickupEtaMinutes !== undefined ? { pickupEtaMinutes } : {}) }),
         onPickupEta: (minutes) => set({ pickupEtaMinutes: minutes }),
         onPickupCode: (code) => set({ pickupCode: code }),
+        onBoarded: (startedAt) => set({ boardedAt: startedAt }),
         onTripProgress: (percent, etaMinutes) => set({ tripProgressPercent: percent, tripEtaMinutes: etaMinutes }),
         onCompleted: () => {
           // O comprovante sai da cotação REALMENTE pedida (`requestedQuote`), nunca da seleção atual.
@@ -500,6 +509,8 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       assignedDriver: snapshot.driver ? toAssignedDriverInfo(snapshot.driver) : undefined,
       pickupCode: snapshot.pickupCode,
       failureReason: snapshot.failureReason,
+      boardedAt: snapshot.startedAt,
+      tripDurationS: snapshot.tripDurationS,
       // Sem o trajeto a corrida voltaria sem mapa e com "destino" no lugar do endereço.
       ...(snapshot.origin ? { origin: snapshot.origin } : {}),
       ...(snapshot.destination ? { destination: snapshot.destination } : {}),
@@ -516,6 +527,7 @@ export const useRideRequestStore = create<RideRequestState>((set, get) => ({
       // atribuídos DEPOIS da reabertura, não só para a fase.
       onDriverAssigned: (driver, pickupEtaMinutes) => set({ assignedDriver: driver, ...(pickupEtaMinutes !== undefined ? { pickupEtaMinutes } : {}) }),
       onPickupCode: (code) => set({ pickupCode: code }),
+      onBoarded: (startedAt) => set({ boardedAt: startedAt }),
       onCompleted: () => {
         const requested = get().requestedQuote;
         if (requested) {

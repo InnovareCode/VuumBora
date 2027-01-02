@@ -1,7 +1,7 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { TripId } from '@vuumbora/domain';
-import { HeroMetric, MockBadge, RouteProgressBar, useRouteProgress, theme, textStyle, tabularNums } from '@vuumbora/ui';
+import { EtaMetric, HeroMetric, type EtaEstimate, MockBadge, RouteProgressBar, useRouteProgress, theme, textStyle, tabularNums } from '@vuumbora/ui';
 import { DriverInfoCard } from '../assignedDriver/DriverInfoCard';
 import { DriverMismatchAction } from './DriverMismatchAction';
 import type { AssignedDriverInfo } from '../../data/mockDriverAssignment';
@@ -15,6 +15,10 @@ export interface AssignedDriverPanelProps {
   readonly subphase: AssignedDriverSubphase;
   readonly driver: AssignedDriverInfo;
   readonly pickupEtaMinutes?: number | undefined;
+  /** Previsão da posição real, em segundos; sem ela (demonstração), vale `pickupEtaMinutes`. */
+  readonly eta?: EtaEstimate | undefined;
+  /** Duração da viagem, para prever a hora de chegada ao destino. */
+  readonly tripDurationS?: number | undefined;
   /** Metros que faltam até o embarque (posição real); ausente = não aparece. */
   readonly pickupDistanceM?: number | undefined;
   /** Endereço de embarque (rótulo da ponta direita do trajeto); ausente = o trajeto não aparece. */
@@ -39,15 +43,6 @@ const SUBPHASE_LABEL: Record<AssignedDriverSubphase, string> = {
   driver_arrived: 'Seu motorista chegou',
 };
 
-// Sem código de embarque disponível (fallback raro): o valor grande não repete a placa — ela já
-// está na pastilha do `DriverInfoCard`, logo abaixo (achado do dono, 31/12/2026: "placa duas vezes").
-function headline(subphase: AssignedDriverSubphase, pickupEtaMinutes: number | undefined): string {
-  if (subphase === 'driver_arrived') return 'Chegou';
-  if (pickupEtaMinutes === undefined) return 'Chegando ao embarque';
-  if (pickupEtaMinutes <= 0) return 'Chega em menos de 1 min';
-  return `Chega em ${pickupEtaMinutes} min`;
-}
-
 /**
  * Painel da P08 (ficha §2/§3/§5) — motorista atribuído, nas 3 subfases (atribuído → a caminho →
  * chegou) num layout só, que só muda a linha de cima e o N2 (ficha: "Três subfases, um
@@ -69,6 +64,8 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
   subphase,
   driver,
   pickupEtaMinutes,
+  eta,
+  tripDurationS,
   pickupDistanceM,
   pickupAddress,
   tripId,
@@ -82,6 +79,8 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
   // Trajeto em uma linha (docs/visual-seis-regras.md): a base zera a cada trecho de embarque
   // (tripId muda a cada corrida); some na chegada (a barra cheia não ajudaria em nada ali).
   const pickupProgress = useRouteProgress(pickupDistanceM ?? null, tripId ? `${tripId}:pickup` : null);
+
+  const estimate = useMemo(() => eta ?? (pickupEtaMinutes === undefined ? null : { seconds: pickupEtaMinutes * 60 }), [eta, pickupEtaMinutes]);
 
   return (
     <View style={styles.content} testID={testID}>
@@ -97,11 +96,15 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
           footnote={<Text style={styles.embarkHint}>Diga ao motorista antes de entrar no carro.</Text>}
           testID="embark-code-hero"
         />
+      ) : arrived ? (
+        <HeroMetric label={SUBPHASE_LABEL.driver_arrived} value="Chegou" testID="pickup-eta-hero" />
       ) : (
-        <HeroMetric
+        <EtaMetric
           label={`${SUBPHASE_LABEL[subphase]}${distanceSuffix}`}
-          value={arrived ? headline(subphase, pickupEtaMinutes) : pickupEtaMinutes === undefined ? '—' : pickupEtaMinutes <= 0 ? '<1' : String(pickupEtaMinutes)}
-          {...(!arrived && pickupEtaMinutes !== undefined ? { unit: 'min' } : {})}
+          estimate={estimate}
+          unknown="—"
+          leg="pickup"
+          tripDurationS={tripDurationS}
           testID="pickup-eta-hero"
         />
       )}

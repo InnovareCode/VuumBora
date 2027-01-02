@@ -472,6 +472,8 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     const reopened = await call(app, 'GET', '/v1/trips/current', { bearer: passenger.accessToken });
     assert.equal(reopened.body.data.tripId, tripId);
     assert.equal(reopened.body.data.origin.label, 'Midway Mall');
+    assert.ok(reopened.body.data.tripDurationS > 0, 'a duração da cotação vai junto para prever a chegada');
+    assert.ok(!('startedAt' in reopened.body.data), 'sem hora de embarque antes de embarcar');
     assert.deepEqual(reopened.body.data.destination.point, { latitude: DESTINATION.lat, longitude: DESTINATION.lng });
     assert.ok(!('origin' in passengerSnapshot.body.data) && !('destination' in passengerSnapshot.body.data));
 
@@ -494,6 +496,11 @@ describe('§2.1 a §9: ciclo completo da corrida pelas rotas (homologação)', (
     const started = await call(app, 'POST', `/v1/driver/trips/${tripId}/start`, { bearer: driver.accessToken, idempotencyKey: randomUUID(), body: { pickupCode: code } });
     assert.equal(started.status, 200, JSON.stringify(started.body));
     assert.equal(started.body.data.status, 'in_progress');
+    // Hora do embarque igual dos dois lados, e a duração da viagem para prever a chegada.
+    assert.ok(Math.abs(Date.now() - Date.parse(started.body.data.startedAt)) < 60_000);
+    assert.ok(started.body.data.tripDurationS > 0);
+    const boarded = await call(app, 'GET', `/v1/trips/${tripId}`, { bearer: passenger.accessToken });
+    assert.equal(boarded.body.data.startedAt, started.body.data.startedAt);
 
     // PIN some ao entrar em in_progress (N16, gatilho) — start de novo (idempotencyKey nova) agora é invalid_transition.
     const afterStart = await call(app, 'POST', `/v1/driver/trips/${tripId}/start`, { bearer: driver.accessToken, idempotencyKey: randomUUID(), body: { pickupCode: code } });

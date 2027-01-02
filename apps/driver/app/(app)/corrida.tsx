@@ -9,6 +9,7 @@ import {
   ConfirmDialog,
   EmptyState,
   ErrorState,
+  EtaMetric,
   HeroMetric,
   InlineAlert,
   LoadingSkeleton,
@@ -231,6 +232,11 @@ export default function RideInProgressScreen() {
   // chave leva a corrida E o trecho; fora do trecho com rota (`routeLeg === null`), a voz fica muda e sem guia.
   const voiceLegKey = trip && routeLeg ? `${trip.tripId}:${routeLeg}` : null;
   const { muted: voiceMuted, toggleMuted: toggleVoiceMuted } = useNavigationVoice(voiceLegKey, routeLeg, guidance, fix?.speedMps ?? 0);
+  // Objeto novo a cada leitura do GPS (`remaining`): é o que acerta a contagem do card.
+  const estimate = useMemo(
+    () => (isMock ? { seconds: phase === 'in_progress' ? MOCK_TRIP_DURATION_S : MOCK_PICKUP_ETA_S } : remaining && { seconds: remaining.durationRemainingS }),
+    [isMock, phase, remaining],
+  );
   const navEtaMs = remaining !== null ? etaAtMs(Date.now(), remaining.durationRemainingS) : null;
   // "Trajeto em uma linha" (docs/visual-seis-regras.md): fração andada do MESMO trecho que a voz usa
   // (`voiceLegKey`) — sem posição real (`remaining` null: mock, sem GPS, sem rota), a barra fica
@@ -616,7 +622,6 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
     const mapLabel = `Mapa até o embarque em ${pickupAddress}`;
     // O número que manda na tela (docs/visual-seis-regras.md §1): minutos até o ponto, em 48 — a
     // distância some pro rótulo de cima (16/14), nunca disputa tamanho com o minuto.
-    const pickupEtaMinutesValue = isMock ? Math.round(MOCK_PICKUP_ETA_S / 60) : remaining !== null ? Math.round(remaining.durationRemainingS / 60) : null;
     const pickupDistanceLabel = isMock
       ? formatDistanceKm(pickupDistanceM ?? 0)
       : remaining !== null
@@ -746,11 +751,14 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
             </View>
           ) : (
             <>
-              {pickupEtaMinutesValue !== null ? (
-                <HeroMetric
+              {estimate !== null ? (
+                <EtaMetric
+                  key="embarque"
                   label={`Até o embarque${pickupDistanceLabel ? ` · ${pickupDistanceLabel}` : ''}`}
-                  value={pickupEtaMinutesValue <= 0 ? '<1' : String(pickupEtaMinutesValue)}
-                  unit="min"
+                  estimate={estimate}
+                  unknown="—"
+                  leg="pickup"
+                  tripDurationS={trip?.tripDurationS}
                   testID="corrida-eta"
                 />
               ) : (
@@ -914,7 +922,6 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
   const tripMapLabel = `Mapa do embarque até ${destinationLabel}`;
   // O número que manda na tela (docs/visual-seis-regras.md §1): minutos até o ponto, em 48 — mesma
   // ideia do trecho até o embarque, acima.
-  const tripEtaMinutesValue = isMock ? Math.round(MOCK_TRIP_DURATION_S / 60) : remaining !== null ? Math.round(remaining.durationRemainingS / 60) : null;
   const tripDistanceLabel = isMock
     ? formatDistanceKm(MOCK_TRIP_DISTANCE_M)
     : remaining !== null
@@ -1069,11 +1076,14 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
           </View>
         ) : (
           <>
-            {tripEtaMinutesValue !== null ? (
-              <HeroMetric
+            {estimate !== null ? (
+              <EtaMetric
+                key="destino"
                 label={`${tripHeroLabel}${tripDistanceLabel ? ` · ${tripDistanceLabel}` : ''}`}
-                value={tripEtaMinutesValue <= 0 ? '<1' : String(tripEtaMinutesValue)}
-                unit="min"
+                estimate={estimate}
+                unknown="—"
+                leg="trip"
+                boardedAt={trip?.startedAt}
                 testID="corrida-distancia-destino"
               />
             ) : (

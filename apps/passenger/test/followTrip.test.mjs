@@ -22,6 +22,7 @@ function setup(retryMs = 5) {
     onPickupCode: (c) => log.push(`code:${c}`),
     onFailed: (r) => log.push(`failed:${r}`),
     onCompleted: () => log.push('completed'),
+    onBoarded: (at) => log.push(`boarded:${at}`),
     onLocation: (p) => log.push(`loc:${p.latitude}`),
   }, retryMs);
   return {
@@ -54,6 +55,19 @@ test('fases seguintes com o motorista conhecido são imediatas, e o embarque apa
   t.emit('in_progress');
   t.emit('completed');
   assert.deepEqual(t.log, ['status:driver_arrived', 'code:undefined', 'status:in_progress', 'status:completed', 'completed']);
+  t.stop();
+});
+
+test('hora do embarque vem do servidor, e a leitura que falha é repetida', async () => {
+  const t = setup();
+  t.emit('driver_assigned');
+  await t.answer(ok({ driver: DRIVER, pickupCode: '2217' }));
+  t.log.length = 0;
+  t.emit('in_progress');
+  await t.answer({ ok: false });
+  await tick(20);
+  await t.answer(ok({ driver: DRIVER, startedAt: '2027-01-01T12:00:00.000Z' }));
+  assert.deepEqual(t.log, ['code:undefined', 'status:in_progress', 'boarded:2027-01-01T12:00:00.000Z']);
   t.stop();
 });
 
