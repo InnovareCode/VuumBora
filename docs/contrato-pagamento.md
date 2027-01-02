@@ -871,6 +871,9 @@ contador), conciliação diária e não contínua, saque só por chave CPF no la
 
 ## 19. Decisões do dono
 
+**Aprovadas pelo dono em 02/01/2027, todas pela recomendação:** D-M6-9, D-M6-11, D-M6-12, D-M6-13, critérios de nível
+(§7.1) e janela do Pix de 600 s. A PG14 deixa de depender dele. Seguem abertas: D-03, D-M6-10, D-M6-14 e P4.
+
 Poucas e em português simples, com a minha recomendação. Nenhuma trava as fatias PG0b a PG13.
 
 | # | Pergunta | Recomendação |

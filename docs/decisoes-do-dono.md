@@ -1122,9 +1122,15 @@ fatia de pagamento (M6) e tira do caminho crítico os quatro pontos acima.
 |---|---|---|
 | D-M6-1 | **Quando o passageiro paga** | **Ao pedir a corrida.** Ele define origem e destino, o sistema calcula o valor e ele paga por Pix ou cartão. **Só depois de a corrida constar como paga** o sistema cria a oferta e chama os motoristas. Substitui a recomendação da equipe (pagar no aceite). |
 | D-M6-3 | **Quem paga a taxa da empresa de pagamento** | **A VuumBora.** |
-| D-M6-6 | **Quando o motorista recebe** | **Não recebe na hora.** O sistema libera os valores conforme o nível de confiança: cadastro novo recebe **toda semana**; nível maior, **a cada 2 dias**; premium, **no fim do turno/dia**. Os critérios para subir de nível ainda não foram definidos. Substitui a ideia de repasse automático no ato pela divisão do provedor. |
+| D-M6-6 | **Quando o motorista recebe** | **Não recebe na hora.** O sistema libera os valores conforme o nível de confiança: cadastro novo recebe **toda semana**; nível maior, **a cada 2 dias**; premium, **no fim do turno/dia**. Critérios: D-M6-15. Substitui a ideia de repasse automático no ato pela divisão do provedor. |
 | D-M6-7 | **Carteira e saque do motorista** | Tudo o que o motorista produz fica na **carteira dele no VuumBora**. O nível de confiança (D-M6-6) define **quando o saldo fica liberado**; o dinheiro não sai sozinho: **o motorista pede o saque**, e ele vai por **Pix para a conta dele**. Substitui "sem saque sob demanda no lançamento" (decisão 6). |
 | D-M6-8 | **Valor que entra na carteira** | **Sempre o líquido:** valor da corrida menos a comissão da plataforma para aquele motorista. "A liberar", "disponível" e saque usam o líquido. A taxa da empresa de pagamento não é descontada dele (D-M6-3). |
+| D-M6-2 | **Prazo para pagar o Pix** | **10 minutos**, ajustável no painel. Depois disso o pedido é cancelado. |
+| D-M6-9 | **Estorno depois do saque** | Desconta das próximas corridas. Se o motorista sair do app devendo, **não** cobramos por fora no lançamento. |
+| D-M6-11 | **Quando o premium recebe** | **No fim do dia**, e não quando fica offline. |
+| D-M6-12 | **Nível e taxa** | **Uma escada só:** o nível define o prazo de liberação e também a taxa da plataforma. |
+| D-M6-13 | **Custo do Pix do saque** | **A VuumBora paga**, com saque mínimo de R$ 20 e um saque por dia, ajustáveis no painel. |
+| D-M6-15 | **Critérios dos níveis** | Começar com a proposta de `docs/contrato-pagamento.md` §7.1, ajustável no painel. |
 
 ### M5, o núcleo da corrida (01/12/2026)
 
