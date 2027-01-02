@@ -59,9 +59,9 @@ export const DriverInfoCard = memo(function DriverInfoCard({ driver, variant = '
           </Text>
           {action ? <View style={styles.action}>{action}</View> : null}
         </View>
-        <View style={styles.detailRow}>
+        <View style={[styles.detailRow, large && styles.detailRowLarge]}>
           {/* Modelo e cor em linhas próprias: é por eles e pela placa que o passageiro acha o carro na rua. */}
-          <View style={[styles.vehicleBlock, large && styles.vehicleBlockWide]}>
+          <View style={[styles.vehicleBlock, large && styles.vehicleBlockLarge]}>
             <Text style={[styles.vehicle, compact && styles.vehicleCompact]} numberOfLines={lines(1)}>
               {driver.vehicleModel}
             </Text>
@@ -99,9 +99,10 @@ const styles = StyleSheet.create({
   support: { flex: 1, color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   supportCompact: { ...textStyle('regular', 'small') },
   detailRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing['2'] },
-  // Com letra grande o modelo ocupa a linha toda (`vehicleBlockWide`) e a placa desce, em vez de cortar o nome do carro.
+  // Com letra grande a placa vai para baixo do modelo: lado a lado, o nome do carro quebrava no meio da palavra.
+  detailRowLarge: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
   vehicleBlock: { flexGrow: 1, flexShrink: 1, flexBasis: 120 },
-  vehicleBlockWide: { flexBasis: '100%' },
+  vehicleBlockLarge: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   vehicle: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   vehicleCompact: { ...textStyle('semibold', 'small') },
   vehicleColor: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },

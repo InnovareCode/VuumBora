@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.9.2 (01/01/2027)
+
+### Correções
+- Com a letra do aparelho no máximo, o modelo e a cor do carro não quebram mais no meio da palavra: a placa passa para baixo.
+
 ## 0.9.1 (01/01/2027)
 
 ### Correções
