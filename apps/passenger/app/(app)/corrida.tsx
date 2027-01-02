@@ -94,6 +94,7 @@ export default function RideScreen() {
   const tripEtaMinutes = useRideRequestStore((state) => state.tripEtaMinutes);
   const tripProgressPercent = useRideRequestStore((state) => state.tripProgressPercent);
   const eta = useRideRequestStore((state) => state.eta);
+  const tripDistanceM = useRideRequestStore((state) => state.tripDistanceM);
   const boardedAt = useRideRequestStore((state) => state.boardedAt);
   const tripDurationS = useRideRequestStore((state) => state.quoteRoute?.durationS ?? state.tripDurationS);
   const driverPoint = useRideRequestStore((state) => state.driverPoint);
@@ -406,6 +407,7 @@ export default function RideScreen() {
             tripProgressPercent={tripProgressPercent}
             tripEtaMinutes={tripEtaMinutes}
             eta={eta}
+            tripDistanceM={tripDistanceM}
             boardedAt={boardedAt}
             simulated={simulated}
             testID="in-progress-panel"

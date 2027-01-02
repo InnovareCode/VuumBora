@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { EtaMetric, type EtaEstimate, MockBadge, RouteProgressBar, theme } from '@vuumbora/ui';
 import { DriverInfoCard } from '../assignedDriver/DriverInfoCard';
 import type { AssignedDriverInfo } from '../../data/mockDriverAssignment';
+import { formatDistanceM } from '../../geo/geoFormat';
 import { RideChatButton } from '../../ride/rideChat';
 
 export interface InProgressPanelProps {
@@ -13,6 +14,8 @@ export interface InProgressPanelProps {
   readonly tripEtaMinutes?: number | undefined;
   /** Previsão da posição real, em segundos; sem ela (demonstração), vale `tripEtaMinutes`. */
   readonly eta?: EtaEstimate | undefined;
+  /** Metros que faltam até o destino. */
+  readonly tripDistanceM?: number | undefined;
   /** Hora do embarque (ISO 8601). */
   readonly boardedAt?: string | undefined;
   /** `passengerRide.mode === 'mock'` (M5/C9) — só então o progresso é de demonstração. */
@@ -34,6 +37,7 @@ export const InProgressPanel = memo(function InProgressPanel({
   tripProgressPercent,
   tripEtaMinutes,
   eta,
+  tripDistanceM,
   boardedAt,
   simulated,
   testID,
@@ -42,9 +46,7 @@ export const InProgressPanel = memo(function InProgressPanel({
 
   return (
     <View style={styles.content} testID={testID}>
-      <EtaMetric label="Até o destino" estimate={estimate} unknown="—" leg="trip" boardedAt={boardedAt} testID="in-progress-hero" />
-
-      <DriverInfoCard driver={driver} variant="compact" action={<RideChatButton testID="in-progress-chat" />} testID="assigned-driver-compact-card" />
+      <EtaMetric label="Até o destino" distance={tripDistanceM !== undefined ? formatDistanceM(tripDistanceM) : undefined} estimate={estimate} unknown="—" leg="trip" boardedAt={boardedAt} testID="in-progress-hero" />
 
       {/* Trajeto em uma linha (docs/visual-seis-regras.md): sempre visível — sem posição do
           motorista a barra fica parada e sem carrinho (`progress={null}`), nunca inventado. O selo "simulado" só aparece quando É de fato demonstração. */}
@@ -57,6 +59,8 @@ export const InProgressPanel = memo(function InProgressPanel({
         progress={tripProgressPercent !== undefined ? tripProgressPercent / 100 : null}
         testID="trip-route-progress"
       />
+
+      <DriverInfoCard driver={driver} variant="compact" action={<RideChatButton testID="in-progress-chat" />} testID="assigned-driver-compact-card" />
       {simulated && tripProgressPercent !== undefined ? <MockBadge label="trajeto e posição simulados" testID="in-progress-mock-badge" /> : null}
     </View>
   );

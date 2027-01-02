@@ -9,6 +9,8 @@ export interface EtaEstimate {
 
 export interface EtaMetricProps {
   readonly label: string;
+  /** Distância que falta até o mesmo ponto, já formatada. */
+  readonly distance?: string | undefined;
   /** `null` = ainda sem posição ou rota: aparece `unknown`, nunca um tempo inventado. */
   readonly estimate: EtaEstimate | null;
   readonly unknown: string;
@@ -22,7 +24,7 @@ export interface EtaMetricProps {
 }
 
 /** O tempo que falta, contando em minutos e segundos, com a hora do embarque e a da chegada à direita (pedido do dono, 01/01/2027). */
-export const EtaMetric = memo(function EtaMetric({ label, estimate, unknown, leg, boardedAt, tripDurationS, testID }: EtaMetricProps) {
+export const EtaMetric = memo(function EtaMetric({ label, distance, estimate, unknown, leg, boardedAt, tripDurationS, testID }: EtaMetricProps) {
   const [now, setNow] = useState(() => Date.now());
   const [arrivalMs, setArrivalMs] = useState(() => nextArrivalMs(null, estimate?.seconds ?? null, now));
   useEffect(() => {
@@ -49,6 +51,7 @@ export const EtaMetric = memo(function EtaMetric({ label, estimate, unknown, leg
   return (
     <HeroMetric
       label={label}
+      {...(distance ? { labelDetail: distance } : {})}
       value={leftMs === null ? unknown : formatCountdown(leftMs)}
       {...(leftMs !== null ? { valueAccessibilityLabel: spokenCountdown(leftMs) } : {})}
       times={times}

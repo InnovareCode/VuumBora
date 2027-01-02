@@ -754,7 +754,8 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
               {estimate !== null ? (
                 <EtaMetric
                   key="embarque"
-                  label={`Até o embarque${pickupDistanceLabel ? ` · ${pickupDistanceLabel}` : ''}`}
+                  label="Até o embarque"
+                  distance={pickupDistanceLabel ?? undefined}
                   estimate={estimate}
                   unknown="—"
                   leg="pickup"
@@ -1079,7 +1080,8 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
             {estimate !== null ? (
               <EtaMetric
                 key="destino"
-                label={`${tripHeroLabel}${tripDistanceLabel ? ` · ${tripDistanceLabel}` : ''}`}
+                label={tripHeroLabel}
+                distance={tripDistanceLabel ?? undefined}
                 estimate={estimate}
                 unknown="—"
                 leg="trip"

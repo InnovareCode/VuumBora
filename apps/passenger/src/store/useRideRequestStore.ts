@@ -101,6 +101,8 @@ export interface RideRequestState {
   readonly driverPoint?: GeoPoint | undefined;
   /** Quanto falta até o alvo da fase, em segundos: objeto novo a cada posição do motorista. Só em `http`. */
   readonly eta?: EtaEstimate | undefined;
+  /** Metros que faltam até o destino; ausente sem posição real. */
+  readonly tripDistanceM?: number | undefined;
   /** Hora do embarque (ISO 8601), do servidor. */
   readonly boardedAt?: string | undefined;
   /** Duração da viagem quando o app reabre e a cotação já não existe (`quoteRoute` vale primeiro). */
@@ -199,7 +201,7 @@ export function selectedFareQuote(state: Pick<RideRequestState, 'fareQuotes' | '
 
 type EtaState = Pick<RideRequestState, 'phase' | 'origin' | 'destination' | 'quoteRoute' | 'driverPoint' | 'liveRoute'>;
 
-const NO_PICKUP = { eta: undefined, boardedAt: undefined, driverPoint: undefined, pickupEtaMinutes: undefined, pickupDistanceM: undefined, liveRoute: undefined, routeLine: undefined } as const;
+const NO_PICKUP = { eta: undefined, tripDistanceM: undefined, boardedAt: undefined, driverPoint: undefined, pickupEtaMinutes: undefined, pickupDistanceM: undefined, liveRoute: undefined, routeLine: undefined } as const;
 
 /** A rota da viagem: a do servidor, se já foi pedida; senão a da cotação (que não sobrevive ao app fechado). */
 function tripRoute(state: Pick<EtaState, 'quoteRoute' | 'liveRoute'>): KnownRoute | undefined {
@@ -215,6 +217,7 @@ function driverLocationUpdate(state: EtaState, point: GeoPoint): Partial<RideReq
     return {
       driverPoint: point,
       eta: { seconds: estimate.seconds },
+      tripDistanceM: estimate.distanceM,
       tripEtaMinutes: toMinutes(estimate.seconds),
       routeLine: estimate.line,
       ...(state.origin ? { tripProgressPercent: tripPercent(state.origin.point, point, state.destination.point) } : {}),

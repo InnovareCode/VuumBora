@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.11.2 (01/01/2027)
+
+### Novidades
+- Card da corrida: a distância que falta aparece em destaque ao lado do tempo: do motorista até você e, na viagem, até o destino.
+- Na viagem, a barra do trajeto fica logo abaixo dos horários, como no motorista a caminho.
+
 ## 0.11.1 (01/01/2027)
 
 ### Correções

@@ -1,6 +1,7 @@
 import { memo, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { theme } from '@vuumbora/tokens';
+import { useLargeText } from './useLargeText';
 import { HERO_MAX_FONT_SCALE, tabularNums, textStyle } from './typography';
 
 /** Um horário do canto direito: rótulo pequeno em cima, hora embaixo. */
@@ -12,6 +13,8 @@ export interface HeroMetricTime {
 export interface HeroMetricProps {
   /** Linha curta em cima dizendo o que o número é (ex.: "Chega em", "Procurando motorista"). */
   readonly label: string;
+  /** Complemento da linha de cima em branco forte (ex.: a distância que falta). */
+  readonly labelDetail?: string;
   /** O ÚNICO dado em destaque da tela (docs/visual-seis-regras.md §1) — sempre em 48. */
   readonly value: string;
   /** Unidade/complemento menor e mais apagado ao lado do número (ex.: "min", "km"). */
@@ -20,7 +23,7 @@ export interface HeroMetricProps {
   readonly footnote?: ReactNode;
   /** Quando `value` tem espaçamento visual entre dígitos (código de embarque) — o que o leitor de tela fala por baixo. */
   readonly valueAccessibilityLabel?: string;
-  /** Horários no canto direito. Sem espaço (letra grande), descem para baixo do número. */
+  /** Horários no canto direito. Com a letra do aparelho grande, descem para baixo do número. */
   readonly times?: readonly HeroMetricTime[];
   readonly testID?: string;
 }
@@ -33,11 +36,13 @@ export interface HeroMetricProps {
  * (rótulo em cima + número grande) — use `size="hero"` nele em vez deste componente. `HeroMetric`
  * é para os demais destaques (minutos, código, distância).
  */
-export const HeroMetric = memo(function HeroMetric({ label, value, unit, footnote, valueAccessibilityLabel, times = [], testID }: HeroMetricProps) {
+export const HeroMetric = memo(function HeroMetric({ label, labelDetail, value, unit, footnote, valueAccessibilityLabel, times = [], testID }: HeroMetricProps) {
+  const { large } = useLargeText();
   const metric = (
-    <View style={times.length > 0 ? styles.metric : undefined} testID={testID}>
+    <View style={times.length > 0 && !large ? styles.metric : undefined} testID={testID}>
       <Text style={styles.label} numberOfLines={2}>
         {label}
+        {labelDetail ? <Text style={styles.labelDetail}>{` · ${labelDetail}`}</Text> : null}
       </Text>
       <View style={styles.valueRow}>
         <Text
@@ -55,13 +60,13 @@ export const HeroMetric = memo(function HeroMetric({ label, value, unit, footnot
   );
   if (times.length === 0) return metric;
   return (
-    <View style={styles.row}>
+    <View style={large ? styles.stacked : styles.row}>
       {metric}
-      <View style={styles.times} testID={testID ? `${testID}-horarios` : undefined}>
+      <View style={large ? styles.timesBelow : styles.times} testID={testID ? `${testID}-horarios` : undefined}>
         {times.map((time) => (
           <View key={time.label} accessible accessibilityLabel={`${time.label}, ${time.value}`}>
-            <Text style={[styles.label, styles.timeText]}>{time.label}</Text>
-            <Text style={[styles.time, styles.timeText, tabularNums]}>{time.value}</Text>
+            <Text style={[styles.label, large ? undefined : styles.timeText]}>{time.label}</Text>
+            <Text style={[styles.time, large ? undefined : styles.timeText, tabularNums]}>{time.value}</Text>
           </View>
         ))}
       </View>
@@ -70,12 +75,16 @@ export const HeroMetric = memo(function HeroMetric({ label, value, unit, footnot
 });
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: theme.spacing['3'], rowGap: theme.spacing['2'] },
-  metric: { flexShrink: 1 },
-  times: { marginLeft: 'auto', gap: theme.spacing['1'] },
+  row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['3'] },
+  stacked: { gap: theme.spacing['2'] },
+  // Ocupa a sobra: rótulo comprido quebra em duas linhas em vez de empurrar os horários.
+  metric: { flex: 1 },
+  times: { gap: theme.spacing['1'] },
+  timesBelow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing['4'], rowGap: theme.spacing['1'] },
   timeText: { textAlign: 'right' },
   time: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   label: { color: theme.role.textSecondary, ...textStyle('medium', 'caption') },
+  labelDetail: { color: theme.role.textPrimary, ...textStyle('semibold', 'caption') },
   // `baseline` (não `flex-end`): com dois tamanhos de letra tão diferentes (48 vs 14), alinhar pela
   // base da CAIXA deixa a unidade visivelmente abaixo da linha do número (lineHeight do hero é ~62,
   // bem maior que o glifo) — achado ao vivo (motorista, "6"/"min" torto), docs/visual-seis-regras.md

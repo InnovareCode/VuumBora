@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.16.2 (01/01/2027)
+
+### Novidades
+- Card da corrida: a distância que falta aparece em destaque ao lado do tempo.
+
 ## 0.16.1 (01/01/2027)
 
 ### Correções

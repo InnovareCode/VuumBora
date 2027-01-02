@@ -37,6 +37,7 @@ test('embarque: ~55 m ao lado ainda é a rota; ~220 m é outro caminho e pede ro
 test('destino: a parte que falta da rota cotada', () => {
   assert.equal(toMinutes(tripEstimate(ROUTE.points[0], ROUTE.points[4], ROUTE).seconds), 20);
   assert.equal(toMinutes(tripEstimate(ROUTE.points[2], ROUTE.points[4], ROUTE).seconds), 10);
+  assert.ok(Math.abs(tripEstimate(ROUTE.points[2], ROUTE.points[4], ROUTE).distanceM - 2224) < 10); // metade da rota
   assert.equal(toMinutes(tripEstimate(ROUTE.points[4], ROUTE.points[4], ROUTE).seconds), 0);
 });
 

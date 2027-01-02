@@ -75,7 +75,6 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
   testID,
 }: AssignedDriverPanelProps) {
   const arrived = subphase === 'driver_arrived';
-  const distanceSuffix = !arrived && pickupDistanceM !== undefined ? ` · a ${formatDistanceM(pickupDistanceM)} de você` : '';
   // Trajeto em uma linha (docs/visual-seis-regras.md): a base zera a cada trecho de embarque
   // (tripId muda a cada corrida); some na chegada (a barra cheia não ajudaria em nada ali).
   const pickupProgress = useRouteProgress(pickupDistanceM ?? null, tripId ? `${tripId}:pickup` : null);
@@ -100,7 +99,8 @@ export const AssignedDriverPanel = memo(function AssignedDriverPanel({
         <HeroMetric label={SUBPHASE_LABEL.driver_arrived} value="Chegou" testID="pickup-eta-hero" />
       ) : (
         <EtaMetric
-          label={`${SUBPHASE_LABEL[subphase]}${distanceSuffix}`}
+          label={SUBPHASE_LABEL[subphase]}
+          distance={pickupDistanceM !== undefined ? `a ${formatDistanceM(pickupDistanceM)} de você` : undefined}
           estimate={estimate}
           unknown="—"
           leg="pickup"

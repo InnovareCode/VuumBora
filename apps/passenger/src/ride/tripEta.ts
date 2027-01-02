@@ -89,6 +89,7 @@ export function pickupEstimate(driver: GeoPoint, pickup: GeoPoint, route?: Known
 
 export interface TripEstimate {
   readonly seconds: number;
+  readonly distanceM: number;
   /** Traço do carro até o destino: encurta conforme ele anda (pedido do dono, 30/12/2026). */
   readonly line?: readonly GeoPoint[];
   readonly needsRoute: boolean;
@@ -99,10 +100,10 @@ export function tripEstimate(driver: GeoPoint, destination: GeoPoint, route?: Kn
   if (route && route.points.length > 1) {
     const { offM, remainingM, totalM, ahead } = routeProgress(driver, route.points);
     if (offM <= OFF_ROUTE_M && totalM > 0) {
-      return { seconds: (route.durationS * remainingM) / totalM, line: [driver, ...ahead], needsRoute: offM > OFF_ROUTE_REFRESH_M };
+      return { seconds: (route.durationS * remainingM) / totalM, distanceM: remainingM, line: [driver, ...ahead], needsRoute: offM > OFF_ROUTE_REFRESH_M };
     }
   }
-  return { seconds: straightLineSeconds(driver, destination), needsRoute: true };
+  return { seconds: straightLineSeconds(driver, destination), distanceM: distanceM(driver, destination) * DETOUR_FACTOR, needsRoute: true };
 }
 
 /**
