@@ -23,6 +23,8 @@ import { useDevGeoParams } from '../../src/dev/devGeo';
 import { geoMode } from '../../src/geo/geoClient';
 import { CURRENT_LOCATION_LABEL, placeFromSearchResult, placePoint } from '../../src/geo/geoFormat';
 import { isLocationPending, type LocationStatus, useCurrentLocationPlace, useLocationStore } from '../../src/location/useLocationStore';
+import { isSamePlace, pickRecentPlaces } from '../../src/places/recentPlacesStore';
+import { useRecentPlaces } from '../../src/places/useRecentPlaces';
 import { useSavedPlaces } from '../../src/places/useSavedPlaces';
 import { useSession } from '../../src/session/SessionProvider';
 import { useRideRequestStore } from '../../src/store/useRideRequestStore';
@@ -36,18 +38,11 @@ interface PinRequest {
   readonly startPlace?: Place | undefined;
 }
 
-const MAX_RECENT = 3;
-
 /** Por que a posição não veio, na própria linha "Usar minha localização atual". */
 const LOCATION_PROBLEM: Partial<Record<LocationStatus, string>> = {
   denied: 'Libere a localização para o VuumBora nas configurações do celular.',
   error: 'Não achamos sua localização. Toque para tentar de novo.',
 };
-
-function addRecent(recent: readonly Place[], place: Place): readonly Place[] {
-  const withoutDuplicate = recent.filter((item) => item.address !== place.address);
-  return [place, ...withoutDuplicate].slice(0, MAX_RECENT);
-}
 
 /**
  * P04 — Para onde vamos? (`docs/fichas-de-tela/P04-origem-e-destino.md`).
@@ -90,7 +85,8 @@ export default function DestinationScreen() {
   const [destinationQuery, setDestinationQuery] = useState(() => (__DEV__ && typeof devBusca === 'string' ? devBusca.slice(0, SEARCH_MAX_LENGTH) : (storeDestination?.address ?? '')));
 
   const [activeField, setActiveField] = useState<ActiveField>('destination');
-  const [recentPlaces, setRecentPlaces] = useState<readonly Place[]>([]);
+  /** Confirmados agora nesta tela, ainda sem corrida: vêm antes dos do histórico. */
+  const [justConfirmed, setJustConfirmed] = useState<readonly Place[]>([]);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [pin, setPin] = useState<PinRequest | null>(null);
 
@@ -181,7 +177,7 @@ export default function DestinationScreen() {
   /** Lugar já confirmado (salvo, recente ou saído do pino) no campo ativo. */
   const applyConfirmedPlace = useCallback(
     (field: ActiveField, place: Place) => {
-      setRecentPlaces((prev) => addRecent(prev, place));
+      setJustConfirmed((prev) => [place, ...prev]);
       if (field === 'origin') {
         setOriginMode('custom');
         setCustomOrigin(place);
@@ -249,9 +245,16 @@ export default function DestinationScreen() {
   const handlePinCancel = useCallback(() => setPin(null), []);
 
   const { places: savedPlaces } = useSavedPlaces();
+  const visited = useRecentPlaces();
+  // Fora da lista: o lugar que já está no outro campo (não se vai de um lugar a ele mesmo) e os salvos, que têm linha própria.
+  const otherPlace = activeField === 'origin' ? destinationPlace : originPlace;
   const savedToShow = useMemo(
-    () => savedPlaces.filter(({ place }) => !recentPlaces.some((recent) => recent.address === place.address)),
-    [savedPlaces, recentPlaces],
+    () => savedPlaces.filter(({ place }) => !otherPlace || !isSamePlace(place, otherPlace)),
+    [savedPlaces, otherPlace],
+  );
+  const recentPlaces = useMemo(
+    () => pickRecentPlaces([...justConfirmed, ...visited], [...savedPlaces.map(({ place }) => place), ...(otherPlace ? [otherPlace] : [])]),
+    [justConfirmed, visited, savedPlaces, otherPlace],
   );
 
   if (pin) {
@@ -350,10 +353,10 @@ export default function DestinationScreen() {
           <>
             {recentPlaces.length > 0 ? (
               <View style={styles.listSection}>
-                <SectionHeader title="Recentes" testID="recent-section-header" />
+                <SectionHeader title="Últimos lugares" testID="recent-section-header" />
                 <PanelGroup>
                 {recentPlaces.map((place) => (
-                  <PlaceRow key={`recent-${place.address}`} place={place} onPress={handlePickSaved} testID="recent-place-row" />
+                  <PlaceRow key={`recent-${place.point.latitude},${place.point.longitude}`} recent place={place} onPress={handlePickSaved} testID="recent-place-row" />
                 ))}
                 </PanelGroup>
               </View>

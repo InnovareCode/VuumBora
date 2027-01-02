@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.12.0 (01/01/2027)
+
+### Novidades
+- Para onde vamos: os últimos lugares aonde você foi aparecem na tela; um toque repete o destino.
+- Botão para apagar de uma vez o texto da origem ou do destino.
+
 ## 0.11.2 (01/01/2027)
 
 ### Novidades

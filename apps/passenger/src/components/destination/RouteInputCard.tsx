@@ -1,6 +1,6 @@
-import { memo, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { memo, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput as RNTextInput, View } from 'react-native';
-import { ArrowUpDown, ChevronRight } from 'lucide-react-native';
+import { ArrowUpDown, ChevronRight, X } from 'lucide-react-native';
 import { RouteMarkerIcon, theme, textStyle, focusRingStyle, useKeyboardFocusRing, useLargeText } from '@vuumbora/ui';
 
 // O <input> web ganharia o anel padrão do navegador (retângulo branco por cima do texto) além
@@ -150,12 +150,15 @@ function EditableRow({
   readonly testID?: string | undefined;
 }) {
   const [focused, setFocused] = useState(false);
+  const fieldRef = useRef<ComponentRef<typeof RNTextInput>>(null);
+  useImperativeHandle(inputRef, () => fieldRef.current!, []);
+  const { focusVisible: clearFocusVisible, focusProps: clearFocusProps } = useKeyboardFocusRing();
   const { focusVisible, focusProps } = useKeyboardFocusRing();
   return (
     <View style={[styles.row, focused && styles.rowFocused, focusVisible && FOCUS_RING]}>
       <View style={styles.iconBox}>{icon}</View>
       <RNTextInput
-        ref={inputRef}
+        ref={fieldRef}
         value={value}
         onChangeText={onChangeText}
         onFocus={(event) => {
@@ -176,6 +179,24 @@ function EditableRow({
         accessibilityLabel={accessibilityLabel}
         testID={testID}
       />
+      {value.length > 0 ? (
+        <Pressable
+          {...clearFocusProps}
+          onPress={() => {
+            onChangeText('');
+            // Quem apaga vai escrever outro lugar: o teclado já abre neste campo.
+            fieldRef.current?.focus();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`Apagar ${accessibilityLabel.toLowerCase()}`}
+          style={[styles.clearButton, clearFocusVisible && FOCUS_RING]}
+          testID={testID ? `${testID}-clear` : undefined}
+        >
+          <View style={styles.clearDisc}>
+            <X size={14} color={theme.role.textPrimary} strokeWidth={2.25} />
+          </View>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -214,6 +235,9 @@ const styles = StyleSheet.create({
     ...textStyle('regular', 'body'),
   },
   lockedText: { flex: 1, color: theme.role.textPrimary, ...textStyle('medium', 'body') },
+  // Alvo de 44 pt alinhado à borda do cartão; o disco visível é menor.
+  clearButton: { width: theme.layout.touchTarget, height: theme.layout.touchTarget, marginRight: -theme.spacing['2'], alignItems: 'center', justifyContent: 'center' },
+  clearDisc: { width: 24, height: 24, borderRadius: theme.radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.role.borderControl },
   connectorRow: { flexDirection: 'row', alignItems: 'center', height: theme.spacing['3'] },
   connectorColumn: { width: 24, alignItems: 'center', height: '100%' },
   connectorLine: { width: 2, flex: 1, backgroundColor: theme.role.borderControl },
