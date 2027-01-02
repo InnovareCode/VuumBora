@@ -626,8 +626,8 @@ escrita exige `Idempotency-Key`. Erro de provedor nunca repassa o texto do prove
 | Oferta (socket e `GET` da oferta) (muda) | — | `estimatedPayout` = líquido; ganha `fareCents`, `platformFeeCents` | — |
 | `GET /v1/driver/trips/:id` e `/current` (mudam) | — | ganham `earnings: { fareCents, platformFeeCents, netCents }` | — |
 | `GET /v1/driver/summary/today` e `GET /v1/driver/trips` (mudam) | — | `earningsCents` = **líquido** nas corridas cobradas; corridas de teste continuam como hoje | — |
-| `GET /v1/driver/wallet` | — | `{ pendingCents, availableCents, withdrawingCents, withdrawnCents, nextReleaseAt, level: { slug, name, releaseRuleText, nextLevel?: { name, missing: [...] } }, payoutKey: { masked, usableFrom } \| null, holds: { release, withdrawal }, minWithdrawalCents, withdrawalFeeCents }` | — |
-| `GET /v1/driver/wallet/entries?cursor` | — | extrato: `earning`, `release`, `refund`, `withdrawal`, `adjustment`, cada um com valor e corrida | `422` |
+| `GET /v1/driver/wallet` | — | `{ pendingCents, availableCents, withdrawingCents, withdrawnCents, earnedByMethod: { pixCents, cardCents }, nextReleaseAt, level: { slug, name, releaseRuleText, nextLevel?: { name, missing: [...] } }, payoutKey: { masked, usableFrom } \| null, holds: { release, withdrawal }, minWithdrawalCents, withdrawalFeeCents }` | — |
+| `GET /v1/driver/wallet/entries?cursor` | — | extrato: `earning`, `release`, `refund`, `withdrawal`, `adjustment`, cada um com valor, corrida e `paymentMethod` (`pix` ou `card`; nulo em saque e ajuste) | `422` |
 | `PUT /v1/driver/wallet/payout-key` | `{ keyType: "cpf", password \| google, emailCode }` | chave mascarada e `usableFrom` | `403 reauth_required`, `422 email_code_invalid`, `409 cpf_not_verified` |
 | `POST /v1/driver/wallet/payout-key/email-code` | — | `204` | limite por conta |
 | `POST /v1/driver/wallet/withdrawals` | `{ amountCents, password \| google }` | saque | `403 reauth_required`, `409 withdrawal_in_progress`, `409 insufficient_available`, `422 below_minimum`, `409 payout_key_missing`, `409 payout_key_cooling_down`, `409 daily_limit_reached`, `423 wallet_on_hold`, `503 payout_unavailable` |
@@ -782,11 +782,15 @@ Estado em `payment_fake_gateway_records`, para sobreviver a reinício.
 - **Webhook assinado** com o segredo do ambiente, enviado para a nossa rota pública.
 - **Defeitos de propósito:** webhook repetido 10 vezes, fora de ordem, atrasado, assinatura errada,
   `unknown` na criação com a cobrança feita, e liquidação com um centavo de diferença.
+- **Pelo app, só com o FAKE:** botão "Simular pagamento" na tela do Pix (pagar, recusar, pagar atrasado) e
+  `/v1/dev/fake-earnings/:tripId/release` para adiantar a liberação. Ambos recusados em produção, com teste.
 - **Liquidação e taxa simulada** fixa por meio, para exercitar `gateway_fee_expense` e `payout_fee`.
 
 ---
 
 ## 15. Conciliação
+
+A prova de ponta a ponta do M6 com o FAKE é o `docs/roteiro-fluxo-real.md`.
 
 - Trabalho `reconcile_daily` às 06:00 (Natal) para o dia anterior, por provedor e ambiente, e manual pelo
   painel.

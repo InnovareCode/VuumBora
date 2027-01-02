@@ -1131,6 +1131,7 @@ fatia de pagamento (M6) e tira do caminho crítico os quatro pontos acima.
 | D-M6-12 | **Nível e taxa** | **Uma escada só:** o nível define o prazo de liberação e também a taxa da plataforma. |
 | D-M6-13 | **Custo do Pix do saque** | **A VuumBora paga**, com saque mínimo de R$ 20 e um saque por dia, ajustáveis no painel. |
 | D-03 | **Empresa de pagamento** | **Mercado Pago**, que o dono já usa nos outros projetos dele. Cobrança (Pix e cartão), estorno e cartão salvo reaproveitam o que já foi aprendido lá; o saque por Pix ao motorista é integração nova. **Conta específica do VuumBora**, separada das dos outros projetos. |
+| D-M6-16 | **Prova do fluxo real** | **Tudo testado e detalhado**, do pedido ao saque, com Pix simulado gerado na tela do passageiro. A carteira do motorista **mostra se cada corrida foi Pix ou cartão**. Roteiro: `docs/roteiro-fluxo-real.md`. |
 | D-M6-15 | **Critérios dos níveis** | Começar com a proposta de `docs/contrato-pagamento.md` §7.1, ajustável no painel. |
 
 ### M5, o núcleo da corrida (01/12/2026)
