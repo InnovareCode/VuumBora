@@ -85,7 +85,8 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
   contas nunca confirmadas e vencimento de documentos. Migracao `0063` antes do Deploy (sem ela so essa limpeza falha, com log).
 - **Backup:** a restauracao perdia as permissoes do banco e a API ficaria sem acesso. Corrigido e com ensaio que compara.
 - **Conferido na homologacao** (API e trabalhador 1.4.0, CI 346 verde): a primeira rodada apagou 165 registros vencidos.
-- **Falta na fase 3:** destino externo do backup (conta do dono), trabalhador e chave dos avisos em producao, Mapbox,
+- **Trabalhador no ar no oficial** (01/01/2027, noite): conectou no banco oficial e fez a primeira limpeza, 0 registros.
+- **Falta na fase 3:** destino externo do backup (conta do dono), chave dos avisos em producao, Mapbox,
   publicar o servidor novo, e uma corrida completa no sistema oficial.
 
 ## Estado em 01/01/2027: aviso de corrida provado ate o aceite
