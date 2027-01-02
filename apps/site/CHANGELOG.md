@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.1.0 (02/01/2027)
+
+### Novidades
+- Página sobre a ferramenta interna de cópia de segurança e como ela usa o Google Drive (exigência do Google).
+
 ## 1.0.0 (21/11/2026)
 
 Primeira versão numerada: a que está no ar em vuumbora.com.br.
