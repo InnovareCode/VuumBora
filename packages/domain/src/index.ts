@@ -82,8 +82,6 @@ export type TripStatus =
   | 'cancelled'
   | 'failed';
 
-export type PaymentStatus = 'pending' | 'authorized' | 'declined' | 'refunded';
-
 /**
  * Transições de `TripStatus` no nível do servidor (quem pode cancelar o quê) — compartilhadas por
  * `./passenger` e `./driver`. Ver `trip-lifecycle.ts` para a regra completa e o porquê de morar aqui.
@@ -135,3 +133,79 @@ export { decodePolyline, encodePolyline } from './polyline';
 
 /** CPF: dígitos verificadores (etapa 2 do motorista; depois, pagamento). */
 export { isValidCpf, normalizeCpf } from './cpf';
+
+/** Pagamento (M6, `docs/contrato-pagamento.md` revisão 2): split (§5.2), situações de pagamento e
+ * estorno (§5.1/§5.2) e livro-caixa (§6). */
+export { calculatePaymentSplit } from './payment-split';
+export type { PaymentSplit } from './payment-split';
+export {
+  canDispatchWithPayment,
+  canTransitionPayment,
+  canTransitionRefund,
+  isPaymentTerminal,
+  isRefundTerminal,
+  PAYMENT_TRANSITIONS,
+  REFUND_TRANSITIONS,
+  transitionPayment,
+  transitionRefund,
+} from './payment-lifecycle';
+export type { PaymentId, PaymentStatus, PaymentTransitionResult, RefundStatus, RefundTransitionResult } from './payment-lifecycle';
+export {
+  assembleLedgerJournal,
+  buildAdjustmentJournal,
+  buildEarningReleasedJournal,
+  buildGatewayFeeJournal,
+  buildLedgerLine,
+  buildPaymentConfirmedJournal,
+  buildPayoutFeeJournal,
+  buildRefundAfterCompletionJournal,
+  buildRefundBeforeCompletionJournal,
+  buildSettlementJournal,
+  buildTripCompletedJournal,
+  buildWithdrawalFailedJournal,
+  buildWithdrawalPaidJournal,
+  buildWithdrawalRequestedJournal,
+} from './ledger';
+export type {
+  AdjustmentFact,
+  AdjustmentLineInput,
+  EarningReleasedFact,
+  GatewayFeeFact,
+  LedgerAccount,
+  LedgerJournalDraft,
+  LedgerLine,
+  PaymentConfirmedFact,
+  PayoutFeeFact,
+  RefundAfterCompletionFact,
+  RefundAfterCompletionResult,
+  RefundBeforeCompletionFact,
+  SettlementFact,
+  TripCompletedFact,
+  TripCompletedResult,
+  WithdrawalFailedFact,
+  WithdrawalPaidFact,
+  WithdrawalRequestedFact,
+} from './ledger';
+
+/** Carteira do motorista (§5.3/§5.4, §7.1/§7.3, §6.5): situações, `release_at` e os números da tela. */
+export {
+  canReleaseEarning,
+  canTransitionWithdrawal,
+  computeReleaseAt,
+  computeWalletTotals,
+  DRIVER_EARNING_TRANSITIONS,
+  isWithdrawalTerminal,
+  transitionWithdrawal,
+  WITHDRAWAL_TRANSITIONS,
+} from './wallet-lifecycle';
+export type {
+  AfterHoursReleaseRule,
+  DriverEarningStatus,
+  EndOfDayReleaseRule,
+  ReleaseRule,
+  WalletLedgerSums,
+  WalletTotals,
+  WeeklyReleaseRule,
+  WithdrawalStatus,
+  WithdrawalTransitionResult,
+} from './wallet-lifecycle';
