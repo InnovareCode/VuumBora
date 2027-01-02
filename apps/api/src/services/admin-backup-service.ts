@@ -157,9 +157,13 @@ function redirectUriOf(panelOrigin: string): string {
   return `${panelOrigin}${REDIRECT_PATH}`;
 }
 
-/** Próxima 03:00 (ou a hora configurada) em UTC a partir de `now` — só informativo na tela, nunca usado para agendar de verdade (isso é do serviço). */
-function nextRunAtOf(hourLocal: number, now: Date): string {
-  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hourLocal, 0, 0, 0));
+/** Brasília, sem horário de verão. Mesmo valor de `BRASILIA_UTC_OFFSET_HOURS` em `apps/backup/src/policy.ts`. */
+const BRASILIA_UTC_OFFSET_HOURS = 3;
+
+/** Próxima hora configurada (`hourLocal`, hora de Brasília) a partir de `now` — só informativo na tela, nunca usado para agendar de verdade (isso é do serviço). */
+export function nextRunAtOf(hourLocal: number, now: Date): string {
+  const hourUtc = (hourLocal + BRASILIA_UTC_OFFSET_HOURS) % 24;
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hourUtc, 0, 0, 0));
   if (next.getTime() <= now.getTime()) next.setUTCDate(next.getUTCDate() + 1);
   return next.toISOString();
 }

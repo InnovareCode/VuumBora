@@ -2,6 +2,11 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.13.2 (02/01/2027)
+
+### Correções
+- Backup: a próxima cópia automática aparece no horário certo de Brasília. A cópia já rodava na hora escolhida; só o texto estava 3 horas adiantado.
+
 ## 1.13.1 (02/01/2027)
 
 ### Correções
