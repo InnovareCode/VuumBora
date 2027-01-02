@@ -1116,6 +1116,16 @@ precisar ser redescoberta no dia em que alguém propuser dinheiro de novo:
 taxa é descontada na origem e **não existe valor a receber do motorista**. Isso simplifica a
 fatia de pagamento (M6) e tira do caminho crítico os quatro pontos acima.
 
+### Momento da cobrança e repasse ao motorista (02/01/2027)
+
+| # | Decisão | O que foi decidido |
+|---|---|---|
+| D-M6-1 | **Quando o passageiro paga** | **Ao pedir a corrida.** Ele define origem e destino, o sistema calcula o valor e ele paga por Pix ou cartão. **Só depois de a corrida constar como paga** o sistema cria a oferta e chama os motoristas. Substitui a recomendação da equipe (pagar no aceite). |
+| D-M6-3 | **Quem paga a taxa da empresa de pagamento** | **A VuumBora.** |
+| D-M6-6 | **Quando o motorista recebe** | **Não recebe na hora.** O sistema libera os valores conforme o nível de confiança: cadastro novo recebe **toda semana**; nível maior, **a cada 2 dias**; premium, **no fim do turno/dia**. Os critérios para subir de nível ainda não foram definidos. Substitui a ideia de repasse automático no ato pela divisão do provedor. |
+| D-M6-7 | **Carteira e saque do motorista** | Tudo o que o motorista produz fica na **carteira dele no VuumBora**. O nível de confiança (D-M6-6) define **quando o saldo fica liberado**; o dinheiro não sai sozinho: **o motorista pede o saque**, e ele vai por **Pix para a conta dele**. Substitui "sem saque sob demanda no lançamento" (decisão 6). |
+| D-M6-8 | **Valor que entra na carteira** | **Sempre o líquido:** valor da corrida menos a comissão da plataforma para aquele motorista. "A liberar", "disponível" e saque usam o líquido. A taxa da empresa de pagamento não é descontada dele (D-M6-3). |
+
 ### M5, o núcleo da corrida (01/12/2026)
 
 | # | Decisão | O que foi decidido |

@@ -1,36 +1,40 @@
-# Contrato do M6 — pagamento da corrida (neutro de provedor)
+# Contrato do M6: pagamento da corrida e carteira do motorista (neutro de provedor)
 
-**Autora:** Nova · **Data:** 02/01/2027 · **Situação:** proposta para o Atlas e o dono
+**Autora:** Nova · **Data:** 02/01/2027 (revisão 2, refeita sobre D-M6-1, D-M6-3, D-M6-6, D-M6-7 e D-M6-8)
+· **Situação:** proposta para o Atlas e o dono
 
-Este documento é o contrato que Cronos, Vega e Lyra seguem para construir a cobrança **antes** de o
+Este é o contrato que Cronos, Vega e Lyra seguem para construir a cobrança e a carteira **antes** de o
 dono escolher o gateway (D-03). Tudo aqui roda contra o provedor simulado (`FAKE`). Quando o gateway
-for escolhido, entra **um adaptador** novo e a tela de conta de recebimento do motorista; o resto não
-muda.
+for escolhido, entra **um adaptador** novo. O resto não muda.
 
-O que já foi decidido e este documento **não reabre**:
+**A revisão 1 fica inteira substituída.** Ela cobrava no aceite e dividia o valor no provedor (split).
+O dono decidiu outra regra, e com ela o split na criação deixou de servir.
 
-- **D-03a:** só Pix e cartão. Dinheiro fica de fora (`docs/decisoes-do-dono.md`, seção "Pagamento").
-- **Decisão 5:** o provedor tem de ter split nativo. O dinheiro do motorista não passa pela conta da
-  VuumBora.
-- **D-06:** o preço é fechado na cotação. A cobrança usa o valor da cotação, nunca a medição.
-- **Decisão 15:** cancelamento sem taxa no lançamento. A estrutura existe, e o valor é zero.
-- **D-03 (desenho):** o split vai ao gateway como **valor fixo em centavos calculado por nós**, nunca
-  como percentual do gateway (`docs/decisao-gateway-pagamento.md` §2 e §9).
-- **Configuração pelo painel:** fronteira Q1-Q3, gateway sem variável de ambiente, guarda de
-  ambiente simétrica (`docs/arquitetura-configuracao-painel.md` §2.3, §3.4 e §6).
+## Regras do dono que este contrato cumpre
 
-Regras que valem em todo o documento:
+Fonte: `docs/decisoes-do-dono.md`, seções "Pagamento" e "Momento da cobrança e repasse ao motorista".
 
-1. **Nenhum dado de cartão no nosso servidor.** O número do cartão é digitado num componente do
-   provedor, dentro do app, e vira um token de uso único. O servidor só recebe esse token e o troca
-   por um identificador de cartão guardado no provedor. Guardamos só o que aparece na tela: bandeira,
-   quatro últimos dígitos e validade.
+| # | Regra |
+|---|---|
+| D-03a | Só Pix e cartão. Sem dinheiro |
+| D-06 | Preço fechado na cotação |
+| D-M6-1 | **O passageiro paga ao pedir.** A busca e a oferta só nascem com a corrida **paga** |
+| D-M6-3 | **A taxa da empresa de pagamento é da VuumBora** |
+| D-M6-6 | O motorista não recebe na hora. O valor é liberado conforme o nível de confiança: novo = toda semana; nível maior = a cada 2 dias; premium = fim do turno/dia |
+| D-M6-7 | Tudo o que o motorista produz fica **na carteira dele no VuumBora**. O nível define **quando** o saldo fica disponível. O dinheiro só sai quando **ele pede o saque**, por Pix, para a conta dele |
+| D-M6-8 | A carteira recebe só o **líquido**: valor da corrida menos a comissão da plataforma para aquele motorista. Vale para "a liberar", "disponível" e saque. A taxa do provedor **não** é descontada dele |
+| 15 | Cancelamento sem taxa no lançamento. A estrutura existe, e o valor é zero |
+
+## Regras técnicas que valem em todo o documento
+
+1. **Nenhum dado de cartão no nosso servidor.** O número é digitado num componente do provedor dentro
+   do app e vira um token de uso único. Guardamos só bandeira, quatro últimos dígitos e validade.
 2. **Dinheiro é inteiro em centavos**, e o nome do campo diz (`amountCents`).
-3. **O webhook nunca decide nada sozinho.** Ele diz "olhe o pagamento X". Quem decide consulta o
-   provedor com a nossa credencial e compara com o valor gravado (FC10).
-4. **O repositório é público:** nenhum percentual de comissão aparece aqui, em teste ou em exemplo.
-   Os exemplos usam `commission_bp` simbólico (`X`) ou valores que não correspondem a nenhuma faixa
-   real.
+3. **O webhook nunca decide nada.** Ele diz "olhe o pagamento X". Quem decide consulta o provedor com a
+   nossa credencial e compara com o valor gravado.
+4. **O saldo nunca é um campo.** É sempre a soma do livro-caixa.
+5. **Repositório público:** nenhum percentual de comissão aparece aqui. Os exemplos usam `F` para a
+   comissão.
 
 ---
 
@@ -38,10 +42,10 @@ Regras que valem em todo o documento:
 
 | Item | Hipótese (declarada) | Efeito no desenho |
 |---|---|---|
-| Escala | Até ~1.000 corridas/dia em Natal, um servidor Easypanel (hipótese do `plano-sistema-arquitetura.md`) | Postgres como fila e livro-caixa; nada de serviço separado de pagamento |
-| Maturidade | MVP, beta fechado Android | Um provedor por família, conciliação diária, sem saque sob demanda |
-| Equipe | Squad pequena, sem prazo fixado (D-02 aberta) | Fatias pequenas, a maioria sem depender do dono |
-| Ticket | R$ 15 a R$ 30 | O custo do Pix domina; a escolha do gateway é do dono |
+| Escala | Até ~1.000 corridas/dia em Natal, um servidor | Postgres como fila e livro-caixa, sem serviço separado |
+| Maturidade | MVP, beta fechado Android | Um provedor por família, conciliação diária |
+| Equipe | Squad pequena, sem prazo fixado | Fatias pequenas, quase todas sem depender do dono |
+| Ticket | R$ 15 a R$ 30 | O custo do Pix de entrada e do Pix de saque pesa. Ver §13 |
 
 ---
 
@@ -51,589 +55,832 @@ Regras que valem em todo o documento:
 
 | Peça | Onde | O que faz hoje |
 |---|---|---|
-| Porta do gateway | `apps/api/src/payments/port.ts:25-30` | Só `testConnection()`. O comentário (linhas 6-7) adia cobrança, estorno e webhook para F5/F6 |
-| Vocabulário | `apps/api/src/payments/vocabulary.ts:15` e `:17` | `ProviderId` (`MERCADO_PAGO`, `PAGARME`, `EFI`, `FAKE`) e `PaymentEnvironment`. O corte de escopo está explicado nas linhas 6-11 |
-| Registro | `apps/api/src/payments/registry.ts:22-32` | Só o `FAKE` está registrado, declarando Pix e cartão |
-| Adaptador simulado | `apps/api/src/payments/adapters/fake.ts:15-27` | Teste de conexão determinístico, com valor sentinela para credencial recusada |
-| Escolha do provedor para cobrar | `apps/api/src/payments/gateway-config.ts:106-155` | `providerForCharge` falha fechado em FC1, FC2, FC5, FC7 e FC8, com a guarda de ambiente nos dois sentidos (linhas 141-147). **Ainda não tem consumidor** |
-| Configuração no painel | `apps/api/src/routes/admin-payment-settings-route.ts:54-137` + `apps/admin/src/pages/PaymentSettingsPage.tsx` | Cadastrar credencial, testar conexão, rotear Pix e cartão. Leitura por `dono` e `financeiro` (linha 30) |
-| Tabelas do gateway | `apps/api/migrations/0041_create_payment_gateway_settings.sql:28-72` | `payment_gateway_configs` (uma linha por provedor, segredo cifrado) e `payment_settings` (Pix e cartão, `NONE` por padrão) |
-| Comissão versionada | `apps/api/migrations/0044_create_platform_fee_versions.sql:20-52` | `platform_fee_versions` e `platform_fee_rates` (`commission_bp` e `cancellation_fee_cents` por categoria). Nenhuma versão semeada. A linha 12 já reserva `trips.platform_fee_version_id` para o M6 |
-| Rotas da comissão | `apps/api/src/routes/admin-platform-fee-route.ts:57` e `:69` | Listar e publicar versão (só o dono) |
-| Corrida sem cobrança | `apps/api/migrations/0027_create_trip_core.sql:145` (`billing_mode`, padrão `unbilled`) e `:164` (`final_price_cents`) | O banco já distingue corrida cobrada de não cobrada |
-| Pedido da corrida | `apps/api/src/trips/passenger-service.ts:67-69` e `:102` | Só aceita `paymentMethodId = 'test'` e grava `billingMode: 'unbilled'`. A validação do corpo está em `passenger-route.ts:106` |
-| Fim da corrida | `apps/api/src/trips/driver-service.ts:188-189` | Grava `final_price_cents` = preço da cotação (D-06) |
-| Ganho do motorista | `apps/api/src/trips/driver-summary-service.ts:6-9` | Mostra `final_price_cents` **sem** descontar comissão, e avisa que o M6 troca a fonte no resumo e no histórico ao mesmo tempo |
-| Recibo | `apps/api/src/trips/passenger-route.ts:142` (`GET /v1/trips/:id/receipt`) | Existe, sem bloco de pagamento |
-| Fila de trabalhos | `apps/api/migrations/0027_create_trip_core.sql:501` + `apps/api/src/jobs/types.ts:9` | Só `dispatch`, `expire_offer`, `search_timeout` |
-| Papel financeiro | `apps/api/src/domain/admin.ts:15` | O papel `financeiro` já existe |
-| Status antigo | `packages/domain/src/index.ts:85` | `PaymentStatus = pending \| authorized \| declined \| refunded`. Fica obsoleto com a §4 |
-| Formas de pagamento no app | `apps/passenger/src/data/paymentMethods.ts:7-11` + `apps/passenger/app/(app)/confirmacao.tsx:304-313` | Com a API real, só "Pagamento de teste". Pix e cartão aparecem apenas no simulador, marcados como demonstração |
-| Menu do painel | `apps/admin/src/nav/adminNav.ts:158` (Pagamentos) e `:177` (Comissão) | Configuração, sem financeiro operacional |
+| Porta do gateway | `apps/api/src/payments/port.ts:25-30` | Só `testConnection()` |
+| Vocabulário | `apps/api/src/payments/vocabulary.ts:15`, `:17` | `ProviderId` e `PaymentEnvironment` |
+| Registro | `apps/api/src/payments/registry.ts:22-32` | Só o `FAKE` |
+| Adaptador simulado | `apps/api/src/payments/adapters/fake.ts:15-27` | Teste de conexão determinístico |
+| Escolha do provedor | `apps/api/src/payments/gateway-config.ts:106-155` | `providerForCharge` falha fechado, com guarda de ambiente nos dois sentidos (linhas 141-147). Sem consumidor ainda |
+| Configuração no painel | `apps/api/src/routes/admin-payment-settings-route.ts:54-137` + `apps/admin/src/pages/PaymentSettingsPage.tsx` | Credencial, teste de conexão, roteamento de Pix e cartão |
+| Tabelas do gateway | `apps/api/migrations/0041_create_payment_gateway_settings.sql:28-72` | `payment_gateway_configs` e `payment_settings` (`pix_provider`, `card_provider`) |
+| Comissão versionada | `apps/api/migrations/0044_create_platform_fee_versions.sql:20-52` | `platform_fee_rates (version_id, category_slug, commission_bp, cancellation_fee_cents)`. Sem versão semeada |
+| Corrida | `apps/api/migrations/0027_create_trip_core.sql:145` (`billing_mode`), `:164` (`final_price_cents`) | Distingue corrida cobrada de não cobrada |
+| Pedido da corrida | `apps/api/src/trips/passenger-service.ts:67-69`, `:102`, `:118-121` | Só aceita `paymentMethodId = 'test'`, grava `unbilled` e passa **direto** para `searching_driver` na mesma transação |
+| Oferta ao motorista | `apps/api/src/dispatch/offer-service.ts:65` | `estimatedPayout` = preço cheio da cotação, sem comissão |
+| Fim da corrida | `apps/api/src/trips/driver-service.ts:188-189` | `final_price_cents` = preço da cotação |
+| Ganho do motorista | `apps/api/src/trips/driver-summary-service.ts:6-9` | Preço cheio, sem comissão; avisa que o M6 troca a fonte no resumo e no histórico juntos |
+| Recibo | `apps/api/src/trips/passenger-route.ts:142` | Sem bloco de pagamento |
+| Fila de trabalhos | `apps/api/migrations/0027_create_trip_core.sql:501`, `apps/api/src/jobs/types.ts:9` | Só `dispatch`, `expire_offer`, `search_timeout` |
+| Reautenticação | `apps/api/src/routes/auth-route.ts:218-230` (`POST /v1/auth/delete-account`) | Senha ou Google no corpo, para ação sensível |
+| Contenção antifraude | `apps/api/migrations/0051_create_risk_tables.sql:215-238` | `risk_holds` com `kind IN ('no_new_trips','no_new_offers')` e teto de 7 dias |
+| Papel financeiro | `apps/api/src/domain/admin.ts:15` | O papel `financeiro` existe |
+| Formas de pagamento no app | `apps/passenger/src/data/paymentMethods.ts:7-11`, `apps/passenger/app/(app)/confirmacao.tsx:304-313` | Com a API real, só "Pagamento de teste" |
 
-### 1.2 O que falta
+### 1.2 PG0 no disco (ainda não commitado): o que aproveitar
 
-- Cobrança de verdade: criar, autorizar, capturar, cancelar e estornar.
-- Tabelas de pagamento, estorno, caixa de entrada do webhook, livro-caixa e conciliação.
-- Rota pública do webhook (`POST /v1/payments/webhooks/:provider`, já prevista no
-  `arquitetura-configuracao-painel.md` §3.3) e o trabalho que consulta o provedor.
-- Cartão salvo do passageiro e conta de recebimento do motorista (`driver_payment_accounts`, F5).
-- Carimbo da comissão na corrida (`trips.platform_fee_version_id`).
-- Regras de falha: Pix não pago, cartão recusado, captura que falha, estorno sem saldo do motorista.
-- Telas: forma de pagamento real, Pix para pagar, falha, pendência, recibo, ganho líquido, financeiro
-  no painel.
+| Arquivo | Destino |
+|---|---|
+| `packages/domain/src/payment-split.ts` (`calculatePaymentSplit`) | **Fica como está.** Passa a ser chamado na fixação da comissão (§4) e no estorno depois da conclusão |
+| `packages/domain/src/ledger.ts` (`buildLedgerLine`, `assembleLedgerJournal`) | **Ficam.** A lista `LedgerAccount` e os construtores de fato (`buildPaymentConfirmedJournal`, `RefundFact`, `buildDriverShortfallJournal`) são **refeitos** pela §6 |
+| `packages/domain/src/payment-lifecycle.ts` | **Refeito** pela §5.1: somem `authorized`, `voided` e `capture_failed`; `expired` e `cancelled` ganham a saída para `confirmed`; `canTripStartWithPayment` vira `canDispatchWithPayment` |
+| Testes dos três | Os de `payment-split` ficam; os outros dois acompanham a mudança |
+
+A PG1 (migração) ainda não existe no disco, então nada de banco precisa ser desfeito.
 
 ---
 
-## 2. A decisão central: quando a cobrança nasce
+## 2. O fluxo, do pedido ao saque
 
-O split precisa saber **quem é o motorista** no momento em que a cobrança é criada: nos três
-candidatos comparados, a divisão é informada na criação ou na autorização do pagamento, e não depois.
-Como o contrato precisa funcionar com qualquer um deles, ele parte do denominador comum: **a cobrança
-só nasce quando já existe motorista.**
+```
+PASSAGEIRO                         SISTEMA                                  MOTORISTA
+escolhe origem, destino, categoria
+cota (preço fechado, D-06)
+pede com Pix ou cartão ──────────► corrida `requested` + pagamento `created`
+                                   cartão: cobra na hora → `confirmed` ou `refused`
+paga o Pix (QR / copia e cola) ──► Pix: `pending` até pagar → `confirmed`
+                                   pagamento `confirmed` ⇒ corrida `searching_driver`
+                                   e o despacho começa (nunca antes)
+                                   oferta com comissão FIXADA para aquele motorista ──► vê corrida, comissão e líquido
+                                                                                       aceita
+                                   corrida segue como no M5
+                                   conclusão: líquido entra em "a liberar" ──────────► carteira
+                                   no horário do nível: "a liberar" → "disponível"
+                                                                                       pede saque (senha)
+                                   Pix de saída para a chave do próprio motorista ───► "em saque" → "sacado"
+```
 
-| Opção | Como funciona | A favor | Contra |
+Três momentos separados, cada um com regra própria:
+
+| Momento | O que move | Move dinheiro de verdade? |
+|---|---|---|
+| Pagamento confirmado | Valor da corrida entra **retido** na conta da VuumBora (no provedor) | Sim (entrada) |
+| Conclusão da corrida | Retido vira comissão + líquido do motorista "a liberar" | Não. Só livro-caixa |
+| Liberação pelo nível | "A liberar" vira "disponível" | Não. Só livro-caixa |
+| Saque pedido | "Disponível" vira "em saque" e sai por Pix | Sim (saída) |
+
+---
+
+## 3. Pagamento ao pedir: todos os casos
+
+A máquina de estados da corrida **não ganha estado novo**. A corrida espera o pagamento em `requested`,
+que já existe e já tem a saída `requested → cancelled`. O que muda é que `POST /v1/trips` deixa de
+passar direto para `searching_driver` (`passenger-service.ts:118-121`): essa transição passa a ser
+feita pelo pagamento confirmado.
+
+| Caso | O que acontece |
+|---|---|
+| **Pedido com cartão** | Na mesma transação: corrida `requested`, pagamento `created` e trabalho `payment_create`. Logo depois do `COMMIT`, a rota tenta a cobrança uma vez (até 8 s). O cartão é **cobrado na hora** (autorizado e capturado juntos). `confirmed` ⇒ corrida vai para `searching_driver` e o despacho entra na fila, na mesma transação. `refused` ⇒ corrida continua `requested` e o passageiro pode trocar a forma |
+| **Pedido com Pix** | Igual, mas o pagamento vai para `pending` com o texto copia e cola e `pix_expires_at` = agora + `payment_window_seconds` (painel; sugestão 600 s). O app desenha o QR a partir do texto |
+| **Espera do Pix** | O passageiro vê o QR e a contagem. O app ouve `payment_changed` pelo socket e, como rede de segurança, consulta `GET /v1/trips/:id/payment`. O trabalho `payment_sync` consulta o provedor a cada 20 s enquanto `pending`, mesmo sem webhook |
+| **Preço travado** | O preço é o da cotação usada no pedido (a cotação vira da corrida, `trips_fare_quote_key`). A validade da cotação (`quote_ttl_seconds`) só vale **até o pedido**. Depois do pedido, a janela que manda é a do Pix. O valor cobrado nunca muda |
+| **Desistência antes de pagar** | `POST /v1/trips/:id/cancel` em `requested`: corrida `cancelled` (`cancelled_by = 'passenger'`), pagamento `cancelled` e pedido de cancelamento do Pix ao provedor |
+| **Pix não pago no prazo** | Trabalho `payment_window` em `pix_expires_at`: pagamento `expired`, corrida `cancelled` com `cancelled_by = 'system'` e motivo `payment_not_completed`, e pedido de cancelamento do Pix ao provedor |
+| **Cartão recusado** | O passageiro troca a forma por `POST /v1/trips/:id/payment/retry` enquanto a janela estiver aberta. Passou a janela sem pagamento confirmado, a corrida é cancelada como no caso acima |
+| **Pagamento que chega depois do prazo** (ou depois da desistência) | O provedor confirma um Pix que nós já demos como `expired` ou `cancelled`. O pagamento vai para `confirmed` (a verdade é o provedor), com `confirmed_after_close = true`, e nasce na hora um estorno total com motivo `late_payment`. A corrida **continua cancelada**: ninguém é despachado por pagamento tardio |
+| **Ninguém aceitou** | `search_timeout` leva a corrida a `failed` (`no_driver_found`) como hoje, e nasce estorno total com motivo `no_driver_found` |
+| **Passageiro cancela depois de pago, antes do embarque** | Estorno total, motivo `passenger_cancelled_before_start`. Taxa de cancelamento zero (decisão 15). Quando deixar de ser zero, o estorno é parcial e a taxa vira ganho do motorista (§6.4) |
+| **Motorista desiste depois do aceite** | A corrida volta para `searching_driver` como no M5. **O pagamento não muda**: ele é da corrida, não do motorista. A comissão fixada no aceite anterior é apagada (`trips.commission_bp` volta a `NULL`) e será fixada de novo no próximo aceite |
+| **Painel cancela corrida em andamento** (N18) | O pagamento vai para a fila "Revisar" do financeiro (`needs_review = true`), que decide entre estornar tudo, estornar parte ou concluir como feita. Nada automático |
+| **Corrida concluída** | Lançamento da conclusão (§6.3): a comissão e o líquido nascem nesse momento |
+
+**Por que o cartão é cobrado na hora, e não só reservado:** foi a regra do dono ("cobrado na hora"). A
+consequência é que cancelamento e "ninguém aceitou" viram **estorno**, não desfazer reserva. Se o
+estorno de cartão tiver custo no gateway escolhido, isso volta como pergunta (§19, D-M6-10).
+
+---
+
+## 4. Comissão: quando é fixada e onde aparece
+
+A comissão depende do motorista (decisão 3: faixa por mérito). O motorista só existe na oferta. Por
+isso:
+
+1. **A comissão é fixada na OFERTA.** Quando o despacho cria a oferta para um motorista, grava em
+   `trip_offers.commission_bp` e `trip_offers.driver_level_slug` o valor que vale para ele naquele
+   momento. A fonte é a versão de comissão carimbada no pedido (`trips.platform_fee_version_id`), a
+   categoria da corrida e, se o dono juntar nível e comissão (§7.4), o nível do motorista.
+2. **O aceite copia da oferta**, nunca recalcula: `trips.commission_bp` e `trips.driver_level_slug`
+   recebem exatamente o que a oferta mostrou. Se o nível do motorista mudar entre a oferta e o aceite,
+   vale o que a oferta mostrou.
+3. **A conclusão usa o valor do aceite**: `calculatePaymentSplit(preço, trips.commission_bp)`.
+4. Motorista que desiste: o valor fixado sai da corrida; a próxima oferta fixa de novo para o próximo
+   motorista.
+
+Sem versão de comissão publicada para a cidade e a categoria, o pedido cobrado é recusado com
+`503 payment_unavailable` (falha fechada).
+
+**O mesmo líquido em todo lugar.** Um valor, calculado uma vez, lido por todos:
+
+| Lugar | Campo | Fonte |
+|---|---|---|
+| Oferta (`offer-service.ts:65`) | `estimatedPayout` passa a ser o **líquido**; ganha `fareCents` e `platformFeeCents` | `calculatePaymentSplit(preço, trip_offers.commission_bp)` |
+| Corrida em andamento e finalizada (app do motorista) | `fareCents`, `platformFeeCents`, `netCents` | `trips.commission_bp` |
+| Carteira, histórico, resumo do dia | `netCents` | `driver_earnings.net_cents`, gravado na conclusão com o mesmo cálculo |
+
+Teste obrigatório: para a mesma corrida, oferta, finalizada, carteira, histórico e resumo devolvem o
+**mesmo** `netCents`. A tela mostra valor da corrida, comissão em reais e líquido, **nunca o
+percentual** (regra de comunicação da decisão 3).
+
+---
+
+## 5. Situações (nomes fechados)
+
+### 5.1 Pagamento da corrida (`payments.status`)
+
+```
+created ──► pending (Pix) ──► confirmed ──► partially_refunded ──► refunded
+   │  │        │    └──► expired ──(pagou depois)──► confirmed
+   │  │        └──► cancelled ──(pagou depois)──► confirmed
+   │  │        └──► refused
+   │  └──► confirmed (cartão cobrado na hora)      confirmed ──► refunded
+   ├──► in_review ──► confirmed | refused
+   ├──► refused
+   └──► expired (criação sem resposta até o fim da janela)
+```
+
+| Situação | Significado | Despacha? | Terminal? |
 |---|---|---|---|
-| **A. No aceite, paga antes do embarque** (recomendada) | O motorista aceita, e o trabalho `payment_create` cria o Pix (ou autoriza o cartão) já com o split. O passageiro paga o Pix enquanto o motorista vem. A corrida **só começa** com o Pix pago ou o cartão autorizado. O cartão é capturado ao terminar | Funciona com qualquer gateway. A corrida nunca começa sem dinheiro garantido. A máquina de estados da corrida não muda | Se o motorista desistir depois de o Pix ser pago, é preciso estornar e gerar outro Pix para o próximo motorista (raro, mas existe) |
-| B. Antes da busca | Paga ao pedir, e a busca começa com o pagamento confirmado | Passageiro sem pagamento não ocupa motorista | O motorista ainda não é conhecido, então o split não tem destino. Só daria certo num gateway que aceite definir o recebedor depois, e isso não está confirmado em nenhum candidato |
-| C. No fim | Cobra quando a corrida termina | Nenhum estorno por troca de motorista | Pix no fim depende de o passageiro pagar depois de descer. O risco de calote cai todo no motorista |
+| `created` | Gravado por nós, sem resposta do provedor ainda | Não | Não |
+| `pending` | Pix gerado, esperando pagamento | Não | Não |
+| `in_review` | Antifraude do provedor analisando | Não | Não |
+| `confirmed` | Pago (Pix recebido ou cartão capturado) | **Sim** | Não |
+| `refused` | Recusado | Não | **Sim** |
+| `expired` | Janela passou sem pagamento | Não | Não (pode receber pagamento tardio) |
+| `cancelled` | Cancelado antes do pagamento | Não | Não (pode receber pagamento tardio) |
+| `partially_refunded` | Parte estornada | — | Não |
+| `refunded` | Estornado por inteiro | — | **Sim** |
 
-**Recomendação: opção A.** Ela é a única que não depende de uma capacidade que ainda não confirmamos
-em nenhum provedor. Ela também mantém `state_seq` só para estado da corrida (regra do PP-12): o
-pagamento tem situação e sequência próprias (§4).
+Transições (tabela do domínio):
 
-Consequências da opção A:
+| De | Para |
+|---|---|
+| `created` | `pending`, `confirmed`, `in_review`, `refused`, `expired` |
+| `pending` | `confirmed`, `refused`, `expired`, `cancelled` |
+| `in_review` | `confirmed`, `refused` |
+| `confirmed` | `partially_refunded`, `refunded` |
+| `partially_refunded` | `refunded` (estornos parciais seguintes só somam `refunded_cents`, sem mudar a situação) |
+| `expired` | `confirmed` |
+| `cancelled` | `confirmed` |
+| `refused`, `refunded` | nenhuma |
 
-- `POST /v1/trips` **não** chama o provedor. Ele valida a forma escolhida, confere se não há
-  pendência e carimba a comissão. A busca começa na hora, como hoje.
-- `POST /v1/driver/trips/:id/start` passa a recusar com `409 payment_not_ready` enquanto o pagamento
-  não estiver `confirmed` (Pix) ou `authorized` (cartão).
-- O código de embarque continua como está. Ele resolve outra coisa, que é a pessoa certa entrar no
-  carro certo.
+`canDispatchWithPayment(status)` = `status === 'confirmed'`. `unknown` do provedor nunca muda nada.
+Cada mudança incrementa `payments.status_seq` e emite `pg_notify` com tipo `payment_changed`;
+`trips.state_seq` **não** muda por pagamento (regra do PP-12).
+
+### 5.2 Estorno (`payment_refunds.status`)
+
+`requested` → `confirmed` | `refused` | `unknown`; `unknown` → `confirmed` | `refused`.
+
+Motivos (`payment_refunds.reason`): `passenger_cancelled_before_start`, `no_driver_found`,
+`late_payment`, `trip_cancelled_by_admin`, `service_issue`, `duplicate_charge`, `other` (exige nota).
+
+### 5.3 Ganho do motorista por corrida (`driver_earnings.status`)
+
+`pending_release` → `released`. O estorno não muda a situação: soma em `reversed_cents` (§6.4).
+
+### 5.4 Saque (`driver_withdrawals.status`)
+
+```
+requested ──► processing ──► paid
+    │              ├──► failed   (valor volta para "disponível")
+    │              └──► unknown ──► paid | failed
+    └──► failed (recusado antes de sair: chave inválida, provedor fora)
+```
+
+| Situação | Significado | Terminal? |
+|---|---|---|
+| `requested` | Gravado, valor já separado em "em saque" | Não |
+| `processing` | Enviado ao provedor | Não |
+| `unknown` | O envio não teve resposta clara; o trabalho consulta pelo nosso identificador, **nunca reenvia** com chave nova | Não |
+| `paid` | Pix de saída confirmado | **Sim** |
+| `failed` | Não saiu; o valor volta para "disponível" | **Sim** |
+
+Motivos de falha (`driver_withdrawals.failure_reason`): `pix_key_invalid`, `pix_key_owner_mismatch`,
+`provider_refused`, `provider_unavailable`, `insufficient_platform_balance`, `other`.
 
 ---
 
-## 3. A porta de pagamento
+## 6. Livro-caixa em centavos
 
-Evolução de `apps/api/src/payments/port.ts`. As regras de fronteira do
-`arquitetura-configuracao-painel.md` §3.4 continuam valendo e viram teste de arquitetura: SDK de
-fornecedor só dentro de `payments/adapters/`; nenhum `if (provider === 'X')` fora do registro; o
-adaptador não conhece corrida, livro-caixa nem comissão.
+### 6.1 Princípios
+
+- Partidas dobradas, só inclusão. Débito positivo, crédito negativo. Cada lançamento soma zero.
+- Nada se corrige editando: erro se desfaz com lançamento novo e motivo.
+- Idempotência pela **chave do fato**, não do evento do webhook. O mesmo webhook 10 vezes gera um
+  lançamento, porque a chave é `payment:<id>:confirmed`.
+
+### 6.2 Contas (lista fechada; substitui a da PG0)
+
+| Conta | Por quê | Exige | Natureza |
+|---|---|---|---|
+| `gateway_clearing` | Dinheiro que está na conta da VuumBora no provedor (é o que se concilia) | `provider`, `environment` | Ativo (saldo devedor) |
+| `trip_escrow` | **Valor da corrida retido** entre o pagamento e a conclusão (ou o estorno) | `payment_id` | Passivo |
+| `driver_pending` | Líquido do motorista **a liberar** | `driver_id` | Passivo |
+| `driver_available` | Líquido **disponível** para saque (pode ficar negativo: saldo devedor) | `driver_id` | Passivo |
+| `driver_withdrawing` | **Em saque**: separado, ainda não confirmado | `driver_id` | Passivo |
+| `platform_revenue` | Comissão e, se houver, tarifa de saque cobrada do motorista | — | Receita |
+| `gateway_fee_expense` | Taxa do provedor, **sempre da VuumBora** (D-M6-3) | — | Despesa |
+| `platform_cash` | Conta bancária da empresa, fora do provedor | — | Ativo |
+| `adjustments` | Contrapartida de ajuste manual, com motivo e autor | — | — |
+
+Saiu da PG0: `driver_payable`, `driver_receivable` e `passenger_receivable`. Não há mais captura no fim
+(sem pendência do passageiro), e a dívida do motorista é simplesmente `driver_available` negativo.
+
+### 6.3 Lançamentos (tipos fechados em `ledger_journals.kind`)
+
+Exemplo didático: corrida de `A` centavos, comissão `F`, líquido `N = A − F`, taxa do provedor `T`.
+
+| `kind` | Chave de idempotência | Linhas |
+|---|---|---|
+| `payment_confirmed` | `payment:<id>:confirmed` | `gateway_clearing +A` · `trip_escrow −A` |
+| `gateway_fee` | `payment:<id>:gateway_fee` | `gateway_fee_expense +T` · `gateway_clearing −T` |
+| `trip_completed` | `trip:<id>:completed` | `trip_escrow +A` · `platform_revenue −F` · `driver_pending[D] −N` |
+| `refund_before_completion` | `refund:<id>:confirmed` | `trip_escrow +R` · `gateway_clearing −R` |
+| `refund_after_completion` | `refund:<id>:confirmed` | `platform_revenue +Rf` · `driver_pending[D] +x` · `driver_available[D] +y` · `gateway_clearing −R` (ver §6.4) |
+| `earning_released` | `earning:<trip_id>:released` | `driver_pending[D] +N'` · `driver_available[D] −N'` (N' = líquido menos o que já foi estornado) |
+| `withdrawal_requested` | `withdrawal:<id>:requested` | `driver_available[D] +W` · `driver_withdrawing[D] −W` |
+| `withdrawal_paid` | `withdrawal:<id>:paid` | `driver_withdrawing[D] +W` · `gateway_clearing −(W − f)` · `platform_revenue −f` (f = tarifa de saque cobrada do motorista; zero se a VuumBora absorver) |
+| `withdrawal_failed` | `withdrawal:<id>:failed` | `driver_withdrawing[D] +W` · `driver_available[D] −W` |
+| `payout_fee` | `withdrawal:<id>:payout_fee` | `gateway_fee_expense +C` · `gateway_clearing −C` (custo real do Pix de saída no provedor) |
+| `settlement` | `settlement:<provider>:<linha>` | `platform_cash +V` · `gateway_clearing −V` (a VuumBora tirou dinheiro do provedor para o banco) |
+| `adjustment` | `adjustment:<uuid>` | Qualquer par de contas; `reason` e `created_by_admin` obrigatórios |
+
+Com pagamento confirmado e corrida ainda não concluída, **não existe motorista no livro-caixa**. O
+valor fica inteiro em `trip_escrow`.
+
+### 6.4 Estorno depois da conclusão
+
+`calculatePaymentSplit(R, trips.commission_bp)` divide o estorno `R` em parte da comissão `Rf` e parte do
+motorista `Rd`. A parte do motorista sai primeiro do que ainda está "a liberar" **daquela corrida**
+(`x`, até o saldo não liberado dela) e o resto sai do "disponível" (`y = Rd − x`), que pode ficar
+negativo. `driver_earnings.reversed_cents += Rd`.
+
+Se o motorista já sacou, o "disponível" fica negativo: é **saldo devedor**. Ele não saca enquanto
+estiver negativo, e as próximas liberações cobrem a dívida naturalmente, porque o saldo é uma soma.
+Cobrar por fora quem sair com dívida é decisão do dono (§19, D-M6-9).
+
+Taxa de cancelamento (quando deixar de ser zero): `refund_before_completion` pelo valor menos a taxa, e
+a taxa vai de `trip_escrow` para `driver_pending` (menos comissão, se o dono quiser).
+
+### 6.5 Os quatro números da carteira (todos derivados)
+
+| Na tela | Conta |
+|---|---|
+| **A liberar** | `−Σ driver_pending[D]` |
+| **Disponível** | `−Σ driver_available[D]` (negativo = "saldo devedor") |
+| **Em saque** | `−Σ driver_withdrawing[D]` |
+| **Sacado** | `Σ driver_withdrawals.net_cents` com `status = 'paid'` |
+
+Um teste de consistência compara, para cada motorista, a soma dos lançamentos com
+`driver_earnings` e `driver_withdrawals`. Diferença de um centavo reprova.
+
+---
+
+## 7. Níveis de confiança e liberação
+
+### 7.1 Níveis (definição editável no painel, pelo dono)
+
+Três níveis semeados pela migração, com os nomes do dono. Os números de critério são **proposta**
+minha para o dono aprovar ou trocar no painel; nenhum vai ao código.
+
+| `slug` | Nome na tela | Liberação (D-M6-6) | Para entrar (proposta) |
+|---|---|---|---|
+| `novo` | Novo | **Semanal**: toda segunda-feira às 06:00, libera tudo concluído até domingo 23:59 | Padrão de quem é aprovado |
+| `confiavel` | Confiável | **A cada 2 dias**: cada corrida libera 48 h depois de concluída | 30 dias desde a aprovação, 60 corridas concluídas, nota ≥ 4,7, nenhuma contestação de cartão, nenhum estorno por problema no serviço nos últimos 30 dias, sem contenção antifraude ativa |
+| `premium` | Premium | **Fim do dia**: libera às 23:59 do dia da corrida (fuso de Natal) | 90 dias, 300 corridas, nota ≥ 4,85, taxa de cancelamento do motorista ≤ 5% nos últimos 30 dias, mais tudo do nível anterior |
+
+**"Fim do turno/dia" virou fim do dia** de propósito: fim do turno seria "quando ele fica offline", e
+isso é fácil de manipular (entra e sai para liberar antes). Fica como pergunta curta (§19, D-M6-11).
+
+Forma da regra, para o painel poder mudar sem migração: `release_kind` ∈ `weekly` (dia da semana e
+hora), `after_hours` (horas depois da conclusão), `end_of_day` (hora do dia).
+
+### 7.2 Subida e descida (proposta)
+
+- **Subida:** trabalho diário `driver_level_recalc` às 04:00. Sobe **um** nível por vez, quando cumpre
+  todos os critérios do nível seguinte.
+- **Descida automática imediata** (no evento): contenção antifraude ativa, contestação de cartão
+  confirmada ou saldo devedor acima de `debt_demotion_cents` (painel). Volta para `novo`.
+- **Descida no recálculo diário:** nota ou taxa de cancelamento abaixo do critério do nível atual por
+  7 dias seguidos. Desce um nível.
+- **Painel:** o dono ou o financeiro pode fixar um nível com motivo e prazo (`pinned_until`), auditado.
+- **Efeito da mudança:** vale para corridas concluídas **depois** dela. O horário de liberação de cada
+  corrida é calculado e gravado na conclusão (`driver_earnings.release_at`). Subir de nível não
+  antecipa o que já estava marcado, e descer não atrasa.
+- O motorista vê o nível, a regra de liberação e o que falta para subir. Nada de percentual.
+
+### 7.3 Liberação
+
+Trabalho `earnings_release` a cada 5 minutos: pega `driver_earnings` com `status = 'pending_release'` e
+`release_at <= now()`, sem trava ativa de liberação (§8.6), e grava `earning_released` por corrida
+(uma transação por corrida, chave idempotente). Nenhum dinheiro se move.
+
+### 7.4 Nível e faixa de comissão: juntar ou não?
+
+A decisão 3 já define a faixa de comissão por tempo de plataforma, corridas e nota, que são **os
+mesmos critérios** do nível. Ter duas escadas com os mesmos critérios seria confuso para o motorista
+("sou premium na comissão e novo no saque?").
+
+**Recomendação: uma escada só**, o nível, com dois efeitos configurados em lugares diferentes:
+
+- o prazo de liberação, em `driver_levels`;
+- a comissão, em `platform_fee_rates`, que ganha a coluna `driver_level_slug` (nula = vale para todos os
+  níveis). A forma versionada da comissão continua: mudar comissão é publicar versão nova.
+
+A contenção de risco (antifraude, contestação) **não** mexe na comissão: ela segura liberação e saque.
+Juntar é decisão do dono (§19, D-M6-12). Enquanto ele não decidir, `driver_level_slug` fica nula em
+todas as linhas e a comissão segue por categoria, sem quebrar nada.
+
+---
+
+## 8. Carteira e saque
+
+### 8.1 Chave Pix do próprio motorista
+
+- **No lançamento, só a chave CPF, igual ao CPF do motorista já conferido no cadastro.** Assim a
+  titularidade está provada sem depender de consulta ao provedor. O motorista não digita a chave: ele
+  confirma "usar meu CPF como chave Pix".
+- Outros tipos (e-mail, telefone, aleatória) só entram se o provedor escolhido oferecer consulta que
+  devolva o documento do titular (`payouts.lookupPixKey`), e a chave só é aceita se o documento bater
+  com o CPF do motorista.
+- A chave é guardada cifrada (mesma cifra do gateway, AAD `vb:payout-key:<driver_id>`), com a versão
+  mascarada para a tela.
+
+### 8.2 Proteção na troca da chave
+
+- Trocar ou cadastrar a chave exige **reautenticação** (senha ou Google no corpo, como
+  `POST /v1/auth/delete-account`) **e** código enviado ao e-mail verificado.
+- Depois de trocar, **saque bloqueado por `payout_key_cooldown_hours`** (painel; sugestão 48 h), e
+  e-mail de aviso ao motorista.
+- O saque sempre carimba a chave usada (`driver_withdrawals.payout_key_id`).
+
+### 8.3 Pedido de saque
+
+`POST /v1/driver/wallet/withdrawals` com `Idempotency-Key`, `{ amountCents }` e a reautenticação no corpo.
+
+Na **mesma transação**:
+
+1. `pg_advisory_xact_lock(hashtextextended('wallet:' || driver_id, 0))`: dois pedidos do mesmo
+   motorista entram um de cada vez.
+2. Confere: sem trava de saque (§8.6), chave ativa fora do período de espera, nenhum saque aberto
+   (índice único parcial garante), valor ≥ `withdrawal_min_cents`, valor ≤ disponível calculado
+   **depois** da trava, e limite de `max_withdrawals_per_day`.
+3. Grava `driver_withdrawals` (`requested`), o lançamento `withdrawal_requested` e o trabalho
+   `withdrawal_send`.
+
+A mesma `Idempotency-Key` devolve o mesmo saque. Um segundo pedido com chave diferente enquanto há um
+aberto recebe `409 withdrawal_in_progress`.
+
+O trabalho `withdrawal_send` chama `payouts.sendPix` com a chave de idempotência do saque e leva a
+`processing`. O desfecho chega por webhook ou pelo trabalho `withdrawal_sync` (consulta a cada 60 s).
+`unknown` nunca reenvia: procura pelo nosso identificador (`findPayoutByExternalReference`).
+
+E-mail ao motorista em todo saque pedido e em todo saque pago ou falho.
+
+### 8.4 Valor mínimo e custo do Pix de saída
+
+- `withdrawal_min_cents` (painel; sugestão R$ 20,00) e `withdrawal_fee_cents` (painel; padrão 0).
+- O custo real do Pix de saída é do contrato com o provedor (ver §13: nenhuma das fontes oficiais
+  consultadas publica o valor). Ele entra como `payout_fee` em `gateway_fee_expense`.
+- Quem paga esse custo é decisão do dono (§19, D-M6-13). Recomendação: a VuumBora absorve, com o
+  mínimo e o limite por dia segurando o custo.
+
+### 8.5 Exclusão de conta com saldo
+
+- Saque aberto (`requested`, `processing`, `unknown`): a exclusão é recusada com
+  `409 withdrawal_in_progress`, como já acontece com corrida ativa (migração 0055).
+- Saldo positivo: o app avisa e oferece sacar o disponível antes. Se o motorista excluir mesmo assim,
+  o acesso e o perfil somem, mas carteira, chave Pix e livro-caixa **ficam** (obrigação legal e
+  execução do contrato). O que estava a liberar é liberado no horário normal, e o sistema faz um saque
+  automático final para a chave CPF dele. Depois disso, a chave é apagada.
+- Saldo devedor: a exclusão segue; a dívida fica registrada (D-M6-9).
+- A fila de exclusão (`privacy-deletion-service.ts`) ganha esse passo, com teste que confere cartões
+  salvos, chave Pix e carteira (lição do M5-5: conferir onde mais o dado vive).
+
+### 8.6 Travas
+
+`driver_payout_holds`, com `scope` ∈ `release`, `withdrawal`, `both`. Nasce pelo painel (motivo da lista
+fechada e nota) ou pelo antifraude (sistema). Tem autor, data e quem soltou. **Não** reaproveita
+`risk_holds` de propósito: aquela tabela tem teto de 7 dias e nasce só de caso antifraude, e a trava da
+carteira pode precisar durar o tempo de uma contestação de cartão.
+
+Motivos (`driver_payout_holds.reason`): `chargeback_open`, `fraud_review`, `document_issue`,
+`debt_outstanding`, `owner_request`, `other` (exige nota).
+
+---
+
+## 9. A porta de pagamento (refeita)
+
+O split na criação saiu. A porta agora tem três trabalhos: **cobrar** na conta da VuumBora,
+**estornar** e **transferir ao motorista** (saque). As regras de fronteira continuam: SDK de fornecedor
+só em `payments/adapters/`; nenhum `if (provider === 'X')` fora do registro; o adaptador não conhece
+corrida, comissão nem carteira.
 
 ```ts
-// Tudo em centavos. Nenhum método lança por falha esperada: o desfecho é tipado.
+// Tudo em centavos. Nenhum método lança por falha esperada.
 interface PaymentProvider {
   readonly id: ProviderId;
   readonly environment: PaymentEnvironment;
+  testConnection(): Promise<ConnectionTestResult>;                        // já existe
 
-  testConnection(): Promise<ConnectionTestResult>;                       // já existe
-
-  // Pagador e cartão salvo (o número do cartão nunca passa por aqui: só o token de uso único do SDK).
   customers: {
     ensureCustomer(payer: PayerRef): Promise<Outcome<{ customerRef: string }>>;
     saveCard(customerRef: string, oneTimeCardToken: string): Promise<Outcome<SavedCardView>>;
     removeCard(customerRef: string, cardRef: string): Promise<Outcome<void>>;
   };
 
-  // O motorista como recebedor. O formato do cadastro muda por gateway (OAuth, conta bancária, KYC).
-  recipients: {
-    startOnboarding(driver: RecipientRef): Promise<Outcome<{ actionUrl: string | null }>>;
-    getStatus(recipientRef: string): Promise<Outcome<{ status: RecipientStatus }>>;
-  };
-
   pix?: {
-    createCharge(intent: ChargeIntent): Promise<CreateOutcome<PixChargeView>>;
-    cancelCharge(paymentRef: string): Promise<Outcome<void>>;             // Pix ainda não pago
+    createCharge(intent: ChargeIntent): Promise<Outcome<PixChargeView>>;   // copia e cola + vencimento
+    cancelCharge(paymentRef: string): Promise<Outcome<void>>;
   };
   card?: {
-    authorize(intent: ChargeIntent & { cardRef: string; customerRef: string }): Promise<CreateOutcome<CardAuthView>>;
-    capture(paymentRef: string, amountCents: number, idempotencyKey: string): Promise<Outcome<void>>;
-    void(paymentRef: string, idempotencyKey: string): Promise<Outcome<void>>;
+    charge(intent: ChargeIntent & { customerRef: string; cardRef: string }): Promise<Outcome<CardChargeView>>; // autoriza e captura
   };
 
   getPayment(paymentRef: string): Promise<Outcome<ProviderPaymentView>>;
   findByExternalReference(externalReference: string): Promise<Outcome<ProviderPaymentView | null>>;
-  refund(paymentRef: string, amountCents: number, idempotencyKey: string): Promise<RefundOutcome>;
+  refund(paymentRef: string, amountCents: number, idempotencyKey: string): Promise<Outcome<RefundView>>;
 
-  // Só confere assinatura e extrai a referência. NUNCA devolve "aprovado".
-  readNotification(rawBody: Buffer, headers: Readonly<Record<string, string>>): NotificationCheck;
+  payouts?: {
+    sendPix(order: PayoutOrder): Promise<Outcome<PayoutView>>;
+    getPayout(payoutRef: string): Promise<Outcome<PayoutView>>;
+    findPayoutByExternalReference(externalReference: string): Promise<Outcome<PayoutView | null>>;
+    lookupPixKey?(key: PixKey): Promise<Outcome<{ ownerDocument: string }>>; // só se o provedor oferecer
+  };
 
+  readNotification(rawBody: Buffer, headers: Readonly<Record<string, string>>): NotificationCheck; // assinatura + referência
   listSettlements(range: { fromIso: string; toIso: string }): Promise<Outcome<readonly SettlementLine[]>>;
 }
 
 interface ChargeIntent {
-  amountCents: number;             // = platformFeeCents + driverShareCents (conferido antes de chamar)
-  platformFeeCents: number;        // calculado por nós (§5.2); o adaptador traduz para o campo do gateway
-  driverShareCents: number;
-  recipientRef: string;            // conta do motorista no provedor
-  externalReference: string;       // payments.id
-  idempotencyKey: string;          // payments.idempotency_key (§6.2)
-  description: string;             // "Corrida VuumBora", sem endereço
-  payer: PayerRef;                 // conta do passageiro: só identificador e e-mail; sem CPF até o contador responder
-  expiresInSeconds?: number;       // Pix
+  amountCents: number;          // preço da cotação; sem split
+  externalReference: string;    // payments.id
+  idempotencyKey: string;
+  description: string;          // "Corrida VuumBora", sem endereço
+  payer: PayerRef;              // identificador e e-mail; CPF só se o contador disser que precisa
+  expiresInSeconds?: number;    // Pix
 }
 
-type Outcome<T> =
-  | { kind: 'ok'; value: T }
-  | { kind: 'refused'; reason: GatewayRefusal }   // o provedor disse não; não adianta repetir igual
-  | { kind: 'unknown' };                           // rede, tempo esgotado, resposta estranha: pode ter acontecido
+interface PayoutOrder {
+  amountCents: number;          // net_cents do saque
+  pixKey: PixKey;               // { type: 'cpf' | 'email' | 'phone' | 'evp'; value: string }
+  ownerDocument: string;        // CPF do motorista, para o provedor conferir quando souber
+  externalReference: string;    // driver_withdrawals.id
+  idempotencyKey: string;
+  description: string;
+}
 
-// Criar é o único caso em que "unknown" exige procurar antes de repetir.
-type CreateOutcome<T> = Outcome<T>;
-
-type ProviderPaymentStatus =          // o que o provedor diz (já previsto no §3.4 da configuração)
-  'pending' | 'authorized' | 'confirmed' | 'in_review' | 'refused' | 'cancelled' | 'refunded' | 'unknown';
+type Outcome<T> = { kind: 'ok'; value: T } | { kind: 'refused'; reason: GatewayRefusal } | { kind: 'unknown' };
 
 type GatewayRefusal =
   'card_declined' | 'insufficient_funds' | 'card_expired' | 'fraud_suspected' |
-  'recipient_not_ready' | 'invalid_request' | 'other';
+  'pix_key_invalid' | 'pix_key_owner_mismatch' | 'insufficient_platform_balance' |
+  'invalid_request' | 'other';
+
+type ProviderPaymentStatus = 'pending' | 'in_review' | 'confirmed' | 'refused' | 'cancelled' | 'expired' | 'refunded' | 'unknown';
+type ProviderPayoutStatus = 'processing' | 'paid' | 'failed' | 'unknown';
 ```
-
-Regras da porta:
-
-- **`unknown` na criação:** o pagamento fica `created` e o trabalho `payment_sync` chama
-  `findByExternalReference`. Só se o provedor responder "não existe" é que se repete a criação, com a
-  **mesma** chave de idempotência. Isso impede cobrança em dobro.
-- **Ambiente carimbado:** estorno, consulta e webhook usam `provider` e `environment` gravados no
-  pagamento (`providerOfPayment`), nunca o roteamento do momento. Desligar a cobrança nova não impede
-  estornar (FC11).
-- **`FAKE` nunca em instância de produção:** além da guarda de ambiente que já existe, o registro
-  recusa `FAKE` quando `NODE_ENV=production`, com teste próprio.
-
----
-
-## 4. Situação da cobrança
-
-Tabela de transições, no domínio (`packages/domain`), testada sem banco. Transição é `UPDATE`
-condicional (`WHERE status = ANY(:de)`), como o aceite da corrida.
-
-```
-                  ┌──────────► refused ──(passageiro troca a forma)──► novo pagamento
-created ──► pending (Pix) ──────────► confirmed ──► partially_refunded ──► refunded
-   │    └─► authorized (cartão) ──► confirmed       └──────────────────────► refunded
-   │            │   └──► capture_failed ──(passageiro paga a pendência)──► novo pagamento
-   │            └──► voided
-   ├──► expired (Pix vencido)         pending ──► cancelled (Pix cancelado antes de pagar)
-   └──► in_review ──► authorized | confirmed | refused
-```
-
-| Situação | Significado | Corrida pode começar? | Terminal? |
-|---|---|---|---|
-| `created` | Gravado por nós, ainda sem resposta do provedor | Não | Não |
-| `pending` | Pix gerado, esperando pagamento | Não | Não |
-| `in_review` | Antifraude do provedor analisando | Não | Não |
-| `authorized` | Cartão com valor reservado | **Sim** | Não |
-| `confirmed` | Pix pago ou cartão capturado | **Sim** | Não (pode ser estornado) |
-| `refused` | Recusado pelo provedor | Não | Sim |
-| `expired` | Pix venceu sem pagamento | Não | Sim |
-| `cancelled` | Pix cancelado antes do pagamento | Não | Sim |
-| `voided` | Reserva do cartão desfeita | Não | Sim |
-| `capture_failed` | Corrida terminou e a captura falhou | — | Sim (vira pendência do passageiro, §8) |
-| `partially_refunded` | Estorno parcial confirmado | — | Não |
-| `refunded` | Estornado por inteiro | — | Sim |
 
 Regras:
 
-- **Só `confirmed` e `authorized` liberam o início** da corrida, e só `confirmed` gera lançamento de
-  receita no livro-caixa.
-- **`unknown` do provedor nunca muda a situação.** O trabalho tenta de novo com recuo.
-- Cada mudança incrementa `payments.status_seq` e emite `pg_notify` no canal que o socket já escuta,
-  com o tipo `payment_changed`. O app recebe o aviso e lê `GET /v1/trips/:id/payment`, seguindo o
-  "o socket avisa, o REST é a verdade".
+- **`unknown` na criação** (cobrança ou saque): procurar por `externalReference` antes de repetir, e
+  repetir só com a **mesma** chave de idempotência. É o que impede cobrança ou saque em dobro.
+- **Ambiente carimbado:** estorno, consulta, webhook e saque usam o `provider` e o `environment`
+  gravados na linha. Desligar a cobrança nova não impede estornar nem pagar saque já pedido.
+- **Roteamento:** `payment_settings` ganha `payout_provider` (padrão `NONE`). Sem provedor de saque, o
+  pedido de saque responde `503 payout_unavailable` e o dinheiro continua na carteira.
+- **`FAKE` nunca em instância de produção**, com teste próprio.
 
 ---
 
-## 5. Livro-caixa em centavos
+## 10. Webhook
 
-### 5.1 Princípios
-
-- **Partidas dobradas, só inclusão.** Cada fato gera um lançamento com duas ou mais linhas cuja soma
-  é zero. Sinal positivo é débito e negativo é crédito. O saldo é sempre uma soma, nunca um campo
-  editável.
-- **Nada se corrige editando.** Erro é corrigido com lançamento novo que o desfaz, com motivo.
-- **Idempotência no próprio lançamento:** `ledger_journals.idempotency_key` é único. O mesmo webhook
-  chegar 10 vezes gera um lançamento, porque a chave é `payment:<id>:confirmed`, não o evento.
-
-### 5.2 Cálculo do split
-
-Feito **uma vez**, quando a cobrança é criada, e gravado no pagamento:
-
-```
-commission_bp      = platform_fee_rates da versão carimbada em trips.platform_fee_version_id, categoria da corrida
-platform_fee_cents = floor(amount_cents × commission_bp / 10000)      // arredonda a favor do motorista
-driver_share_cents = amount_cents − platform_fee_cents
-```
-
-- A versão da comissão é carimbada **no pedido** (`POST /v1/trips`), junto com a cotação. Publicar
-  comissão nova durante a corrida não muda o que já foi pedido.
-- Sem versão publicada para a cidade e a categoria, o pedido cobrado é recusado com
-  `503 payment_unavailable` (falha fechada). Corrida cobrada sem comissão definida não existe.
-- Teste de propriedade: para todo `amount_cents` de 0 a 1.000.000 e `commission_bp` de 0 a 5.000,
-  `platform_fee_cents + driver_share_cents = amount_cents` e nenhum dos dois é negativo.
-
-### 5.3 Contas
-
-| Conta | Por motorista? | O que representa |
-|---|---|---|
-| `gateway_clearing` | Não | Dinheiro que está no provedor, por provedor e ambiente (é o que se concilia) |
-| `driver_payable` | Sim | O que o motorista tem a receber pelo split |
-| `driver_receivable` | Sim | O que o motorista deve à plataforma (estorno sem saldo, §8.4) |
-| `platform_revenue` | Não | Comissão da VuumBora |
-| `gateway_fee_expense` | Não | Taxa do provedor (de quem é depende da P2; recomendação: da plataforma) |
-| `passenger_receivable` | Não (referência ao pagamento) | Pendência do passageiro depois de captura que falhou |
-| `platform_cash` | Não | Conta bancária da empresa, fora do provedor (onde cai o repasse da plataforma) |
-| `adjustments` | Não | Contrapartida de ajuste manual, sempre com motivo |
-
-### 5.4 Lançamentos
-
-Exemplo com valores didáticos (corrida de 2.000 centavos, comissão `F`, taxa do provedor `T`):
-
-| Fato | Chave de idempotência | Linhas |
-|---|---|---|
-| Pagamento confirmado | `payment:<id>:confirmed` | `gateway_clearing +2000` · `driver_payable[D] −(2000−F)` · `platform_revenue −F` |
-| Taxa do provedor conhecida | `payment:<id>:gateway_fee` | `gateway_fee_expense +T` · `gateway_clearing −T` |
-| Repasse ao motorista visto na liquidação | `settlement:<linha>` | `driver_payable[D] +(2000−F)` · `gateway_clearing −(2000−F)` |
-| Repasse à plataforma visto na liquidação | `settlement:<linha>` | `platform_revenue` não se mexe; `gateway_clearing −(F−T)` contra `platform_cash` (conta de banco da empresa, fora do provedor) |
-| Estorno confirmado (total ou parcial, proporcional) | `refund:<id>:confirmed` | O inverso proporcional do "pagamento confirmado" |
-| Estorno que o motorista não cobriu | `refund:<id>:driver_shortfall` | `driver_receivable[D] +x` · `driver_payable[D] −x` (§8.4) |
-| Ajuste manual | `adjustment:<uuid>` | Qualquer par de contas, com `reason` e autor obrigatório |
-
-Taxa de cancelamento (quando deixar de ser zero) é um pagamento `kind = 'cancellation_fee'` com o
-mesmo formato. Com valor zero, **nenhum** pagamento é criado.
-
----
-
-## 6. Webhook idempotente
-
-### 6.1 Rota
-
-`POST /v1/payments/webhooks/:provider` — sem cookie, sem CORS, corpo bruto preservado, limite de
-tamanho (64 KB) e limite por endereço próprio, separado do limite dos apps.
+`POST /v1/payments/webhooks/:provider`: sem cookie, sem CORS, corpo bruto preservado, limite de 64 KB,
+limite por endereço próprio.
 
 | Caso | Resposta | O que grava |
 |---|---|---|
 | Provedor sem adaptador | `404 provider_unknown` | Nada |
-| Assinatura inválida | `401 signature_invalid` | Linha em `payment_webhook_events` com `signature_valid = false`, **só** hash e tamanho do corpo (nunca o corpo), e contador para alerta |
-| Assinatura válida | `200 { ok: true }` em poucos milissegundos | Corpo cru na caixa de entrada e um trabalho `payment_sync`, **na mesma transação** |
-| Mesma notificação de novo | `200 { ok: true }` | Nada novo (`UNIQUE (provider, dedupe_key)`) |
+| Assinatura inválida | `401 signature_invalid` | Linha com `signature_valid = false`, só hash e tamanho, nunca o corpo |
+| Assinatura válida | `200 { ok: true }` rápido | Corpo cru na caixa de entrada e trabalho `payment_sync` ou `withdrawal_sync`, na mesma transação |
+| Repetida | `200 { ok: true }` | Nada novo (`UNIQUE (provider, dedupe_key)`) |
 
-`dedupe_key` é o identificador de evento do provedor. Sem ele, é o SHA-256 do corpo.
-
-### 6.2 Processamento (trabalho `payment_sync`)
-
-1. Acha o pagamento pela referência da notificação. Se não achar, marca o evento
-   `outcome = 'unknown_payment'` e para, sem lançamento nenhum (FC9).
-2. Chama `getPayment` **com a credencial do ambiente carimbado no pagamento**.
-3. Confere valor e recebedor. Se o provedor disser outro valor, o pagamento **não** muda: abre
-   alerta `amount_mismatch` para o financeiro.
-4. Aplica a transição (§4) com `UPDATE` condicional. Se a transição já aconteceu, não faz nada.
-5. Grava o lançamento com a chave de idempotência (§5.4), na mesma transação do passo 4.
-6. Avisa a corrida (libera o início, ou começa a contagem de falha, §8).
-
-O mesmo trabalho roda também **sem webhook**: a cada 20 s para Pix `pending` e pagamento `created`,
-até 10 tentativas. Isso cobre webhook que não chegou.
-
-**Chave de idempotência enviada ao provedor:** `vb:<payments.id>:<operação>:<tentativa-lógica>`.
-Repetir a mesma operação reusa a chave; uma operação nova (outro estorno parcial, por exemplo) usa
-outra.
+O trabalho acha a linha pela referência, consulta o provedor no ambiente carimbado, confere valor, faz a
+transição por `UPDATE` condicional e grava o lançamento na **mesma** transação. Valor divergente não
+muda nada e abre alerta `amount_mismatch`.
 
 ---
 
-## 7. Estorno
+## 11. Tabelas (Cronos) — nomes fechados
 
-- **Quem pede:** o sistema (cancelamento antes do embarque, troca de motorista) ou o painel (papéis
-  `financeiro` e `dono`, com confirmação de identidade reforçada e motivo de uma lista fechada).
-- **Limite:** a soma dos estornos nunca passa do valor confirmado. O banco garante com
-  `CHECK (refunded_cents <= amount_cents)` e a rota responde `409 refund_exceeds_balance`.
-- **Parcial:** permitido. A divisão entre comissão e motorista segue a mesma proporção do pagamento,
-  com o arredondamento a favor do passageiro na última parcela, para a soma fechar.
-- **Desfecho:** `confirmed`, `refused` ou `unknown` (o trabalho consulta de novo). Estorno recusado
-  volta ao financeiro com o motivo.
-- **Cartão ainda não capturado:** não é estorno, é `void` (desfazer a reserva). Não gera lançamento,
-  porque nada foi confirmado.
+Migrações a partir da `0070`, com rollback, GRANT explícito e teste no `runtime-role.test.ts`. Nunca
+`DELETE` nem `TRUNCATE` para o papel da API em tabela de dinheiro. Tabela com dono único de escrita
+(livro-caixa) é só `SELECT, INSERT`.
 
-Motivos (`refund_reason`): `passenger_cancelled_before_start`, `driver_reassigned`,
-`trip_cancelled_by_admin`, `service_issue`, `duplicate_charge`, `other` (exige nota).
-
----
-
-## 8. Falha de pagamento na corrida
-
-### 8.1 Pix não pago ou cartão recusado (antes do embarque)
-
-1. O pagamento fica `refused` ou `expired`. O passageiro vê "Pagamento não concluído" com o botão
-   "Escolher outra forma" (`POST /v1/trips/:id/payment/retry`).
-2. O motorista vê "Aguardando pagamento do passageiro" e o botão de iniciar fica desativado.
-3. Se em `payment_grace_seconds` (configurável no painel, em `dispatch_settings`; sugestão: 300 s)
-   não houver pagamento válido, o sistema cancela a corrida com `cancelled_by = 'system'` e motivo
-   `payment_not_completed`. **O motorista não é penalizado** e volta a ficar disponível.
-
-### 8.2 Motorista desiste depois do aceite
-
-A corrida volta para a busca (regra do M5). O pagamento do motorista anterior é desfeito: cartão
-`voided`, Pix `cancelled` se não foi pago, Pix **estornado** se já foi pago (motivo
-`driver_reassigned`). No próximo aceite nasce um pagamento novo. O passageiro vê "Seu motorista mudou;
-pague de novo, o valor anterior volta para você". Raro, mas é o custo da opção A.
-
-### 8.3 Passageiro cancela
-
-- Antes do embarque: Pix pago é estornado por inteiro; cartão reservado é desfeito. Taxa de
-  cancelamento é zero no lançamento (decisão 15).
-- Depois do embarque só o painel cancela (N18). O pagamento vai para a fila "Revisar" do financeiro,
-  que decide entre capturar, capturar parte ou estornar. **Nada automático** nesse caso.
-
-### 8.4 Estorno sem saldo do motorista
-
-Com split, a parte do motorista pode já ter saído da conta dele no provedor. Se o provedor devolver
-ao passageiro só a parte da plataforma, ou se disser que o motorista não tem saldo, a diferença vira
-`driver_receivable` no livro-caixa (§5.4) e fica visível no extrato do motorista e no painel.
-**Cobrar essa diferença do motorista é decisão do dono** (§11, D-M6-4). O contrato só registra e
-mostra.
-
-### 8.5 Captura do cartão falha ao terminar
-
-A corrida termina normalmente: o motorista fez o trabalho. O pagamento fica `capture_failed`, e o
-passageiro passa a ter **pendência**: não pede corrida nova (`409 outstanding_payment`) até pagar por
-`POST /v1/payments/:id/retry`, com Pix ou outro cartão. O pagamento novo mantém o **mesmo** motorista
-como recebedor. Isso é raro, porque a captura acontece horas depois da reserva e a reserva dura dias.
-
----
-
-## 9. Tabelas (Cronos)
-
-Migrações a partir da `0070`. Todas com rollback em `docs/sql/rollback/`, GRANT explícito para
-`vuumbora_api` e teste no `runtime-role.test.ts`. Nunca `DELETE` nem `TRUNCATE` para o papel da API
-em tabela de dinheiro.
-
-| Tabela | Colunas principais | Restrições | Privilégio da API |
+| Tabela | Colunas principais | Restrições | API |
 |---|---|---|---|
-| `passenger_payment_methods` | `id`, `account_id`, `provider`, `environment`, `provider_customer_ref`, `provider_card_ref`, `brand`, `last4`, `exp_month`, `exp_year`, `created_at`, `removed_at` | `last4 ~ '^[0-9]{4}$'`; único `(provider, environment, provider_card_ref)`; **nenhuma coluna para número, CVV ou nome impresso** | SELECT, INSERT, UPDATE (`removed_at`) |
-| `driver_payment_accounts` (F5) | `driver_id`, `provider`, `environment`, `recipient_ref`, `status` (`pending`, `active`, `restricted`, `disabled`), `credentials_enc` (só se o gateway exigir token por motorista), `extra` (não segredo), `last_checked_at` | PK `(driver_id, provider, environment)` | SELECT, INSERT, UPDATE |
-| `payments` | `id`, `trip_id`, `kind` (`ride`, `cancellation_fee`), `method` (`pix`, `card`), `passenger_payment_method_id`, `driver_id`, `driver_payment_account` (carimbo), `provider`, `environment`, `provider_payment_ref`, `idempotency_key`, `amount_cents`, `platform_fee_cents`, `driver_share_cents`, `platform_fee_version_id`, `status`, `status_seq`, `refused_reason`, `refunded_cents`, `gateway_fee_cents`, `pix_copy_paste`, `pix_expires_at`, `authorized_at`, `confirmed_at`, `needs_review`, `created_at`, `updated_at` | `amount_cents = platform_fee_cents + driver_share_cents`; `refunded_cents BETWEEN 0 AND amount_cents`; único `(provider, environment, provider_payment_ref)`; único `idempotency_key`; **um pagamento vivo de corrida por viagem**: índice único parcial em `trip_id` onde `kind = 'ride'` e `status IN ('created','pending','in_review','authorized','confirmed','partially_refunded')`. Gatilho: valores, carimbos e `trip_id` imutáveis depois de criados; `status_seq` só o gatilho mexe | SELECT, INSERT, UPDATE por coluna |
-| `payment_refunds` | `id`, `payment_id`, `amount_cents`, `reason`, `note`, `requested_by_admin`, `requested_by_system`, `idempotency_key`, `provider_refund_ref`, `status`, `created_at`, `confirmed_at` | `amount_cents > 0`; único `idempotency_key`; exatamente um autor | SELECT, INSERT, UPDATE (`status`, `provider_refund_ref`, `confirmed_at`) |
-| `payment_webhook_events` | `id`, `provider`, `received_at`, `signature_valid`, `dedupe_key`, `body_sha256`, `body_size`, `raw_body` (só se válida), `payment_id`, `processed_at`, `outcome` | único `(provider, dedupe_key)` quando a assinatura é válida; retenção de 90 dias no corpo cru (a varredura de retenção já existe) | SELECT, INSERT, UPDATE (`payment_id`, `processed_at`, `outcome`) |
-| `ledger_journals` | `id`, `kind`, `idempotency_key`, `payment_id`, `refund_id`, `trip_id`, `created_by_admin`, `reason`, `created_at` | único `idempotency_key`; ajuste manual exige `reason` e `created_by_admin` | SELECT, INSERT |
-| `ledger_entries` | `journal_id`, `line_no`, `account`, `driver_id`, `provider`, `environment`, `amount_cents` | `amount_cents <> 0`; `account` numa lista fechada; contas por motorista exigem `driver_id`; gatilho **adiado** (`DEFERRABLE INITIALLY DEFERRED`) recusa o fim da transação se a soma do lançamento não for zero; gatilho recusa UPDATE e DELETE | SELECT, INSERT |
+| `passenger_payment_methods` | `id`, `account_id`, `provider`, `environment`, `provider_customer_ref`, `provider_card_ref`, `brand`, `last4`, `exp_month`, `exp_year`, `created_at`, `removed_at` | `last4 ~ '^[0-9]{4}$'`; único `(provider, environment, provider_card_ref)`; nenhuma coluna para número, CVV ou nome impresso | SELECT, INSERT, UPDATE (`removed_at`) |
+| `payments` | `id`, `trip_id`, `kind` (`ride`, `cancellation_fee`), `method` (`pix`, `card`), `passenger_payment_method_id`, `provider`, `environment`, `provider_payment_ref`, `idempotency_key`, `amount_cents`, `status`, `status_seq`, `refused_reason`, `refunded_cents`, `gateway_fee_cents`, `pix_copy_paste`, `pix_expires_at`, `confirmed_at`, `confirmed_after_close`, `needs_review`, `created_at`, `updated_at` | `refunded_cents BETWEEN 0 AND amount_cents`; único `(provider, environment, provider_payment_ref)`; único `idempotency_key`; um pagamento vivo de corrida por viagem (índice único parcial em `trip_id` com `kind = 'ride'` e `status IN ('created','pending','in_review','confirmed','partially_refunded')`); valores, carimbos e `trip_id` imutáveis; `status_seq` só o gatilho muda | SELECT, INSERT, UPDATE por coluna |
+| `payment_refunds` | `id`, `payment_id`, `amount_cents`, `reason`, `note`, `requested_by_admin`, `requested_by_system`, `idempotency_key`, `provider_refund_ref`, `status`, `created_at`, `confirmed_at` | `amount_cents > 0`; único `idempotency_key`; exatamente um autor; `reason = 'other'` exige `note` | SELECT, INSERT, UPDATE (`status`, `provider_refund_ref`, `confirmed_at`) |
+| `payment_webhook_events` | `id`, `provider`, `received_at`, `signature_valid`, `dedupe_key`, `body_sha256`, `body_size`, `raw_body`, `subject_kind` (`payment`, `withdrawal`), `subject_id`, `processed_at`, `outcome` | único `(provider, dedupe_key)` quando válida; `raw_body` nulo quando inválida; retenção de 90 dias no corpo | SELECT, INSERT, UPDATE (`subject_*`, `processed_at`, `outcome`) |
+| `ledger_journals` | `id`, `kind`, `idempotency_key`, `payment_id`, `refund_id`, `trip_id`, `withdrawal_id`, `driver_id`, `created_by_admin`, `reason`, `created_at` | `kind` na lista do §6.3; único `idempotency_key`; `adjustment` exige `reason` e `created_by_admin` | SELECT, INSERT |
+| `ledger_entries` | `journal_id`, `line_no`, `account`, `driver_id`, `payment_id`, `provider`, `environment`, `amount_cents` | `amount_cents <> 0`; `account` na lista do §6.2; `driver_*` exigem `driver_id`; `trip_escrow` exige `payment_id`; `gateway_clearing` exige `provider` e `environment`; gatilho **adiado** recusa a transação se o lançamento não somar zero; gatilho recusa UPDATE e DELETE | SELECT, INSERT |
+| `driver_earnings` | `trip_id` (PK), `driver_id`, `payment_id`, `fare_cents`, `platform_fee_cents`, `net_cents`, `commission_bp`, `driver_level_slug`, `release_at`, `status`, `released_at`, `reversed_cents`, `created_at` | `fare_cents = platform_fee_cents + net_cents`; `reversed_cents BETWEEN 0 AND net_cents`; `status IN ('pending_release','released')` | SELECT, INSERT, UPDATE (`status`, `released_at`, `reversed_cents`) |
+| `driver_levels` | `slug` (PK), `display_name`, `rank`, `release_kind` (`weekly`, `after_hours`, `end_of_day`), `release_weekday`, `release_after_hours`, `release_hour`, `min_days_since_approval`, `min_completed_trips`, `min_rating`, `max_driver_cancel_rate_bp`, `updated_by`, `updated_at`, `config_version` | três linhas semeadas (`novo`, `confiavel`, `premium`); `rank` único; campos de liberação coerentes com `release_kind` | SELECT, UPDATE por coluna (linha semeada, sem INSERT) |
+| `driver_level_assignments` | `id`, `driver_id`, `level_slug`, `effective_at`, `source` (`approval`, `auto_up`, `auto_down`, `admin`), `reason`, `admin_id`, `pinned_until` | `admin` exige `admin_id` e `reason`; nível vigente = o mais recente | SELECT, INSERT |
+| `driver_payout_keys` | `id`, `driver_id`, `key_type` (`cpf`, `email`, `phone`, `evp`), `key_value_enc`, `key_masked`, `owner_verified_by` (`own_cpf`, `provider_lookup`), `created_at`, `usable_from`, `removed_at` | uma chave ativa por motorista (índice único parcial em `driver_id` onde `removed_at IS NULL`) | SELECT, INSERT, UPDATE (`removed_at`) |
+| `driver_withdrawals` | `id`, `driver_id`, `idempotency_key`, `amount_cents`, `fee_cents`, `net_cents`, `payout_key_id`, `provider`, `environment`, `provider_payout_ref`, `status`, `status_seq`, `failure_reason`, `requested_at`, `processing_at`, `paid_at`, `failed_at` | `net_cents = amount_cents − fee_cents`, `net_cents > 0`; único `(driver_id, idempotency_key)`; **um saque aberto por motorista** (índice único parcial em `driver_id` com `status IN ('requested','processing','unknown')`); valores e chave imutáveis | SELECT, INSERT, UPDATE por coluna |
+| `driver_payout_holds` | `id`, `driver_id`, `scope`, `reason`, `note`, `created_by_admin`, `created_by_system`, `created_at`, `lifted_at`, `lifted_by` | exatamente um autor; `other` exige `note` | SELECT, INSERT, UPDATE (`lifted_*`) |
+| `wallet_settings` | `id = 1`, `payment_window_seconds` (120-1800), `withdrawal_min_cents`, `withdrawal_fee_cents`, `max_withdrawals_per_day`, `payout_key_cooldown_hours`, `debt_demotion_cents`, `updated_by`, `updated_at`, `config_version` | linha semeada; editável pelo painel (papel `dono`) | SELECT, UPDATE por coluna |
 | `reconciliation_runs` | `id`, `provider`, `environment`, `business_date`, `status`, `ledger_total_cents`, `provider_total_cents`, `mismatch_count`, `started_at`, `finished_at` | único `(provider, environment, business_date)` | SELECT, INSERT, UPDATE |
-| `reconciliation_items` | `run_id`, `provider_payment_ref`, `payment_id`, `kind` (`missing_in_ledger`, `missing_in_provider`, `amount_diff`, `fee_diff`, `status_diff`), `ledger_cents`, `provider_cents`, `resolved_by`, `resolved_at`, `resolution_note` | — | SELECT, INSERT, UPDATE (resolução) |
-| `trips` (colunas novas) | `platform_fee_version_id` (carimbo no pedido), `payment_method` (`pix`, `card`, `test`), `passenger_payment_method_id` | `billing_mode = 'billed'` exige `platform_fee_version_id` e `payment_method <> 'test'` | — |
-| `jobs` | `jobs_kind_valid` ganha `payment_create`, `payment_sync`, `payment_capture`, `payment_void`, `payment_grace`, `reconcile_daily` | — | — |
-| `dispatch_settings` | `payment_grace_seconds` (60 a 900) | Editável pelo painel (mesma regra da 0039) | UPDATE por coluna |
-
-**Exclusão de conta (LGPD):** a lição do M5-5 vale aqui. O cartão salvo é apagado no provedor e marcado
-`removed_at`; pagamentos e livro-caixa **ficam** (obrigação fiscal), ligados à conta já anonimizada.
-A fila de exclusão (`privacy-deletion-service.ts`) precisa de um passo novo, com teste que confere as
-três tabelas.
+| `reconciliation_items` | `run_id`, `subject_kind` (`payment`, `refund`, `withdrawal`), `provider_ref`, `subject_id`, `kind` (`missing_in_ledger`, `missing_in_provider`, `amount_diff`, `fee_diff`, `status_diff`), `ledger_cents`, `provider_cents`, `resolved_by`, `resolved_at`, `resolution_note` | — | SELECT, INSERT, UPDATE (resolução) |
+| `payment_fake_gateway_records` | estado do FAKE (cobranças, estornos, saques, liquidações) | só usada pelo adaptador FAKE | SELECT, INSERT, UPDATE |
+| `trips` (colunas novas) | `payment_method` (`pix`, `card`, `test`), `passenger_payment_method_id`, `platform_fee_version_id` (no pedido), `commission_bp` e `driver_level_slug` (no aceite, copiados da oferta) | `billing_mode = 'billed'` exige `platform_fee_version_id` e `payment_method <> 'test'`; `commission_bp` não nulo em corrida cobrada `completed` | — |
+| `trip_offers` (colunas novas) | `commission_bp`, `driver_level_slug` | não nulos em corrida cobrada | — |
+| `payment_settings` (coluna nova) | `payout_provider` (padrão `NONE`) | mesmo formato das outras duas | UPDATE |
+| `platform_fee_rates` (coluna nova, **só se D-M6-12 = juntar**) | `driver_level_slug` NULL = todos os níveis | unicidade passa a `(version_id, category_slug, COALESCE(driver_level_slug, ''))` | — |
+| `jobs` | `jobs_kind_valid` ganha `payment_create`, `payment_sync`, `payment_window`, `payment_refund`, `earnings_release`, `withdrawal_send`, `withdrawal_sync`, `driver_level_recalc`, `reconcile_daily` | — | — |
 
 ---
 
-## 10. Rotas
+## 12. Rotas
 
 Envelope de sempre: `{ ok: true, data }` ou `{ ok: false, error: { code, message, fields? } }`. Toda
-escrita exige `Idempotency-Key`, como `POST /v1/trips`. Erro de provedor nunca repassa o texto do
-provedor: só o código da lista.
+escrita exige `Idempotency-Key`. Erro de provedor nunca repassa o texto do provedor.
 
-### 10.1 Passageiro
+### 12.1 Passageiro
 
 | Método e caminho | Corpo | Resposta | Erros |
 |---|---|---|---|
 | `GET /v1/payment-methods` | — | `{ pix: { available }, card: { available, provider, publicKey }, cards: [{ id, brand, last4, expMonth, expYear }] }` | `503 unavailable` |
-| `POST /v1/payment-methods/cards` | `{ cardToken }` (token de uso único do SDK) | `{ id, brand, last4, expMonth, expYear }` | `422 validation_failed`, `422 card_refused` (com `reason`), `503 payment_unavailable` |
-| `DELETE /v1/payment-methods/cards/:id` | — | `204` | `404 not_found`, `409 card_in_use` (corrida ativa) |
-| `POST /v1/trips` (muda) | `paymentMethodId`: `"pix"`, id do cartão ou `"test"` (só fora de produção, como hoje) | igual a hoje | novos: `409 outstanding_payment`, `409 payment_method_unavailable`, `503 payment_unavailable` |
-| `GET /v1/trips/:id/payment` | — | `{ status, statusSeq, method, amountCents, card?: { brand, last4 }, pix?: { copyPaste, expiresAt }, refusedReason?, graceEndsAt?, refundedCents }` | `404 not_found` |
-| `POST /v1/trips/:id/payment/retry` | `{ paymentMethodId }` | mesmo formato do `GET` | `409 payment_not_retryable`, `409 payment_method_unavailable`, `503 payment_unavailable` |
-| `GET /v1/payments/outstanding` | — | `{ items: [{ paymentId, tripId, amountCents, completedAt }] }` | — |
-| `POST /v1/payments/:id/retry` | `{ paymentMethodId }` | mesmo formato do pagamento | `404`, `409 payment_not_retryable` |
-| `GET /v1/trips/:id/receipt` (muda) | — | ganha `payment: { method, card?: { brand, last4 }, status, amountCents, refundedCents }` | igual a hoje |
+| `POST /v1/payment-methods/cards` | `{ cardToken }` | cartão salvo | `422 validation_failed`, `422 card_refused`, `503 payment_unavailable` |
+| `DELETE /v1/payment-methods/cards/:id` | — | `204` | `404 not_found`, `409 card_in_use` |
+| `POST /v1/trips` (muda) | `paymentMethodId`: `"pix"`, id do cartão, ou `"test"` (só fora de produção) | `{ tripId, status: "requested", payment }` (`payment` no formato do `GET` abaixo) | novos: `409 payment_method_unavailable`, `503 payment_unavailable` |
+| `GET /v1/trips/:id/payment` | — | `{ status, statusSeq, method, amountCents, card?: { brand, last4 }, pix?: { copyPaste, expiresAt }, refusedReason?, refundedCents, refundStatus? }` | `404 not_found` |
+| `POST /v1/trips/:id/payment/retry` | `{ paymentMethodId }` | pagamento novo | `409 payment_not_retryable` (corrida fora de `requested` ou pagamento não recusado), `409 payment_window_closed`, `503 payment_unavailable` |
+| `POST /v1/trips/:id/cancel` (muda) | igual a hoje | igual, mais `refund?: { amountCents, status }` | igual a hoje |
+| `GET /v1/trips/:id/receipt` (muda) | — | ganha `payment: { method, card?, status, amountCents, refundedCents }` | igual a hoje |
 
-O QR do Pix é desenhado **no app** a partir do `copyPaste` (o texto do Pix copia e cola já é o
-conteúdo do QR). O servidor não gera imagem.
-
-### 10.2 Motorista
+### 12.2 Motorista
 
 | Método e caminho | Corpo | Resposta | Erros |
 |---|---|---|---|
-| `GET /v1/driver/payment-account` | — | `{ status: 'missing' \| 'pending' \| 'active' \| 'restricted', provider }` | — |
-| `POST /v1/driver/payment-account/onboarding` (F5) | — | `{ actionUrl }` | `503 payment_unavailable` |
-| `GET /v1/driver/trips/:id` (muda) | — | ganha `payment: { state: 'waiting' \| 'ready' \| 'failed', method }` — **nunca** bandeira nem final do cartão | igual a hoje |
-| `POST /v1/driver/trips/:id/start` (muda) | — | igual a hoje | novo: `409 payment_not_ready` |
-| `GET /v1/driver/earnings?from&to` | — | `{ grossCents, platformFeeCents, netCents, toReceiveCents, receivedCents, owedCents, items: [...] }` a partir do livro-caixa | `422 validation_failed` |
-| `GET /v1/driver/summary/today` e `GET /v1/driver/trips` (mudam) | — | `earningsCents` passa a ser o **líquido** (`driver_share_cents`) nas corridas cobradas; as não cobradas continuam como hoje | — |
+| Oferta (socket e `GET` da oferta) (muda) | — | `estimatedPayout` = líquido; ganha `fareCents`, `platformFeeCents` | — |
+| `GET /v1/driver/trips/:id` e `/current` (mudam) | — | ganham `earnings: { fareCents, platformFeeCents, netCents }` | — |
+| `GET /v1/driver/summary/today` e `GET /v1/driver/trips` (mudam) | — | `earningsCents` = **líquido** nas corridas cobradas; corridas de teste continuam como hoje | — |
+| `GET /v1/driver/wallet` | — | `{ pendingCents, availableCents, withdrawingCents, withdrawnCents, nextReleaseAt, level: { slug, name, releaseRuleText, nextLevel?: { name, missing: [...] } }, payoutKey: { masked, usableFrom } \| null, holds: { release, withdrawal }, minWithdrawalCents, withdrawalFeeCents }` | — |
+| `GET /v1/driver/wallet/entries?cursor` | — | extrato: `earning`, `release`, `refund`, `withdrawal`, `adjustment`, cada um com valor e corrida | `422` |
+| `PUT /v1/driver/wallet/payout-key` | `{ keyType: "cpf", password \| google, emailCode }` | chave mascarada e `usableFrom` | `403 reauth_required`, `422 email_code_invalid`, `409 cpf_not_verified` |
+| `POST /v1/driver/wallet/payout-key/email-code` | — | `204` | limite por conta |
+| `POST /v1/driver/wallet/withdrawals` | `{ amountCents, password \| google }` | saque | `403 reauth_required`, `409 withdrawal_in_progress`, `409 insufficient_available`, `422 below_minimum`, `409 payout_key_missing`, `409 payout_key_cooling_down`, `409 daily_limit_reached`, `423 wallet_on_hold`, `503 payout_unavailable` |
+| `GET /v1/driver/wallet/withdrawals?cursor` e `/:id` | — | saques com situação | `404` |
 
-Motorista sem conta de recebimento `active` **não recebe oferta de corrida cobrada** (filtro de
-elegibilidade no despacho). Corrida de teste continua para todos, fora de produção.
+Motorista com trava `withdrawal` ou `both` vê o saldo, mas não saca. A trava não esconde valor.
 
-### 10.3 Webhook
-
-§6.1.
-
-### 10.4 Painel (papéis `financeiro` e `dono`, leitura também para `operacao` no bloco da corrida)
+### 12.3 Painel (`financeiro` e `dono`; `operacao` lê o bloco da corrida)
 
 | Método e caminho | Corpo | Resposta | Erros |
 |---|---|---|---|
-| `GET /v1/admin/payments?status&method&from&to&driverId&tripId&needsReview&cursor` | — | lista paginada por cursor | `422` |
-| `GET /v1/admin/payments/:id` | — | pagamento, estornos, eventos do webhook (sem corpo cru), lançamentos | `404` |
-| `POST /v1/admin/payments/:id/refunds` | `{ amountCents, reason, note? }` + confirmação reforçada | o estorno criado | `409 refund_exceeds_balance`, `409 payment_not_refundable`, `503 payment_unavailable` |
-| `POST /v1/admin/payments/:id/capture` | `{ amountCents }` (só em `needs_review`) | pagamento | `409 payment_not_capturable` |
-| `POST /v1/admin/payments/:id/sync` | — | pagamento depois de consultar o provedor | `503` |
-| `GET /v1/admin/ledger?driverId&tripId&from&to&cursor` | — | lançamentos e saldos por conta | `422` |
+| `GET /v1/admin/payments?status&method&from&to&tripId&needsReview&cursor` | — | lista | `422` |
+| `GET /v1/admin/payments/:id` | — | pagamento, estornos, eventos (sem corpo cru), lançamentos | `404` |
+| `POST /v1/admin/payments/:id/refunds` | `{ amountCents, reason, note? }` + confirmação reforçada | estorno | `409 refund_exceeds_balance`, `409 payment_not_refundable`, `503` |
+| `POST /v1/admin/payments/:id/complete-review` | `{ outcome: "keep" \| "refund_all" \| "refund_partial", amountCents? }` | pagamento | `409 not_in_review` |
+| `POST /v1/admin/payments/:id/sync` | — | pagamento reconsultado | `503` |
+| `GET /v1/admin/drivers/:id/wallet` | — | os quatro números, nível, travas, chave mascarada, extrato | `404` |
+| `POST /v1/admin/drivers/:id/payout-holds` | `{ scope, reason, note? }` + confirmação reforçada | trava | `422` |
+| `POST /v1/admin/payout-holds/:id/lift` | `{ note }` | trava | `409 already_lifted` |
+| `POST /v1/admin/drivers/:id/level` | `{ levelSlug, reason, pinnedUntil? }` | atribuição | `422` |
+| `GET /v1/admin/withdrawals?status&from&to&driverId&cursor` e `/:id` | — | saques | `422`, `404` |
+| `POST /v1/admin/withdrawals/:id/sync` | — | saque reconsultado | `503` |
+| `GET` e `POST /v1/admin/settings/driver-levels` (só `dono` escreve) | níveis e critérios | — | `422` |
+| `GET` e `POST /v1/admin/settings/wallet` (só `dono` escreve) | `wallet_settings` | — | `422` |
+| `GET /v1/admin/ledger?driverId&tripId&from&to&cursor` | — | lançamentos | `422` |
 | `POST /v1/admin/ledger/adjustments` (só `dono`) | `{ debitAccount, creditAccount, driverId?, amountCents, reason }` + confirmação reforçada | lançamento | `422` |
-| `GET /v1/admin/reconciliation?date` | — | execução e itens | `404` |
-| `POST /v1/admin/reconciliation/runs` | `{ date }` | execução | `409 run_in_progress` |
-| `POST /v1/admin/reconciliation/items/:id/resolve` | `{ note }` | item | `409 already_resolved` |
-| `GET /v1/admin/finance/summary?from&to` | — | bruto, comissão, taxa do provedor, estornos, a receber de motoristas | `422` |
+| `GET /v1/admin/reconciliation?date`, `POST /v1/admin/reconciliation/runs`, `POST /v1/admin/reconciliation/items/:id/resolve` | — | conciliação | `404`, `409` |
+| `GET /v1/admin/finance/summary?from&to` | — | recebido, retido, comissão, taxas do provedor, estornos, saldo total das carteiras (a liberar, disponível, em saque), saldo devedor | `422` |
 
-Toda escrita grava no `admin_audit_log` com o antes e o depois, **sem** token nem referência de
-cartão.
+Toda escrita grava no `admin_audit_log` com antes e depois, **sem** token, chave Pix completa nem
+referência de cartão.
 
-### 10.5 Só fora de produção (homologação)
+### 12.4 Só fora de produção
 
-| Método e caminho | Para quê |
-|---|---|
-| `POST /v1/dev/fake-payments/:id/pay` | Simula o passageiro pagando o Pix |
-| `POST /v1/dev/fake-payments/:id/fail` | Simula recusa, vencimento ou captura que falha (`{ as }`) |
-
-Registradas só quando a instância não é produção, pelo mesmo mecanismo de bandeira forçada a
-desligada em produção que já protege `ALLOW_UNBILLED_TRIPS`.
+`POST /v1/dev/fake-payments/:id/pay`, `POST /v1/dev/fake-payments/:id/fail` (`{ as }`),
+`POST /v1/dev/fake-payouts/:id/settle` (`{ as: "paid" | "failed" }`). Registradas só fora de produção,
+pelo mesmo mecanismo que força `ALLOW_UNBILLED_TRIPS` desligada em produção.
 
 ---
 
-## 11. O provedor simulado (FAKE)
+## 13. Provedores, conta da VuumBora e o que muda
 
-Evolução de `adapters/fake.ts`, com estado numa tabela própria (`payment_fake_gateway_records`), para
-sobreviver a reinício durante as 200 corridas de homologação.
+### 13.1 O que as fontes oficiais dizem (consultadas em 02/01/2027)
 
-- **Cartão:** tokens mágicos decidem o desfecho: `fake_card_ok`, `fake_card_declined`,
-  `fake_card_insufficient`, `fake_card_review` (passa por `in_review` e aprova depois de 30 s),
-  `fake_card_capture_fails`.
-- **Pix:** gera um texto copia e cola falso e claramente marcado. Paga por `/v1/dev/fake-payments/:id/pay`
-  ou, se a homologação ligar, sozinho depois de N segundos.
-- **Webhook:** o FAKE assina com o `webhookSecret` do ambiente (HMAC) e manda para a **nossa própria
-  rota pública**, para que o caminho inteiro seja exercitado.
-- **Defeitos de propósito**, ligados por teste: webhook duplicado (10 vezes), fora de ordem,
-  atrasado, com assinatura errada, resposta `unknown` na criação (pagamento criado mesmo assim) e
-  relatório de liquidação com **um centavo** de diferença (prova que a conciliação acusa).
-- **Liquidação:** `listSettlements` devolve o que o FAKE registrou, com taxa simulada fixa por meio de
-  pagamento, para exercitar a conta `gateway_fee_expense`.
+Só o que está escrito na fonte. Preço de saque **não** aparece em nenhuma delas.
+
+| Provedor | Saída por Pix para terceiro | Carteira por motorista mantida pelo provedor | Fonte |
+|---|---|---|---|
+| **Mercado Pago** | A API de **Payouts** cria "uma ou várias transferências de dinheiro para contas Mercado Pago ou contas bancárias externas, além de transferências via Pix", a partir da conta Mercado Pago de origem, que precisa ter saldo; o destinatário precisa de chave Pix | Não encontrei na página | `mercadopago.com.br/developers/pt/docs/money-out/landing` |
+| **Asaas** | Transferência para outra instituição por Pix ou TED, com chave dos tipos `CPF`, `CNPJ`, `EMAIL`, `PHONE`, `EVP` | **Subcontas**; transferência entre contas Asaas **vinculadas** pelo `walletId` ("na maioria dos casos... concluída imediatamente"); **Conta Escrow** que "permite reter temporariamente valores recebidos por uma subconta até o encerramento da garantia", com liberação automática na data, manual pela API (com a chave da conta principal) ou ao desabilitar. Taxas: "Consulte os valores aplicáveis ao seu contrato" | `docs.asaas.com/docs/transferencia-para-contas-de-outra-instituicao-pix-ted`, `/transferencia-para-conta-asaas`, `/introducao-conta-escrow`, `/desbloqueio-dos-valores`, `/subcontas` |
+| **Pagar.me** | Transferência do saldo de um **recebedor** para a conta bancária dele; o objeto tem `fee` ("Taxa cobrada pela transferência, em centavos") e tipo `ted`, `doc` ou `credito_em_conta` (Pix não aparece no objeto) | **Recebedor** com saldo próprio; saque automático configurável (`transfer_enabled`, `transfer_interval` diário, semanal ou mensal) ou saque manual; a conta bancária do recebedor só troca por outra **do mesmo CPF ou CNPJ** | `docs.pagar.me/docs/recebedores-2`, `/reference/objeto-transferência`, `/reference/atualizar-informações-de-transferência-1` |
+| Efí | Não reconferido nesta rodada | — | — |
+
+Leitura para o desenho (minha, não da fonte):
+
+- **O valor da corrida só pode ir ao motorista depois**, porque ele não existe no pagamento. Nos três, o
+  caminho que cabe é: cobrar na conta da VuumBora e transferir depois.
+- No **Pagar.me**, o recebedor só ganha saldo pela divisão na criação do pagamento; não encontrei na
+  documentação transferência da conta principal para o saldo de um recebedor depois. **Pergunta ao
+  comercial.**
+- No **Asaas**, a combinação subconta + transferência entre contas vinculadas permitiria guardar o saldo
+  liberado **na subconta do motorista**, no provedor, em vez de na conta da VuumBora. O Pix de entrada
+  fixo, que tirou o Asaas da comparação de 22/11, continua valendo e precisa de preço atualizado.
+- No **Mercado Pago**, o Payouts cobre o saque por Pix a partir da conta da VuumBora.
+
+### 13.2 Duas formas de guardar a carteira
+
+| | **W1. Carteira no nosso livro-caixa** | **W2. Subconta do motorista no provedor** |
+|---|---|---|
+| Onde fica o dinheiro | Tudo na conta da VuumBora no provedor; a carteira é o nosso livro-caixa | O retido fica na conta da VuumBora; na **liberação**, o líquido é transferido para a subconta do motorista, e o saque sai de lá |
+| Serve para | Mercado Pago (Payouts), Asaas, Pagar.me (a confirmar Pix) | Asaas (pela fonte); os outros, a confirmar |
+| A favor | Neutro; uma integração de saída só; o contrato acima funciona sem mudar | O saldo do motorista fica em conta em nome dele numa instituição do ramo, fora do caixa da VuumBora |
+| Contra | A VuumBora guarda dinheiro de terceiros (ver §13.3) | Uma subconta por motorista, com cadastro e verificação no provedor e possível taxa por subconta; a liberação passa a mover dinheiro (transferência); mais um ponto de falha |
+
+**O contrato deste documento é o W1**, e o W2 entra sem refazer nada: o lançamento `earning_released`
+ganha uma transferência para a subconta (`payouts.moveToDriverAccount`, opcional na porta), e o saque
+passa a sair da subconta. A escolha é do dono, **depois** de ouvir o advogado e o contador (§19,
+D-M6-14).
+
+### 13.3 O que muda por o dinheiro passar pela conta da VuumBora
+
+Não afirmo o que a lei diz: não li a norma nesta rodada. São as perguntas que precisam de resposta por
+escrito antes de cobrar de verdade.
+
+**Para o advogado (regulatório):**
+
+1. Manter saldo de motoristas numa carteira e pagá-lo quando eles pedem caracteriza atividade que exige
+   autorização do Banco Central (conta de pagamento ou instituição de pagamento)? Existe enquadramento
+   que dispense, pelo volume ou pela forma?
+2. Se o saldo ficar em subconta do motorista num provedor autorizado (W2), isso resolve ou só reduz?
+3. Reter o dinheiro do motorista por até uma semana (nível novo) precisa estar escrito no termo do
+   motorista, com o prazo de cada nível?
+4. Saldo de motorista que sai do app (exclusão de conta, inatividade): por quanto tempo guardar e como
+   devolver?
+
+**Para o contador (fiscal):**
+
+1. Com o valor inteiro entrando na conta da VuumBora, a receita é a corrida inteira ou só a comissão
+   (intermediação)? Isso muda imposto e nota.
+2. Nota fiscal da comissão e ISS em Natal; e se a VuumBora precisa emitir algo ao passageiro pela
+   corrida inteira.
+3. O saldo das carteiras como passivo (dinheiro de terceiros), separado do caixa próprio: como
+   contabilizar e se precisa de conta bancária separada.
+4. O motorista recebendo como pessoa física: há retenção ou informe de rendimentos a fazer?
+5. O CPF do passageiro precisa ir ao gateway na cobrança?
+
+**Para o provedor (comercial):**
+
+1. Custo do Pix de entrada, do cartão à vista, do estorno de cartão e **do Pix de saída por saque**.
+2. Limite de saques por dia e por valor; se confere a titularidade da chave Pix (devolve o documento do
+   titular).
+3. Reter o dinheiro na conta da empresa por até 7 dias e pagar terceiros depois: o contrato permite, e
+   com qual cadastro de cada motorista (KYC)?
+4. Prazo de contestação de cartão e como ela chega (webhook?), porque o saque pode já ter saído.
 
 ---
 
-## 12. Conciliação
+## 14. O provedor simulado (FAKE)
 
-- Trabalho `reconcile_daily` às 06:00 do fuso de Natal para o dia anterior, por provedor e ambiente,
-  e manual pelo painel.
-- Casa linha a linha por `provider_payment_ref`: valor, taxa, estornos e situação. Cada diferença vira
-  `reconciliation_items`.
-- Qualquer diferença, **inclusive de um centavo**, gera alerta por e-mail para o financeiro, pelo
-  mesmo serviço de alerta que o backup já usa.
-- Critério do M6: 200 corridas em sandbox, com Pix, cartão, cancelamentos e estornos, fecham
-  `gateway_clearing` = relatório do provedor ao centavo.
+Estado em `payment_fake_gateway_records`, para sobreviver a reinício.
+
+- **Cartão:** tokens mágicos `fake_card_ok`, `fake_card_declined`, `fake_card_insufficient`,
+  `fake_card_review` (aprova em 30 s).
+- **Pix de entrada:** texto copia e cola falso e marcado; paga por `/v1/dev/fake-payments/:id/pay` ou
+  sozinho depois de N segundos, se a homologação ligar; pagamento **depois** do vencimento, para provar
+  o estorno automático.
+- **Saque:** chaves mágicas que dão `paid`, `failed` (`pix_key_invalid`), `unknown` (e depois `paid`) e
+  titular diferente.
+- **Webhook assinado** com o segredo do ambiente, enviado para a nossa rota pública.
+- **Defeitos de propósito:** webhook repetido 10 vezes, fora de ordem, atrasado, assinatura errada,
+  `unknown` na criação com a cobrança feita, e liquidação com um centavo de diferença.
+- **Liquidação e taxa simulada** fixa por meio, para exercitar `gateway_fee_expense` e `payout_fee`.
 
 ---
 
-## 13. Telas afetadas (sem redesenhar cards existentes)
+## 15. Conciliação
 
-O visual atual fica (decisão de 01/01/2027: melhorar a partir do que existe). O que muda é conteúdo e
-estado, usando os componentes que já existem. Toda entrega de tela vai ao dono com imagem.
+- Trabalho `reconcile_daily` às 06:00 (Natal) para o dia anterior, por provedor e ambiente, e manual pelo
+  painel.
+- Casa por referência do provedor: cobranças, estornos e **saques**. Cada diferença vira item.
+- Diferença de um centavo gera alerta por e-mail ao financeiro (mesmo serviço de alerta do backup).
+- Duas provas por dia: `gateway_clearing` = saldo do provedor; e soma das carteiras + retido
+  (`trip_escrow`) + comissão ainda no provedor = `gateway_clearing`. A segunda mostra que o dinheiro dos
+  motoristas está todo lá.
+- Critério do M6: 200 corridas em sandbox, com Pix, cartão, cancelamentos, estornos antes e depois da
+  conclusão, liberações e saques, fecham ao centavo.
 
-### 13.1 App do passageiro
+---
+
+## 16. Telas afetadas (sem redesenhar cards existentes)
+
+O visual atual fica (decisão de 01/01/2027). Muda conteúdo e estado, com os componentes que já
+existem. Toda entrega de tela vai ao dono com imagem.
+
+### 16.1 App do passageiro
 
 | Tela | Mudança |
 |---|---|
-| `confirmacao.tsx` | A lista de formas (`PaymentMethodOption`) passa a vir de `GET /v1/payment-methods`: Pix e cartões salvos, mais a linha "Adicionar cartão". Some o "Pagamento de teste" em produção. Se houver pendência, o botão de pedir leva à tela de pendência |
-| **Adicionar cartão** (nova) | Campo do cartão é o componente do provedor. **Até o gateway ser escolhido**, só existe a versão de homologação, com os tokens mágicos do FAKE |
-| `corrida.tsx` | Estado "Pague o Pix para embarcar": QR, botão de copiar, contagem até `graceEndsAt`. Estado "Pagamento não concluído" com "Escolher outra forma". Aviso de motorista trocado com estorno |
-| `concluida.tsx` e `historico-detalhe.tsx` | Linha de pagamento no recibo: forma, final do cartão, situação e estorno, se houver |
-| **Pendência** (nova) | Valor devido, corrida de origem e "Pagar agora" (Pix ou cartão) |
-| `perfil` | Entrada "Formas de pagamento": listar e remover cartões |
+| `confirmacao.tsx` | A lista `PaymentMethodOption` vem de `GET /v1/payment-methods`: Pix, cartões salvos e "Adicionar cartão". O botão passa a dizer "Pagar e pedir" |
+| **Pagamento** (nova, a P12 do plano) | Pix: QR, copiar, contagem até o vencimento, "Cancelar pedido". Cartão: "Cobrando…", e recusado com "Escolher outra forma". Ao confirmar, segue para a busca que já existe |
+| **Adicionar cartão** (nova) | Componente do provedor. Até o gateway ser escolhido, só a versão de homologação com os tokens do FAKE |
+| `corrida.tsx` | Sem estado novo de pagamento (a corrida só existe paga). Se "ninguém aceitou" ou o passageiro cancelar, a mensagem diz que o estorno foi pedido e em quanto tempo costuma cair |
+| `concluida.tsx`, `historico-detalhe.tsx` | Linha de pagamento no recibo: forma, final do cartão, situação e estorno |
+| `perfil` | "Formas de pagamento": listar e remover cartões |
 
-### 13.2 App do motorista
-
-| Tela | Mudança |
-|---|---|
-| `corrida.tsx` | Indicador "Aguardando pagamento" ou "Pagamento confirmado"; o botão de iniciar fica desativado enquanto espera, com o motivo escrito |
-| `finalizada.tsx`, `historico.tsx`, `historico-detalhe.tsx`, `index.tsx` (resumo do dia) | O valor passa a ser o líquido. O detalhe mostra bruto, comissão e líquido, **sem** o percentual escrito |
-| **Recebimentos** (nova, a M11 do plano) | A receber, recebido, devido à plataforma (se houver), por período |
-| **Conta de recebimento** (nova, F5) | Situação do cadastro no provedor e o botão para continuar. **O formato depende do gateway** |
-
-### 13.3 Painel
+### 16.2 App do motorista
 
 | Tela | Mudança |
 |---|---|
-| `PaymentSettingsPage.tsx` | Sem mudança de desenho. Ganha o endereço do webhook para copiar |
-| **Financeiro › Pagamentos** (nova) | Lista com filtros e a fila "Revisar"; detalhe com estornos, eventos e lançamentos; ação de estorno e captura |
-| **Financeiro › Conciliação** (nova) | Execuções por dia, diferenças e resolução |
-| **Financeiro › Extrato** (nova) | Livro-caixa por motorista ou corrida e resumo do período |
-| Detalhe da corrida (existe) | Bloco "Pagamento" somente leitura |
-| Detalhe do motorista (existe) | Situação da conta de recebimento e saldo devido |
+| `oferta.tsx` | O valor em destaque passa a ser o **líquido**; linha com valor da corrida e comissão em reais, dentro do card atual |
+| `corrida.tsx`, `finalizada.tsx` | Valor da corrida, comissão e líquido; "o líquido entra na sua carteira e fica disponível em <data>" |
+| `index.tsx` (resumo), `historico.tsx`, `historico-detalhe.tsx` | Líquido; o detalhe mostra valor, comissão e líquido, sem percentual |
+| **Carteira** (nova, a M11 do plano) | Quatro números (a liberar, disponível, em saque, sacado), próxima liberação, nível e o que falta para subir, extrato, botão "Sacar". Trava e saldo devedor aparecem com explicação |
+| **Sacar** (nova) | Valor (mínimo e custo, se houver), chave mascarada, senha, confirmação; situação do saque depois |
+| **Chave Pix** (nova) | "Usar meu CPF como chave Pix", senha e código do e-mail; aviso do período de espera |
 
-Padrão de layout do painel: mesmo padding, largura inteira, responsivo (decisão de 04/12).
+### 16.3 Painel
+
+| Tela | Mudança |
+|---|---|
+| `PaymentSettingsPage.tsx` | Roteamento ganha o provedor de saque; endereço do webhook para copiar |
+| **Financeiro › Pagamentos** (nova) | Lista, fila "Revisar", detalhe, estorno |
+| **Financeiro › Saques** (nova) | Lista, situação, reconsulta |
+| **Financeiro › Carteiras** (nova) | Por motorista: quatro números, nível, travas (criar e soltar), extrato |
+| **Financeiro › Conciliação** (nova) | Execuções, diferenças, resolução |
+| **Configurações › Níveis e carteira** (nova, só dono edita) | Critérios e liberação de cada nível; mínimo, custo e limites de saque; janela do Pix |
+| Detalhe da corrida e do motorista (existem) | Bloco de pagamento e de carteira, somente leitura |
 
 ---
 
-## 14. Fatias, em ordem
+## 17. Fatias, em ordem
 
-Legenda da última coluna: **Livre** = não depende de decisão do dono; **Dono** = depende.
-Toda fatia que mexe com dinheiro passa pela Íris e pela Órion antes de entrar na `main` (plano
-mestre §4). Rota nova leva as três camadas: servidor, `packages/api-client` e tela.
+**Livre** = não depende de decisão do dono. Toda fatia de dinheiro passa pela Íris e pela Órion antes da
+`main`. Rota nova leva as três camadas: servidor, `packages/api-client` e tela.
 
-| # | Fatia | Dono | Depende de | Critério de aceite | Dono do produto? |
+| # | Fatia | Dono | Depende de | Critério de aceite | |
 |---|---|---|---|---|---|
-| **PG0** | Domínio puro do dinheiro: cálculo do split, tabela de transições da cobrança, montagem dos lançamentos; troca o `PaymentStatus` antigo | Vega | — | Teste de propriedade do §5.2; toda transição fora da tabela é recusada; todo lançamento montado soma zero | Livre |
-| **PG1** | Migração 0070: `payments`, `payment_refunds`, `payment_webhook_events`, `ledger_journals`, `ledger_entries`, colunas de `trips`, tipos de trabalho | Cronos | PG0 (nomes) | Lançamento que não soma zero é recusado no fim da transação; UPDATE e DELETE em `ledger_entries` dão `42501` pelo papel da API; dois pagamentos vivos na mesma corrida dão `23505`; rollback reversível; suíte inteira verde (regra do GRANT novo) | Livre |
-| **PG2** | Porta nova e FAKE completo (cartão, Pix, estorno, webhook assinado, liquidação, defeitos de propósito), com a tabela do FAKE e o teste de arquitetura | Vega | PG1 | Regras 1 a 4 da fronteira viram teste; FAKE recusado em instância de produção; todo desfecho do FAKE coberto | Livre |
-| **PG3** | Webhook e `payment_sync` | Vega | PG2 | Mesmo webhook 10 vezes gera 1 lançamento; assinatura inválida gera 0 lançamentos e 1 registro sem corpo; "aprovado" no webhook com consulta respondendo "pendente" não muda nada; valor divergente abre alerta | Livre |
-| **PG4** | Corrida cobrada, parte Pix: carimbo no pedido, `payment_create` no aceite, início bloqueado, prazo de pagamento, cancelamento com estorno, troca de motorista | Vega | PG3 | Corrida não começa com Pix pendente; prazo vencido cancela sem penalizar o motorista; passageiro que cancela recebe estorno total; tudo com FAKE, com teste de integração na rota (não só no serviço) | Livre |
-| **PG5** | Corrida cobrada, parte cartão: cartão salvo, reserva no aceite, captura no fim, captura que falha vira pendência, `409 outstanding_payment` | Vega + Cronos (`passenger_payment_methods`) | PG4 | Nenhuma coluna aceita número de cartão; captura no fim usa o valor da cotação; pendência bloqueia pedido novo e some ao pagar | Livre |
-| **PG6** | `packages/api-client`: tipos, adaptador HTTP e simulador das rotas do §10.1 e §10.2 | Vega | PG4 (formato) | Testes de contrato do simulador iguais aos da API | Livre |
-| **PG7** | Telas do passageiro (§13.1), contra o FAKE | Lyra | PG6 | Fluxo Pix ponta a ponta na homologação; falha e nova forma; recibo; pendência. Imagens ao dono | Livre (exceto o campo real do cartão) |
-| **PG8** | Telas do motorista (§13.2), menos a conta de recebimento | Lyra + Vega (`earnings` e troca de fonte no resumo e no histórico ao mesmo tempo) | PG6 | Resumo, histórico e finalizada mostram o mesmo líquido; iniciar bloqueado com motivo escrito | Livre (os números dependem da comissão publicada) |
-| **PG9** | Painel financeiro: pagamentos, estorno, captura em revisão, extrato, bloco da corrida | Vega + Lyra | PG5 | Teste por papel (suporte não vê nada de financeiro); toda escrita com linha no `admin_audit_log`; estorno acima do saldo recusado | Livre |
-| **PG10** | Conciliação com alerta e tela | Vega + Lyra | PG9 | 200 corridas FAKE com defeitos ligados fecham ao centavo; o defeito de 1 centavo gera item e alerta | Livre |
-| **PG11** | Adaptador real, `driver_payment_accounts`, cadastro do motorista como recebedor, componente do cartão nos apps | Vega + Cronos + Lyra | PG10 + **gateway escolhido** + conta sandbox criada pelo dono | Teste de conexão real; motorista recebedor ativo; cartão tokenizado sem tocar o servidor (Órion confere o tráfego) | **Dono** |
-| **PG12** | Prova do M6 no sandbox real: 200 corridas, Pix, cartão, cancelamentos, estornos | Íris + Órion | PG11 + contador | Critério do M6 do plano mestre, ao centavo | **Dono** |
+| **PG0b** | Refazer no domínio: situações do §5 (pagamento, estorno, ganho, saque), contas e construtores do §6, cálculo de `release_at` por `release_kind`, números da carteira. **Aproveita** `calculatePaymentSplit`, `buildLedgerLine`, `assembleLedgerJournal` | Vega | — | Todo lançamento do §6.3 soma zero; estorno depois da conclusão divide `x`/`y` certo; `release_at` certo nos três tipos com virada de dia e semana no fuso de Natal; transição fora da tabela recusada | Livre |
+| **PG1** | Migração 0070: todas as tabelas do §11 menos `passenger_payment_methods` e a coluna condicional de `platform_fee_rates` | Cronos | PG0b | Lançamento que não soma zero recusado no fim da transação; UPDATE e DELETE no livro-caixa dão `42501`; dois pagamentos vivos e dois saques abertos dão `23505`; níveis semeados; rollback reversível; suíte inteira verde | Livre |
+| **PG2** | Porta nova e FAKE completo (§9, §14), teste de arquitetura, `payout_provider` no roteamento | Vega | PG1 | Regras da fronteira viram teste; FAKE recusado em produção; todo desfecho coberto | Livre |
+| **PG3** | Webhook e `payment_sync`/`withdrawal_sync` | Vega | PG2 | 10 webhooks iguais = 1 lançamento; assinatura inválida = 0 lançamentos e 1 registro sem corpo; "pago" no webhook com consulta "pendente" não muda nada | Livre |
+| **PG4** | Pagar ao pedir, Pix: corrida espera em `requested`, despacho só com `confirmed`, janela, desistência, pagamento tardio com estorno, ninguém aceitou com estorno, cancelamento com estorno | Vega | PG3 | Corrida sem pagamento confirmado nunca gera oferta (teste na rota, não só no serviço); cada caso do §3 com teste de integração | Livre |
+| **PG5** | Pagar ao pedir, cartão: cartão salvo (`passenger_payment_methods`), cobrança na hora, recusa e nova forma | Vega + Cronos | PG4 | Nenhuma coluna aceita número de cartão; recusa mantém a corrida em `requested` até a janela | Livre |
+| **PG6** | Comissão fixada na oferta, copiada no aceite, apagada na desistência; conclusão grava `trip_completed` e `driver_earnings`; troca de fonte do líquido na oferta, corrida, finalizada, resumo e histórico | Vega | PG4 | Oferta, finalizada, carteira, histórico e resumo devolvem o mesmo `netCents` para a mesma corrida; troca de motorista não cobra de novo | Livre |
+| **PG7** | Níveis: atribuição na aprovação, recálculo diário, descida por evento, fixação pelo painel; `earnings_release` | Vega + Cronos | PG6 | Liberação no horário de cada nível; mudança de nível não mexe em `release_at` já gravado; trava de liberação segura | Livre (os números de critério são do dono, e o painel já nasce com a proposta) |
+| **PG8** | Carteira e saque: chave CPF, troca protegida, pedido idempotente com trava por motorista, envio, falha com devolução, `unknown`, saldo devedor, exclusão de conta com saldo | Vega | PG7 | Dois pedidos simultâneos geram um saque (teste dentro da janela da corrida, não por contagem de conexões); falha devolve ao disponível; saque bloqueado na espera da chave e com saldo negativo | Livre |
+| **PG9** | `packages/api-client`: tipos, adaptador HTTP e simulador das rotas do §12.1 e §12.2 | Vega | PG5, PG8 (formatos) | Testes de contrato do simulador iguais aos da API | Livre |
+| **PG10** | Telas do passageiro (§16.1) contra o FAKE | Lyra | PG9 | Pix ponta a ponta na homologação; recusa e nova forma; desistência; estorno; recibo. Imagens ao dono | Livre (menos o campo real do cartão) |
+| **PG11** | Telas do motorista (§16.2) | Lyra | PG9 | Líquido igual nas cinco telas; carteira e saque ponta a ponta com FAKE; trava e saldo devedor explicados. Imagens ao dono | Livre |
+| **PG12** | Painel financeiro e configurações (§16.3) | Vega + Lyra | PG8 | Teste por papel (suporte não vê financeiro); toda escrita com linha no `admin_audit_log`; estorno acima do saldo recusado | Livre |
+| **PG13** | Conciliação, as duas provas diárias, alerta e tela | Vega + Lyra | PG12 | 200 corridas FAKE com defeitos ligados fecham ao centavo; o defeito de 1 centavo gera item e alerta | Livre |
+| **PG14** | Comissão por nível (`platform_fee_rates.driver_level_slug`) e tela da comissão por nível | Cronos + Vega + Lyra | PG6 + **D-M6-12** | Sem linha por nível, comportamento igual ao de hoje | **Dono** |
+| **PG15** | Adaptador real (cobrança, estorno, saque), componente do cartão nos apps; subconta se W2 | Vega + Lyra (+ Cronos se W2) | PG13 + **D-03**, **D-M6-14**, conta sandbox criada pelo dono | Teste de conexão real; cartão tokenizado sem tocar o servidor (Órion confere o tráfego); saque real em sandbox | **Dono** |
+| **PG16** | Prova do M6 no sandbox real | Íris + Órion | PG15 + advogado e contador (§13.3) | Critério do §15, ao centavo | **Dono** |
 
-**PG0 a PG10 não dependem do dono.** Com elas prontas, escolher o gateway vira escrever um adaptador
-e uma tela de recebedor, exatamente como o `arquitetura-configuracao-painel.md` §5 previa.
-
-Paralelismo possível (teto de ~4 agentes): PG0 e PG1 em sequência curta; depois PG2 (Vega) em
-paralelo com o desenho das telas PG7/PG8 (Lyra, contra o simulador de PG6 assim que o formato fechar).
+**PG0b a PG13 não dependem do dono.** Paralelismo (teto de ~4 agentes): PG0b e PG1 em sequência curta;
+depois Vega em PG2→PG8, e Lyra nas telas PG10/PG11 contra o simulador de PG9 assim que os formatos das
+rotas estiverem fechados (estão neste documento).
 
 ---
 
-## 15. Riscos
+## 18. Riscos
 
 | # | Risco | Mitigação |
 |---|---|---|
-| R1 | Estorno quando o motorista já sacou a parte dele (C3 do documento do gateway) | `driver_receivable` no livro-caixa e decisão D-M6-4. Perguntar ao gateway se a parte do motorista pode ficar **retida até a corrida terminar** (pergunta nova, C5) |
-| R2 | Troca de motorista depois de Pix pago obriga estorno e Pix novo | Raro; medir a frequência no beta. Se incomodar, avaliar retenção (C5) para reaproveitar o pagamento |
-| R3 | Cobrança em dobro por `unknown` na criação | Procurar por `externalReference` antes de repetir; mesma chave de idempotência; teste com o defeito do FAKE |
-| R4 | Webhook falso ou em enxurrada | Assinatura obrigatória, consulta ao provedor antes de mudar qualquer coisa, limite por endereço, corpo nunca guardado quando a assinatura falha |
-| R5 | Dado de cartão chegando ao servidor por engano (log de corpo, campo a mais) | Nenhuma coluna para isso; o token de uso único nunca vai a log (teste com sentinela, como o FC12); Órion confere antes da PG11 |
-| R6 | Uma chave de cifra para tudo (dívida D1) passa a proteger também o token de cada motorista | Rotação de chave antes do lançamento público, já registrada |
-| R7 | Exclusão de conta esquecer onde o dado de pagamento vive | Passo próprio na fila de exclusão, com teste nas três tabelas (§9) |
-| R8 | Arredondamento somando um centavo a mais ou a menos | Regra única do §5.2 e teste de propriedade; estorno parcial fecha a soma na última parcela |
-| R9 | O FAKE ligado em produção | Recusado pelo registro em produção, além da guarda de ambiente; teste próprio |
+| R1 | Regulatório: guardar saldo de terceiros (§13.3) | Perguntas ao advogado antes de cobrar de verdade; W2 como alternativa pronta no desenho |
+| R2 | Contestação de cartão depois do saque | Prazo mínimo de liberação (nível novo é semanal); trava `chargeback_open`; saldo devedor; descida de nível |
+| R3 | Pix de saída com custo fixo comendo o ganho em saques pequenos | Mínimo e limite por dia no painel; custo confirmado com o provedor antes |
+| R4 | Cobrança ou saque em dobro por `unknown` | Procurar antes de repetir; mesma chave de idempotência; defeito do FAKE em teste |
+| R5 | Saque para chave de outra pessoa (conta invadida) | Só chave CPF do próprio motorista no lançamento; troca com senha e e-mail; espera de 48 h; e-mail em todo saque |
+| R6 | Passageiro que paga e desiste gera estorno de cartão com custo | Medir; D-M6-10 |
+| R7 | Pagamento tardio sem estorno automático | Pagamento vai a `confirmed` mesmo fechado e estorna na hora; teste com FAKE |
+| R8 | Dado de cartão ou chave Pix em log ou auditoria | Sem coluna para cartão; teste com sentinela (como o FC12) cobrindo token, chave e referência |
+| R9 | Líquido diferente entre telas | Um cálculo só, gravado na oferta e na conclusão; teste de igualdade nas cinco fontes |
+| R10 | Uma chave de cifra para tudo (dívida D1), agora também a chave Pix | Rotação antes do lançamento público, já registrada |
 
-Dívidas conscientes: sem saque sob demanda, sem carteira com saldo, sem gorjeta, sem nota fiscal
-automática (depende do contador), conciliação diária e não contínua.
+Dívidas conscientes: sem carteira do passageiro, sem gorjeta, sem nota fiscal automática (depende do
+contador), conciliação diária e não contínua, saque só por chave CPF no lançamento.
 
 ---
 
-## 16. Decisões do dono
+## 19. Decisões do dono
 
-Em português simples, com a minha recomendação. Nenhuma trava as fatias PG0 a PG10.
+Poucas e em português simples, com a minha recomendação. Nenhuma trava as fatias PG0b a PG13.
 
 | # | Pergunta | Recomendação |
 |---|---|---|
-| **D-03** (aberta) | Qual gateway? | Continua a do documento do gateway: Mercado Pago se as respostas C1 a C4 vierem por escrito, comparando antes com a proposta da Pagar.me Flex. **Acrescentar uma pergunta aos dois (C5):** "a parte do motorista pode ficar retida até a corrida terminar?" Se sim, estorno e troca de motorista ficam muito mais simples |
-| **D-M6-1** | Quando o passageiro paga? | **Quando o motorista aceita, antes de embarcar.** O Pix é pago enquanto o motorista vem; o cartão fica reservado e é cobrado ao terminar. A corrida não começa sem pagamento |
-| **D-M6-2** | Quanto tempo o passageiro tem para pagar o Pix ou trocar um cartão recusado? | **5 minutos**, ajustável no painel. Passou disso, a corrida é cancelada e o motorista fica livre, sem penalidade |
-| **D-M6-3** (era P2) | Quem paga a taxa do gateway? | **A plataforma.** Assim a regra para o motorista fica simples de explicar |
-| **D-M6-4** | Se um estorno sair do bolso do motorista e ele não tiver saldo, o que fazer? | **Registrar e descontar das próximas corridas dele**, com aviso no app. Sem bloquear o motorista no lançamento |
-| **D-M6-5** | Se o cartão falhar no fim da corrida, a plataforma paga o motorista mesmo assim? | **Não no lançamento.** O passageiro fica com pendência e não pede outra corrida até pagar; quando paga, o dinheiro vai ao mesmo motorista. É um caso raro |
-| **P4** (aberta) | Contador | Continua: quem fatura a corrida, nota da comissão e ISS em Natal, motorista recebendo como pessoa física, e se o CPF do passageiro precisa ir ao gateway |
-
-Não precisam de resposta agora: taxa de cancelamento (decisão 15 já diz zero no lançamento) e
-frequência de repasse (decisão 6: segue o prazo do gateway, sem saque sob demanda).
+| **D-03** (aberta) | Qual gateway? | Pedir proposta aos três com as perguntas do §13.3 (custo do Pix de saque, reter e pagar depois, titular da chave, contestação). Pelas fontes, **Mercado Pago** (Payouts) e **Asaas** (subconta e retenção) cobrem a regra nova; a **Pagar.me** precisa confirmar se paga por Pix e se transfere ao motorista depois |
+| **D-M6-9** | Motorista que sai do app devendo (estorno depois do saque): cobrar por fora? | **Não no lançamento.** Fica registrado; se ele voltar, desconta das próximas corridas |
+| **D-M6-10** | Se o estorno de cartão tiver custo no gateway, cobrar o cartão só quando um motorista aceitar? | **Manter a sua regra (cobra na hora)** e só rever se o custo aparecer na proposta |
+| **D-M6-11** | Premium libera no **fim do dia** (23:59) ou quando ele **encerra o turno**? | **Fim do dia.** "Fim do turno" é fácil de manipular |
+| **D-M6-12** | O nível que define o prazo do saque também define a comissão? | **Sim, uma escada só**: subir de nível paga menos comissão e recebe mais rápido. Os critérios já são os mesmos da decisão 3 |
+| **D-M6-13** | Quem paga o Pix de saque? | **A VuumBora**, com saque mínimo (sugestão R$ 20) e um saque por dia |
+| **D-M6-14** | A carteira fica na conta da VuumBora (W1) ou em conta do motorista no provedor (W2)? | **Decidir depois de ouvir o advogado.** Construímos W1, que serve aos dois, e o W2 entra sem refazer |
+| **Critérios de nível** | Os números do §7.1 servem? | Usar a proposta para começar; ajustar no painel sem deploy |
+| **P4** (aberta) | Contador e advogado | As perguntas do §13.3 |
