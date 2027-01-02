@@ -578,7 +578,7 @@ Migrações a partir da `0070`, com rollback, GRANT explícito e teste no `runti
 | Tabela | Colunas principais | Restrições | API |
 |---|---|---|---|
 | `passenger_payment_methods` | `id`, `account_id`, `provider`, `environment`, `provider_customer_ref`, `provider_card_ref`, `brand`, `last4`, `exp_month`, `exp_year`, `created_at`, `removed_at` | `last4 ~ '^[0-9]{4}$'`; único `(provider, environment, provider_card_ref)`; nenhuma coluna para número, CVV ou nome impresso | SELECT, INSERT, UPDATE (`removed_at`) |
-| `payments` | `id`, `trip_id`, `kind` (`ride`, `cancellation_fee`), `method` (`pix`, `card`), `passenger_payment_method_id`, `provider`, `environment`, `provider_payment_ref`, `idempotency_key`, `amount_cents`, `status`, `status_seq`, `refused_reason`, `refunded_cents`, `gateway_fee_cents`, `pix_copy_paste`, `pix_expires_at`, `confirmed_at`, `confirmed_after_close`, `needs_review`, `created_at`, `updated_at` | `refunded_cents BETWEEN 0 AND amount_cents`; único `(provider, environment, provider_payment_ref)`; único `idempotency_key`; um pagamento vivo de corrida por viagem (índice único parcial em `trip_id` com `kind = 'ride'` e `status IN ('created','pending','in_review','confirmed','partially_refunded')`); valores, carimbos e `trip_id` imutáveis; `status_seq` só o gatilho muda | SELECT, INSERT, UPDATE por coluna |
+| `payments` | `id`, `trip_id`, `kind` (`ride`, `cancellation_fee`), `method` (`pix`, `card`), `passenger_payment_method_id`, `provider`, `environment`, `provider_payment_ref`, `provider_release_at`, `idempotency_key`, `amount_cents`, `status`, `status_seq`, `refused_reason`, `refunded_cents`, `gateway_fee_cents`, `pix_copy_paste`, `pix_expires_at`, `confirmed_at`, `confirmed_after_close`, `needs_review`, `created_at`, `updated_at` | `refunded_cents BETWEEN 0 AND amount_cents`; único `(provider, environment, provider_payment_ref)`; único `idempotency_key`; um pagamento vivo de corrida por viagem (índice único parcial em `trip_id` com `kind = 'ride'` e `status IN ('created','pending','in_review','confirmed','partially_refunded')`); valores, carimbos e `trip_id` imutáveis; `status_seq` só o gatilho muda | SELECT, INSERT, UPDATE por coluna |
 | `payment_refunds` | `id`, `payment_id`, `amount_cents`, `reason`, `note`, `requested_by_admin`, `requested_by_system`, `idempotency_key`, `provider_refund_ref`, `status`, `created_at`, `confirmed_at` | `amount_cents > 0`; único `idempotency_key`; exatamente um autor; `reason = 'other'` exige `note` | SELECT, INSERT, UPDATE (`status`, `provider_refund_ref`, `confirmed_at`) |
 | `payment_webhook_events` | `id`, `provider`, `received_at`, `signature_valid`, `dedupe_key`, `body_sha256`, `body_size`, `raw_body`, `subject_kind` (`payment`, `withdrawal`), `subject_id`, `processed_at`, `outcome` | único `(provider, dedupe_key)` quando válida; `raw_body` nulo quando inválida; retenção de 90 dias no corpo | SELECT, INSERT, UPDATE (`subject_*`, `processed_at`, `outcome`) |
 | `ledger_journals` | `id`, `kind`, `idempotency_key`, `payment_id`, `refund_id`, `trip_id`, `withdrawal_id`, `driver_id`, `created_by_admin`, `reason`, `created_at` | `kind` na lista do §6.3; único `idempotency_key`; `adjustment` exige `reason` e `created_by_admin` | SELECT, INSERT |
@@ -587,7 +587,7 @@ Migrações a partir da `0070`, com rollback, GRANT explícito e teste no `runti
 | `driver_levels` | `slug` (PK), `display_name`, `rank`, `release_kind` (`weekly`, `after_hours`, `end_of_day`), `release_weekday`, `release_after_hours`, `release_hour`, `min_days_since_approval`, `min_completed_trips`, `min_rating`, `max_driver_cancel_rate_bp`, `updated_by`, `updated_at`, `config_version` | três linhas semeadas (`novo`, `confiavel`, `premium`); `rank` único; campos de liberação coerentes com `release_kind` | SELECT, UPDATE por coluna (linha semeada, sem INSERT) |
 | `driver_level_assignments` | `id`, `driver_id`, `level_slug`, `effective_at`, `source` (`approval`, `auto_up`, `auto_down`, `admin`), `reason`, `admin_id`, `pinned_until` | `admin` exige `admin_id` e `reason`; nível vigente = o mais recente | SELECT, INSERT |
 | `driver_payout_keys` | `id`, `driver_id`, `key_type` (`cpf`, `email`, `phone`, `evp`), `key_value_enc`, `key_masked`, `owner_verified_by` (`own_cpf`, `provider_lookup`), `created_at`, `usable_from`, `removed_at` | uma chave ativa por motorista (índice único parcial em `driver_id` onde `removed_at IS NULL`) | SELECT, INSERT, UPDATE (`removed_at`) |
-| `driver_withdrawals` | `id`, `driver_id`, `idempotency_key`, `amount_cents`, `fee_cents`, `net_cents`, `payout_key_id`, `provider`, `environment`, `provider_payout_ref`, `status`, `status_seq`, `failure_reason`, `requested_at`, `processing_at`, `paid_at`, `failed_at` | `net_cents = amount_cents − fee_cents`, `net_cents > 0`; único `(driver_id, idempotency_key)`; **um saque aberto por motorista** (índice único parcial em `driver_id` com `status IN ('requested','processing','unknown')`); valores e chave imutáveis | SELECT, INSERT, UPDATE por coluna |
+| `driver_withdrawals` | `id`, `driver_id`, `idempotency_key`, `amount_cents`, `fee_cents`, `net_cents`, `payout_key_id`, `provider`, `environment`, `provider_payout_ref`, `provider_transaction_ref`, `status`, `status_seq`, `failure_reason`, `requested_at`, `processing_at`, `paid_at`, `failed_at` | `net_cents = amount_cents − fee_cents`, `net_cents > 0`; único `(driver_id, idempotency_key)`; **um saque aberto por motorista** (índice único parcial em `driver_id` com `status IN ('requested','processing','unknown')`); valores e chave imutáveis | SELECT, INSERT, UPDATE por coluna |
 | `driver_payout_holds` | `id`, `driver_id`, `scope`, `reason`, `note`, `created_by_admin`, `created_by_system`, `created_at`, `lifted_at`, `lifted_by` | exatamente um autor; `other` exige `note` | SELECT, INSERT, UPDATE (`lifted_*`) |
 | `wallet_settings` | `id = 1`, `payment_window_seconds` (120-1800), `withdrawal_min_cents`, `withdrawal_fee_cents`, `max_withdrawals_per_day`, `payout_key_cooldown_hours`, `debt_demotion_cents`, `updated_by`, `updated_at`, `config_version` | linha semeada; editável pelo painel (papel `dono`) | SELECT, UPDATE por coluna |
 | `reconciliation_runs` | `id`, `provider`, `environment`, `business_date`, `status`, `ledger_total_cents`, `provider_total_cents`, `mismatch_count`, `started_at`, `finished_at` | único `(provider, environment, business_date)` | SELECT, INSERT, UPDATE |
@@ -743,6 +743,29 @@ escrito antes de cobrar de verdade.
    com qual cadastro de cada motorista (KYC)?
 4. Prazo de contestação de cartão e como ela chega (webhook?), porque o saque pode já ter saído.
 
+### 13.4 Mercado Pago (D-03, escolhido em 02/01/2027): o que a documentação muda
+
+Fontes oficiais lidas em 02/01/2027: `/docs/payouts/*` e `/reference/online-payments/*` em
+`mercadopago.com.br/developers/pt`.
+
+| Ponto | O que está escrito | Consequência |
+|---|---|---|
+| Envio do Pix | `POST /v1/payouts`, com `X-Idempotency-Key` e `external_reference` obrigatórios; `202` é "aceito", não "pago" | `processing` até a consulta confirmar |
+| Assinatura | Em produção, corpo assinado com par de chaves Ed25519 nosso; a chave pública é entregue à equipe de Integrações deles | Chave privada cifrada como as demais credenciais; pedir a habilitação cedo |
+| Procurar por referência | O mapa de rotas só lista consulta por ID; por `external_reference` não consta | Em `unknown` sem ID, repetir **só** com a mesma chave de idempotência e o mesmo corpo. A validade dessa chave não consta: confirmar com eles antes de ligar. Sem confirmação, o saque vai para conferência manual |
+| Quando é "pago" | `success` + `accredited`. `approved` vazio é "ainda não processada"; `success` + `in_progress` é "ainda não creditada" | Só `success` + `accredited` vira `paid`; qualquer par desconhecido vira `unknown` |
+| Dois identificadores | Lote e transação têm IDs próprios | `driver_withdrawals` guarda os dois |
+| Titular da chave | Não há campo para o CPF esperado | Mantém a regra do §8.1: só chave CPF, igual ao CPF conferido |
+| Saldo disponível | O envio exige saldo disponível; cada pagamento traz `money_release_date` | `payments.provider_release_at`. Ver abaixo |
+
+**Cartão pode liberar depois do motorista.** Se o prazo do cartão contratado na conta for maior que o prazo do
+nível, o motorista terá saldo liberado e a conta da VuumBora, não. O prazo de cada meio é escolhido na conta
+do provedor. Regras: o painel mostra saldo disponível no provedor contra saldo liberado dos motoristas; sem
+saldo, o saque falha com `insufficient_platform_balance` e o valor volta à carteira.
+
+**A confirmar com o Mercado Pago:** custo por Pix enviado, habilitação do Payouts para a conta, limites por
+dia, validade da chave de idempotência e prazo de liberação de cada meio.
+
 ---
 
 ## 14. O provedor simulado (FAKE)
@@ -872,13 +895,14 @@ contador), conciliação diária e não contínua, saque só por chave CPF no la
 ## 19. Decisões do dono
 
 **Aprovadas pelo dono em 02/01/2027, todas pela recomendação:** D-M6-9, D-M6-11, D-M6-12, D-M6-13, critérios de nível
-(§7.1) e janela do Pix de 600 s. A PG14 deixa de depender dele. Seguem abertas: D-03, D-M6-10, D-M6-14 e P4.
+(§7.1) e janela do Pix de 600 s. A PG14 deixa de depender dele. O dono também escolheu o Mercado Pago (D-03, §13.4).
+Seguem abertas: D-M6-10, D-M6-14 e P4.
 
 Poucas e em português simples, com a minha recomendação. Nenhuma trava as fatias PG0b a PG13.
 
 | # | Pergunta | Recomendação |
 |---|---|---|
-| **D-03** (aberta) | Qual gateway? | Pedir proposta aos três com as perguntas do §13.3 (custo do Pix de saque, reter e pagar depois, titular da chave, contestação). Pelas fontes, **Mercado Pago** (Payouts) e **Asaas** (subconta e retenção) cobrem a regra nova; a **Pagar.me** precisa confirmar se paga por Pix e se transfere ao motorista depois |
+| **D-03** (decidida: Mercado Pago) | Qual gateway? | Pedir proposta aos três com as perguntas do §13.3 (custo do Pix de saque, reter e pagar depois, titular da chave, contestação). Pelas fontes, **Mercado Pago** (Payouts) e **Asaas** (subconta e retenção) cobrem a regra nova; a **Pagar.me** precisa confirmar se paga por Pix e se transfere ao motorista depois |
 | **D-M6-9** | Motorista que sai do app devendo (estorno depois do saque): cobrar por fora? | **Não no lançamento.** Fica registrado; se ele voltar, desconta das próximas corridas |
 | **D-M6-10** | Se o estorno de cartão tiver custo no gateway, cobrar o cartão só quando um motorista aceitar? | **Manter a sua regra (cobra na hora)** e só rever se o custo aparecer na proposta |
 | **D-M6-11** | Premium libera no **fim do dia** (23:59) ou quando ele **encerra o turno**? | **Fim do dia.** "Fim do turno" é fácil de manipular |
