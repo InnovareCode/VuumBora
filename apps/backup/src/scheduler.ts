@@ -4,13 +4,14 @@
  * as duas no mesmo dia, e nunca duas vezes a mesma janela (`isNewCopyDue`/`isLegacyDue` olham o
  * histórico real de `backup_runs`, não um relógio em memória — sobrevive a reinício).
  */
-import { loadSettings, loadGoogleConnection, settingsFieldsOf, connectionFieldsOf, openBackupKey, openServerMasterKey, openServerMasterKeyRaw, settingsMacFieldsOf, tokenGetterFrom } from './context.js';
-import { ensureTrustedSettings, SettingsUntrustedError, type TrustStore } from './trust-store.js';
+import { loadSettings, loadGoogleConnection, settingsFieldsOf, connectionFieldsOf, openBackupKey, openServerMasterKey, tokenGetterFrom } from './context.js';
+import { SettingsUntrustedError, type TrustStore } from './trust-store.js';
+import { loadTrustedSettings, observeSettings } from './settings-watch.js';
 import { decideMode, isNewCopyDue, isLegacyDue, isVerifyDue, type BackupMode } from './policy.js';
 import * as repo from './repo.js';
 import { performCopy } from './copy-pipeline.js';
 import { performVerify } from './verify-pipeline.js';
-import { runLegacyBackup, LegacyJobError, type LegacyEnv } from './legacy-job.js';
+import { runLegacyBackup, parseLegacySuccessLine, LegacyJobError, type LegacyEnv } from './legacy-job.js';
 import { env } from './env.js';
 import { logger } from './logger.js';
 import type { ServiceKeyPair } from './sealed-box.js';
@@ -31,18 +32,13 @@ export type SchedulerTickResult = { mode: BackupMode; ranCopy: boolean; ranVerif
 
 export async function schedulerTick(deps: SchedulerDeps): Promise<SchedulerTickResult> {
   const now = deps.now ?? new Date();
-  const settingsRow = await loadSettings();
+  // Enxerga cada configuração nova em qualquer modo: é o que impede uma linha anterior de voltar a valer.
+  // O laço curto de `main.ts` faz o mesmo; aqui garante que nenhum ciclo decide sem ter olhado.
+  await observeSettings(deps.identity, deps.trust, deps.backupsDir);
+  let settingsRow = await loadSettings();
   const connectionRow = await loadGoogleConnection();
   const { mode, missing } = decideMode(settingsFieldsOf(settingsRow), connectionFieldsOf(connectionRow));
   const result: SchedulerTickResult = { mode, ranCopy: false, ranVerify: false, ranLegacy: false };
-
-  // Enxerga cada configuração nova assim que ela aparece, em qualquer modo: é o que impede uma linha
-  // anterior de voltar a valer. Linha recusada aqui não é erro: quem precisar dela recusa de novo abaixo.
-  if (settingsRow.settings_mac !== null) {
-    await ensureTrustedSettings(deps.trust, deps.backupsDir, settingsRow.settings_mac, settingsMacFieldsOf(settingsRow), () => openServerMasterKeyRaw(settingsRow, deps.identity)).catch((error: unknown) => {
-      if (!(error instanceof SettingsUntrustedError)) throw error;
-    });
-  }
 
   if (mode === 'none') {
     return result;
@@ -62,8 +58,8 @@ export async function schedulerTick(deps: SchedulerDeps): Promise<SchedulerTickR
       ...(env.LEGACY_HEALTHCHECK_URL ? { HEALTHCHECK_URL: env.LEGACY_HEALTHCHECK_URL } : {}),
     };
     try {
-      await runLegacyBackup(env.LEGACY_SCRIPT_PATH, legacyEnv);
-      await repo.finishRunSuccess(run.id, {});
+      const { fileName, sizeBytes } = parseLegacySuccessLine((await runLegacyBackup(env.LEGACY_SCRIPT_PATH, legacyEnv)).stdout);
+      await repo.finishRunSuccess(run.id, { ...(fileName ? { fileName } : {}), ...(sizeBytes !== null ? { sizeBytes } : {}) });
       result.ranLegacy = true;
     } catch (error) {
       const message = error instanceof LegacyJobError ? error.message : String(error);
@@ -77,7 +73,7 @@ export async function schedulerTick(deps: SchedulerDeps): Promise<SchedulerTickR
   const identity = deps.identity;
   let trustedSigningKey;
   try {
-    trustedSigningKey = await ensureTrustedSettings(deps.trust, deps.backupsDir, settingsRow.settings_mac, settingsMacFieldsOf(settingsRow), () => openServerMasterKeyRaw(settingsRow, identity));
+    ({ settingsRow, signingKey: trustedSigningKey } = await loadTrustedSettings(identity, deps.trust, deps.backupsDir));
   } catch (error) {
     if (!(error instanceof SettingsUntrustedError)) throw error;
     // Diferente das duas checagens defensivas abaixo (que `decideMode` já deveria impedir): isto PODE

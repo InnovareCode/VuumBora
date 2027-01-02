@@ -8,6 +8,7 @@ import { recoverOnBoot, cleanupStaleScratchDirs } from './recovery.js';
 import { schedulerTick } from './scheduler.js';
 import { decideMode } from './policy.js';
 import { loadSettings, loadGoogleConnection, settingsFieldsOf, connectionFieldsOf } from './context.js';
+import { observeSettings } from './settings-watch.js';
 import { processNextRequest } from './requests.js';
 import { loadTrustStore, type TrustStore } from './trust-store.js';
 import type { ServiceKeyPair } from './sealed-box.js';
@@ -27,6 +28,22 @@ async function heartbeatLoop(): Promise<void> {
       logger.error('main.heartbeat_failed', { message: (error as Error).message });
     }
     await new Promise((r) => setTimeout(r, env.TICK_INTERVAL_MS));
+  }
+}
+
+/** Laço próprio e curto, pelo mesmo motivo do sinal de vida: uma cópia demorada não pode adiar a configuração nova. */
+async function settingsWatchLoop(identity: ServiceKeyPair, trust: TrustStore): Promise<void> {
+  let failing = false;
+  while (!stopping) {
+    try {
+      await observeSettings(identity, trust, env.BACKUPS_DIR);
+      failing = false;
+    } catch (error) {
+      // Uma linha por queda, não uma por segundo.
+      if (!failing) logger.error('main.settings_watch_failed', { message: (error as Error).message });
+      failing = true;
+    }
+    await new Promise((r) => setTimeout(r, env.SETTINGS_WATCH_INTERVAL_MS));
   }
 }
 
@@ -84,6 +101,7 @@ async function main(): Promise<void> {
 
   await refreshLegacyActive();
   void heartbeatLoop();
+  void settingsWatchLoop(identity, trust);
 
   while (!stopping) {
     await tick(identity, trust);

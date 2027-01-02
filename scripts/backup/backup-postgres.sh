@@ -21,6 +21,8 @@
 # Falha alto: qualquer etapa que der errado encerra com codigo != 0 e NAO pinga o
 # healthcheck de sucesso (pinga /fail se a URL existir).
 set -eu
+# O dump fica em texto aberto ate ser cifrado: so o dono do processo le.
+umask 077
 
 : "${DATABASE_URL:?DATABASE_URL nao definida}"
 : "${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE nao definida -- backup sem cifra nao e permitido (dado pessoal/LGPD). Defina a frase na aba Ambiente do servico vuumbora-backup no Easypanel (ver docs/backup-e-restauracao.md secao 5) e, para rodar manual, exporte a mesma variavel.}"
@@ -45,7 +47,12 @@ START=$(date +%s)
 # custom format: comprimido, permite restaurar tabela a tabela. Sem dono: a
 # restauracao nao pode depender de o usuario de producao existir no destino. COM privilegios: sem eles
 # o banco restaurado deixa a API (papel vuumbora_api) sem acesso e abre ao PUBLIC as funcoes restritas.
-pg_dump --format=custom --no-owner --file="$DUMP" "$DATABASE_URL"
+# BACKUP_USE_PGENV=1 (o servico define): conexao por PG*, e nao por argumento, que `ps` mostra.
+if [ "${BACKUP_USE_PGENV:-}" = "1" ]; then
+  pg_dump --format=custom --no-owner --file="$DUMP"
+else
+  pg_dump --format=custom --no-owner --file="$DUMP" "$DATABASE_URL"
+fi
 
 # Um dump que nao le de volta nao e backup. pg_restore --list percorre o arquivo todo.
 pg_restore --list "$DUMP" >/dev/null

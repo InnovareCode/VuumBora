@@ -10,10 +10,11 @@
  *     arquivo específico; vazio = o mais recente da pasta.
  *   - `connect`: `payload_sealed = seal('google_code', JSON.stringify({ code, redirectUri }), publicKey)`.
  */
-import { loadSettings, loadGoogleConnection, openGoogleClientSecret, openServerMasterKeyRaw, settingsMacFieldsOf, tokenGetterFrom } from './context.js';
+import { loadGoogleConnection, openGoogleClientSecret, tokenGetterFrom } from './context.js';
 import { openText, seal, type ServiceKeyPair } from './sealed-box.js';
 import { computeConnectMac } from './backup-signature.js';
-import { ensureTrustedSettings, SettingsUntrustedError, type TrustStore } from './trust-store.js';
+import { SettingsUntrustedError, type TrustStore } from './trust-store.js';
+import { loadTrustedSettings } from './settings-watch.js';
 import { exchangeCodeForTokens, fetchAccountEmail, revokeGoogleToken, OAUTH_FOLDER_NAME } from './drive-oauth.js';
 import { findFolderByName, createFolder, checkDriveFolder, listDriveDumps, DriveFailure, type DriveEndpoints } from './drive.js';
 import type { OAuthEndpoints } from './drive-oauth.js';
@@ -58,12 +59,11 @@ export async function processNextRequest(identity: ServiceKeyPair, trust: TrustS
 }
 
 async function handle(request: repo.RequestRow, identity: ServiceKeyPair, trust: TrustStore, backupsDir: string, endpoints?: RequestEndpoints): Promise<Record<string, unknown>> {
-  const settingsRow = await loadSettings();
-  const connectionRow = await loadGoogleConnection();
   // Nenhum ramo abaixo abre chave/credencial sem isto primeiro (§"Assinatura") — inclusive `disconnect`,
   // que embora não precise de segredo nenhum daqui, não deve seguir um pedido válido numa linha já
   // adulterada (se a assinatura não bate, algo mexeu em `backup_settings` fora do painel).
-  const trustedSigningKey = await ensureTrustedSettings(trust, backupsDir, settingsRow.settings_mac, settingsMacFieldsOf(settingsRow), () => openServerMasterKeyRaw(settingsRow, identity));
+  const { settingsRow, signingKey: trustedSigningKey } = await loadTrustedSettings(identity, trust, backupsDir);
+  const connectionRow = await loadGoogleConnection();
 
   switch (request.kind) {
     case 'run': {

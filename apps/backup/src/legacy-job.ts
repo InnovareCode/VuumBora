@@ -1,11 +1,11 @@
 /**
- * Roda a rotina antiga (`scripts/backup/backup-postgres.sh`), SEM MUDAR o script: mesmo binário,
- * mesmas variáveis de ambiente de hoje (docs/backup-e-restauracao.md). Só troca QUEM decide a hora
+ * Roda a rotina antiga (`scripts/backup/backup-postgres.sh`) com as mesmas variáveis de sempre
+ * (docs/backup-e-restauracao.md) mais a conexão em `PG*`, para a senha não ir em argumento. Só troca QUEM decide a hora
  * de rodar (o `crond` de antes vira este agendador) e registra o resultado em `backup_runs`
  * (`trigger='legacy'`), para a tela do painel enxergar a rotina antiga também.
  */
 import { spawn } from 'node:child_process';
-import { truncateErrorDetail } from './policy.js';
+import { pgEnvFromUrl, truncateErrorDetail } from './policy.js';
 
 export class LegacyJobError extends Error {
   constructor(message: string) {
@@ -28,7 +28,7 @@ export type LegacyEnv = {
 /** Roda o script e devolve a última linha de saída (ex.: `[backup] ok: vuumbora-....dump.enc ...`) para `backup_runs.file_name`/tamanho, quando der para extrair. */
 export async function runLegacyBackup(scriptPath: string, env: LegacyEnv): Promise<{ stdout: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn('sh', [scriptPath], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('sh', [scriptPath], { env: { ...process.env, ...env, ...pgEnvFromUrl(env.DATABASE_URL), BACKUP_USE_PGENV: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d: Buffer) => {

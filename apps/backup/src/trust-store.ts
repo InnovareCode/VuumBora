@@ -26,6 +26,9 @@ export interface TrustStore {
   lastVersion: bigint | null;
 }
 
+/** Fila por `TrustStore`: dois laços conferem configuração ao mesmo tempo, e o registro não pode andar para trás. */
+const queues = new WeakMap<TrustStore, Promise<unknown>>();
+
 const FINGERPRINT_PATTERN = /^[0-9a-f]{64}$/;
 
 function versionFilePath(backupsDir: string): string {
@@ -68,7 +71,19 @@ function sameHex(a: string, b: string): boolean {
  * Chamar ANTES de abrir qualquer segredo de `backup_settings` e antes de conferir o `mac` de um
  * `connect`. Devolve a chave de assinatura conferida, ou lança `SettingsUntrustedError`.
  */
-export async function ensureTrustedSettings(
+export function ensureTrustedSettings(
+  store: TrustStore,
+  backupsDir: string,
+  settingsMac: string | null,
+  fields: SettingsMacFields,
+  openServerMasterKeyRaw: () => string | null,
+): Promise<Buffer> {
+  const run = (queues.get(store) ?? Promise.resolve()).then(() => verifySettings(store, backupsDir, settingsMac, fields, openServerMasterKeyRaw));
+  queues.set(store, run.catch(() => undefined));
+  return run;
+}
+
+async function verifySettings(
   store: TrustStore,
   backupsDir: string,
   settingsMac: string | null,

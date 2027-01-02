@@ -2,6 +2,13 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.13.1 (02/01/2027)
+
+### Correções
+- Serviço de cópia: a configuração salva no painel passa a valer em cerca de um segundo, mesmo com uma cópia em andamento.
+- A rotina diária anterior passa a mostrar o nome e o tamanho do arquivo no histórico do painel.
+- Ajustes internos de proteção na rotina de cópia.
+
 ## 1.13.0 (02/01/2027)
 
 ### Novidades

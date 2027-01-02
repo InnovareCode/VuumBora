@@ -35,6 +35,8 @@ export const env = {
   /** Versão publicada em backup_service.version — só informativo, não afeta decisão nenhuma. */
   SERVICE_VERSION: optional('SERVICE_VERSION') ?? '1.0.0',
   /** Intervalo do laço principal (ms). Default curto o bastante para o heartbeat não ficar "sem sinal" à toa. */
+  /** De quanto em quanto tempo o serviço confere se o painel salvou configuração nova. */
+  SETTINGS_WATCH_INTERVAL_MS: optionalInt('BACKUP_SETTINGS_WATCH_INTERVAL_MS', 1_000),
   TICK_INTERVAL_MS: optionalInt('BACKUP_TICK_INTERVAL_MS', 15_000),
 
   // --- rotina antiga (legado), variáveis que já existem em produção hoje (docs/backup-e-restauracao.md) ---

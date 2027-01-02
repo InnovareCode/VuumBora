@@ -15,7 +15,9 @@ import { publishIdentity } from '../src/heartbeat.js';
 import { recoverOnBoot, cleanupStaleScratchDirs } from '../src/recovery.js';
 import { schedulerTick } from '../src/scheduler.js';
 import { processNextRequest } from '../src/requests.js';
-import { loadTrustStore, type TrustStore } from '../src/trust-store.js';
+import { ensureTrustedSettings, loadTrustStore, SettingsUntrustedError, type TrustStore } from '../src/trust-store.js';
+import { loadTrustedSettings, observeSettings } from '../src/settings-watch.js';
+import { loadSettings, openServerMasterKeyRaw, settingsMacFieldsOf } from '../src/context.js';
 
 const testPool = makeTestPool();
 let server: FakeDriveServer;
@@ -363,4 +365,36 @@ test('assinatura: linha antiga legítima não volta depois da troca — vista s�
     await processNextRequest(identity, store, backupsDir, { drive: server.driveEndpoints(), oauth: server.oauthEndpoints() });
     assert.deepEqual(await lastRequest(), { status: 'failed', error_code: 'settings_untrusted' });
   }
+});
+
+test('assinatura: conferências simultâneas não fazem o registro andar para trás', async () => {
+  const identity = await seedIdentity();
+  const { trust, backupsDir } = await freshTrust();
+  const rows: Awaited<ReturnType<typeof loadSettings>>[] = [];
+  for (const settingsVersion of ['1000', '2000']) {
+    await setupSignedBackupSettings(testPool, identity, { googleClientId: 'client-id', googleClientSecret: 'segredo', settingsVersion });
+    rows.push(await loadSettings());
+  }
+  const check = (row: (typeof rows)[number]) => ensureTrustedSettings(trust, backupsDir, row.settings_mac, settingsMacFieldsOf(row), () => openServerMasterKeyRaw(row, identity));
+  const [newer, older] = await Promise.allSettled([check(rows[1]!), check(rows[0]!)]);
+  assert.equal(newer.status, 'fulfilled');
+  assert.equal(older.status, 'rejected');
+  assert.equal(trust.lastVersion, 2000n);
+  assert.equal(await fs.readFile(path.join(backupsDir, '.settings-version'), 'utf8'), '2000');
+});
+
+test('assinatura: salvar no painel no meio da leitura não vira recusa; linha parada na versão antiga vira', async () => {
+  const identity = await seedIdentity();
+  const { trust, backupsDir } = await freshTrust();
+  await setupSignedBackupSettings(testPool, identity, { googleClientId: 'client-id', googleClientSecret: 'segredo', settingsVersion: '1000' });
+  const old = await loadSettings();
+  await setupSignedBackupSettings(testPool, identity, { googleClientId: 'client-id', googleClientSecret: 'segredo', settingsVersion: '2000' });
+  await observeSettings(identity, trust, backupsDir); // o laço curto viu a nova antes
+  assert.equal(trust.lastVersion, 2000n);
+
+  const reads = [old, await loadSettings()];
+  const { settingsRow } = await loadTrustedSettings(identity, trust, backupsDir, async () => reads.shift()!);
+  assert.equal(String(settingsRow.settings_version), '2000');
+
+  await assert.rejects(loadTrustedSettings(identity, trust, backupsDir, async () => old), SettingsUntrustedError);
 });
