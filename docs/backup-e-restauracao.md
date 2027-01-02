@@ -130,6 +130,8 @@ Sem estes dois itens um backup perfeito não restaura o sistema:
 
 **Ação do dono**, projeto `vuumbora`:
 
+Destino escolhido pelo dono em 02/01/2027: **Cloudflare R2**.
+
 1. **Destino externo.** Crie um bucket em um provedor **diferente** do servidor
    (Cloudflare R2 ou Backblaze B2 têm plano gratuito/barato; qualquer S3). Crie
    uma chave de API só com permissão naquele bucket. Anote endpoint, chave e segredo.
@@ -149,6 +151,7 @@ Sem estes dois itens um backup perfeito não restaura o sistema:
    | `RCLONE_CONFIG_DESTINO_PROVIDER` | `Cloudflare` (R2) ou o do seu provedor |
    | `RCLONE_CONFIG_DESTINO_ENDPOINT` | endpoint do bucket |
    | `RCLONE_CONFIG_DESTINO_ACCESS_KEY_ID` / `..._SECRET_ACCESS_KEY` | a chave do passo 1 |
+   | `RCLONE_CONFIG_DESTINO_NO_CHECK_BUCKET` | `true`: a chave só mexe em arquivos, e sem isto o rclone tenta criar o bucket e o envio é negado |
    | `HEALTHCHECK_URL` | a URL do passo 2 |
    | `BACKUP_ON_START` | `1` só no primeiro dia |
 
