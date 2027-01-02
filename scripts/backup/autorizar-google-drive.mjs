@@ -3,8 +3,10 @@
  *
  * Rodar na máquina do dono:  node scripts/backup/autorizar-google-drive.mjs "<client_secret_....json baixado do Google>"
  *
+ * Antes de rodar, copiar a "URL de Ligação Interna" do vuumbora-banco: o comando a lê da área de transferência e confere.
+ *
  * 1. Abre o navegador para o dono autorizar (escopo `drive.file`: só os arquivos que esta cópia criar, nada mais do Drive).
- * 2. Copia para a área de transferência as variáveis do serviço `vuumbora-backup`.
+ * 2. Copia para a área de transferência TODAS as variáveis do serviço `vuumbora-backup`, para colar de uma vez.
  * 3. Copia, em separado, a frase que abre as cópias: ela precisa ficar guardada FORA do servidor.
  *
  * Nada é gravado em disco. Ver docs/backup-e-restauracao.md, seção 5.
@@ -35,8 +37,22 @@ export function rcloneToken(reply) {
   return JSON.stringify({ access_token: reply.access_token, token_type: 'Bearer', refresh_token: reply.refresh_token, expiry: '2020-01-01T00:00:00Z' });
 }
 
-export function serviceEnv(client, token, passphrase) {
+/** Só a conta dona lê o banco inteiro; com o papel restrito da API a cópia falharia. As mensagens nunca repetem o valor. */
+export function ownerDatabaseUrl(text) {
+  const value = String(text ?? '').trim();
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (!url || !/^postgres(ql)?:$/.test(url.protocol) || !url.password) {
+    throw new Error('A área de transferência não tem a conexão do banco. Copie o campo "URL de Ligação Interna" do vuumbora-banco e rode de novo.');
+  }
+  if (url.username === 'vuumbora_api') {
+    throw new Error('Esta é a conexão do sistema, que não lê o banco inteiro. Copie a do vuumbora-banco, aba Credenciais, campo "URL de Ligação Interna", e rode de novo.');
+  }
+  return value;
+}
+
+export function serviceEnv(databaseUrl, client, token, passphrase) {
   return [
+    `DATABASE_URL=${databaseUrl}`,
     `BACKUP_PASSPHRASE=${passphrase}`,
     'BACKUP_ON_START=1',
     'RCLONE_REMOTE=destino:vuumbora-backups/postgres',
@@ -100,16 +116,22 @@ function copy(text) {
   if (done.status !== 0) throw new Error('Não consegui copiar para a área de transferência.');
 }
 
+function paste() {
+  return spawnSync('powershell', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Console]::Out.Write((Get-Clipboard -Raw))']).stdout.toString();
+}
+
 async function main() {
   const file = process.argv[2];
   if (!file) throw new Error('Informe o arquivo client_secret_....json baixado do Google.');
   const client = readClient(readFileSync(file, 'utf8'));
+  const databaseUrl = ownerDatabaseUrl(paste());
+  console.log('Conexão do banco conferida.');
   console.log('Abrindo o navegador. Entre com a conta Google que vai guardar as cópias e autorize.');
   const token = await authorize(client, (url) => spawn('rundll32', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore' }).unref());
   const passphrase = randomBytes(32).toString('base64url');
   const ask = createInterface({ input: process.stdin, output: process.stdout });
-  copy(serviceEnv(client, token, passphrase));
-  await ask.question('\n1 de 2: variáveis copiadas. Cole na aba Ambiente do vuumbora-backup, salve e volte aqui. Aperte Enter.');
+  copy(serviceEnv(databaseUrl, client, token, passphrase));
+  await ask.question('\n1 de 2: variáveis copiadas. Na aba Ambiente do vuumbora-backup, apague tudo, cole e clique em Guardar. Só depois volte aqui e aperte Enter.');
   copy(passphrase);
   await ask.question('\n2 de 2: a frase que abre as cópias está copiada. Guarde no seu gerenciador de senhas. Sem ela, as cópias não abrem. Aperte Enter.');
   copy(' ');

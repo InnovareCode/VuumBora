@@ -132,7 +132,8 @@ Sem estes dois itens um backup perfeito não restaura o sistema:
 
 Destino escolhido pelo dono em 02/01/2027: **Google Drive** (o Cloudflare R2 pede cartão).
 
-1. **Autorizar o Drive.** No projeto `vuumbora` do Google Cloud: ativar a Google Drive API e criar um cliente OAuth do tipo
+1. **Autorizar o Drive.** Copiar antes a **URL de Ligação Interna** do `vuumbora-banco` (aba Credenciais): o comando a
+   confere e recusa a do papel restrito, que não lê o banco inteiro. No projeto `vuumbora-backup` do Google Cloud: ativar a Google Drive API e criar um cliente OAuth do tipo
    **App para computador**; baixar o JSON dele. Na máquina do dono:
    `node scripts/backup/autorizar-google-drive.mjs "<arquivo.json>"`. Apagar o JSON depois.
    - O acesso pedido é `drive.file`: a cópia só enxerga a pasta `vuumbora-backups`, que ela mesma cria.
@@ -148,8 +149,7 @@ Destino escolhido pelo dono em 02/01/2027: **Google Drive** (o Cloudflare R2 ped
 
    | Variável | Valor |
    |---|---|
-   | `DATABASE_URL` | a conexão **interna** do banco com a conta **dona** (página Credenciais do `vuumbora-banco`); a do backend usa o papel restrito e não lê tudo |
-   | as demais | o comando do passo 1 copia todas de uma vez (`BACKUP_PASSPHRASE`, `RCLONE_*`, `BACKUP_ON_START=1`) |
+   | todas, inclusive `DATABASE_URL` | o comando do passo 1 copia de uma vez; apagar o que houver na aba e colar |
    | `HEALTHCHECK_URL` | opcional: a URL do passo 2 |
 
    - Aba Volumes: monte um volume em `/backups` (cópia local de 14 dias).

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { authorize, rcloneToken, readClient, SCOPE, serviceEnv } from '../backup/autorizar-google-drive.mjs';
+import { authorize, ownerDatabaseUrl, rcloneToken, readClient, SCOPE, serviceEnv } from '../backup/autorizar-google-drive.mjs';
 
 const client = { id: 'id-de-teste', secret: 'segredo-de-teste' };
 
@@ -52,10 +52,18 @@ test('recusa na tela, erro do Google, falta da permissão ou da autorização pe
 });
 
 test('variáveis: uma por linha, cifra sempre presente e destino no Drive', () => {
-  const lines = serviceEnv(client, rcloneToken({ access_token: 'a', refresh_token: 'r', scope: SCOPE }), 'frase').split('\n');
+  const lines = serviceEnv('postgres://u:p@h:5432/b', client, rcloneToken({ access_token: 'a', refresh_token: 'r', scope: SCOPE }), 'frase').split('\n');
   assert.ok(lines.every((line) => /^[A-Z_]+=.+$/.test(line)));
+  assert.ok(lines.includes('DATABASE_URL=postgres://u:p@h:5432/b'));
   assert.ok(lines.includes('BACKUP_PASSPHRASE=frase'));
   assert.ok(lines.includes('RCLONE_CONFIG_DESTINO_SCOPE=drive.file'));
+});
+
+test('conexão do banco: aceita a da conta dona, recusa a do sistema e qualquer outra coisa, sem repetir o valor', () => {
+  const owner = 'postgres://postgres:senha@banco:5432/vuumbora?sslmode=disable';
+  assert.equal(ownerDatabaseUrl(` ${owner}\r\n`), owner);
+  assert.throws(() => ownerDatabaseUrl('postgres://vuumbora_api:segredo@banco:5432/vuumbora'), (e) => /conexão do sistema/.test(e.message) && !e.message.includes('segredo'));
+  for (const other of ['', 'texto', 'https://a:b@c', 'postgres://postgres@banco/vuumbora']) assert.throws(() => ownerDatabaseUrl(other), /não tem a conexão/);
 });
 
 test('só aceita cliente do tipo "App para computador"', () => {
