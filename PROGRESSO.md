@@ -15,7 +15,8 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 - **Corrida no oficial ainda nao e possivel, por desenho:** so ha a tarifa de teste (recusada em producao) e pedir corrida exige
   cobranca, que nao existe (`ALLOW_UNBILLED_TRIPS` desligada). Depende da tarifa definitiva e da etapa de pagamento.
 - **Motorista 0.17.0:** corrida nova acendendo a tela confirmada pelo dono em um Android de verdade.
-- **Falta no oficial:** painel 1.3.0 e copia de seguranca externa.
+- **Painel 1.3.0 no oficial** (ok do dono): tela de entrada conferida; as telas de dentro, com login, ainda nao.
+- **Falta no oficial:** copia de seguranca externa.
 
 ## Estado em 01/01/2027 (noite): "Cheguei" so no local e botoes lado a lado (servidor 1.9.0, motorista 0.11.0, no teste)
 
