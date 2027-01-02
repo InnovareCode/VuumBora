@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.14.1 (01/01/2027)
+
+### Correções
+- Letra do celular no tamanho máximo: o texto não sai mais cortado embaixo, a chave mostra "Online" e "Offline" inteiros, e a oferta mostra embarque e destino sem precisar rolar tanto. Com a letra normal nada muda.
+- As janelas de confirmação ("Finalizar a corrida?") não passam mais da largura da tela.
+
 ## 0.14.0 (01/01/2027)
 
 ### Novidades

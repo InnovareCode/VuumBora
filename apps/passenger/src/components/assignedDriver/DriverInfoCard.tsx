@@ -2,7 +2,7 @@ import { memo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Car } from 'lucide-react-native';
-import { Avatar, gradientColors, gradientLocations, theme, textStyle, tabularNums } from '@vuumbora/ui';
+import { Avatar, gradientColors, gradientLocations, theme, textStyle, tabularNums, useLargeText } from '@vuumbora/ui';
 import type { AssignedDriverInfo } from '../../data/mockDriverAssignment';
 import { DriverPhotoViewer } from './DriverPhotoViewer';
 
@@ -37,6 +37,7 @@ export interface DriverInfoCardProps {
 export const DriverInfoCard = memo(function DriverInfoCard({ driver, variant = 'full', action, testID }: DriverInfoCardProps) {
   const compact = variant === 'compact';
   const [photoOpen, setPhotoOpen] = useState(false);
+  const { large, lines } = useLargeText();
 
   return (
     <View style={styles.row} testID={testID}>
@@ -52,7 +53,7 @@ export const DriverInfoCard = memo(function DriverInfoCard({ driver, variant = '
       </Pressable>
       <View style={styles.block}>
         <View style={styles.nameRow}>
-          <Text style={[styles.support, compact && styles.supportCompact]} numberOfLines={1}>
+          <Text style={[styles.support, compact && styles.supportCompact]} numberOfLines={lines(1)}>
             {driver.name}
             {driver.rating !== undefined ? ` · ${driver.rating.toFixed(1).replace('.', ',')}` : ''}
           </Text>
@@ -60,11 +61,11 @@ export const DriverInfoCard = memo(function DriverInfoCard({ driver, variant = '
         </View>
         <View style={styles.detailRow}>
           {/* Modelo e cor em linhas próprias: é por eles e pela placa que o passageiro acha o carro na rua. */}
-          <View style={styles.vehicleBlock}>
-            <Text style={[styles.vehicle, compact && styles.vehicleCompact]} numberOfLines={1}>
+          <View style={[styles.vehicleBlock, large && styles.vehicleBlockWide]}>
+            <Text style={[styles.vehicle, compact && styles.vehicleCompact]} numberOfLines={lines(1)}>
               {driver.vehicleModel}
             </Text>
-            <Text style={styles.vehicleColor} numberOfLines={1}>
+            <Text style={styles.vehicleColor} numberOfLines={lines(1)}>
               {driver.vehicleColor}
             </Text>
           </View>
@@ -98,8 +99,9 @@ const styles = StyleSheet.create({
   support: { flex: 1, color: theme.role.textSecondary, ...textStyle('regular', 'body') },
   supportCompact: { ...textStyle('regular', 'small') },
   detailRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing['2'] },
-  // Com letra de 200% a placa desce de linha em vez de cortar o modelo do carro.
+  // Com letra grande o modelo ocupa a linha toda (`vehicleBlockWide`) e a placa desce, em vez de cortar o nome do carro.
   vehicleBlock: { flexGrow: 1, flexShrink: 1, flexBasis: 120 },
+  vehicleBlockWide: { flexBasis: '100%' },
   vehicle: { color: theme.role.textPrimary, ...textStyle('semibold', 'body') },
   vehicleCompact: { ...textStyle('semibold', 'small') },
   vehicleColor: { color: theme.role.textSecondary, ...textStyle('regular', 'small') },

@@ -126,7 +126,7 @@ export function loadGeoConfig(source: Source = process.env): { readonly config: 
         reverse: budget('GEO_DAILY_BUDGET_REVERSE', 1000),
         directions: budget('GEO_DAILY_BUDGET_DIRECTIONS', 3000),
       },
-      routesIpRateLimitMax: integerIn(source, 'GEO_ROUTES_RATE_LIMIT_MAX', 1, 100_000, 300, problems),
+      routesIpRateLimitMax: integerIn(source, 'GEO_ROUTES_RATE_LIMIT_MAX', 1, 100_000, 1_200, problems),
       mapboxTimeoutMs: integerIn(source, 'MAPBOX_TIMEOUT_MS', 500, 10_000, 3000, problems),
       directionsProfile,
     },

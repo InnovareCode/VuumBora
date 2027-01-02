@@ -73,7 +73,7 @@ export const ConfirmDialog = memo(function ConfirmDialog({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent testID={testID}>
       <View style={styles.scrim}>
-        <View accessibilityViewIsModal>
+        <View accessibilityViewIsModal style={styles.frame}>
           <SurfaceRaised style={styles.card}>
             <Text style={styles.title} accessibilityRole="header">
               {title}
@@ -98,9 +98,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: theme.layout.screenPadding,
   },
+  // A largura mora aqui, no filho direto da tela: no cartão, o 100% era do texto mais largo e a janela passava da tela.
+  frame: { width: '100%', maxWidth: theme.layout.contentMaxWidth - theme.layout.screenPadding * 2 },
   card: {
-    width: '100%',
-    maxWidth: theme.layout.contentMaxWidth - theme.layout.screenPadding * 2,
     borderRadius: theme.radius.lg,
     borderWidth: 1,
     borderTopColor: theme.role.edgeTop,

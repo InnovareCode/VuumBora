@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { focusRingStyle, theme, textStyle, tokens, useKeyboardFocusRing } from '@vuumbora/ui';
+import { focusRingStyle, theme, textStyle, tokens, useKeyboardFocusRing, useLargeText } from '@vuumbora/ui';
 
 /** Anel de foco de teclado em volta da pílula (G-22), no raio dela. */
 const BAR_FOCUS_RING = focusRingStyle('outside', theme.radius.xl);
@@ -25,6 +25,7 @@ export interface DestinationSearchBarProps {
 export const DestinationSearchBar = memo(function DestinationSearchBar({ onPress, destinationAddress }: DestinationSearchBarProps) {
   const hasDestination = Boolean(destinationAddress);
   const { focusVisible, focusProps } = useKeyboardFocusRing();
+  const { lines } = useLargeText();
 
   return (
     <Pressable
@@ -34,7 +35,7 @@ export const DestinationSearchBar = memo(function DestinationSearchBar({ onPress
       accessibilityLabel={hasDestination ? `Destino: ${destinationAddress}. Tocar para alterar` : 'Para onde vamos? Informe seu destino'}
       style={({ pressed }) => [styles.bar, pressed && styles.barPressed, focusVisible && BAR_FOCUS_RING]}
     >
-      <Text style={styles.title} numberOfLines={1}>
+      <Text style={styles.title} numberOfLines={lines(1)}>
         {hasDestination ? destinationAddress : 'Para onde vamos?'}
       </Text>
     </Pressable>
@@ -49,6 +50,7 @@ const styles = StyleSheet.create({
     minHeight: theme.layout.touchTarget,
     borderRadius: theme.radius.xl,
     paddingHorizontal: theme.spacing['3'],
+    paddingVertical: theme.spacing['1'],
     backgroundColor: tokens.color.overlay.glassOnMap,
     borderWidth: 1,
     borderColor: theme.role.border,

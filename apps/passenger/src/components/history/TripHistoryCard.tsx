@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Car } from 'lucide-react-native';
-import { PressableScale, focusRingStyle, tabularNums, textStyle, theme, useKeyboardFocusRing } from '@vuumbora/ui';
+import { PressableScale, focusRingStyle, tabularNums, textStyle, theme, useKeyboardFocusRing, useLargeText } from '@vuumbora/ui';
 
 /** Terminal da `PassengerTripHistoryEntry` (`TripStatus` inteiro é mais amplo; `history()` só devolve estes três). */
 export type TripHistoryCardStatus = 'completed' | 'cancelled' | 'failed';
@@ -35,6 +35,7 @@ export const TripHistoryCard = memo(function TripHistoryCard({
   testID,
 }: TripHistoryCardProps) {
   const { focusVisible, focusProps } = useKeyboardFocusRing();
+  const { lines } = useLargeText();
   const statusLabel = STATUS_LABEL[status];
 
   return (
@@ -53,7 +54,7 @@ export const TripHistoryCard = memo(function TripHistoryCard({
           </View>
           <View style={styles.content}>
             <View style={styles.line}>
-              <Text style={styles.destination} numberOfLines={2}>
+              <Text style={styles.destination} numberOfLines={lines(2)}>
                 {destinationLabel}
               </Text>
               <Text style={styles.amount}>{amountLabel}</Text>

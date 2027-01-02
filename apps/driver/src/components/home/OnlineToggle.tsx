@@ -97,6 +97,7 @@ const styles = StyleSheet.create({
   switchOn: { backgroundColor: theme.role.successFill },
   // A bolinha muda de lado com o estado: desligada à esquerda, ligada à direita.
   switchOff: { flexDirection: 'row-reverse', backgroundColor: theme.role.dangerFill },
-  switchLabel: { flex: 1, textAlign: 'center', paddingHorizontal: 6, color: theme.role.onFill, ...textStyle('bold', 'body') },
+  // `flexBasis: 'auto'`: com letra grande a chave cresce junto em vez de cortar "Onlin…".
+  switchLabel: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', textAlign: 'center', paddingHorizontal: 6, color: theme.role.onFill, ...textStyle('bold', 'body') },
   thumb: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.role.onFill },
 });

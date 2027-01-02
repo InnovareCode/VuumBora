@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { theme } from '@vuumbora/tokens';
-import { tabularNums, textStyle } from './typography';
+import { HERO_MAX_FONT_SCALE, tabularNums, textStyle } from './typography';
 
 export interface HeroMetricProps {
   /** Linha curta em cima dizendo o que o número é (ex.: "Chega em", "Procurando motorista"). */
@@ -34,6 +34,7 @@ export const HeroMetric = memo(function HeroMetric({ label, value, unit, footnot
       <View style={styles.valueRow}>
         <Text
           style={[styles.value, tabularNums]}
+          maxFontSizeMultiplier={HERO_MAX_FONT_SCALE}
           accessibilityRole="header"
           {...(valueAccessibilityLabel ? { accessibilityLabel: valueAccessibilityLabel } : {})}
         >

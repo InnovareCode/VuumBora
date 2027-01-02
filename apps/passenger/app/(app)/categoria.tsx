@@ -23,6 +23,7 @@ import {
   tokens,
   useNetworkStatus,
   MapFrame,
+  useLargeText,
 } from '@vuumbora/ui';
 import { RideRouteMap, type RideRouteLinePoint, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { RideCategoryCard } from '../../src/components/categoria/RideCategoryCard';
@@ -76,6 +77,7 @@ export default function CategoryScreen() {
   // de 48px, estreito demais pra "R$ 20,40" e o número quebra NO MEIO do algarismo.
   const { height: windowHeight } = useWindowDimensions();
   const shortWindow = windowHeight < 700;
+  const { large, lines } = useLargeText();
   const origin = useRideRequestStore((state) => state.origin);
   const destination = useRideRequestStore((state) => state.destination);
   const categoryId = useRideRequestStore((state) => state.categoryId);
@@ -242,7 +244,7 @@ export default function CategoryScreen() {
               <View style={styles.destinationPillIcon}>
                 <RouteMarkerIcon kind="destination" size={16} />
               </View>
-              <Text style={styles.destinationText} numberOfLines={shortWindow ? 1 : 3}>
+              <Text style={styles.destinationText} numberOfLines={shortWindow ? lines(1) : 3}>
                 {destination?.address ?? 'Destino não definido'}
               </Text>
             </View>
@@ -305,14 +307,15 @@ export default function CategoryScreen() {
                   </View>
                   <View style={styles.metaItem}>
                     <CreditCard size={14} color={theme.role.textSecondary} strokeWidth={2} />
-                    <Text style={styles.metaText} numberOfLines={1}>
+                    <Text style={styles.metaText} numberOfLines={lines(1)}>
                       {selectedPayment?.label ?? 'Escolher pagamento'}
                     </Text>
                   </View>
                 </View>
               ) : null}
             </View>
-            {shortWindow ? null : selectedVisual?.vehicleVariant ? (
+            {/* Letra grande: a ilustração cede a largura ao preço, que quebrava no meio ("R$ 11,3 / 3"). */}
+            {shortWindow || large ? null : selectedVisual?.vehicleVariant ? (
               <View style={styles.vehicleStage}>
                 <VehicleIllustration variant={selectedVisual.vehicleVariant} width={96} style={styles.vehicleImage} />
               </View>

@@ -1,7 +1,7 @@
 import { memo, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput as RNTextInput, View } from 'react-native';
 import { ArrowUpDown, ChevronRight } from 'lucide-react-native';
-import { RouteMarkerIcon, theme, textStyle, focusRingStyle, useKeyboardFocusRing } from '@vuumbora/ui';
+import { RouteMarkerIcon, theme, textStyle, focusRingStyle, useKeyboardFocusRing, useLargeText } from '@vuumbora/ui';
 
 // O <input> web ganharia o anel padrão do navegador (retângulo branco por cima do texto) além
 // do destaque próprio do campo — mesma técnica do `InputCore` (`packages/ui/src/InputCore.tsx`).
@@ -89,6 +89,7 @@ function RouteFieldRow({
   testID,
 }: RouteFieldProps & { readonly icon: ReactNode; readonly accessibilityLabel: string; readonly testID?: string | undefined }) {
   const { focusVisible, focusProps } = useKeyboardFocusRing();
+  const { lines } = useLargeText();
 
   if (!editable) {
     return (
@@ -105,7 +106,7 @@ function RouteFieldRow({
             da memória: um irmão de largura fixa cortava "Sua localização atual" a partir de
             360pt). Um chevron (ícone pequeno, não encolhe) já é o sinal de toque; o rótulo fica
             com a largura inteira do cartão. */}
-        <Text style={styles.lockedText} numberOfLines={1}>
+        <Text style={styles.lockedText} numberOfLines={lines(1)}>
           {value}
         </Text>
         <ChevronRight size={18} color={theme.role.textMuted} strokeWidth={1.75} />

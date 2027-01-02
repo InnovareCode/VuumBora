@@ -11,3 +11,4 @@ export const Platform = { OS: 'android', select: (o) => o.android ?? o.default }
 export const StyleSheet = { create: (s) => s, absoluteFill: {}, absoluteFillObject: {}, flatten: (s) => s, hairlineWidth: 1 };
 export const AccessibilityInfo = { isReduceMotionEnabled: () => Promise.resolve(false), addEventListener: () => ({ remove() {} }) };
 export const useWindowDimensions = () => ({ width: 400, height: 900, scale: 2, fontScale: 1 });
+export const PixelRatio = { getFontScale: () => 1 };

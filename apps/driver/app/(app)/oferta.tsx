@@ -20,6 +20,7 @@ import {
   tokens,
   useNetworkStatus,
   useSecondsUntil,
+  useLargeText,
 } from '@vuumbora/ui';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import {
@@ -122,12 +123,14 @@ export default function RideOfferScreen() {
   const forcedState = __DEV__ && isDevState(devEstado) ? devEstado : undefined;
   const devSkewMs = __DEV__ && devSkewMsParam !== undefined ? Number(devSkewMsParam) || 0 : 0;
   const { height: windowHeight } = useWindowDimensions();
+  const { large } = useLargeText();
   const compactHeight = windowHeight < SHORT_WINDOW_HEIGHT;
   // Cresce com a janela em vez de ficar numa altura fixa de 150 (correção da conferência, 31/12/2026:
   // "deixe o mapa crescer para ocupar o vazio" — sobrava vão morto acima do rodapé numa tela alta).
   // Em janela baixa fica fixo em 110: medido à mão (31/12/2026) como o menor valor em que
   // `OFFER_MAP_FIT_PADDING` ainda cabe sem cortar o ícone da pessoa/bandeira.
-  const mapHeight = compactHeight ? 110 : Math.max(150, Math.min(260, Math.round(windowHeight * 0.3)));
+  // Letra grande: o mapa encolhe para embarque e destino aparecerem dentro dos segundos da oferta.
+  const mapHeight = compactHeight || large ? 110 : Math.max(150, Math.min(260, Math.round(windowHeight * 0.3)));
   const online = useNetworkStatus();
   const rideMode = getRideMode();
 

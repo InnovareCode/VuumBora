@@ -34,7 +34,7 @@ import { requireDriverAccount } from '../hooks/require-driver-account.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
 import { DOCUMENT_MAX_SIZE_BYTES } from '../lib/document-storage.js';
 import type { DocumentStorageSetup } from '../lib/document-storage-config.js';
-import { rateLimitKey } from '../lib/ip-bucket.js';
+import { appPollIpLimit, limitPerAccount } from '../lib/account-rate-limit.js';
 import type { LegalConfig } from '../lib/legal-config.js';
 import * as selfies from '../services/identity-check-service.js';
 import * as service from '../services/driver-onboarding-service.js';
@@ -143,8 +143,8 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     done();
   });
 
-  // Cota própria por rota (por IPv4 ou /64), além do global: o cadastro é pouco frequente, e o pedido de URL também tem teto por conta.
-  const limit = () => ({ config: { rateLimit: { max: env.DRIVER_ROUTES_RATE_LIMIT_MAX, timeWindow: '1 minute', keyGenerator: rateLimitKey } } });
+  // Por endereço só a barreira contra inundação: motoristas do mesmo Wi-Fi ou da mesma operadora dividem um IP. O teto é por conta.
+  const limit = appPollIpLimit;
 
   const config = loadAuthConfig();
   if (!config) {
@@ -161,9 +161,11 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     // Só LIGAR cria compromisso; desligar passa sempre (R7).
     onlyWhen: (request) => typeof request.body === 'object' && request.body !== null && (request.body as { online?: unknown }).online === true,
   });
-  const driverOnly = { preHandler: [requireAccount, requireDriverAccount] };
+  /** Um contador por rota (cada chamada cria o seu). */
+  const perAccount = () => limitPerAccount(Date.now, env.DRIVER_ROUTES_RATE_LIMIT_MAX);
+  const driverOnly = () => ({ ...limit(), preHandler: [requireAccount, requireDriverAccount, perAccount()] });
 
-  app.post('/v1/driver/link-application', { ...limit(), ...driverOnly }, async (request, reply) => {
+  app.post('/v1/driver/link-application', driverOnly(), async (request, reply) => {
     try {
       const accountId = request.authAccount!.accountId;
       const context = contextOf(request, config);
@@ -179,7 +181,7 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     }
   });
 
-  app.put('/v1/driver/onboarding', { ...limit(), ...driverOnly }, async (request, reply) => {
+  app.put('/v1/driver/onboarding', driverOnly(), async (request, reply) => {
     const input = parseOnboardingBody(request.body);
     if (!input) return refuse(request, reply, 'driver_onboarding_refused', 'invalid_body');
     try {
@@ -192,7 +194,7 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     }
   });
 
-  app.put('/v1/driver/vehicle', { ...limit(), ...driverOnly }, async (request, reply) => {
+  app.put('/v1/driver/vehicle', driverOnly(), async (request, reply) => {
     const input = parseVehicleBody(request.body, currentBusinessYear());
     if (!input) return refuse(request, reply, 'driver_vehicle_refused', 'invalid_body');
     try {
@@ -205,7 +207,7 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     }
   });
 
-  app.get('/v1/driver/verification', { ...limit(), ...driverOnly }, async (request, reply) => {
+  app.get('/v1/driver/verification', driverOnly(), async (request, reply) => {
     try {
       return ok(reply, await service.getVerification(pool, request.authAccount!.accountId));
     } catch (err) {
@@ -213,7 +215,7 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     }
   });
 
-  app.post('/v1/driver/documents/upload-url', { ...limit(), ...driverOnly }, async (request, reply) => {
+  app.post('/v1/driver/documents/upload-url', driverOnly(), async (request, reply) => {
     const parsed = parseUploadRequest(request.body, DOCUMENT_MAX_SIZE_BYTES);
     if (!parsed.ok) return refuse(request, reply, 'driver_upload_url_refused', parsed.code);
     // A foto vai para o passageiro sem metadados, e só de JPEG sabemos tirá-los (`lib/strip-jpeg-metadata.ts`).
@@ -236,7 +238,7 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     }
   });
 
-  app.post<{ Params: { id: string } }>('/v1/driver/documents/:id/submit', { ...limit(), ...driverOnly }, async (request, reply) => {
+  app.post<{ Params: { id: string } }>('/v1/driver/documents/:id/submit', driverOnly(), async (request, reply) => {
     // Id que nem é UUID: 404 igual ao de outro motorista (e o `pg` nunca vê um valor inválido para ecoar).
     if (!isUuid(request.params.id)) return refuse(request, reply, 'driver_document_submit_refused', 'not_found');
     const documents = await options.documents();
@@ -251,7 +253,7 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     }
   });
 
-  app.post('/v1/driver/identity-check/upload-url', { ...limit(), ...driverOnly }, async (request, reply) => {
+  app.post('/v1/driver/identity-check/upload-url', driverOnly(), async (request, reply) => {
     const parsed = parseUploadRequest({ ...(request.body as object | null), typeCode: 'selfie' }, selfies.SELFIE_MAX_SIZE_BYTES);
     if (!parsed.ok) return refuse(request, reply, 'driver_selfie_url_refused', parsed.code);
     if (parsed.value.contentType !== 'image/jpeg') return refuse(request, reply, 'driver_selfie_url_refused', 'invalid_body');
@@ -267,7 +269,7 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     }
   });
 
-  app.post<{ Params: { id: string } }>('/v1/driver/identity-check/:id/submit', { ...limit(), ...driverOnly }, async (request, reply) => {
+  app.post<{ Params: { id: string } }>('/v1/driver/identity-check/:id/submit', driverOnly(), async (request, reply) => {
     if (!isUuid(request.params.id)) return refuse(request, reply, 'driver_selfie_submit_refused', 'not_found');
     const documents = await options.documents();
     if (!documents) return storageUnavailable(request, reply, 'selfie-submit');
@@ -281,7 +283,7 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     }
   });
 
-  app.get('/v1/driver/availability', { ...limit(), ...driverOnly }, async (request, reply) => {
+  app.get('/v1/driver/availability', driverOnly(), async (request, reply) => {
     try {
       return ok(reply, await readAvailability(pool, request.authAccount!.accountId));
     } catch (err) {
@@ -289,7 +291,7 @@ export function registerDriverRoutes(app: FastifyInstance, options: DriverRoutes
     }
   });
 
-  app.put('/v1/driver/availability', { ...limit(), preHandler: [requireAccount, requireDriverAccount, requireCurrentConsent] }, async (request, reply) => {
+  app.put('/v1/driver/availability', { ...limit(), preHandler: [requireAccount, requireDriverAccount, perAccount(), requireCurrentConsent] }, async (request, reply) => {
     const input = parseAvailabilityBody(request.body);
     if (!input) return refuse(request, reply, 'driver_availability_refused', 'invalid_body');
     try {

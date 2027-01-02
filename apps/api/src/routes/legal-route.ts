@@ -9,7 +9,7 @@ import { pool } from '../db.js';
 import { legalCurrentQuerySchema } from '../domain/legal.js';
 import { CurrentLegalCache } from '../lib/current-legal-cache.js';
 import { env } from '../env.js';
-import { rateLimitKey } from '../lib/ip-bucket.js';
+import { appPollIpLimit } from '../lib/account-rate-limit.js';
 import { legalConfigProblems, type LegalConfig } from '../lib/legal-config.js';
 import { loadCurrentLegal } from '../services/legal-service.js';
 import { consentUnavailable, invalidBody, unavailable } from './auth-http.js';
@@ -29,10 +29,10 @@ export function registerLegalRoutes(app: FastifyInstance, legal: LegalConfig | n
     // propósito (a classe "sessão" não tem cota por ROTA — só o global, `lib/ip-rate-limits.ts`). Como esta rota é
     // PÚBLICA (sem sessão, sem bcrypt, qualquer um chama), martelar `/legal/current` esgotava, para todo o /64, a
     // cota que a renovação de sessão de QUALQUER CONTA daquele bloco precisa — um 429 na hora errada desconecta gente
-    // que não tem nada a ver com quem martelou. Mesmo número do padrão global (`GLOBAL_RATE_LIMIT_MAX`, 100/min por
-    // /64): o volume não muda, só o BALDE, que passa a ser só dela (o cache de 60 s, `CurrentLegalCache`, já evita
-    // que o volume vire custo de banco).
-    config: { rateLimit: { max: env.GLOBAL_RATE_LIMIT_MAX, timeWindow: '1 minute', keyGenerator: rateLimitKey } },
+    // que não tem nada a ver com quem martelou. Todo celular da mesma rede chama isto ao
+    // se cadastrar: vale a barreira alta por endereço, e o cache de 60 s (`CurrentLegalCache`) evita que o volume vire
+    // custo de banco.
+    ...appPollIpLimit(),
   }, async (request, reply) => {
     const parsed = legalCurrentQuerySchema.safeParse(request.query);
     if (!parsed.success) {

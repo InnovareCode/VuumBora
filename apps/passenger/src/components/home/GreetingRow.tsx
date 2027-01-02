@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { MockBadge, theme, textStyle } from '@vuumbora/ui';
+import { MockBadge, theme, textStyle, useLargeText } from '@vuumbora/ui';
 
 export interface GreetingRowProps {
   /** Primeiro nome da conta; ausente enquanto carrega ou se a leitura falhar (a saudação sai sem nome). */
@@ -22,16 +22,17 @@ export interface GreetingRowProps {
  * grande com a pergunta"; virou "saudação grande + embarque", seguindo a referência aprovada.
  */
 export const GreetingRow = memo(function GreetingRow({ passengerName, example = false, supportLine }: GreetingRowProps) {
+  const { lines } = useLargeText();
   return (
     <View style={styles.block}>
       <View style={styles.titleRow}>
         {/* Texto longo (G-10): nome de até ~30 caracteres quebra em 2 linhas, nunca corta. */}
-        <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>
+        <Text style={styles.title} accessibilityRole="header" numberOfLines={lines(2)}>
           {passengerName ? `Olá, ${passengerName}!` : 'Olá!'}
         </Text>
         {example ? <MockBadge label="nome de exemplo" /> : null}
       </View>
-      <Text style={styles.support} numberOfLines={2}>
+      <Text style={styles.support} numberOfLines={lines(2)}>
         {supportLine}
       </Text>
     </View>

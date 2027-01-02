@@ -33,6 +33,7 @@ import { makeRequireAccount } from '../hooks/require-account.js';
 import { requireDriverAccount } from '../hooks/require-driver-account.js';
 import { requirePassengerAccount } from '../hooks/require-passenger-account.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
+import { appPollIpLimit, limitPerAccount } from '../lib/account-rate-limit.js';
 import { rateLimitKey } from '../lib/ip-bucket.js';
 import type { MailPort } from '../lib/mail-port.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
@@ -119,8 +120,10 @@ function refuseGeneric(request: FastifyRequest, reply: FastifyReply, event: stri
 }
 
 export function registerTripRelationRoutes(app: FastifyInstance, setup: RelationRouteSetup): void {
-  // Cota própria por rota (por IPv4 ou /64), além do global — mesmo padrão de `passenger-route.ts`.
-  const limit = () => ({ config: { rateLimit: { max: env.TRIP_ROUTES_RATE_LIMIT_MAX, timeWindow: '1 minute', keyGenerator: rateLimitKey } } });
+  // Com sessão: teto por conta, e por endereço só a barreira contra inundação (um SOS não pode ser recusado por causa do vizinho de Wi-Fi).
+  const limit = appPollIpLimit;
+  // O link compartilhado é público: só há o endereço para contar.
+  const publicLimit = { config: { rateLimit: { max: env.TRIP_ROUTES_RATE_LIMIT_MAX, timeWindow: '1 minute', keyGenerator: rateLimitKey } } };
 
   app.addHook('onRequest', (request, reply, done) => {
     const path = request.url.split('?')[0] ?? '';
@@ -133,7 +136,7 @@ export function registerTripRelationRoutes(app: FastifyInstance, setup: Relation
   // PÚBLICA de propósito (C12): quem lê o link não é nem passageiro nem motorista — sem Bearer, sem
   // `authConfig`. Registrada incondicionalmente, ANTES do `if (!authConfig)` abaixo, porque ela não
   // depende dele (nenhuma verificação de sessão aqui).
-  app.get<{ Params: { token: string } }>('/v1/share/:token', limit(), async (request, reply) => {
+  app.get<{ Params: { token: string } }>('/v1/share/:token', publicLimit, async (request, reply) => {
     try {
       const outcome = await viewSharedTrip(setup.pool, request.params.token);
       if (outcome.kind === 'not_found') return refuse(request, reply, 'share_view_refused', 'not_found');
@@ -163,10 +166,12 @@ export function registerTripRelationRoutes(app: FastifyInstance, setup: Relation
 
   const requireAccount = makeRequireAccount(authConfig);
   const deps: RelationServiceDeps = { pool: setup.pool, log: setup.log, mail: setup.mail };
-  const passengerOnly = { ...limit(), preHandler: [requireAccount, requirePassengerAccount] };
-  const driverOnly = { ...limit(), preHandler: [requireAccount, requireDriverAccount] };
+  /** Um contador por rota (cada chamada cria o seu): avaliar ou favoritar não gasta a cota do SOS. */
+  const perAccount = () => limitPerAccount(Date.now, env.TRIP_ROUTES_RATE_LIMIT_MAX);
+  const passengerOnly = () => ({ ...limit(), preHandler: [requireAccount, requirePassengerAccount, perAccount()] });
+  const driverOnly = () => ({ ...limit(), preHandler: [requireAccount, requireDriverAccount, perAccount()] });
 
-  app.post<{ Params: { id: string } }>('/v1/trips/:id/rating', passengerOnly, async (request, reply) => {
+  app.post<{ Params: { id: string } }>('/v1/trips/:id/rating', passengerOnly(), async (request, reply) => {
     if (!isUuid(request.params.id)) return refuse(request, reply, 'trip_rating_refused', 'not_found');
     const idempotencyKey = readIdempotencyKey(request, reply);
     if (!idempotencyKey) return refuse(request, reply, 'trip_rating_refused', 'idempotency_key_required');
@@ -182,7 +187,7 @@ export function registerTripRelationRoutes(app: FastifyInstance, setup: Relation
     }
   });
 
-  app.get('/v1/favorite-driver', passengerOnly, async (request, reply) => {
+  app.get('/v1/favorite-driver', passengerOnly(), async (request, reply) => {
     try {
       return ok(reply, await getFavoriteDriver(setup.pool, request.authAccount!.accountId));
     } catch (err) {
@@ -190,7 +195,7 @@ export function registerTripRelationRoutes(app: FastifyInstance, setup: Relation
     }
   });
 
-  app.put('/v1/favorite-driver', passengerOnly, async (request, reply) => {
+  app.put('/v1/favorite-driver', passengerOnly(), async (request, reply) => {
     const parsed = setFavoriteBodySchema.safeParse(request.body);
     if (!parsed.success) return refuse(request, reply, 'favorite_driver_set_refused', 'invalid_body');
     try {
@@ -202,7 +207,7 @@ export function registerTripRelationRoutes(app: FastifyInstance, setup: Relation
     }
   });
 
-  app.delete('/v1/favorite-driver', passengerOnly, async (request, reply) => {
+  app.delete('/v1/favorite-driver', passengerOnly(), async (request, reply) => {
     try {
       await clearFavoriteDriver(setup.pool, request.authAccount!.accountId);
       return ok(reply, undefined);
@@ -211,7 +216,7 @@ export function registerTripRelationRoutes(app: FastifyInstance, setup: Relation
     }
   });
 
-  app.post<{ Params: { id: string } }>('/v1/trips/:id/sos', passengerOnly, async (request, reply) => {
+  app.post<{ Params: { id: string } }>('/v1/trips/:id/sos', passengerOnly(), async (request, reply) => {
     if (!isUuid(request.params.id)) return refuse(request, reply, 'trip_sos_refused', 'not_found');
     const idempotencyKey = readIdempotencyKey(request, reply);
     if (!idempotencyKey) return refuse(request, reply, 'trip_sos_refused', 'idempotency_key_required');
@@ -226,7 +231,7 @@ export function registerTripRelationRoutes(app: FastifyInstance, setup: Relation
     }
   });
 
-  app.post<{ Params: { id: string } }>('/v1/trips/:id/driver-mismatch', passengerOnly, async (request, reply) => {
+  app.post<{ Params: { id: string } }>('/v1/trips/:id/driver-mismatch', passengerOnly(), async (request, reply) => {
     if (!isUuid(request.params.id)) return refuse(request, reply, 'trip_driver_mismatch_refused', 'not_found');
     const idempotencyKey = readIdempotencyKey(request, reply);
     if (!idempotencyKey) return refuse(request, reply, 'trip_driver_mismatch_refused', 'idempotency_key_required');
@@ -239,7 +244,7 @@ export function registerTripRelationRoutes(app: FastifyInstance, setup: Relation
     }
   });
 
-  app.post<{ Params: { id: string } }>('/v1/driver/trips/:id/sos', driverOnly, async (request, reply) => {
+  app.post<{ Params: { id: string } }>('/v1/driver/trips/:id/sos', driverOnly(), async (request, reply) => {
     if (!isUuid(request.params.id)) return refuse(request, reply, 'driver_trip_sos_refused', 'not_found');
     const idempotencyKey = readIdempotencyKey(request, reply);
     if (!idempotencyKey) return refuse(request, reply, 'driver_trip_sos_refused', 'idempotency_key_required');
@@ -254,7 +259,7 @@ export function registerTripRelationRoutes(app: FastifyInstance, setup: Relation
     }
   });
 
-  app.post<{ Params: { id: string } }>('/v1/trips/:id/share', passengerOnly, async (request, reply) => {
+  app.post<{ Params: { id: string } }>('/v1/trips/:id/share', passengerOnly(), async (request, reply) => {
     if (!isUuid(request.params.id)) return refuse(request, reply, 'trip_share_refused', 'not_found');
     const idempotencyKey = readIdempotencyKey(request, reply);
     if (!idempotencyKey) return refuse(request, reply, 'trip_share_refused', 'idempotency_key_required');

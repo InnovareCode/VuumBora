@@ -16,15 +16,19 @@
  * Por isso esses glifos continuam só com `fontWeight` (fonte do sistema), nunca com
  * `fontFamily` da marca. Ver [[licoes-tipografia-plus-jakarta-sans]] na memória.
  */
-import type { TextStyle } from 'react-native';
+import { PixelRatio, Platform, type TextStyle } from 'react-native';
 import { theme } from '@vuumbora/tokens';
+import { lineHeightFor } from './lineHeight';
 
 export type TextWeightKey = keyof typeof theme.typography.family;
 export type TextSizeKey = keyof typeof theme.typography.size;
 export type NumericFontWeight = (typeof theme.typography.weight)[keyof typeof theme.typography.weight];
 
-/** Proporção padrão de altura de linha quando o estilo não precisa de uma própria. */
-const LINE_HEIGHT_RATIO = 1.3;
+/** O número de 48 já é enorme: em 200% "R$ 118,33" não caberia na tela e quebrava no meio. */
+export const HERO_MAX_FONT_SCALE = 1.3;
+
+/** Lido uma vez, ao abrir o app: os estilos são montados uma vez só (quem muda a letra do aparelho reabre o app). */
+const SCALING = { fontScale: PixelRatio.getFontScale(), nonLinear: Platform.OS === 'android' && Number(Platform.Version) >= 34 };
 
 /**
  * fontFamily (peso certo) + fontSize + lineHeight explícito — para todo texto de
@@ -36,7 +40,7 @@ export function textStyle(weight: TextWeightKey, sizeKey: TextSizeKey): TextStyl
   return {
     fontFamily: theme.typography.family[weight],
     fontSize,
-    lineHeight: Math.round(fontSize * LINE_HEIGHT_RATIO),
+    lineHeight: lineHeightFor(fontSize, SCALING),
   };
 }
 
@@ -45,7 +49,7 @@ export function textStyleForSize(weight: TextWeightKey, fontSize: number): TextS
   return {
     fontFamily: theme.typography.family[weight],
     fontSize,
-    lineHeight: Math.round(fontSize * LINE_HEIGHT_RATIO),
+    lineHeight: lineHeightFor(fontSize, SCALING),
   };
 }
 
@@ -73,6 +77,6 @@ export function glyphStyle(weight: NumericFontWeight, sizeKey: TextSizeKey): Tex
   return {
     fontSize,
     fontWeight: weight,
-    lineHeight: Math.round(fontSize * LINE_HEIGHT_RATIO),
+    lineHeight: lineHeightFor(fontSize, SCALING),
   };
 }

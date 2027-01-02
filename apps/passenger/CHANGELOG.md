@@ -2,6 +2,12 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.9.1 (01/01/2027)
+
+### Correções
+- Letra do celular no tamanho máximo: o preço não quebra mais no meio, o modelo e a cor do carro aparecem inteiros, e endereços e atalhos não são mais cortados. Com a letra normal nada muda.
+- As janelas de confirmação ("Cancelar a corrida?") não passam mais da largura da tela.
+
 ## 0.9.0 (01/01/2027)
 
 ### Novidades

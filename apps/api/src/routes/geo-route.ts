@@ -43,7 +43,7 @@ import { requirePassengerAccount } from '../hooks/require-passenger-account.js';
 import { requireDriverAccount } from '../hooks/require-driver-account.js';
 import { createNearbyDrivers, MIN_CELLS_TO_SHOW } from '../dispatch/nearby-drivers.js';
 import { createSupplyEstimator } from '../dispatch/estimate-supply.js';
-import { AccountRateLimiter } from '../lib/account-rate-limit.js';
+import { AccountRateLimiter, limitPerAccount } from '../lib/account-rate-limit.js';
 import { parseDriverRouteBody } from '../domain/driver-route-request.js';
 import { buildDriverRoute } from '../domain/driver-route-steps.js';
 import { GeoDailyBudget, withDailyBudget } from '../lib/geo-budget.js';
@@ -281,6 +281,7 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
 
   const requireAccount = makeRequireAccount(authConfig);
   const anyAccount = { preHandler: [requireAccount] };
+  const catalog = () => ({ preHandler: [requireAccount, limitPerAccount(clock)] });
   const passengerOnly = { preHandler: [requireAccount, requirePassengerAccount] };
   const driverOnly = { preHandler: [requireAccount, requireDriverAccount] };
 
@@ -346,7 +347,7 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
     }
   });
 
-  app.get('/v1/service-area', { ...limit(), ...anyAccount }, async (request, reply) => {
+  app.get('/v1/service-area', { ...limit(), ...catalog() }, async (request, reply) => {
     try {
       const { geo } = await currentBundle();
       const area = await geo.serviceArea();
@@ -360,7 +361,7 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
     }
   });
 
-  app.get('/v1/categories', { ...limit(), ...anyAccount }, async (request, reply) => {
+  app.get('/v1/categories', { ...limit(), ...catalog() }, async (request, reply) => {
     try {
       const { geo } = await currentBundle();
       return ok(reply, await geo.categories());
@@ -392,7 +393,7 @@ export function registerGeoRoutes(app: FastifyInstance, setup: GeoSetup): void {
     }
   });
 
-  app.get<{ Params: { id: string } }>('/v1/quotes/:id', { ...limit(), ...passengerOnly }, async (request, reply) => {
+  app.get<{ Params: { id: string } }>('/v1/quotes/:id', { ...limit(), preHandler: [...passengerOnly.preHandler, limitPerAccount(clock)] }, async (request, reply) => {
     // Id que nem é UUID: 404 igual ao de outra conta (e o `pg` nunca vê um valor inválido para ecoar).
     if (!isQuoteId(request.params.id)) return refuse(request, reply, 'quote_read_refused', 'not_found');
     try {

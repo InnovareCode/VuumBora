@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { theme } from '@vuumbora/tokens';
-import { tabularNums, textStyle, type TextSizeKey, type TextWeightKey } from './typography';
+import { HERO_MAX_FONT_SCALE, tabularNums, textStyle, type TextSizeKey, type TextWeightKey } from './typography';
 
 const BRL_FORMATTER = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -44,7 +44,7 @@ export const MoneyText = memo(function MoneyText({ value, label, size = 'subtitl
   return (
     <View testID={testID}>
       {label ? <EstimateLabel>{label}</EstimateLabel> : null}
-      <Text style={[textStyle(weight, size), tabularNums, { color: color ?? theme.role.textPrimary }]}>{formatBRL(value)}</Text>
+      <Text style={[textStyle(weight, size), tabularNums, { color: color ?? theme.role.textPrimary }]} {...(size === 'hero' ? { maxFontSizeMultiplier: HERO_MAX_FONT_SCALE } : {})}>{formatBRL(value)}</Text>
     </View>
   );
 });

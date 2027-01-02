@@ -7,6 +7,7 @@
  * Tudo medido com o app real (`app.inject`, banco real). Cada teste sobe um app novo: os contadores são em memória e vivem por
  * instância. O limite GLOBAL (100/min por /64) é o padrão de produção: não há variável de teste para ele de propósito.
  */
+import './helpers/poll-ip-limit-env.js';
 import './helpers/auth-env.js';
 import './helpers/setup.js';
 import assert from 'node:assert/strict';
@@ -267,7 +268,7 @@ describe('F01-M1 — GET /v1/legal/current e GET /v1/auth/me têm contador PRÓP
   const legalCurrent = (client: Client, ip: string) => client.call('GET', '/v1/legal/current?audience=passenger', { ip });
   const me = (client: Client, ip: string) => client.call('GET', '/v1/auth/me', { ip, bearer: 'token-lixo' });
 
-  test('esgotar /v1/legal/current (100/min) não dá 429 no refresh do MESMO /64; o 101º de legal/current é 429', async () => {
+  test('esgotar /v1/legal/current (barreira por endereço, 100 neste teste) não dá 429 no refresh do MESMO /64; o 101º de legal/current é 429', async () => {
     await withApp({}, async (_harness, client) => {
       const ip = '2001:db8:f001:1::1';
       const statuses = await statusesOf(100, () => legalCurrent(client, ip));

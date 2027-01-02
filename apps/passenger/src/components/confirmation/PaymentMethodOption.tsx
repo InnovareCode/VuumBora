@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Check } from 'lucide-react-native';
-import { SurfaceRaised, focusRingStyle, theme, textStyle, useKeyboardFocusRing } from '@vuumbora/ui';
+import { SurfaceRaised, focusRingStyle, theme, textStyle, useKeyboardFocusRing, useLargeText } from '@vuumbora/ui';
 import { radioSpaceKeyProps } from '../../lib/radioSpaceKey';
 
 // Direção de arte §4/§9 item 4 — mesmo halo do card de categoria (RideCategoryCard).
@@ -26,6 +26,7 @@ export const PaymentMethodOption = memo(function PaymentMethodOption({
   testID,
 }: PaymentMethodOptionProps) {
   const { focusVisible, focusProps } = useKeyboardFocusRing();
+  const { lines } = useLargeText();
   return (
     <Pressable
       {...focusProps}
@@ -44,10 +45,10 @@ export const PaymentMethodOption = memo(function PaymentMethodOption({
           style={[styles.option, selected && styles.optionSelected, selected && { boxShadow: SELECTED_GLOW }, pressed && styles.optionPressed]}
         >
           <View style={styles.textBlock}>
-            <Text style={styles.label} numberOfLines={1}>
+            <Text style={styles.label} numberOfLines={lines(1)}>
               {label}
             </Text>
-            <Text style={styles.description} numberOfLines={1}>
+            <Text style={styles.description} numberOfLines={lines(1)}>
               {description}
             </Text>
           </View>

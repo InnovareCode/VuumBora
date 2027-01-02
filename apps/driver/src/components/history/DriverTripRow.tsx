@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Car } from 'lucide-react-native';
-import { PressableScale, theme, textStyle, tabularNums, focusRingStyle, useKeyboardFocusRing } from '@vuumbora/ui';
+import { PressableScale, theme, textStyle, tabularNums, focusRingStyle, useKeyboardFocusRing, useLargeText } from '@vuumbora/ui';
 
 export interface DriverTripRowProps {
   readonly timeLabel: string;
@@ -29,6 +29,7 @@ export const DriverTripRow = memo(function DriverTripRow({
   testID,
 }: DriverTripRowProps) {
   const { focusVisible, focusProps } = useKeyboardFocusRing();
+  const { lines } = useLargeText();
   return (
     <PressableScale
       {...focusProps}
@@ -52,7 +53,7 @@ export const DriverTripRow = memo(function DriverTripRow({
                   {amountLabel}
                 </Text>
               </View>
-              <Text style={styles.route} numberOfLines={2}>
+              <Text style={styles.route} numberOfLines={lines(2)}>
                 {routeLabel}
               </Text>
             </View>

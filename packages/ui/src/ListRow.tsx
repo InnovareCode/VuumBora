@@ -7,6 +7,7 @@ import { SurfaceRaised } from './SurfaceRaised';
 import { ToggleSwitch } from './ToggleSwitch';
 import { textStyle } from './typography';
 import { focusRingStyle, useKeyboardFocusRing } from './useFocusRing';
+import { useLargeText } from './useLargeText';
 
 export interface ListRowToggleProps {
   readonly value: boolean;
@@ -68,6 +69,7 @@ export const ListRow = memo(function ListRow({
   testID,
 }: ListRowProps) {
   const { focusVisible, focusProps } = useKeyboardFocusRing();
+  const { lines } = useLargeText();
 
   function handlePress() {
     if (toggle) {
@@ -106,11 +108,11 @@ export const ListRow = memo(function ListRow({
           na memória da Lyra: um rótulo longo dividindo linha com interruptor/chevron
           espremeria a 1 palavra em telas estreitas. */}
       <View style={styles.textBlock}>
-        <Text style={[styles.label, tone === 'danger' && styles.labelDanger]} numberOfLines={2}>
+        <Text style={[styles.label, tone === 'danger' && styles.labelDanger]} numberOfLines={lines(2)}>
           {label}
         </Text>
         {value ? (
-          <Text style={styles.value} numberOfLines={valueLines}>
+          <Text style={styles.value} numberOfLines={lines(valueLines)}>
             {value}
           </Text>
         ) : null}

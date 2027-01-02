@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { MockBadge, SurfaceRaised, focusRingStyle, theme, textStyle, useKeyboardFocusRing } from '@vuumbora/ui';
+import { MockBadge, SurfaceRaised, focusRingStyle, theme, textStyle, useKeyboardFocusRing, useLargeText } from '@vuumbora/ui';
 
 /** Anel de foco de teclado em volta do atalho (G-22), no raio do cartão. */
 const TILE_FOCUS_RING = focusRingStyle('outside', theme.radius.lg);
@@ -30,16 +30,17 @@ export interface QuickAccessGridProps {
  * tela recebe a diferença pelo `accessibilityLabel`.
  */
 export const QuickAccessGrid = memo(function QuickAccessGrid({ items }: QuickAccessGridProps) {
+  const { large } = useLargeText();
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, large && styles.rowWrap]}>
       {items.map(({ key, ...item }) => (
-        <QuickAccessButton key={key} {...item} />
+        <QuickAccessButton key={key} {...item} large={large} />
       ))}
     </View>
   );
 });
 
-function QuickAccessButton({ label, icon, onPress, accessibilityLabel, mock }: Omit<QuickAccessItem, 'key'>) {
+function QuickAccessButton({ label, icon, onPress, accessibilityLabel, mock, large }: Omit<QuickAccessItem, 'key'> & { readonly large: boolean }) {
   const { focusVisible, focusProps } = useKeyboardFocusRing();
   return (
     <Pressable
@@ -47,10 +48,10 @@ function QuickAccessButton({ label, icon, onPress, accessibilityLabel, mock }: O
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={mock ? `${label}, recurso de demonstração` : (accessibilityLabel ?? label)}
-      style={[styles.pressable, focusVisible && TILE_FOCUS_RING]}
+      style={[large ? styles.pressableWrap : styles.pressable, focusVisible && TILE_FOCUS_RING]}
     >
       {({ pressed }) => (
-        <SurfaceRaised style={[styles.card, pressed && styles.cardPressed]}>
+        <SurfaceRaised style={[styles.card, large && styles.cardWrap, pressed && styles.cardPressed]}>
           <View style={styles.icon}>{icon}</View>
           <Text style={styles.label} numberOfLines={1}>
             {label}
@@ -64,7 +65,11 @@ function QuickAccessButton({ label, icon, onPress, accessibilityLabel, mock }: O
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: theme.spacing['2'] },
+  // Letra grande: cada atalho com a largura do seu texto, e o que não couber desce.
+  rowWrap: { flexWrap: 'wrap' },
   pressable: { flex: 1 },
+  pressableWrap: { flexGrow: 1 },
+  cardWrap: { paddingHorizontal: theme.spacing['3'] },
   card: {
     flexDirection: 'row',
     minHeight: theme.layout.touchTarget,

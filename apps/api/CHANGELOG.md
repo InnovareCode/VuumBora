@@ -2,6 +2,11 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.11.1 (01/01/2027)
+
+### Correções
+- Vários celulares na mesma internet (Wi-Fi de casa ou rede da operadora) não barram mais uns aos outros: nas rotas com login o limite de pedidos é por conta, e por endereço ficou só uma barreira alta contra abuso. Vale para cadastro e disponibilidade do motorista, avaliação, favorito, SOS, compartilhamento, aviso no celular e textos legais.
+
 ## 1.11.0 (01/01/2027)
 
 ### Novidades

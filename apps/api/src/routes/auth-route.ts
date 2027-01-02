@@ -13,7 +13,7 @@ import { makeRequireAccount } from '../hooks/require-account.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
 import { drainBackgroundTasks } from '../lib/background-tasks.js';
 import { env } from '../env.js';
-import { rateLimitKey } from '../lib/ip-bucket.js';
+import { appPollIpLimit, limitPerAccount } from '../lib/account-rate-limit.js';
 import { createIpLimits } from '../lib/ip-rate-limits.js';
 import { loadLegalConfig, type LegalConfig } from '../lib/legal-config.js';
 import { unavailableMailPort, type MailPort } from '../lib/mail-port.js';
@@ -275,12 +275,12 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRoutesOpti
   });
 
   app.get('/v1/auth/me', {
-    preHandler: requireAccount,
+    preHandler: [requireAccount, limitPerAccount()],
     // Mesmo motivo do F01-M1 em `/v1/legal/current` (achado do Órion, rodada 3d): contador PRÓPRIO, separado do
     // global que `refresh`/`logout`/`logout-all`/`consents` usam de propósito. `/me` é chamado toda vez que o app
     // abre em primeiro plano; sem isolamento, muitas contas no MESMO /64 chamando `/me` esgotavam a cota de
-    // renovação de sessão dos vizinhos daquele bloco. Mesmo número do padrão global (100/min por /64).
-    config: { rateLimit: { max: env.GLOBAL_RATE_LIMIT_MAX, timeWindow: '1 minute', keyGenerator: rateLimitKey } },
+    // renovação de sessão dos vizinhos daquele bloco. O teto é por conta; por endereço, só a barreira.
+    ...appPollIpLimit(),
   }, async (request, reply) => {
     try {
       const accountId = request.authAccount!.accountId;

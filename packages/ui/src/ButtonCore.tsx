@@ -328,6 +328,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: theme.spacing['6'],
+    // Só aparece quando o rótulo quebra em duas linhas: numa linha só quem manda é a altura mínima.
+    paddingVertical: theme.spacing['2'],
   },
   content: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2'] },
   icon: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },

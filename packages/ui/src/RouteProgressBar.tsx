@@ -4,6 +4,7 @@ import { theme, tokens } from '@vuumbora/tokens';
 import { RouteMarkerIcon } from './RouteMarkerIcon';
 import type { RideMarkerKind } from './RideMapMarker';
 import { textStyle } from './typography';
+import { useLargeText } from './useLargeText';
 
 export interface RouteProgressBarProps {
   readonly originLabel: string;
@@ -50,10 +51,11 @@ export const RouteProgressBar = memo(function RouteProgressBar({
   destinationLines = 1,
   testID,
 }: RouteProgressBarProps) {
+  const { large, lines } = useLargeText();
   const clamped = progress === null ? null : Math.min(1, Math.max(0, progress));
   return (
     <View style={styles.block} testID={testID}>
-      <View style={[styles.labelRow, destinationLines > 1 ? styles.labelRowWrap : undefined]}>
+      <View style={[styles.labelRow, destinationLines > 1 || large ? styles.labelRowWrap : undefined]}>
         <View style={styles.endpoint}>
           {originKind ? <RouteMarkerIcon kind={originKind} size={END_ICON_SIZE} /> : null}
           <Text style={styles.label} numberOfLines={1}>
@@ -62,7 +64,7 @@ export const RouteProgressBar = memo(function RouteProgressBar({
         </View>
         <View style={[styles.endpoint, styles.endpointEnd]}>
           {destinationKind ? <RouteMarkerIcon kind={destinationKind} size={END_ICON_SIZE} /> : null}
-          <Text style={[styles.label, styles.labelEnd]} numberOfLines={destinationLines}>
+          <Text style={[styles.label, styles.labelEnd]} numberOfLines={lines(destinationLines)}>
             {destinationLabel}
           </Text>
         </View>

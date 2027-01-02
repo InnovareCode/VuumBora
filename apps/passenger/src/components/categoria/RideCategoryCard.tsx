@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { radioSpaceKeyProps } from '../../lib/radioSpaceKey';
-import { SurfaceRaised, focusRingStyle, theme, textStyle, tabularNums, useKeyboardFocusRing } from '@vuumbora/ui';
+import { SurfaceRaised, focusRingStyle, theme, textStyle, tabularNums, useKeyboardFocusRing, useLargeText } from '@vuumbora/ui';
 
 /** Anel de foco de teclado (G-22): sem ele o Chromium pintava o `outline: auto` escuro, invisível no fundo escuro. */
 const CARD_FOCUS_RING = focusRingStyle('outside', theme.radius.lg);
@@ -30,6 +30,7 @@ export interface RideCategoryCardProps {
 export const RideCategoryCard = memo(function RideCategoryCard({ name, priceLabel, selected, onPress, testID }: RideCategoryCardProps) {
   const accessibilityLabel = `${name}, ${priceLabel}`;
   const { focusVisible, focusProps } = useKeyboardFocusRing();
+  const { large, lines } = useLargeText();
 
   return (
     <Pressable
@@ -42,7 +43,7 @@ export const RideCategoryCard = memo(function RideCategoryCard({ name, priceLabe
       accessibilityRole="radio"
       aria-checked={selected}
       accessibilityLabel={accessibilityLabel}
-      style={[styles.pressable, focusVisible && CARD_FOCUS_RING]}
+      style={[styles.pressable, large && styles.pressableWide, focusVisible && CARD_FOCUS_RING]}
       testID={testID}
     >
       <SurfaceRaised style={[styles.card, selected && styles.cardSelected]}>
@@ -51,10 +52,10 @@ export const RideCategoryCard = memo(function RideCategoryCard({ name, priceLabe
             <Check size={13} color={theme.role.ctaText} strokeWidth={3} />
           </View>
         ) : null}
-        <Text style={styles.name} numberOfLines={1}>
+        <Text style={styles.name} numberOfLines={lines(1)}>
           {name}
         </Text>
-        <Text style={styles.price} numberOfLines={1}>
+        <Text style={styles.price} numberOfLines={lines(1)}>
           {priceLabel}
         </Text>
       </SurfaceRaised>
@@ -65,6 +66,7 @@ export const RideCategoryCard = memo(function RideCategoryCard({ name, priceLabe
 const styles = StyleSheet.create({
   // Metade da linha (gap do pai cobre o vão entre os dois) — 2 colunas, nunca 1 cheia.
   pressable: { flexBasis: '48%', flexGrow: 1 },
+  pressableWide: { flexBasis: '100%' },
   card: {
     minHeight: theme.layout.touchTarget,
     borderRadius: theme.radius.lg,

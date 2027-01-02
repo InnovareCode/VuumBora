@@ -35,6 +35,7 @@ export type { Theme, Tokens, GradientStop, BoxShadowValue, CubicBezier } from '@
 
 export { textStyle, textStyleForSize, tabularNums, glyphStyle } from './typography';
 export type { TextWeightKey, TextSizeKey } from './typography';
+export { useLargeText } from './useLargeText';
 
 export { gradientColors, gradientLocations } from './gradient';
 

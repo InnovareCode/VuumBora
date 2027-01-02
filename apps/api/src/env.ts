@@ -128,7 +128,7 @@ const schema = z.object({
   WAITLIST_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(10),
 
   /**
-   * Rotas do cadastro do motorista (`/v1/driver/*`, fatia D4): cota própria POR ROTA, por minuto, por IPv4 ou /64 IPv6.
+   * Rotas do cadastro do motorista (`/v1/driver/*`, fatia D4): cota POR CONTA em cada rota, por minuto.
    * O cadastro é pouco frequente; o pedido de URL de envio ainda tem o teto por conta abaixo.
    */
   DRIVER_ROUTES_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
@@ -145,19 +145,20 @@ const schema = z.object({
   APP_UPDATES_PUBLISH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
 
   /**
-   * Rotas de corrida do passageiro e do motorista (`/v1/trips*`, `/v1/driver/trips*`, M5 fatia C4): cota própria
-   * POR ROTA, por minuto, por IPv4 ou /64 IPv6 — mesmo padrão de `DRIVER_ROUTES_RATE_LIMIT_MAX` (acima do que uma
-   * pessoa usa de verdade; o que protege de martelo é isolar o balde desta rota do balde global).
+   * Rotas de corrida do passageiro e do motorista (`/v1/trips*`, `/v1/driver/trips*`, M5 fatia C4): cota
+   * POR CONTA em cada rota, por minuto (avaliação, favorito, SOS, compartilhar). O link compartilhado, que é público,
+   * usa o mesmo número por endereço.
    */
   TRIP_ROUTES_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
 
   /**
    * `GET /v1/realtime` (M5 fatia C6): cota do UPGRADE (nova conexão), por minuto, por IPv4 ou /64 IPv6 — NÃO é o
    * limite de quadros por conexão já aberta (esse é fixo em código, `REALTIME_MAX_FRAMES_PER_SECOND` do protocolo,
-   * §4.2: "4429 quadros demais"). Baixo de propósito: reconectar é raro (a porta já tem recuo exponencial,
-   * §4.2); muitas tentativas de upgrade na mesma janela é sintoma de cliente em loop, não uso normal.
+   * §4.2: "4429 quadros demais"). A conta só é conhecida no primeiro quadro, então só dá para contar o endereço: folgado,
+   * porque depois de um reinício do servidor todos os celulares da mesma rede reconectam juntos (com 30, os outros ficavam
+   * sem tempo real). Conexão que não se autentica cai sozinha em segundos.
    */
-  REALTIME_ROUTES_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
+  REALTIME_ROUTES_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
 
   /** Rota separada (`/v1/driver-applications`) — limite próprio, mesmo padrão da lista de espera. */
   DRIVER_APPLICATION_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
@@ -247,8 +248,7 @@ const schema = z.object({
   DISPATCH_MATRIX_PER_MINUTE: z.coerce.number().int().positive().default(55),
 
   /**
-   * `PUT/DELETE /v1/devices/push-token` (M5 fatia C13): cota própria POR ROTA, por minuto, por IPv4 ou /48
-   * IPv6 (`routeRateLimitKey`) — mesmo padrão de `DISPATCH_ROUTES_RATE_LIMIT_MAX`. O app chama isto só ao
+   * `PUT/DELETE /v1/devices/push-token` (M5 fatia C13): cota POR CONTA em cada rota, por minuto. O app chama isto só ao
    * abrir/fechar sessão e quando o token do Firebase muda (raro); o teto é folgado de propósito.
    */
   DEVICES_PUSH_ROUTES_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),

@@ -16,9 +16,9 @@ import { rateLimitKey } from './ip-bucket.js';
 /** Barreira por endereço das rotas que os apps consultam em repetição: alta, porque muita gente divide um endereço. */
 export const appPollIpLimit = () => ({ config: { rateLimit: { max: env.APP_POLL_IP_RATE_LIMIT_MAX, timeWindow: '1 minute', keyGenerator: rateLimitKey } } });
 
-/** `preHandler` com o teto que vale de verdade, por conta. Sempre DEPOIS do `requireAccount`. Um contador por chamada. */
-export function limitPerAccount(now: () => number = Date.now): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
-  const limiter = new AccountRateLimiter(env.APP_POLL_PER_ACCOUNT_PER_MINUTE, 60_000, now);
+/** `preHandler` com o teto por minuto que vale de verdade, por conta. Sempre DEPOIS do `requireAccount`. Um contador por chamada. */
+export function limitPerAccount(now: () => number = Date.now, max: number = env.APP_POLL_PER_ACCOUNT_PER_MINUTE): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
+  const limiter = new AccountRateLimiter(max, 60_000, now);
   return async (request, reply) => {
     const taken = limiter.take(request.authAccount!.accountId);
     if (taken.allowed) return;

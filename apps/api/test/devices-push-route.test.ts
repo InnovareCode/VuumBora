@@ -184,7 +184,7 @@ describe('teto de aparelhos por conta (achado 3 da revisão do Órion, migraçã
 });
 
 describe('limite por rota (429)', () => {
-  test(`a ${env.DEVICES_PUSH_ROUTES_RATE_LIMIT_MAX + 1}ª chamada no minuto, do mesmo IP, recebe 429`, async () => {
+  test(`a ${env.DEVICES_PUSH_ROUTES_RATE_LIMIT_MAX + 1}ª chamada no minuto, da mesma conta, recebe 429 — e outra conta no mesmo IP segue livre`, async () => {
     const { accessToken } = await sessionOn('passenger');
     const ip = randomIp();
     let last!: Reply;
@@ -196,9 +196,10 @@ describe('limite por rota (429)', () => {
     assert.equal(limited.status, 429, limited.raw);
     assert.equal(limited.body?.error?.code, 'rate_limited');
 
-    // Outro IP, mesma conta, segue livre — o teto é por IP (/48), não por conta (routeRateLimitKey).
-    const other = await call('DELETE', accessToken, { token: `fcm-429-outro-ip-${randomUUID()}` }, randomIp());
-    assert.equal(other.status, 200, other.raw);
+    // Trocar de rede não renova a cota da conta; a vizinha de Wi-Fi não paga por ela.
+    assert.equal((await call('DELETE', accessToken, { token: `fcm-429-outro-ip-${randomUUID()}` }, randomIp())).status, 429);
+    const neighbour = await call('DELETE', (await sessionOn('passenger')).accessToken, { token: `fcm-429-vizinha-${randomUUID()}` }, ip);
+    assert.equal(neighbour.status, 200, neighbour.raw);
   });
 });
 

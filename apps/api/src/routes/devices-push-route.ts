@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { env } from '../env.js';
 import { makeRequireAccount } from '../hooks/require-account.js';
 import { authConfigProblems, loadAuthConfig } from '../lib/auth-config.js';
-import { routeRateLimitKey } from '../lib/ip-bucket.js';
+import { appPollIpLimit, limitPerAccount } from '../lib/account-rate-limit.js';
 import { describeErrorForLog } from '../lib/safe-error.js';
 import { accountTypeOf } from '../repositories/driver-repository.js';
 import { deletePushDeviceTokenForAccount, upsertPushDeviceToken } from '../repositories/push-device-repository.js';
@@ -53,7 +53,7 @@ export interface DevicesPushRouteSetup {
 }
 
 export function registerDevicesPushRoutes(app: FastifyInstance, setup: DevicesPushRouteSetup): void {
-  const limit = { config: { rateLimit: { max: env.DEVICES_PUSH_ROUTES_RATE_LIMIT_MAX, timeWindow: '1 minute', keyGenerator: routeRateLimitKey } } };
+  const limit = appPollIpLimit();
 
   const authConfig = loadAuthConfig();
   if (!authConfig) {
@@ -67,9 +67,9 @@ export function registerDevicesPushRoutes(app: FastifyInstance, setup: DevicesPu
     return;
   }
   const requireAccount = makeRequireAccount(authConfig);
-  const authed = { ...limit, preHandler: [requireAccount] };
+  const authed = () => ({ ...limit, preHandler: [requireAccount, limitPerAccount(Date.now, env.DEVICES_PUSH_ROUTES_RATE_LIMIT_MAX)] });
 
-  app.put('/v1/devices/push-token', authed, async (request, reply) => {
+  app.put('/v1/devices/push-token', authed(), async (request, reply) => {
     const parsed = putBodySchema.safeParse(request.body);
     if (!parsed.success) return refuse(request, reply, 'devices_push_token_put_refused', 'invalid_body');
 
@@ -90,7 +90,7 @@ export function registerDevicesPushRoutes(app: FastifyInstance, setup: DevicesPu
     }
   });
 
-  app.delete('/v1/devices/push-token', authed, async (request, reply) => {
+  app.delete('/v1/devices/push-token', authed(), async (request, reply) => {
     const parsed = deleteBodySchema.safeParse(request.body);
     if (!parsed.success) return refuse(request, reply, 'devices_push_token_delete_refused', 'invalid_body');
 
