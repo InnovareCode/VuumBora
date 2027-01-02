@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, LineLayer, MapView, MarkerView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
-import { colorScheme, theme, tokens, fitCamera, useReducedMotion, type FitPadding, MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE_JSON , RideMapMarker, MARKER_ANCHOR, type RideMarkerKind, useCarFollow, type CarCamera, VEHICLE_SIZE } from '@vuumbora/ui';
+import { colorScheme, theme, tokens, fitCamera, useReducedMotion, type FitPadding, MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE_JSON , RideMapMarker, MARKER_ANCHOR, type RideMarkerKind, useCarFollow, useTrailLine, type CarCamera, VEHICLE_SIZE } from '@vuumbora/ui';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);
@@ -21,6 +21,8 @@ const HANDS_ON_MS = 10_000;
 const FOLLOW_MS = 600;
 /** Põe a ponta do alfinete, não o canto da imagem, no ponto em que o carro está. */
 const CAR_OFFSET = { transform: [{ translateX: -VEHICLE_SIZE.width * MARKER_ANCHOR.driver.x }, { translateY: -VEHICLE_SIZE.height * MARKER_ANCHOR.driver.y }] };
+/** Quem para de seguir o carro volta ao norte para cima: sem isto o mapa ficava girado e os pinos fora do lugar. */
+const NORTH_UP = { heading: 0, pitch: 0 };
 const ROUTE_LINE_SOURCE_ID = 'ride-route-line';
 /** Depois do logo (~88 pt de largura a partir de 8): com 40 o "i" nascia em cima dele (visto no aparelho). */
 const ATTRIBUTION_LEFT = 100;
@@ -110,6 +112,22 @@ function lineStringFrom(line: readonly RideRouteLinePoint[]) {
   };
 }
 
+/** Só o traço: enquanto o carro desliza ele encurta algumas vezes por segundo, sem redesenhar o mapa todo. */
+function RouteLine({ line, trail, belowLabels }: { readonly line: readonly RideRouteLinePoint[]; readonly trail: Parameters<typeof useTrailLine>[1]; readonly belowLabels: { readonly belowLayerID?: string } }) {
+  const drawn = useTrailLine(line, trail);
+  const shape = useMemo(() => lineStringFrom(drawn), [drawn]);
+  return (
+    <ShapeSource id={ROUTE_LINE_SOURCE_ID} shape={shape}>
+      <LineLayer
+        id={`${ROUTE_LINE_SOURCE_ID}-casing`}
+        {...belowLabels}
+        style={{ lineColor: tokens.color.map.balloon, lineWidth: 10, lineCap: 'round', lineJoin: 'round', lineOpacity: 0.6 }}
+      />
+      <LineLayer id={`${ROUTE_LINE_SOURCE_ID}-main`} {...belowLabels} style={{ lineColor: tokens.color.map.route, lineWidth: 5, lineCap: 'round', lineJoin: 'round' }} />
+    </ShapeSource>
+  );
+}
+
 /**
  * Mapa real (Mapbox) da corrida ativa — substitui o fundo ilustrativo de `RideMapLayout` nas 3
  * fases de `/corrida` (A6, 03/12/2026). Mostra só pontos REAIS: origem e destino vêm
@@ -159,7 +177,6 @@ export const RideRouteMap = memo(function RideRouteMap({
   const [longitude, latitude] = camera?.center ?? [];
   const center = useMemo(() => (longitude !== undefined && latitude !== undefined ? [longitude, latitude] : undefined), [longitude, latitude]);
 
-  const drawnLine = car.camera ? car.line : routeLine;
   const dragFrom = useRef<{ readonly x: number; readonly y: number } | null>(null);
 
   if (!token) {
@@ -216,23 +233,16 @@ export const RideRouteMap = memo(function RideRouteMap({
           car.camera ? <Camera {...car.camera} /> : null
         ) : /* Sem ponto ainda (posição não resolvida): nenhum centro inventado. Folga zerada: ela já está no centro e no zoom. */
         camera && center ? (
-          <Camera centerCoordinate={center} zoomLevel={camera.zoom} padding={NO_PADDING} animationMode="easeTo" animationDuration={glide ? FOLLOW_MS : 0} />
+          <Camera centerCoordinate={center} {...NORTH_UP} zoomLevel={camera.zoom} padding={NO_PADDING} animationMode="easeTo" animationDuration={glide ? FOLLOW_MS : 0} />
         ) : emptyCenter && coordinates.length === 0 ? (
-          <Camera centerCoordinate={[emptyCenter.longitude, emptyCenter.latitude]} zoomLevel={EMPTY_CENTER_ZOOM} animationDuration={0} />
+          <Camera centerCoordinate={[emptyCenter.longitude, emptyCenter.latitude]} {...NORTH_UP} zoomLevel={EMPTY_CENTER_ZOOM} animationDuration={0} />
         ) : null}
         {hasLine ? (
-          <ShapeSource id={ROUTE_LINE_SOURCE_ID} shape={lineStringFrom(drawnLine!)}>
-            <LineLayer
-              id={`${ROUTE_LINE_SOURCE_ID}-casing`}
-              {...belowLabels}
-              style={{ lineColor: tokens.color.map.balloon, lineWidth: 10, lineCap: 'round', lineJoin: 'round', lineOpacity: 0.6 }}
-            />
-            <LineLayer id={`${ROUTE_LINE_SOURCE_ID}-main`} {...belowLabels} style={{ lineColor: tokens.color.map.route, lineWidth: 5, lineCap: 'round', lineJoin: 'round' }} />
-          </ShapeSource>
+          <RouteLine line={routeLine!} trail={car.trail} belowLabels={belowLabels} />
         ) : null}
         {points.map((point) =>
           // Seguindo, o carro é desenhado parado por cima do mapa (abaixo).
-          point.kind === 'driver' && car.focus ? null :           point.kind ? (
+          point.kind === 'driver' && car.focus ? null : point.kind ? (
             <MarkerView key={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]} allowOverlap anchor={MARKER_ANCHOR[point.kind]}>
               <View style={point.nudge ? { transform: [{ translateX: point.nudge.x }, { translateY: point.nudge.y }] } : undefined}>
                 <RideMapMarker kind={point.kind} />

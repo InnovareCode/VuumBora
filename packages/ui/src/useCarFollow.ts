@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FitPadding } from './clampFitPadding';
 import type { FitCoordinate } from './fitCamera';
-import { followFocus, followPadding, followZoom, nextCarPose, type CarPose, type CarReading } from './carFollow';
+import { followFocus, followPadding, followZoom, nextCarPose, trailLine, type CarPose, type CarReading, type CarTrail } from './carFollow';
 import { useReducedMotion } from './useReducedMotion';
 
 export interface CarCamera extends CarReading {
@@ -28,8 +28,29 @@ export interface CarFollow {
   readonly focus: { readonly x: number; readonly y: number } | null;
   /** Posição do carro já sobre a rua. */
   readonly point: FitCoordinate | undefined;
-  /** O traço emendado ao carro, que na tela ainda está entre a leitura anterior e a nova. */
-  readonly line: readonly FitCoordinate[] | undefined;
+  /** O pedaço que o carro ainda está percorrendo na tela, entre a leitura anterior e a nova (ver `useTrailLine`). */
+  readonly trail: CarTrail | null;
+}
+
+/** De quanto em quanto tempo o traço encurta: a 45 km/h são uns 3 m, escondidos embaixo do carro. */
+const TRAIL_TICK_MS = 250;
+
+/**
+ * O traço emendado ao carro em movimento, encurtando junto com ele. Use num componente só do traço: ele se redesenha algumas
+ * vezes por segundo, e o mapa inteiro não precisa ir junto.
+ */
+export function useTrailLine(line: readonly FitCoordinate[], trail: CarTrail | null): readonly FitCoordinate[] {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!trail) return undefined;
+    setNow(Date.now());
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= trail.startedAt + trail.durationMs) clearInterval(timer);
+    }, TRAIL_TICK_MS);
+    return () => clearInterval(timer);
+  }, [trail]);
+  return useMemo(() => trailLine(line, trail, now), [line, trail, now]);
 }
 
 const MIN_GLIDE_MS = 500;
@@ -91,12 +112,14 @@ export function useCarFollow(
 
   // Painel que cresce ou encolhe muda a folga sem o carro ter andado: aí o ajuste é curto.
   const shownPose = useRef<CarPose | null>(null);
-  const camera = useMemo(() => {
-    if (!following || !current) return null;
+  const { camera, trail } = useMemo((): Pick<CarFollow, 'camera' | 'trail'> => {
+    if (!following || !current) return { camera: null, trail: null };
     const moved = shownPose.current !== current.pose;
     shownPose.current = current.pose;
     const glide = !settled ? (opened.current ? RECENTER_MS : 0) : jumped ? 0 : moved ? current.glideMs : RELAYOUT_MS;
-    return {
+    // Só há pedaço a percorrer quando a câmera desliza atrás do carro; ao recentralizar ela já vai direto para ele.
+    const gliding = settled && moved && !jumped && !reducedMotion && current.from !== null;
+    const next = {
       centerCoordinate: [current.pose.point.longitude, current.pose.point.latitude] as [number, number],
       zoomLevel,
       heading: current.pose.bearingDeg,
@@ -105,17 +128,14 @@ export function useCarFollow(
       animationMode: settled ? ('linearTo' as const) : ('easeTo' as const),
       animationDuration: reducedMotion ? 0 : glide,
     };
+    return { camera: next, trail: gliding ? { from: current.from!.point, to: current.pose.point, startedAt: Date.now(), durationMs: glide } : null };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `settled` sozinho não pode reenviar a câmera; vale na próxima leitura.
   }, [following, current?.pose, zoomLevel, pitch, top, bottom, left, right]);
-
-  const from = current?.from;
-  const tail = following && settled && from && !jumped && !reducedMotion ? from.point : undefined;
-  const drawn = useMemo(() => (tail && line && line.length > 1 ? [tail, ...line] : line), [tail, line]);
 
   return {
     camera,
     focus: following && settled ? followFocus(padding, size) : null,
     point: current?.pose.point,
-    line: drawn,
+    trail,
   };
 }

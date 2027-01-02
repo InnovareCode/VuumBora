@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { distanceMeters, followFocus, followPadding, followZoom, nextCarPose } from '../src/carFollow';
+import { distanceMeters, followFocus, followPadding, followZoom, nextCarPose, trailLine } from '../src/carFollow';
 
 const at = (northM: number, eastM: number) => ({ latitude: -5.8 + northM / 111_195, longitude: -35.2 + eastM / (111_195 * Math.cos((5.8 * Math.PI) / 180)) });
 const near = (actual: number, expected: number, slack: number) => assert.ok(Math.abs(actual - expected) <= slack, `${actual} longe de ${expected}`);
@@ -57,4 +57,21 @@ test('esperando o carro, o zoom afasta com a distância e aproxima quando ele ch
   assert.equal(zoom(20), 16.5);
   assert.ok(zoom(600) < zoom(200));
   assert.equal(zoom(20_000), 13.5);
+});
+
+test('o traço começa onde o carro está na tela e encurta junto com ele', () => {
+  const line = [at(100, 0), at(500, 0)];
+  const trail = { from: at(0, 0), to: at(100, 0), startedAt: 1_000, durationMs: 4_000 };
+  near(distanceMeters(trailLine(line, trail, 1_000)[0]!, at(0, 0)), 0, 0.5);
+  near(distanceMeters(trailLine(line, trail, 3_000)[0]!, at(50, 0)), 0, 0.5);
+  assert.equal(trailLine(line, trail, 5_000), line);
+  assert.equal(trailLine(line, null, 3_000), line);
+});
+
+test('direção errada do aparelho não vira o mapa: vale a rua por onde o carro está andando', () => {
+  const east = [at(0, 0), at(0, 500)];
+  const first = nextCarPose(null, { point: at(0, 50) }, east);
+  near(nextCarPose(first, { point: at(0, 70), headingDeg: 0, speedMps: 12 }, east).bearingDeg, 90, 1);
+  near(nextCarPose(first, { point: at(0, 70), headingDeg: 300, speedMps: 12 }, east).bearingDeg, 90, 1);
+  near(nextCarPose(first, { point: at(0, 20), headingDeg: 270, speedMps: 12 }, east).bearingDeg, 270, 1);
 });

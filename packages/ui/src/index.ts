@@ -221,7 +221,7 @@ export { MapFrame, CRAMPED_WINDOW_HEIGHT, type MapFrameProps } from './MapFrame'
 export { clamp, dragProgress, nextCollapsedAfterRelease, type ReleaseDecisionInput } from './collapsePanelGesture';
 export { clampFitPadding, type FitPadding } from './clampFitPadding';
 export { fitCamera, type FittedCamera } from './fitCamera';
-export { useCarFollow, type CarCamera } from './useCarFollow';
+export { useCarFollow, useTrailLine, type CarCamera } from './useCarFollow';
 export { useMapCamera, type MapCamera } from './mapCameraPreference';
 export { RecenterButton, type RecenterButtonProps } from './RecenterButton';
 export { MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE, VUUMBORA_MAP_STYLE_JSON } from './mapStyle';

@@ -88,15 +88,32 @@ function snapToLine(point: FitCoordinate, line: readonly FitCoordinate[]) {
 export function nextCarPose(previous: CarPose | null, reading: CarReading, line: readonly FitCoordinate[] | undefined): CarPose {
   const snap = line && line.length > 1 ? snapToLine(reading.point, line) : null;
   const onLine = snap !== null && snap.distanceM <= SNAP_M;
-  const heading = reading.headingDeg !== undefined && (reading.speedMps ?? 0) >= MOVING_MPS ? reading.headingDeg : undefined;
+  // O Android devolve 0 exato quando não sabe a direção: acreditar nisso deixava o mapa virado para o norte no meio da corrida.
+  const heading = reading.headingDeg !== undefined && reading.headingDeg !== 0 && (reading.speedMps ?? 0) >= MOVING_MPS ? reading.headingDeg : undefined;
   const lineBearing = onLine ? snap.bearingDeg : undefined;
-  const against = lineBearing !== undefined && heading !== undefined && angleBetween(lineBearing, heading) > AGAINST_ROUTE_DEG;
   const point = onLine ? snap.point : reading.point;
   const moved = previous ? distanceMeters(previous.point, point) : Infinity;
   const course = previous && moved >= MIN_COURSE_M ? bearing(previous.point, point) : undefined;
+  // Contramão só quando o aparelho E o caminho andado dizem a mesma coisa.
+  const opposes = (deg: number | undefined) => lineBearing !== undefined && deg !== undefined && angleBetween(lineBearing, deg) > AGAINST_ROUTE_DEG;
+  const against = opposes(heading) && (!previous || opposes(course));
   const bearingDeg = (against ? heading : lineBearing) ?? heading ?? course ?? previous?.bearingDeg ?? 0;
   if (previous && moved < STILL_M && angleBetween(previous.bearingDeg, bearingDeg) < TURN_IN_PLACE_DEG) return previous;
   return { point, bearingDeg };
+}
+
+export interface CarTrail {
+  readonly from: FitCoordinate;
+  readonly to: FitCoordinate;
+  readonly startedAt: number;
+  readonly durationMs: number;
+}
+
+/** O traço começando onde o carro está na tela agora: sem isto sobrava um pedaço dele atrás do carro. */
+export function trailLine(line: readonly FitCoordinate[], trail: CarTrail | null, now: number): readonly FitCoordinate[] {
+  if (!trail || trail.durationMs <= 0) return line;
+  const done = Math.max(0, (now - trail.startedAt) / trail.durationMs);
+  return done >= 1 ? line : [between(trail.from, trail.to, done), ...line];
 }
 
 /** O carro fica um pouco abaixo do meio da área livre: sobra mais rua à frente. */

@@ -2,6 +2,13 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.10.1 (01/01/2027)
+
+### Correções
+- O mapa aponta sempre para onde o carro vai: antes, em alguns celulares, ele podia ficar virado para o norte no meio da corrida.
+- A linha da rota encurta junto com o carro, sem sobrar um pedaço atrás dele.
+- Quando o motorista chega, o mapa volta ao norte para cima e mostra os ícones no lugar certo.
+
 ## 0.10.0 (01/01/2027)
 
 ### Novidades
