@@ -649,7 +649,7 @@ opcionais mudam o alvo — o comentário no topo do próprio arquivo explica (`V
       `OK` — `current_user` é `vuumbora_api`, `DELETE` em `admin_users`, `UPDATE` em `admin_audit_log` e qualquer DDL
       continuam recusados. (Desde a migração 0023 o papel PODE `INSERT`/`UPDATE` em `admin_users`, de propósito, para
       a gestão de usuários do painel — isso não é mais sinal de falha.) `RUN_MIGRATIONS_ON_BOOT` está desligado
-- [ ] Backup ativado e **restaurado de verdade uma vez** (`docs/backup-e-restauracao.md`)
+- [x] Backup ativado e **restaurado de verdade uma vez** (02/01/2027) (`docs/backup-e-restauracao.md`)
 - [ ] `BACKUP_PASSPHRASE` e `ADMIN_TOTP_ENCRYPTION_KEY` guardadas fora do Easypanel
 - [ ] Cabeçalhos conferidos com `curl -sI` em admin e site; `strict-transport-security` aparece **uma vez** (passo 7.1)
 - [ ] HSTS subindo por etapas (300 s → 1 semana → 1 ano), sem `includeSubDomains`/`preload` por enquanto (passo 7.2)

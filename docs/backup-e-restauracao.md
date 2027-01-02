@@ -64,14 +64,15 @@ Também provado, de propósito (caminhos de falha):
 - senha de cifra errada: falha na decifragem e **o destino fica intocado** (0 tabelas);
 - banco de origem inexistente: backup **falha**, não deixa arquivo parcial.
 
-O que **não** está provado, e não finjo que está: o envio ao destino externo
-(`rclone`, não há destino configurado nesta máquina), o contêiner
-(`scripts/backup/Dockerfile` nunca foi construído, sem Docker aqui; o job do CI
-exercita os scripts, não a imagem) e o ping do monitor. O primeiro backup real
-é o teste dessas três peças, por isso o passo 5.4 existe.
+## Prova em produção (02/01/2027)
 
-**Tempo real em produção será maior** que 1 s: o ensaio tem 25 mil linhas e o
-tempo cresce com o banco. Meça de novo no primeiro backup real e anote aqui.
+Serviço `vuumbora-backup` no ar. Primeira cópia: 520.448 bytes cifrados, 10 s do dump ao Google Drive. O arquivo baixado
+**do Drive** era idêntico ao local e foi restaurado em 1 s num Postgres temporário dentro do próprio contêiner (apagado
+depois): 79 tabelas e 456 linhas, com a mesma contagem em cada tabela do banco oficial.
+
+Ainda **não** provado: a execução agendada das 06:00 UTC (a primeira é em 03/01/2027), a retenção de 14 dias no Drive e o
+aviso de falha (`HEALTHCHECK_URL` não configurada: hoje, se a cópia parar, ninguém é avisado). Fotos e documentos dos
+motoristas (volume `documentos`) **não** entram nesta cópia.
 
 ## Comandos
 

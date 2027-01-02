@@ -16,7 +16,9 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
   cobranca, que nao existe (`ALLOW_UNBILLED_TRIPS` desligada). Depende da tarifa definitiva e da etapa de pagamento.
 - **Motorista 0.17.0:** corrida nova acendendo a tela confirmada pelo dono em um Android de verdade.
 - **Painel 1.3.0 no oficial** (ok do dono): tela de entrada conferida; as telas de dentro, com login, ainda nao.
-- **Falta no oficial:** copia de seguranca externa.
+- **Copia de seguranca externa no ar:** servico `vuumbora-backup`, todo dia as 06:00 UTC, cifrada, para o Google Drive. Copia baixada
+  do Drive e restaurada num banco temporario: 79 tabelas, mesma contagem do oficial. Falta: aviso de falha, e incluir o volume `documentos`.
+- **Site 1.1.0:** pagina da ferramenta de copia, exigida pelo Google para publicar o projeto `vuumbora-backup`.
 
 ## Estado em 01/01/2027 (noite): "Cheguei" so no local e botoes lado a lado (servidor 1.9.0, motorista 0.11.0, no teste)
 
