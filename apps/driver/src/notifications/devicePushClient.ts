@@ -138,11 +138,14 @@ if (Platform.OS === 'android' || Platform.OS === 'ios') {
     if (platform && token) void registerToken(platform, token);
   });
 
-  // Toque no aviso (local ou remoto): abre a oferta pendente ou a corrida ativa. Cold start pelo toque
-  // (app morto, aberto pelo aviso) não é coberto aqui — só dá para provar num aparelho de verdade.
+  // Toque no aviso (local ou remoto): abre a oferta pendente ou a corrida ativa.
   Notifications.addNotificationResponseReceivedListener((response) => {
     const target = driverPushTapRoute({ hasCurrentOffer: getPendingOffer() !== null, hasActiveTrip: getActiveTripId() !== null });
     if (target === '/corrida' && isChatNotification(response)) openRideChat();
     if (target) router.navigate(target); // `navigate`: já nela, não empilha outra (a oferta vencida ficava por baixo)
   });
+
+  // App morto, aberto pelo toque no aviso: a corrida volta sozinha, e a conversa abre assim que ela estiver na tela.
+  const openedBy = Notifications.getLastNotificationResponse();
+  if (openedBy && isChatNotification(openedBy)) openRideChat();
 }

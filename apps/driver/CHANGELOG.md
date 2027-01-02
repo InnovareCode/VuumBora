@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.16.1 (01/01/2027)
+
+### Correções
+- Tocar no aviso de mensagem com o app fechado abre direto na conversa; antes abria só a corrida.
+
 ## 0.16.0 (01/01/2027)
 
 ### Novidades

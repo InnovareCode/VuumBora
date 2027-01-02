@@ -132,12 +132,15 @@ if (Platform.OS === 'android' || Platform.OS === 'ios') {
     if (platform && token) void registerToken(platform, token);
   });
 
-  // Toque no aviso (local ou remoto): abre a corrida atual, se houver. Cold start pelo toque (app morto,
-  // aberto pelo aviso) não é coberto aqui — só dá para provar num aparelho de verdade.
+  // Toque no aviso (local ou remoto): abre a corrida atual, se houver.
   Notifications.addNotificationResponseReceivedListener((response) => {
     const target = passengerPushTapRoute(useRideRequestStore.getState().phase);
     if (!target) return;
     router.navigate(target); // `navigate`: já nela, não empilha outra
     if (isChatNotification(response)) openRideChat();
   });
+
+  // App morto, aberto pelo toque no aviso: a corrida volta sozinha, e a conversa abre assim que ela estiver na tela.
+  const openedBy = Notifications.getLastNotificationResponse();
+  if (openedBy && isChatNotification(openedBy)) openRideChat();
 }

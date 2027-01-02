@@ -57,7 +57,7 @@ interface Snapshot<TTripId extends string> {
   readonly chat: RideChatState;
 }
 /** Toque no aviso sem corrida na tela: se ela não aparecer logo, a próxima corrida não deve abrir a conversa sozinha. */
-const OPEN_REQUEST_MS = 10_000;
+const OPEN_REQUEST_MS = 20_000;
 const EMPTY: RideChatState = { loaded: false, open: true, entries: [], unread: 0 };
 
 export function createRideChat<TTripId extends string>(options: RideChatOptions<TTripId>): RideChatParts<TTripId> {
