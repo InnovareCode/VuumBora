@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.17.0 (01/01/2027)
+
+### Novidades
+- Corrida nova com a tela apagada ou o celular bloqueado: a tela acende e a corrida já aparece, pronta para aceitar. O celular volta a ficar trancado quando a oferta termina.
+
 ## 0.16.2 (01/01/2027)
 
 ### Novidades

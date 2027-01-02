@@ -38,6 +38,7 @@ import {
   startNewOfferCycle,
   subscribeCurrentOffer,
 } from '../../src/ride/driverRideClient';
+import { offerScreen } from '../../src/ride/offerScreen';
 import { useOfferAlert } from '../../src/ride/useOfferAlert';
 import type { RideOffer } from '@vuumbora/domain/driver';
 import { OfferCountdown } from '../../src/components/ride/OfferCountdown';
@@ -194,6 +195,12 @@ export default function RideOfferScreen() {
   const secondsLeft = useSecondsUntil(Date.parse(adjustedExpiresAt));
   useOfferAlert(offer !== null && secondsLeft > 0 && !revokedReason && !accepting && !declining);
 
+  // Por cima do bloqueio só enquanto esta tela existe: saiu dela, o celular volta a ficar trancado.
+  useEffect(() => {
+    offerScreen?.hold(true);
+    return () => offerScreen?.hold(false);
+  }, []);
+
   // Revogação REAL (tomada por outro motorista, expirada) chega por aqui — a mesma assinatura que o
   // despacho de verdade usaria. `?devEstado=tomada`/`expirou` só disparam o lado do MOCK (efeito
   // abaixo); a tela nunca sabe que foi um atalho de dev que causou isso.
@@ -265,6 +272,7 @@ export default function RideOfferScreen() {
       if (!result.ok) setAccepting(false);
       if (result.ok) {
         notifyDriverTripPhaseChanged(true); // M5 §5: a captura de posição passa a 5 s durante a corrida.
+        offerScreen?.unlock();
         router.replace('/corrida');
         return;
       }

@@ -20,6 +20,8 @@ build/
 web-build/
 ios/
 android/
+# Parte nativa escrita por nós (o `android/` de cima é o gerado pelo prebuild).
+!apps/*/modules/*/android/
 *.tsbuildinfo
 .metro-health-check*
 expo-env.d.ts

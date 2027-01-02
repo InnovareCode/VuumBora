@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- A mesma permissão de ligação e despertador: abrir a tela da corrida nova com o celular bloqueado. -->
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+
+  <application>
+    <!-- Prioridade padrão (0), acima da do expo-notifications (-1): é este que recebe o push, e repassa o resto a ele. -->
+    <service android:name=".OfferMessagingService" android:exported="false">
+      <intent-filter>
+        <action android:name="com.google.firebase.MESSAGING_EVENT"/>
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

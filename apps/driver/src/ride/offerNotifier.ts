@@ -9,6 +9,7 @@
 import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { createChatChannel, isChatMessage, shouldShowChatPush } from '../notifications/chatNotifier';
+import { offerScreen } from './offerScreen';
 import { isRemotePushTrigger, shouldSuppressForegroundPush } from '../notifications/pushForeground';
 
 /** O canal guarda som, volume e vibração, e não muda depois de criado (mudou, `id` novo). O push do servidor usa o mesmo `id`. */
@@ -66,9 +67,13 @@ export async function prepareOfferNotifications(): Promise<void> {
 /** `silent`: o app já está tocando. Sem isso, quem toca é o canal do sistema. */
 export async function showOfferNotification(silent: boolean): Promise<void> {
   if (Platform.OS === 'web') return;
+  const title = 'Corrida nova!';
+  const body = 'Toque para ver e aceitar antes que o tempo acabe.';
+  // No Android o aviso também acende a tela e abre a oferta por cima do bloqueio, coisa que o expo-notifications não faz.
+  if (offerScreen) return offerScreen.present(silent ? SILENT_CHANNEL_ID : CHANNEL_ID, NOTIFICATION_ID, title, body);
   await Notifications.scheduleNotificationAsync({
     identifier: NOTIFICATION_ID,
-    content: { title: 'Corrida nova!', body: 'Toque para ver e aceitar antes que o tempo acabe.', sound: silent ? false : 'corrida_nova.mp3' },
+    content: { title, body, sound: silent ? false : 'corrida_nova.mp3' },
     trigger: Platform.OS === 'android' ? { channelId: silent ? SILENT_CHANNEL_ID : CHANNEL_ID } : null,
   });
 }

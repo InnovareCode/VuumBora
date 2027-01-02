@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.vuumbora'
+version = '1.0.0'
+
+android {
+  namespace "com.vuumbora.offerscreen"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+// Só para compilar contra a classe que o `expo-notifications` já leva no aplicativo, sempre na versão instalada.
+def notifications = new groovy.json.JsonSlurper().parse(new File(["node", "--print", "require.resolve('expo-notifications/package.json')"].execute(null, rootDir).text.trim()))
+
+dependencies {
+  implementation 'androidx.core:core-ktx:1.13.1'
+  compileOnly "host.exp.exponent:expo.modules.notifications:${notifications.version}"
+  compileOnly 'com.google.firebase:firebase-messaging:25.0.1'
+}
