@@ -7,6 +7,16 @@ Estado do projeto entre sessões. Atualizar ao fim de cada marco.
 
 **Ordem do que falta: [`docs/PLANO.md`](docs/PLANO.md) §2** (o `cronograma.md` de 27/11 foi substituído em 03/12). **Por frente — painel, passageiro, motorista, site: [`docs/plano-por-frente.md`](docs/plano-por-frente.md).** **Item por item com a fonte: [`docs/itens-abertos.md`](docs/itens-abertos.md).**
 
+## Estado em 02/01/2027: oficial com o servidor 1.12.0, chaves e banco em dia
+
+- **Oficial:** o dono colou as chaves do mapa, dos avisos e da cotacao e implantou `vuumbora-backend` e `vuumbora-worker`. Com ok
+  dele, copia do banco (`pre-0067-prod-20270102.dump`) e migracoes 0067 e 0068. Conferido no conteiner: versao 1.12.0, papel
+  `vuumbora_api`, chaves aceitas, Mapbox respondendo 200. Envio real de aviso nao foi testado la.
+- **Corrida no oficial ainda nao e possivel, por desenho:** so ha a tarifa de teste (recusada em producao) e pedir corrida exige
+  cobranca, que nao existe (`ALLOW_UNBILLED_TRIPS` desligada). Depende da tarifa definitiva e da etapa de pagamento.
+- **Motorista 0.17.0:** corrida nova acendendo a tela confirmada pelo dono em um Android de verdade.
+- **Falta no oficial:** painel 1.3.0 e copia de seguranca externa.
+
 ## Estado em 01/01/2027 (noite): "Cheguei" so no local e botoes lado a lado (servidor 1.9.0, motorista 0.11.0, no teste)
 
 - **"Cheguei ao embarque" so vale a ate 100 m do ponto** (mais a imprecisao do GPS, ate 50 m; o servidor da mais 50 m de folga). Provado em
