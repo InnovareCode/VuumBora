@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { focusRingStyle, theme, textStyle, useKeyboardFocusRing } from '@vuumbora/ui';
 
 export interface OnlineToggleProps {
@@ -8,6 +8,10 @@ export interface OnlineToggleProps {
   readonly loading?: boolean;
   readonly onToggle: (next: boolean) => void;
 }
+
+const SWITCH_WIDTH = 128;
+/** Até onde o texto da chave acompanha a letra do aparelho; a chave cresce junto, senão sairia "Onlin…". */
+const MAX_LABEL_SCALE = 1.4;
 
 // Anel de foco de teclado da chave — fora do alvo, raio de pílula (mesma receita do `ButtonCore`/`SegmentedControl`).
 const FOCUS_RING = focusRingStyle('outside', theme.radius.pill);
@@ -33,6 +37,7 @@ const FOCUS_RING = focusRingStyle('outside', theme.radius.pill);
 export const OnlineToggle = memo(function OnlineToggle({ online, loading = false, onToggle }: OnlineToggleProps) {
   const { focusVisible, focusProps } = useKeyboardFocusRing();
   const checked = online;
+  const width = Math.round(SWITCH_WIDTH * Math.min(MAX_LABEL_SCALE, Math.max(1, useWindowDimensions().fontScale)));
 
   // No web, o Pressable só trata a tecla Espaço em role `button`/`menuitem` (react-native-web, `PressResponder`):
   // `role="switch"` só alternaria com Enter, e quem usa teclado espera Espaço (mesma causa raiz do `ConsentCheckbox`).
@@ -65,9 +70,9 @@ export const OnlineToggle = memo(function OnlineToggle({ online, loading = false
           aria-checked={checked}
           aria-busy={loading}
           accessibilityLabel={checked ? 'Online. Toque para ficar offline' : 'Offline. Toque para ficar online'}
-          style={[styles.switchPill, checked ? styles.switchOn : styles.switchOff, focusVisible && FOCUS_RING]}
+          style={[styles.switchPill, { width }, checked ? styles.switchOn : styles.switchOff, focusVisible && FOCUS_RING]}
         >
-          <Text style={styles.switchLabel} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+          <Text style={styles.switchLabel} numberOfLines={1} maxFontSizeMultiplier={MAX_LABEL_SCALE}>
             {checked ? 'Online' : 'Offline'}
           </Text>
           <View style={styles.thumb}>
@@ -85,19 +90,17 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing['3'] },
   statusTitle: { flex: 1, color: theme.role.textPrimary, ...textStyle('bold', 'heading'), letterSpacing: -0.4 },
   apoio: { color: theme.role.textSecondary, ...textStyle('regular', 'body') },
-  // Largura mínima fixa: "Online" e "Offline" têm tamanhos diferentes e a chave não pode mudar de largura ao alternar.
+  // Largura fixa (`width`): "Online" e "Offline" têm tamanhos diferentes e a chave não pode mudar de largura ao alternar.
   switchPill: {
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: theme.layout.touchTarget,
-    minWidth: 128,
     borderRadius: theme.radius.pill,
     padding: 6,
   },
   switchOn: { backgroundColor: theme.role.successFill },
   // A bolinha muda de lado com o estado: desligada à esquerda, ligada à direita.
   switchOff: { flexDirection: 'row-reverse', backgroundColor: theme.role.dangerFill },
-  // `flexBasis: 'auto'`: com letra grande a chave cresce junto em vez de cortar "Onlin…".
-  switchLabel: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', textAlign: 'center', paddingHorizontal: 6, color: theme.role.onFill, ...textStyle('bold', 'body') },
+  switchLabel: { flex: 1, textAlign: 'center', paddingHorizontal: 6, color: theme.role.onFill, ...textStyle('bold', 'body') },
   thumb: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.role.onFill },
 });

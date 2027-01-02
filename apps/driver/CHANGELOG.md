@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.14.2 (01/01/2027)
+
+### Correções
+- A chave Online/Offline da 0.14.1 ocupava a linha toda e escondia o texto ao lado; voltou ao tamanho de antes.
+
 ## 0.14.1 (01/01/2027)
 
 ### Correções
