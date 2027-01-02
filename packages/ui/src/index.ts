@@ -221,8 +221,11 @@ export { MapFrame, CRAMPED_WINDOW_HEIGHT, type MapFrameProps } from './MapFrame'
 export { clamp, dragProgress, nextCollapsedAfterRelease, type ReleaseDecisionInput } from './collapsePanelGesture';
 export { clampFitPadding, type FitPadding } from './clampFitPadding';
 export { fitCamera, type FittedCamera } from './fitCamera';
+export { useCarFollow, type CarCamera } from './useCarFollow';
+export { useMapCamera, type MapCamera } from './mapCameraPreference';
+export { RecenterButton, type RecenterButtonProps } from './RecenterButton';
 export { MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE, VUUMBORA_MAP_STYLE_JSON } from './mapStyle';
-export { RideMapMarker, MARKER_ANCHOR, MARKER_FIT_MARGIN, type RideMarkerKind } from './RideMapMarker';
+export { RideMapMarker, VEHICLE as VEHICLE_SIZE, MARKER_ANCHOR, MARKER_FIT_MARGIN, type RideMarkerKind } from './RideMapMarker';
 export { RIDE_MARKER_IMAGE_URI, RIDE_MARKER_POINT_SIZE, RIDE_MARKER_ICON_OFFSET } from './rideMapMarkerSvg';
 export { RouteMarkerIcon } from './RouteMarkerIcon';
 export type { RouteMarkerIconProps } from './RouteMarkerIcon';

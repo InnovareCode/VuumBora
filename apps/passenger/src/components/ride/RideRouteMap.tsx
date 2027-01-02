@@ -1,12 +1,15 @@
 import { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Mapbox, { Camera, LineLayer, MapView, MarkerView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
-import { colorScheme, theme, tokens, fitCamera, useReducedMotion, type FitPadding, MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE_JSON , RideMapMarker, MARKER_ANCHOR, type RideMarkerKind } from '@vuumbora/ui';
+import { colorScheme, theme, tokens, fitCamera, useReducedMotion, type FitPadding, MAP_FIRST_LABEL_LAYER_ID, VUUMBORA_MAP_STYLE_JSON , RideMapMarker, MARKER_ANCHOR, type RideMarkerKind, useCarFollow, type CarCamera, VEHICLE_SIZE } from '@vuumbora/ui';
 
 const token = process.env['EXPO_PUBLIC_MAPBOX_TOKEN'] ?? '';
 if (token) Mapbox.setAccessToken(token);
 
 const PADDING = 56;
+const DEFAULT_PADDING: FitPadding = { top: PADDING, bottom: PADDING, left: PADDING, right: PADDING };
+/** Abaixo disto foi um toque, não um arraste. */
+const DRAG_SLOP = 8;
 const SINGLE_POINT_ZOOM = 15;
 const MAX_FIT_ZOOM = 17;
 const EMPTY_CENTER_ZOOM = 12;
@@ -16,6 +19,8 @@ const DOT_SIZE = 16;
 const HANDS_ON_MS = 10_000;
 /** O carro manda posição a cada poucos segundos: a câmera desliza até a nova, em vez de pular. */
 const FOLLOW_MS = 600;
+/** Põe a ponta do alfinete, não o canto da imagem, no ponto em que o carro está. */
+const CAR_OFFSET = { transform: [{ translateX: -VEHICLE_SIZE.width * MARKER_ANCHOR.driver.x }, { translateY: -VEHICLE_SIZE.height * MARKER_ANCHOR.driver.y }] };
 const ROUTE_LINE_SOURCE_ID = 'ride-route-line';
 /** Depois do logo (~88 pt de largura a partir de 8): com 40 o "i" nascia em cima dele (visto no aparelho). */
 const ATTRIBUTION_LEFT = 100;
@@ -83,6 +88,14 @@ export interface RideRouteMapProps {
   readonly follow?: boolean;
   /** Onde a câmera fica enquanto não há ponto nenhum (sem posição ainda): a cidade, sem pino inventado. */
   readonly emptyCenter?: { readonly latitude: number; readonly longitude: number } | undefined;
+  /**
+   * SEGUIR O CARRO (pedido do dono, 01/01/2027: como no Uber e na 99): o carro fica parado na tela e o mapa anda e gira por
+   * baixo. Substitui o enquadramento de `points`; `undefined`: câmera de sempre, norte para cima.
+   */
+  readonly carCamera?: CarCamera | undefined;
+  /** A pessoa arrastou o mapa: a câmera para de seguir até quem chama voltar isto a `false` (botão "Recentralizar"). */
+  readonly cameraReleased?: boolean;
+  readonly onCameraReleased?: () => void;
   readonly testID?: string;
 }
 
@@ -112,6 +125,9 @@ export const RideRouteMap = memo(function RideRouteMap({
   maxZoomLevel,
   follow = false,
   emptyCenter,
+  carCamera,
+  cameraReleased = false,
+  onCameraReleased,
   testID,
 }: RideRouteMapProps) {
   // Rede de segurança (ficha, "camada ausente não pode derrubar o mapa"): `@rnmapbox/maps` não dá
@@ -125,14 +141,16 @@ export const RideRouteMap = memo(function RideRouteMap({
   const fitPoints = points.filter((point) => point.fit !== false);
   const hasLine = (routeLine?.length ?? 0) > 1;
   const coordinates = [...fitPoints.map((point) => point.coordinate), ...(hasLine ? routeLine! : [])];
-  const fitted = fitCamera({
+  const fitted = carCamera ? undefined : fitCamera({
     coordinates,
     size,
-    padding: fitPadding ?? { top: PADDING, bottom: PADDING, left: PADDING, right: PADDING },
+    padding: fitPadding ?? DEFAULT_PADDING,
     maxZoom: maxZoomLevel ?? (coordinates.length === 1 ? SINGLE_POINT_ZOOM : MAX_FIT_ZOOM),
   });
   const reducedMotion = useReducedMotion();
   const touchedAt = useRef(0);
+  const padding = fitPadding ?? DEFAULT_PADDING;
+  const car = useCarFollow(carCamera, routeLine, size, padding, cameraReleased);
   const shown = useRef(fitted);
   const camera = follow && shown.current && Date.now() - touchedAt.current < HANDS_ON_MS ? shown.current : fitted;
   const glide = follow && !reducedMotion && shown.current !== undefined;
@@ -140,6 +158,9 @@ export const RideRouteMap = memo(function RideRouteMap({
   // Mesma referência enquanto a câmera não muda: um array novo a cada render recentraria o mapa que a pessoa arrastou.
   const [longitude, latitude] = camera?.center ?? [];
   const center = useMemo(() => (longitude !== undefined && latitude !== undefined ? [longitude, latitude] : undefined), [longitude, latitude]);
+
+  const drawnLine = car.camera ? car.line : routeLine;
+  const dragFrom = useRef<{ readonly x: number; readonly y: number } | null>(null);
 
   if (!token) {
     return (
@@ -163,7 +184,18 @@ export const RideRouteMap = memo(function RideRouteMap({
       accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}
       testID={testID}
-      onTouchStart={() => { touchedAt.current = Date.now(); }}
+      onTouchStart={(event) => {
+        touchedAt.current = Date.now();
+        dragFrom.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY };
+      }}
+      onTouchMove={(event) => {
+        const from = dragFrom.current;
+        if (!car.camera || !from) return;
+        const pinching = event.nativeEvent.touches.length > 1;
+        if (!pinching && Math.hypot(event.nativeEvent.pageX - from.x, event.nativeEvent.pageY - from.y) < DRAG_SLOP) return;
+        dragFrom.current = null;
+        onCameraReleased?.();
+      }}
       onTouchEnd={() => { touchedAt.current = Date.now(); }}
       onLayout={(event) => setSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
     >
@@ -179,14 +211,17 @@ export const RideRouteMap = memo(function RideRouteMap({
         logoPosition={attributionCorner === 'top-right' ? { top: 8, right: 40 } : { bottom: 8 + attributionOffsetBottom, left: 8 }}
         attributionPosition={attributionCorner === 'top-right' ? { top: 8, right: 8 } : { bottom: 8 + attributionOffsetBottom, left: ATTRIBUTION_LEFT }}
       >
-        {/* Sem ponto ainda (posição não resolvida): nenhum centro inventado. Folga zerada: ela já está no centro e no zoom. */}
-        {camera && center ? (
+        {/* Solta (`cameraReleased`) não há `Camera` nenhuma: o mapa só se reposiciona quando ela manda, e o gesto da pessoa fica em paz. */}
+        {carCamera ? (
+          car.camera ? <Camera {...car.camera} /> : null
+        ) : /* Sem ponto ainda (posição não resolvida): nenhum centro inventado. Folga zerada: ela já está no centro e no zoom. */
+        camera && center ? (
           <Camera centerCoordinate={center} zoomLevel={camera.zoom} padding={NO_PADDING} animationMode="easeTo" animationDuration={glide ? FOLLOW_MS : 0} />
         ) : emptyCenter && coordinates.length === 0 ? (
           <Camera centerCoordinate={[emptyCenter.longitude, emptyCenter.latitude]} zoomLevel={EMPTY_CENTER_ZOOM} animationDuration={0} />
         ) : null}
         {hasLine ? (
-          <ShapeSource id={ROUTE_LINE_SOURCE_ID} shape={lineStringFrom(routeLine!)}>
+          <ShapeSource id={ROUTE_LINE_SOURCE_ID} shape={lineStringFrom(drawnLine!)}>
             <LineLayer
               id={`${ROUTE_LINE_SOURCE_ID}-casing`}
               {...belowLabels}
@@ -196,7 +231,8 @@ export const RideRouteMap = memo(function RideRouteMap({
           </ShapeSource>
         ) : null}
         {points.map((point) =>
-          point.kind ? (
+          // Seguindo, o carro é desenhado parado por cima do mapa (abaixo).
+          point.kind === 'driver' && car.focus ? null :           point.kind ? (
             <MarkerView key={point.id} coordinate={[point.coordinate.longitude, point.coordinate.latitude]} allowOverlap anchor={MARKER_ANCHOR[point.kind]}>
               <View style={point.nudge ? { transform: [{ translateX: point.nudge.x }, { translateY: point.nudge.y }] } : undefined}>
                 <RideMapMarker kind={point.kind} />
@@ -209,6 +245,13 @@ export const RideRouteMap = memo(function RideRouteMap({
           ),
         )}
       </MapView>
+      {car.focus ? (
+        <View pointerEvents="none" style={[styles.car, { left: car.focus.x, top: car.focus.y }]}>
+          <View style={CAR_OFFSET}>
+            <RideMapMarker kind="driver" />
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 });
@@ -216,6 +259,7 @@ export const RideRouteMap = memo(function RideRouteMap({
 const styles = StyleSheet.create({
   root: { flex: 1 },
   map: { flex: 1 },
+  car: { position: 'absolute' },
   dot: { width: DOT_SIZE, height: DOT_SIZE, borderRadius: DOT_SIZE / 2, borderWidth: 2, borderColor: theme.role.screen },
   fallback: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.role.surfaceElevated },
   fallbackText: { color: theme.role.textMuted },

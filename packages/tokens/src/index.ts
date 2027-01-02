@@ -13,7 +13,7 @@ import light from '../../../VuumBora_Claude_Design_System/tokens/vuumbora.tokens
 import { colorScheme } from './scheme';
 import { withOverrides } from './schemeModel';
 
-export { colorScheme, saveThemePreference, systemScheme, themePreference } from './scheme';
+export { colorScheme, readDeviceSetting, saveDeviceSetting, saveThemePreference, systemScheme, themePreference } from './scheme';
 export type { ColorScheme, ThemePreference } from './schemeModel';
 
 /** O modo claro é só dos apps: o painel e o Node não têm escolha guardada e ficam no escuro. */

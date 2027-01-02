@@ -2,6 +2,13 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.10.0 (01/01/2027)
+
+### Novidades
+- O mapa segue o carro do motorista, e afasta o bastante para mostrar também o embarque enquanto ele chega.
+- Arrastou o mapa? O botão Recentralizar volta a seguir o carro.
+- Em Aparência dá para voltar ao mapa parado com o caminho todo.
+
 ## 0.9.2 (01/01/2027)
 
 ### Correções

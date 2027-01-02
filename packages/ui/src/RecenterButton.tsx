@@ -1,7 +1,10 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { LocateFixed } from 'lucide-react-native';
-import { PressableScale, focusRingStyle, useKeyboardFocusRing, theme, tokens, textStyle } from '@vuumbora/ui';
+import { theme, tokens } from '@vuumbora/tokens';
+import { PressableScale } from './PressableScale';
+import { textStyle } from './typography';
+import { focusRingStyle, useKeyboardFocusRing } from './useFocusRing';
 
 const FOCUS_RING = focusRingStyle('outside', theme.radius.pill);
 
@@ -11,8 +14,7 @@ export interface RecenterButtonProps {
 }
 
 /**
- * "Recentralizar" (F4, `docs/plano-navegacao-no-app.md` §3): aparece só depois que a pessoa arrasta o mapa em
- * modo navegação (`RideRouteMap.onCameraReleased`) — mesmo vidro (`glassOnMap`) e alvo mínimo (44pt de altura)
+ * "Recentralizar": aparece só depois que a pessoa arrasta o mapa que segue o carro (`RideRouteMap.onCameraReleased`) — mesmo vidro (`glassOnMap`) e alvo mínimo (44pt de altura)
  * do `GlassIconButton`, mas com rótulo em TEXTO (não só o ícone): é um botão de ação, não um enfeite do mapa.
  */
 export const RecenterButton = memo(function RecenterButton({ onPress, testID }: RecenterButtonProps) {
@@ -31,7 +33,7 @@ export const RecenterButton = memo(function RecenterButton({ onPress, testID }: 
       {({ pressed }) => (
         <View style={[styles.pill, pressed && styles.pressed]}>
           <LocateFixed size={18} color={theme.role.textPrimary} strokeWidth={2} />
-          <Text style={styles.label}>Recentralizar</Text>
+          <Text style={styles.label} maxFontSizeMultiplier={1.3}>Recentralizar</Text>
         </View>
       )}
     </PressableScale>

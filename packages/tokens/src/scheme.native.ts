@@ -12,18 +12,23 @@ export function systemScheme(): ColorScheme {
   return Appearance.getColorScheme() === 'light' ? 'light' : 'dark';
 }
 
-function read(): string | null {
+/** Escolhas do aparelho que valem já na primeira tela. */
+export function readDeviceSetting(key: string): string | null {
   try {
-    return SecureStore.getItem(KEY);
+    return SecureStore.getItem(key);
   } catch {
     // Cofre ilegível (aparelho restaurado de backup): fica o padrão, o app não pode deixar de abrir por uma cor.
     return null;
   }
 }
 
-export function saveThemePreference(preference: ThemePreference): void {
-  SecureStore.setItem(KEY, preference);
+export function saveDeviceSetting(key: string, value: string): void {
+  SecureStore.setItem(key, value);
 }
 
-export const themePreference: ThemePreference = toPreference(read());
+export function saveThemePreference(preference: ThemePreference): void {
+  saveDeviceSetting(KEY, preference);
+}
+
+export const themePreference: ThemePreference = toPreference(readDeviceSetting(KEY));
 export const colorScheme: ColorScheme = resolveScheme(themePreference, systemScheme());

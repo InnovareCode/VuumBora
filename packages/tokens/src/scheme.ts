@@ -19,17 +19,21 @@ export function systemScheme(): ColorScheme {
   return inBrowser && browser.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 }
 
-function read(): string | null {
+export function readDeviceSetting(key: string): string | null {
   try {
-    return inBrowser ? browser.localStorage.getItem(KEY) : null;
+    return inBrowser ? browser.localStorage.getItem(key) : null;
   } catch {
     return null;
   }
 }
 
-export function saveThemePreference(preference: ThemePreference): void {
-  browser.localStorage.setItem(KEY, preference);
+export function saveDeviceSetting(key: string, value: string): void {
+  browser.localStorage.setItem(key, value);
 }
 
-export const themePreference: ThemePreference = toPreference(read());
+export function saveThemePreference(preference: ThemePreference): void {
+  saveDeviceSetting(KEY, preference);
+}
+
+export const themePreference: ThemePreference = toPreference(readDeviceSetting(KEY));
 export const colorScheme: ColorScheme = resolveScheme(themePreference, systemScheme());

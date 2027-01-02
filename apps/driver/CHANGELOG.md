@@ -2,6 +2,13 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 0.15.0 (01/01/2027)
+
+### Novidades
+- Na corrida, o mapa segue o carro: ele fica parado na tela e o mapa anda e gira na direção da rua, sem pular para os lados.
+- Arrastou o mapa? O botão Recentralizar volta a seguir o carro.
+- Em Aparência dá para voltar ao mapa parado com o caminho todo.
+
 ## 0.14.2 (01/01/2027)
 
 ### Correções

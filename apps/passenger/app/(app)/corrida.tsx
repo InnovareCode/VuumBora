@@ -3,7 +3,7 @@ import { BackHandler, Linking, Platform, StyleSheet, Text, View } from 'react-na
 import { router, useLocalSearchParams } from 'expo-router';
 import { decodePolyline, type TripId } from '@vuumbora/domain';
 import { isRideCancellable } from '@vuumbora/domain/passenger';
-import { AppShell, ConfirmDialog, DangerButton, InlineAlert, MARKER_FIT_MARGIN, NetworkBanner, theme, textStyle, tokens, useNetworkStatus, MapFrame } from '@vuumbora/ui';
+import { AppShell, ConfirmDialog, DangerButton, InlineAlert, MARKER_FIT_MARGIN, NetworkBanner, RecenterButton, useMapCamera, theme, textStyle, tokens, useNetworkStatus, MapFrame } from '@vuumbora/ui';
 import { EmergencyCallRow } from '../../src/components/ride/EmergencyCallRow';
 import { RideRouteMap, type RideRoutePoint } from '../../src/components/ride/RideRouteMap';
 import { SafetyAlertNotice } from '../../src/components/ride/SafetyAlertNotice';
@@ -139,6 +139,14 @@ export default function RideScreen() {
     else if (phase !== 'searching_driver') setDriverCancelledNotice(false);
     previousPhaseRef.current = phase;
   }, [phase]);
+
+  // O mapa segue o carro (escolha em Aparência); arrastar solta, "Recentralizar" volta a seguir. Fase nova começa seguindo.
+  const followCar = useMapCamera() === 'follow';
+  const [cameraReleased, setCameraReleased] = useState(false);
+  useEffect(() => setCameraReleased(false), [phase]);
+  const handleCameraReleased = () => setCameraReleased(true);
+  const following = followCar && !simulated && driverPoint !== undefined;
+  const recenterButton = following && cameraReleased ? <RecenterButton onPress={() => setCameraReleased(false)} testID="ride-recenter" /> : undefined;
 
   const searching = phase === 'searching_driver' || phase === 'requested';
   const elapsedSearchSeconds = useElapsedSeconds(searching);
@@ -366,12 +374,16 @@ export default function RideScreen() {
               ]}
               routeLine={liveLine ?? quoteLine}
               follow
+              carCamera={following ? { point: driverPoint } : undefined}
+              cameraReleased={cameraReleased}
+              onCameraReleased={handleCameraReleased}
               accessibilityLabel={`Rota até ${destination?.address ?? 'o destino'}${simulated ? ' (posição do veículo simulada)' : ''}`}
               attributionOffsetBottom={panelHeight + 8}
               fitPadding={fitPadding}
               testID="in-progress-map"
             />
           }
+          mapFloatingControls={recenterButton}
           topContent={<NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />}
           onPanelHeightChange={setPanelHeight}
           onTopHeightChange={setTopHeight}
@@ -436,6 +448,10 @@ export default function RideScreen() {
             // O caminho por onde o motorista vem; some na chegada.
             routeLine={subphase === 'driver_arrived' ? undefined : liveLine}
             follow={subphase !== 'driver_arrived'}
+            // Quem espera precisa ver o carro E onde ele vai chegar: o zoom abre até caber os dois.
+            carCamera={following && subphase !== 'driver_arrived' ? { point: driverPoint, target: originPoint } : undefined}
+            cameraReleased={cameraReleased}
+            onCameraReleased={handleCameraReleased}
             accessibilityLabel={
               subphase === 'driver_arrived'
                 ? `Mapa: motorista no local de embarque${simulated ? ' (posição simulada)' : ''}`
@@ -447,6 +463,7 @@ export default function RideScreen() {
             testID="assigned-map"
           />
         }
+        mapFloatingControls={subphase === 'driver_arrived' ? undefined : recenterButton}
         topContent={<NetworkBanner testID="ride-network-banner" forceVisible={connectionWarning} />}
         onPanelHeightChange={setPanelHeight}
         onTopHeightChange={setTopHeight}

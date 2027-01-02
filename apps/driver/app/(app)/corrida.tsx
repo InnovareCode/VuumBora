@@ -25,7 +25,7 @@ import {
   theme,
   tokens,
   type TextInputHandle,
-  useNetworkStatus, useRouteProgress, MARKER_FIT_MARGIN } from '@vuumbora/ui';
+  useNetworkStatus, useRouteProgress, MARKER_FIT_MARGIN, RecenterButton, useMapCamera } from '@vuumbora/ui';
 import { RideRouteMap } from '../../src/components/map/RideRouteMap';
 import { RideAddress, RideTopBar } from '../../src/components/ride/RideTopBar';
 import { RideEndedScreen } from '../../src/components/ride/RideEndedScreen';
@@ -34,13 +34,12 @@ import { MoreOptionsSheet } from '../../src/components/ride/MoreOptionsSheet';
 import { PickupCodeField } from '../../src/components/ride/PickupCodeField';
 import { NavigationTopBar, type NavigationTopBarState } from '../../src/components/navigation/NavigationTopBar';
 import { NavigationFooter } from '../../src/components/navigation/NavigationFooter';
-import { RecenterButton } from '../../src/components/navigation/RecenterButton';
 import { VoiceToggleButton } from '../../src/components/navigation/VoiceToggleButton';
 import { useNavigationVoice } from '../../src/navigation/useNavigationVoice';
 import { useElapsedSeconds } from '../../src/components/ride/useElapsedSeconds';
 import { openEmergencyCall } from '../../src/support/openSupportChannel';
 import { openNavigation } from '../../src/navigation/openNavigation';
-import { arrivalAwareBannerPrimary, etaAtMs, instructionsOf } from '../../src/navigation/guidance';
+import { arrivalAwareBannerPrimary, etaAtMs, instructionsOf, navigationCameraPadding, navigationZoom, NAVIGATION_PITCH_DEG } from '../../src/navigation/guidance';
 import { isGpsStale } from '../../src/navigation/navigationLocationPolicy';
 import { getRideMode, getServerClockOffsetMs, setDriverNavigationActive, syncAvailabilityFromServer } from '../../src/ride/driverRideClient';
 import { useDriverFix, setDriverFix } from '../../src/ride/activeRideStore';
@@ -68,9 +67,6 @@ const MOCK_TRIP_DISTANCE_M = 4800;
 const LONG_PASSENGER_NAME = 'Maria Aparecida dos Santos Costa';
 const LONG_PICKUP_ADDRESS = 'Rua Doutor José Gonçalves, 1580, Bloco B, Apto 302';
 const LONG_DESTINATION_LABEL = 'Shopping Midway Mall, Av. Bernardo Vieira';
-
-/** Até esta distância do traço (m), o desvio é erro de GPS e a câmera anda sobre a rota. */
-const ON_ROUTE_CAMERA_M = 25;
 
 /**
  * M07+M08+M09 — a corrida depois do aceite, numa rota só com estados (PP-10, decidido pelo Atlas
@@ -180,15 +176,17 @@ export default function RideInProgressScreen() {
   // `navigationMode` nunca sobrevive à troca de trecho (embarque → destino é OUTRA rota, outra navegação).
   const [navigationMode, setNavigationMode] = useState(forcedNavigation);
   const [showRecenter, setShowRecenter] = useState(false);
-  const [recenterSignal, setRecenterSignal] = useState(0);
+  const followCar = useMapCamera() === 'follow';
+  const { width: mapWidth, height: mapHeight } = useWindowDimensions();
   useEffect(() => {
     if (forcedNavigation) return; // a ferramenta de qualidade-tela força o modo antes do trecho carregar — não desliga sozinho
     setNavigationMode(false);
     setShowRecenter(false);
   }, [routeLeg, forcedNavigation]);
   useEffect(() => {
-    setDriverNavigationActive(navigationMode);
-  }, [navigationMode]);
+    // Com o mapa seguindo o carro, a leitura a cada 1 s é o que deixa o movimento contínuo (o envio ao servidor não aumenta).
+    setDriverNavigationActive(navigationMode || (followCar && routeLeg !== null));
+  }, [navigationMode, followCar, routeLeg]);
   useEffect(() => () => setDriverNavigationActive(false), []); // sai da tela com o modo ligado: nunca deixa o GPS preso em 1 s.
 
   // GPS a cada 1 s em modo navegação já faz este componente redesenhar no mesmo ritmo (o `fix` muda); o
@@ -200,11 +198,16 @@ export default function RideInProgressScreen() {
     return () => clearInterval(timer);
   }, [navigationMode]);
   const gpsStale = navigationMode && isGpsStale(fix, navNow);
-  // Fora do traço, a câmera segue o carro de verdade: presa ao ponto projetado, ele saía da tela até a rota nova chegar.
-  const onRoute = guidance !== null && guidance.distanceFromRouteM <= ON_ROUTE_CAMERA_M ? guidance : null;
-  const headingDeg = onRoute?.bearingDeg ?? fix?.heading ?? guidance?.bearingDeg ?? 0;
-  const navCameraPoint = onRoute?.projected ?? position;
-  const navCamera = navigationMode && navCameraPoint ? { point: navCameraPoint, bearingDeg: headingDeg, ...(fix?.speedMps !== undefined ? { speedMps: fix.speedMps } : {}) } : undefined;
+  const carReading = position ? { point: position, headingDeg: fix?.heading, speedMps: fix?.speedMps } : undefined;
+  const navPadding = useMemo(() => navigationCameraPadding({ width: mapWidth, height: mapHeight }), [mapWidth, mapHeight]);
+  // No modo navegação o mapa SEMPRE segue o carro; na tela da corrida vale a escolha em Aparência.
+  const carCamera =
+    carReading && routeLeg !== null && navigationMode
+      ? { ...carReading, zoom: navigationZoom(fix?.speedMps), pitchDeg: NAVIGATION_PITCH_DEG, padding: navPadding }
+      : carReading && routeLeg !== null && followCar
+        ? carReading
+        : undefined;
+  const recenterButton = showRecenter && carCamera ? <RecenterButton onPress={handleRecenter} testID="corrida-recentralizar" /> : null;
   const navTopState: NavigationTopBarState | null =
     routeStatus === 'unavailable'
       ? { tone: 'info', message: 'Sem rota calculada. Siga pelo pino no mapa.' }
@@ -419,7 +422,6 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
 
   function handleRecenter() {
     setShowRecenter(false);
-    setRecenterSignal((value) => value + 1);
   }
 
   async function handleArrived() {
@@ -640,9 +642,9 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
               <RideRouteMap
                 points={enRoutePoints}
                 routeLine={routeLine}
-                navCamera={navCamera}
+                carCamera={carCamera}
+                cameraReleased={showRecenter}
                 onCameraReleased={handleCameraReleased}
-                recenterSignal={recenterSignal}
                 accessibilityLabel={mapLabel}
                 attributionOffsetBottom={panelHeight + 8}
                 // Sem isto o web (sem câmera de navegação própria, só fallback ao enquadrar todos os
@@ -656,7 +658,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
               <View style={styles.navFloatingControls}>
                 <RideChatButton testID="corrida-conversa" />
                 <VoiceToggleButton muted={voiceMuted} onPress={toggleVoiceMuted} testID="corrida-voz" />
-                {showRecenter ? <RecenterButton onPress={handleRecenter} testID="corrida-recentralizar" /> : null}
+                {recenterButton}
               </View>
             }
             topContent={
@@ -705,12 +707,16 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
               points={enRoutePoints}
               routeLine={routeLine}
               follow
+              carCamera={carCamera}
+              cameraReleased={showRecenter}
+              onCameraReleased={handleCameraReleased}
               accessibilityLabel={mapLabel}
               attributionOffsetBottom={panelHeight + 8}
               fitPadding={fitPadding}
               testID="corrida-mapa-mapbox"
             />
           }
+          mapFloatingControls={recenterButton}
           topContent={
             <>
               <NetworkBanner testID="corrida-network-banner" />
@@ -810,6 +816,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
               testID="corrida-mapa-mapbox"
             />
           }
+          mapFloatingControls={recenterButton}
           topContent={
             <>
               <NetworkBanner testID="corrida-network-banner" />
@@ -953,9 +960,9 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
             <RideRouteMap
               points={inProgressPoints}
               routeLine={routeLine}
-              navCamera={navCamera}
+              carCamera={carCamera}
+              cameraReleased={showRecenter}
               onCameraReleased={handleCameraReleased}
-              recenterSignal={recenterSignal}
               accessibilityLabel={tripMapLabel}
               attributionOffsetBottom={panelHeight + 8}
               fitPadding={fitPadding}
@@ -966,7 +973,7 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
             <View style={styles.navFloatingControls}>
               <RideChatButton testID="corrida-conversa" />
               <VoiceToggleButton muted={voiceMuted} onPress={toggleVoiceMuted} testID="corrida-voz" />
-              {showRecenter ? <RecenterButton onPress={handleRecenter} testID="corrida-recentralizar" /> : null}
+              {recenterButton}
             </View>
           }
           topContent={
@@ -1013,12 +1020,16 @@ router.push('/suporte'); // sem código de corrida: o servidor ainda não tem um
             points={inProgressPoints}
             routeLine={routeLine}
             follow
+            carCamera={carCamera}
+            cameraReleased={showRecenter}
+            onCameraReleased={handleCameraReleased}
             accessibilityLabel={tripMapLabel}
             attributionOffsetBottom={panelHeight + 8}
             fitPadding={fitPadding}
             testID="corrida-mapa-mapbox"
           />
         }
+        mapFloatingControls={recenterButton}
         topContent={
           <>
             <NetworkBanner testID="corrida-network-banner" />
