@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.4.0 (02/01/2027)
+
+### Novidades
+- Configurações > Backup: situação da cópia, horário, por quantos dias guardar, aviso por e-mail, conexão com o Google Drive por botão, chave da cópia, conferência, histórico e lista das cópias no Drive.
+
 ## 1.3.0 (01/01/2027)
 
 ### Novidades

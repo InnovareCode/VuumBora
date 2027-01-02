@@ -1,6 +1,6 @@
 {
   "name": "@vuumbora/admin",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Painel administrativo do VuumBora — SPA React + Vite. Primeira peça: login e pré-cadastro de motorista (fase S2 de docs/plano-sistema.md).",
   "type": "module",

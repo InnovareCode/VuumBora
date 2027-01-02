@@ -114,6 +114,16 @@ export type ApiError =
   | { readonly kind: 'payment_test_failed'; readonly credential: boolean; readonly reason: string }
   /** 409 `provider_not_ready` (roteamento): o provedor escolhido para a família não está pronto para cobrar. */
   | { readonly kind: 'payment_provider_not_ready'; readonly family: 'pix' | 'card'; readonly provider: string; readonly missing: readonly string[] }
+  /** 409 `backup_incomplete` (ligar o automático, copiar, testar a conexão ou atualizar a lista do Drive faltando algo, `docs/contrato-admin-backup.md`). `missing` nomeia o que falta. */
+  | { readonly kind: 'backup_incomplete'; readonly missing: readonly string[] }
+  /** 409 `backup_busy`: já existe uma execução deste tipo (cópia ou conferência) em andamento. */
+  | { readonly kind: 'backup_busy' }
+  /** 409 `backup_key_exists`: já existe uma chave de backup e o pedido não confirmou a troca (`replace`). */
+  | { readonly kind: 'backup_key_exists' }
+  /** 503 `backup_service_offline`: o serviço de backup está sem sinal — nenhum pedido pode ser aceito agora. */
+  | { readonly kind: 'backup_service_offline' }
+  /** 400 `google_state_invalid`: o retorno do Google chegou com `state` vencido, já usado ou de outra sessão. */
+  | { readonly kind: 'google_state_invalid' }
   | { readonly kind: 'unavailable'; readonly retryable: true }
   /**
    * A API respondeu 200, mas num formato que este painel não conhece (campo obrigatório ausente, `status` de login que
@@ -210,6 +220,16 @@ export function errorMessage(error: ApiError): string {
       return 'Configure servidor, porta e remetente antes de testar.';
     case 'smtp_delivery_failed':
       return 'O envio de teste falhou.';
+    case 'backup_incomplete':
+      return 'Falta completar a configuração do backup antes disso.';
+    case 'backup_busy':
+      return 'Já existe uma execução em andamento. Aguarde terminar para pedir outra.';
+    case 'backup_key_exists':
+      return 'Já existe uma chave de backup. Confirme a troca para gerar outra.';
+    case 'backup_service_offline':
+      return 'O serviço de backup está sem sinal no momento. Tente de novo em alguns minutos.';
+    case 'google_state_invalid':
+      return 'O link de conexão com o Google expirou ou já foi usado. Clique em "Conectar com Google" de novo.';
     case 'contract_mismatch':
       return 'Este painel e a API estão em versões diferentes. Não foi possível entrar. Avise o suporte técnico.';
     case 'unknown':

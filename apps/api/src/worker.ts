@@ -26,6 +26,7 @@ import { runWorker } from './jobs/runner.js';
 import { loadGeoConfig } from './lib/geo-config.js';
 import { twoFactorConfig } from './lib/two-factor-config.js';
 import { runPrivacyDeadlineAlertSweep } from './services/privacy-deadline-alert-service.js';
+import { runBackupAlertSweep } from './services/backup-alert-service.js';
 import { runDocumentExpiry } from './services/document-expiry-service.js';
 import { runRetentionSweep, scheduleDaily } from './services/retention-sweep-service.js';
 import { runRiskSweep } from './services/risk-sweep-service.js';
@@ -61,6 +62,8 @@ const HEARTBEAT_MS = 60_000;
 const PRIVACY_DEADLINE_ALERT_INTERVAL_MS = 24 * 60 * 60 * 1_000;
 /** A cada 10 minutos (A1, §A5): atraso de minutos é aceitável — nenhuma ação desta fatia é imediata. */
 const RISK_SWEEP_INTERVAL_MS = 10 * 60 * 1_000;
+/** A cada 10 minutos (docs/contrato-admin-backup.md, §"E-mails"): mesma cadência da varredura de antifraude. */
+const BACKUP_ALERT_INTERVAL_MS = 10 * 60 * 1_000;
 
 /** 04:00 em Natal, fora do pico. */
 const RETENTION_HOUR_UTC = 7;
@@ -84,6 +87,14 @@ function runPrivacyDeadlineAlertOnce(): void {
 function runRiskSweepOnce(): void {
   runRiskSweep({ pool, log: privacyAlertLog }).catch((err) => {
     console.error(`[worker] varredura de antifraude falhou: ${err instanceof Error ? err.message : String(err)}`);
+  });
+}
+
+/** E-mails de alerta do backup (docs/contrato-admin-backup.md, §"E-mails"). Mesmo mailer do servidor HTTP. */
+function runBackupAlertOnce(): void {
+  const mail = createSmtpMailer({ pool, encryptionKey: twoFactorConfig.encryptionKey });
+  runBackupAlertSweep({ pool, mailer: mail, log: privacyAlertLog }).catch((err) => {
+    console.error(`[worker] alerta de backup falhou: ${err instanceof Error ? err.message : String(err)}`);
   });
 }
 
@@ -133,6 +144,10 @@ async function main(): Promise<void> {
   runRiskSweepOnce();
   const riskSweep = setInterval(runRiskSweepOnce, RISK_SWEEP_INTERVAL_MS);
 
+  // Idem para os alertas de backup: roda uma vez no boot e depois a cada 10 minutos.
+  runBackupAlertOnce();
+  const backupAlert = setInterval(runBackupAlertOnce, BACKUP_ALERT_INTERVAL_MS);
+
   // Limpezas: no boot também, para um dia com o trabalhador parado não ficar para trás (repetir não faz mal).
   runRetentionSweepOnce();
   const stopRetention = scheduleDaily(RETENTION_HOUR_UTC, runRetentionSweepOnce);
@@ -144,6 +159,7 @@ async function main(): Promise<void> {
     clearInterval(heartbeat);
     clearInterval(privacyDeadlineAlert);
     clearInterval(riskSweep);
+    clearInterval(backupAlert);
     stopRetention();
     stopDocumentExpiry();
     await handle.stop();

@@ -69,6 +69,8 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
     // ANTES do genérico — nenhum dos dois é "corpo inválido" de formulário.
     if (err?.code === 'invalid_code') return { kind: 'privacy_identity_invalid_code', attemptsLeft: err.attemptsLeft ?? 0 };
     if (err?.code === 'code_expired') return { kind: 'privacy_identity_code_expired' };
+    // Retorno do Google para a tela de backup: `state` vencido, já usado ou de outra sessão — ANTES do genérico (não é corpo de formulário inválido).
+    if (err?.code === 'google_state_invalid') return { kind: 'google_state_invalid' };
     // A maioria das rotas manda `fields` como mapa campo→mensagem; a de e-mail manda só a LISTA de nomes. Normaliza.
     const fields: Readonly<Record<string, string>> | undefined = Array.isArray(err?.fields)
       ? Object.fromEntries((err.fields as readonly string[]).map((name) => [name, '']))
@@ -107,6 +109,10 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   // (423, não 429) do `account_locked` do login/step-up de e-mail — mesmo `kind`, a tela trata igual.
   if (status === 423 && err?.code === 'account_locked') return { kind: 'account_locked', retryAfterSeconds: err.retryAfterSeconds ?? 5 };
   if (status === 409 && err?.code === 'email_not_configured') return { kind: 'email_not_configured', missing: err.missing ?? [] };
+  // Backup (docs/contrato-admin-backup.md): ligar/copiar/testar/atualizar faltando algo, execução já em andamento, chave já existente.
+  if (status === 409 && err?.code === 'backup_incomplete') return { kind: 'backup_incomplete', missing: err.missing ?? [] };
+  if (status === 409 && err?.code === 'backup_busy') return { kind: 'backup_busy' };
+  if (status === 409 && err?.code === 'backup_key_exists') return { kind: 'backup_key_exists' };
   // Teste de conexão de Mapa/Armazenamento sem credencial salva ainda — `missing` nomeia o CAMPO, nunca o valor.
   if (status === 409 && err?.code === 'geo_not_configured') return { kind: 'settings_not_configured', scope: 'geo', missing: err.missing ?? [] };
   if (status === 409 && err?.code === 'document_storage_not_configured') return { kind: 'settings_not_configured', scope: 'document_storage', missing: err.missing ?? [] };
@@ -163,6 +169,7 @@ function mapStatusToError(status: number, body: Envelope<unknown> | undefined, f
   }
   if (status === 503 && err?.code === 'encryption_unavailable') return { kind: 'encryption_unavailable' };
   if (status === 503 && err?.code === 'two_factor_unavailable') return { kind: 'two_factor_unavailable' };
+  if (status === 503 && err?.code === 'backup_service_offline') return { kind: 'backup_service_offline' };
   if (status === 503) return { kind: 'unavailable', retryable: true };
   if (status >= 500) return { kind: 'unknown', message: err?.message ?? `status HTTP ${status}` };
   return { kind: 'unknown', message: err?.message ?? `status HTTP ${status}` };

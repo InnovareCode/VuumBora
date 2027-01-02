@@ -1,4 +1,4 @@
-import { Banknote, CreditCard, FileCheck2, FileLock2, Gauge, Mail, Percent, Plug, Radio, ScanFace, ShieldAlert, ShieldCheck, SlidersHorizontal, Siren, Tags, UserCheck, Users } from 'lucide-react';
+import { Banknote, CreditCard, FileCheck2, FileLock2, Gauge, HardDriveDownload, Mail, Percent, Plug, Radio, ScanFace, ShieldAlert, ShieldCheck, SlidersHorizontal, Siren, Tags, UserCheck, Users } from 'lucide-react';
 import type { AdminRole } from '../api/types';
 import { DOCUMENT_REVIEW_ROLES } from '../api/documentReviewTypes';
 import { IDENTITY_CHECK_ROLES } from '../api/identityCheckTypes';
@@ -7,6 +7,7 @@ import { SAFETY_ALERT_ROLES } from '../api/safetyAlertTypes';
 import { DISPATCH_SETTINGS_ROLES } from '../api/dispatchSettingsTypes';
 import { CATEGORY_READ_ROLES } from '../api/categoryTypes';
 import { INTEGRATIONS_ROLES } from '../api/integrationsTypes';
+import { BACKUP_ROLES } from '../api/backupTypes';
 import { PAYMENT_READ_ROLES } from '../api/paymentTypes';
 import { FARE_ADMIN_ROLES } from '../api/fareTypes';
 import { PLATFORM_FEE_ROLES } from '../api/platformFeeTypes';
@@ -143,6 +144,15 @@ export const ADMIN_NAV: readonly NavGroup[] = [
         // Espelha `requireOwner` (`requireAdminRole('dono')`) em apps/api/src/routes/admin-operations-settings-route.ts,
         // preHandler PRÓPRIO deste arquivo (mesmo valor de "E-mail" por coincidência, não por ser a mesma função).
         roles: INTEGRATIONS_ROLES,
+      },
+      {
+        label: 'Backup',
+        href: '/settings/backup',
+        icon: HardDriveDownload,
+        hint: 'Cópia diária do banco fora do servidor, destino no Google Drive e a chave que a abre',
+        // `BACKUP_ROLES` (só `dono`), espelho de `docs/contrato-admin-backup.md`. O servidor devolve 403
+        // para os demais; isto só evita oferecer uma porta que o papel não abre.
+        roles: BACKUP_ROLES,
       },
       {
         label: 'Pagamentos',

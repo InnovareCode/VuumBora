@@ -40,6 +40,7 @@ import { registerAdminPrivacyRoutes } from './routes/admin-privacy-route.js';
 import { registerPrivacyExportRoutes } from './routes/privacy-export-route.js';
 import { registerAdminRiskRoutes } from './routes/admin-risk-route.js';
 import { registerAdminRiskRuleRoutes } from './routes/admin-risk-rule-route.js';
+import { registerAdminBackupRoutes } from './routes/admin-backup-route.js';
 import { registerDriverApplicationRoute } from './routes/driver-application-route.js';
 import { registerFileRoutes } from './routes/files-route.js';
 import { registerAdminIdentityCheckRoutes } from './routes/admin-identity-check-route.js';
@@ -485,6 +486,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     registerAdminRiskRoutes(instance, { pool, log: instance.log });
     // Regras do antifraude (fase A3, docs/arquitetura-antifraude-e-fila-lgpd.md §A3/§A6): catálogo e edição com step-up condicional. Só dono.
     registerAdminRiskRuleRoutes(instance, { pool, log: instance.log });
+    // Configurações > Backup (docs/contrato-admin-backup.md): API configura/pede/lê; nunca fala com o Google, nunca abre segredo. Só dono.
+    registerAdminBackupRoutes(instance);
   }, { prefix: '/v1/admin' });
 
   return app;

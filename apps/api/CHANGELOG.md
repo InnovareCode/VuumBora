@@ -2,6 +2,12 @@
 
 Não tem tela, então não tem rodapé. Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.13.0 (02/01/2027)
+
+### Novidades
+- Backup configurado pelo painel: o servidor guarda a configuração trancada e faz os pedidos; quem copia, confere e fala com o Google Drive é o serviço de cópia.
+- Aviso por e-mail quando a cópia falha, atrasa, não abre na conferência ou quando a conta do Google é desconectada.
+
 ## 1.12.0 (01/01/2027)
 
 ### Novidades

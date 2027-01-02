@@ -1,0 +1,41 @@
+{
+  "version": "v1",
+  "description": "Vetor de teste da assinatura de backup_settings e do pedido connect (docs/contrato-admin-backup.md, §\"Assinatura\"). apps/api/src/lib/backup-signature.ts e apps/backup/src/backup-signature.ts têm de concordar com estes valores: derivar a chave de assinatura do mesmo `serverMasterKeyRaw`, e calcular o MESMO MAC hex para os mesmos campos. Chaves e segredos aqui são SÓ DE TESTE — nunca usar em produção.",
+  "serverMasterKeyRaw": "B2xK9z7t3Q0m1p8r4s6u2v5w7y9A1c3e5g7i9k1m3o8=",
+  "signingKeyHex": "54018cf231798b3005ab19012a2d51d2c256358081b82130e719ea141e80e222",
+  "settingsMacVectors": [
+    {
+      "description": "todos os campos preenchidos",
+      "fields": {
+        "googleClientId": "123456-teste.apps.googleusercontent.com",
+        "googleClientSecretSealed": "v1.29783843f7c00ed4.oIXNUCLvdgAl-h_eZM_QuXmmMBXNDBzxksLwSmgSvVE.Ny3aDa5f4Sa3g_kn.CKriH-j4um_BnvHom4KhPWmMXyW6h8023V0ILzHQxI_KQ0G8qiKaui5hOL9VrApBTDrpwRM",
+        "backupKeySealed": "v1.29783843f7c00ed4.HkbXegmKGNaUF3-nxNUgyjp-zj2WUkVD-hevg2xRKT0.RmI5D9nFIw55ZxOT.nj2-NoJVq0YkqNZHpeXZWO-4VeJoUxBaXYHBRTf7ohpgp8Xx52SDLOynSr-NFlwRC4gndlEq7w-jfXvM",
+        "backupKeyFingerprint": "a1b2c3d4",
+        "serverMasterKeySealed": "v1.29783843f7c00ed4.j1WxgQUfnQ-E6SHPuAKRYJ4m5nBpR88GwfeeXvvpzV0.I3qAnNt6MVLpVKcQ.UcS7RvcP7NJzsZscRHQL_sSiGkYDggbl0aQ37-Yu1NLua9vXdDi4IZk8vPiMRDutmguaVbBA8wt5hvt3",
+        "settingsVersion": "1798900000000"
+      },
+      "mac": "cd3048f28463e34512a4bbd870bd149ec0c308f3006086063ff1880a6bd061e5"
+    },
+    {
+      "description": "todos os campos nulos (backup_settings recém-semeada)",
+      "fields": {
+        "googleClientId": null,
+        "googleClientSecretSealed": null,
+        "backupKeySealed": null,
+        "backupKeyFingerprint": null,
+        "serverMasterKeySealed": null,
+        "settingsVersion": "0"
+      },
+      "mac": "da77d97f847c2f6dfec382a09b1f56ae67ca22259dbca7925aed75c432d0b926"
+    }
+  ],
+  "connectMacVector": {
+    "fields": {
+      "code": "4/0Acode-de-teste",
+      "redirectUri": "https://admin.vuumbora.com.br/settings/backup",
+      "requestedBy": "11111111-1111-4111-8111-111111111111"
+    },
+    "mac": "bb9fc59487f82785d81d8b06a0af84e018c7cd6b8d9a126930ce961dffbd4fa9"
+  },
+  "signerFingerprint": "f6017bdfec3c65d2a5f78bdffef1da17352fd421e95c77331f496457bf36ab8f"
+}

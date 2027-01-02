@@ -195,6 +195,23 @@ async function main() {
         (rows) => rows[0]?.ok === true,
       ),
     );
+    // 0069 (backup): trocar a public_key pela credencial restrita abriria o segredo lacrado para o
+    // serviço — tem de dar 42501 (contrato, §"Tabelas"). Tabela ausente = migração 0069 não aplicada.
+    results.push(
+      await checkDenied(client, 'UPDATE em backup_service (public_key) é recusado (0069)', "UPDATE backup_service SET public_key = 'forjada', key_id = repeat('0', 16)"),
+    );
+    results.push(await checkDenied(client, 'DELETE em backup_service é recusado (0069)', 'DELETE FROM backup_service'));
+    // backup_requests: o INSERT é só por coluna — nascer com status diferente de queued é recusado por
+    // FALTA DE PRIVILÉGIO na coluna (42501), não por regra de gatilho.
+    results.push(
+      await checkDenied(
+        client,
+        'INSERT em backup_requests com status != queued é recusado (0069)',
+        "INSERT INTO backup_requests (kind, requested_by, status) SELECT 'run', gen_random_uuid(), 'done' WHERE false",
+      ),
+    );
+    results.push(await checkDenied(client, 'UPDATE em backup_requests é recusado (0069, ciclo de vida é do serviço)', "UPDATE backup_requests SET status = 'done' WHERE false"));
+    results.push(await checkDenied(client, 'DELETE/UPDATE em backup_runs e backup_files é recusado (0069)', 'DELETE FROM backup_runs WHERE false'));
   } finally {
     await client.query('ROLLBACK').catch(() => undefined);
     await client.end().catch(() => undefined);

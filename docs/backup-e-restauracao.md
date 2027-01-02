@@ -17,6 +17,19 @@ mas o papel restrito da API perdia o acesso e funções reservadas ficavam abert
 comparava contagem de linhas e por isso passava; agora compara também quem pode o quê (265 objetos, idênticos) e
 reprova se faltar. Ensaio refeito em Postgres 18 local com as 63 migrações.
 
+**Atualização 02/01/2027 (Vega):** nasceu o **serviço novo** (`apps/backup`, docs/contrato-admin-backup.md),
+controlado pelo painel (dono liga/configura, Google Drive conectado por OAuth — sem mexer em Ambiente no
+Easypanel): chave de segredo própria do serviço, fila de pedidos, histórico, catálogo de arquivos, retenção que
+nunca apaga o mais novo, e transição automática com a rotina antiga (abaixo, seção "Rotina antiga x rotina nova").
+Tudo isto foi **provado com Postgres 18 local e a migração real `0069`** (contagem de linha por tabela idêntica,
+documentos byte-a-byte idênticos, `chaves.json` restaurado, chave errada/arquivo truncado/arquivo adulterado
+recusados, transição legado⇄novo sem duplicar cópia no mesmo dia, índice único de pedido por tipo, `ON DELETE
+SET NULL` de `backup_files`→`backup_requests.file_id` respeitado). **Não testado** (sem Docker nesta máquina): a
+imagem `scripts/backup/Dockerfile` não foi construída de verdade — só conferida por leitura e pelo
+`check:docker-context`. O painel (rotas `/v1/admin/settings/backup/*` e a tela em `apps/admin`) **ainda não
+existe**: por enquanto o único jeito de mandar um pedido (`run`, `connect`, ...) é inserir direto em
+`backup_requests` pelo banco — ver "Contrato da fila" abaixo.
+
 ## Por que existe
 
 O banco `vuumbora` guarda candidaturas de motoristas e a lista de espera: dado
@@ -31,7 +44,9 @@ A cópia tem de sair do servidor, todo dia, cifrada.
 | Backup | `scripts/backup/backup-postgres.sh` | `pg_dump` -> confere que o dump lê de volta -> cifra (AES-256) -> envia para fora -> apaga o que passou da retenção -> avisa o monitor |
 | Restauração | `scripts/backup/restore-postgres.sh` | decifra e restaura num banco **vazio**; recusa banco com tabelas, a menos que `FORCE=1` |
 | Ensaio | `scripts/backup/drill-restore.sh` | migrações reais + dados sintéticos -> backup -> restauração -> **compara contagem de linhas de todas as tabelas** |
-| Agendamento | `scripts/backup/Dockerfile` + `entrypoint.sh` | serviço `vuumbora-backup`: cron interno, diário às 06:00 UTC (03:00 em Natal) |
+| Agendamento | `scripts/backup/Dockerfile` + `entrypoint.sh` | serviço `vuumbora-backup`: processo Node (`apps/backup`) em primeiro plano, diário às 06:00 UTC (03:00 em Natal) — **não tem mais `crond`**, ver "Rotina antiga x rotina nova" |
+| Serviço novo (painel) | `apps/backup` | agendador, fila de pedidos, cópia/conferência cifrada, Google Drive por OAuth, retenção — docs/contrato-admin-backup.md |
+| Abrir `.vbk` sem o serviço | `scripts/backup/abrir-copia.mjs` | decifra e extrai um `.vbk` (banco, documentos, `chaves.json`) só com Node, sem instalar nada do workspace |
 | CI | job `backup-drill` em `.github/workflows/ci.yml` | repete o ensaio em todo PR e **toda segunda-feira**, para o procedimento não apodrecer em silêncio |
 
 ## Prova (medida em 21/11/2026, PostgreSQL 18.1 local, porta isolada)
@@ -127,6 +142,94 @@ Sem estes dois itens um backup perfeito não restaura o sistema:
   ou trocar a chave invalida o 2FA de todos os admins (o código da API avisa).
   Guarde junto da frase acima.
 
+## Chave de assinatura: configurar e trocar
+
+O serviço só obedece a configuração assinada pelo servidor (docs/contrato-admin-backup.md, §"Assinatura").
+Ele sabe quem é o servidor pela variável `BACKUP_SIGNER_FINGERPRINT`, uma impressão que não é segredo.
+
+**Configurar (uma vez):**
+1. No console do contêiner da API: `node scripts/impressao-assinatura.mjs`. Sai uma linha de 64 caracteres.
+2. Cole em `BACKUP_SIGNER_FINGERPRINT`, na aba Ambiente do `vuumbora-backup`, e implante.
+
+**Depois de trocar `ADMIN_TOTP_ENCRYPTION_KEY`** (isso também invalida o 2FA dos administradores):
+1. Repita os dois passos acima.
+2. No painel, em Configurações > Backup, preencha de novo as credenciais do Google (com a chave secreta) e
+   gere uma chave de backup nova. O que foi assinado com a chave anterior é descartado de propósito.
+
+**Depois de restaurar um banco antigo**, o serviço pode recusar a configuração por ser mais velha que a
+última que ele aceitou (`settings_untrusted`). Salve as credenciais e gere a chave de novo no painel.
+
+## Rotina antiga x rotina nova (transição)
+
+O container `vuumbora-backup` tem **um processo só** (`apps/backup`, `src/scheduler.ts`) decidindo, a cada
+"tick" (padrão 15 s), qual das duas rotinas roda — nunca as duas, nunca nenhuma por engano:
+
+| Situação | O que roda |
+|---|---|
+| Nada configurado no painel ainda (`backup_settings` incompleta) | **rotina antiga**: o mesmo `backup-postgres.sh` de sempre, na mesma hora (06:00 UTC), só que chamado pelo processo Node em vez do `crond` |
+| Painel configurado (Drive conectado, chave de backup definida) **e ligado** | **rotina nova**: dump -> pacote `.vbk` cifrado -> Google Drive (OAuth) -> retenção -> conferência periódica |
+| O dono já ativou a rotina nova um dia e depois **desligou** | **nenhuma das duas** — decisão explícita dele; ligar de novo no painel |
+
+Reinício do container no meio de uma cópia: o processo que sobe marca qualquer `backup_requests`/`backup_runs`
+que tenha ficado em `running` como falho (não há como ser dele, que acabou de nascer) e **não** faz uma segunda
+cópia no mesmo dia (o agendador olha o histórico real em `backup_runs`, não um relógio em memória). Provado em
+`apps/backup/test/orchestration.integration.test.ts` com dois `schedulerTick` simulando dois "boots" na mesma
+janela do dia.
+
+## Contrato da fila (`backup_requests`) — enquanto o painel não manda pedido sozinho
+
+A migração `0069` criou a fila, mas as rotas do painel (`/v1/admin/settings/backup/*`) ainda não existem. Até lá,
+forçar um pedido é inserir direto (com um `admin_users.id` válido em `requested_by`):
+
+```sql
+insert into backup_requests (kind, requested_by) values ('run', '<uuid de um admin>');
+-- kind: 'run' (cópia agora) | 'verify' | 'test_connection' | 'connect' | 'disconnect' | 'refresh_files'
+-- 'connect' precisa de payload_sealed com {code, redirectUri, mac} lacrado para a chave pública
+-- publicada em backup_service.public_key (ver docs/contrato-admin-backup.md, "Segredos"). O `mac` só
+-- quem tem a chave de assinatura (derivada de ADMIN_TOTP_ENCRYPTION_KEY, fora do banco) consegue
+-- calcular — ver "Assinatura" no contrato. Um INSERT direto, sem o `mac` certo, é processado e falha
+-- com error_code = 'settings_untrusted' (o serviço recusa abrir o código sem uma assinatura válida).
+```
+
+O serviço drena a fila a cada tick (até 50 pedidos por rodada) e grava o resultado em `result`/`error_code`.
+Só existe **um** pedido aberto por `kind` por vez (índice único em `backup_requests`); um segundo pedido do
+mesmo tipo antes do primeiro terminar é recusado pelo próprio banco (`23505`).
+
+## Restaurar banco, documentos e chaves a partir de um `.vbk`
+
+Um `.vbk` (gerado pela rotina nova, formato em `apps/backup/src/backup-crypto.ts`) tem **tudo** que a rotina
+antiga não levava: o dump do banco, os documentos dos motoristas (se a cópia incluiu) e `chaves.json` (a
+`ADMIN_TOTP_ENCRYPTION_KEY` do momento da cópia — sem ela, 2FA/SMTP dos admins não voltam a funcionar depois de
+uma restauração total).
+
+1. **Pegue a chave de backup.** Ela fica lacrada em `backup_settings.backup_key_sealed`; só o serviço (com a
+   chave privada dele) abre. Sem acesso ao serviço/banco, não tem como abrir um `.vbk` — é por isso que existe,
+   de propósito, sem "chave mestra" nenhuma.
+2. **Abra o arquivo**, só com Node, sem instalar nada do workspace:
+
+   ```sh
+   node scripts/backup/abrir-copia.mjs vuumbora-AAAAMMDDTHHMMSSZ.vbk <chave-em-base64url> ./restaurado
+   ```
+
+   Recusa (com mensagem clara, sem criar nada na pasta de destino) se a chave estiver errada, o arquivo estiver
+   cortado ou tiver sido alterado — o mesmo formato que `apps/backup/test/backup-crypto.test.ts` testa.
+3. **Restaure o banco** (destino vazio, como na rotina antiga):
+
+   ```sh
+   pg_restore --no-owner --clean --if-exists -d "$DATABASE_URL" ./restaurado/banco.dump
+   ```
+4. **Documentos**: se a cópia incluiu (`manifesto.json.documentsIncluded`), `./restaurado/documentos/` é a
+   árvore inteira, idêntica (conferido byte a byte por SHA-256 no teste de integração) — copie para o volume de
+   documentos do servidor novo.
+5. **Chaves**: `./restaurado/chaves.json` tem `serverMasterKey` — é o valor que vai na variável
+   `ADMIN_TOTP_ENCRYPTION_KEY` do `apps/api` novo. Sem isto, todo 2FA de admin cadastrado antes da perda fica
+   inválido (a API avisa, mas não tem como recuperar sem este valor).
+
+Prova real (Postgres 18 local, migração `0069` aplicada, banco com 87 tabelas): cópia -> `abrir-copia.mjs` ->
+`pg_restore --list` leu o dump de volta (1015 entradas) -> `chaves.json` abriu com o valor exato que foi
+gravado. **Não testado**: restaurar documentos de verdade (o ensaio rodou sem pasta de documentos) e a
+restauração completa ponta a ponta num servidor novo de produção.
+
 ## 5. Ativar em produção (ações do dono, no painel do Easypanel)
 
 **Ação do dono**, projeto `vuumbora`:
@@ -155,10 +258,11 @@ Destino escolhido pelo dono em 02/01/2027: **Google Drive** (o Cloudflare R2 ped
 
    - Aba Volumes: monte um volume em `/backups` (cópia local de 14 dias).
    - Sem domínio e sem porta: este serviço não recebe tráfego.
-4. **Prove o primeiro backup:** ao subir, `BACKUP_ON_START=1` roda um backup na
-   hora. Nos logs do serviço deve aparecer `[backup] ok: vuumbora-....dump.enc`;
-   o arquivo deve estar no Drive; o healthchecks.io deve marcar verde.
-   Depois **troque `BACKUP_ON_START` para `0`**.
+4. **Prove o primeiro backup.** Desde 02/01/2027 não existe mais `BACKUP_ON_START` (o `crond` saiu do
+   container — ver "Rotina antiga x rotina nova"): o primeiro backup sai sozinho às 06:00 UTC. Para provar
+   na hora sem esperar, insira um pedido manual na fila (ver "Contrato da fila") ou espere o horário; nos
+   logs do serviço deve aparecer `copy_pipeline.success`/`[backup] ok: vuumbora-....dump.enc`, o arquivo deve
+   estar no destino (Drive, ou local em `/backups` na rotina antiga), e o healthchecks.io deve marcar verde.
 5. **Primeira restauração de verdade**, num Postgres que não seja o de produção
    (a sua máquina serve): baixe o arquivo do Drive e rode o passo "Restaurar num
    banco novo". Backup que nunca foi restaurado é esperança, não backup.

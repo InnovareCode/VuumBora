@@ -1,25 +1,13 @@
 #!/bin/sh
-# Entrypoint do servico de backup: agenda o backup no cron e fica em primeiro plano.
-#
-# O crond nao repassa as variaveis do container aos jobs, entao gravamos o ambiente num
-# arquivo (so leitura do root) e o job o carrega antes de rodar.
-#
-# BACKUP_ON_START=1 roda um backup imediato ao subir: e como o dono confere no primeiro
-# dia, sem esperar as 06:00 UTC, que a cadeia inteira funciona (dump, cifra, envio, ping).
+# Entrypoint do serviço de backup: confere o ambiente mínimo e sobe o processo Node
+# (apps/backup/dist/main.js) em primeiro plano. Ele é quem decide, a cada "tick", se roda a
+# rotina antiga (script shell de sempre) ou a nova (Google Drive por OAuth) — nunca as duas
+# (docs/contrato-admin-backup.md, `src/scheduler.ts`). Por isso não há mais `crond` aqui: as
+# duas rotinas disputando a mesma hora era exatamente o jeito de duplicar a cópia do dia.
 set -eu
 
-: "${DATABASE_URL:?DATABASE_URL nao definida}"
-: "${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE nao definida -- defina na aba Ambiente deste servico (ver docs/backup-e-restauracao.md secao 5) antes de subir. Sem ela o backup nao roda.}"
+: "${DATABASE_URL:?DATABASE_URL não definida}"
+: "${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE não definida -- defina na aba Ambiente deste serviço (ver docs/backup-e-restauracao.md) antes de subir. Sem ela a rotina antiga (que continua sendo a rotina até o dono configurar e ligar a nova no painel) não roda.}"
 
-export -p >/etc/backup.env
-chmod 600 /etc/backup.env
-
-echo "${BACKUP_CRON} . /etc/backup.env && /opt/backup/backup-postgres.sh >>/proc/1/fd/1 2>>/proc/1/fd/2" \
-  >/etc/crontabs/root
-
-if [ "${BACKUP_ON_START:-0}" = "1" ]; then
-  /opt/backup/backup-postgres.sh || echo "[backup] backup inicial falhou, cron segue agendado" >&2
-fi
-
-echo "[backup] agendado: ${BACKUP_CRON} (UTC)"
-exec crond -f -l 8
+echo "[backup] subindo o serviço (rotina antiga e nova decididas a cada tick — ver docs/contrato-admin-backup.md)"
+exec node /app/dist/main.js

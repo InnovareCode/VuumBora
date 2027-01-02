@@ -2,6 +2,11 @@
 
 Regras em `docs/versoes.md`. Mais nova em cima.
 
+## 1.1.1 (02/01/2027)
+
+### Correções
+- Página da cópia de segurança: passa a dizer que fotos e documentos dos motoristas também são copiados, e que o prazo das cópias pode ser ajustado pela equipe.
+
 ## 1.1.0 (02/01/2027)
 
 ### Novidades

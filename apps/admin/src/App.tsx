@@ -62,6 +62,9 @@ const CategoriesPage = lazy(() => import('./pages/CategoriesPage').then((m) => (
 // Integrações (G3/G4): só dono, não é a primeira tela de ninguém — lazy por rota.
 const IntegrationsSettingsPage = lazy(() => import('./pages/IntegrationsSettingsPage').then((m) => ({ default: m.IntegrationsSettingsPage })));
 
+// Backup (docs/contrato-admin-backup.md): só dono, não é a primeira tela de ninguém — lazy por rota.
+const BackupSettingsPage = lazy(() => import('./pages/BackupSettingsPage').then((m) => ({ default: m.BackupSettingsPage })));
+
 // Pagamento (F3): dono/financeiro leem, só dono escreve; não é a primeira tela de ninguém — lazy por rota.
 const PaymentSettingsPage = lazy(() => import('./pages/PaymentSettingsPage').then((m) => ({ default: m.PaymentSettingsPage })));
 
@@ -200,6 +203,14 @@ export function App() {
           element={
             <Suspense fallback={<LoadingState label="Carregando…" />}>
               <IntegrationsSettingsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/settings/backup"
+          element={
+            <Suspense fallback={<LoadingState label="Carregando…" />}>
+              <BackupSettingsPage />
             </Suspense>
           }
         />

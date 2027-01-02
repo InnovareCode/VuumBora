@@ -54,6 +54,26 @@ const WRITES: Record<string, readonly ('INSERT' | 'UPDATE' | 'DELETE')[]> = {
   // trocar papel. Nunca DELETE: ninguém é apagado, só desativado (`deactivated_at`). Ver a migração para a
   // compensação (CSRF + reautenticação por senha + nunca derruba o último dono ativo + auditoria).
   admin_users: ['INSERT', 'UPDATE'],
+  // 0069 (backup): API e trabalhador só inserem (dedupe por kind+reference); nunca mudam, nunca apagam.
+  backup_alerts: ['INSERT'],
+  // 0069: catálogo do Drive — só o serviço (conta dona) escreve; a API só lê, paginado por data.
+  backup_files: [],
+  // 0069: conta Google conectada — só o serviço escreve; a API só lê (nunca abre o refresh_token).
+  backup_google_connection: [],
+  // 0069: nonce do OAuth — a API cria (INSERT cheio); só `used_at` muda, e só por COLUNA (ver teste
+  // dedicado), por isso o UPDATE não aparece aqui (mesma razão de account_federated_identities, 0059).
+  backup_oauth_states: ['INSERT'],
+  // 0069: fila de pedidos — a API insere, mas só por COLUNA (ver teste dedicado): status/error_code/
+  // result/started_at/finished_at ficam de fora, por isso `has_table_privilege` não vê INSERT aqui
+  // (mesma razão de dispatch_settings/ride_categories/risk_rules). Nunca UPDATE: quem anda o ciclo de
+  // vida é o serviço, como dono.
+  backup_requests: [],
+  // 0069: histórico de cópia/conferência — só o serviço escreve; a API só lê, paginado por data.
+  backup_runs: [],
+  // 0069: heartbeat/chave do serviço — NASCE sem chave; trocar public_key pela API tem de dar 42501.
+  backup_service: [],
+  // 0069: configuração do painel (dono) — singleton já semeado por esta migração; só UPDATE, nunca INSERT.
+  backup_settings: ['UPDATE'],
   // 0026 (G1): pontos próprios da busca — a API só LÊ; quem muda é o operador.
   curated_places: [],
   // 0024 (D1): catálogo da lista de documentos e configuração do motorista — a API só LÊ; quem muda é o operador.
@@ -465,6 +485,73 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await owner.query(`DELETE FROM privacy_requests WHERE id = $1`, [requestId]);
   });
 
+  test('0069 (backup): a API pede (queued, sem resultado); nascer com status/result por fora da coluna liberada dá 42501; settings/oauth/alerts funcionam com o papel restrito', async () => {
+    const admin = await owner.query<{ id: string }>(
+      `INSERT INTO admin_users (name, email, password_hash, role) VALUES ('Dono Backup', $1, 'x', 'dono') RETURNING id`,
+      [`dono-backup-${randomUUID().slice(0, 8)}@teste.vuumbora.dev`],
+    );
+    const adminId = admin.rows[0]!.id;
+
+    // Pedido normal: nasce queued, sem tocar nas colunas do serviço.
+    const created = await pool.query<{ id: string; status: string }>(
+      `INSERT INTO backup_requests (kind, requested_by) VALUES ('run', $1) RETURNING id, status`,
+      [adminId],
+    );
+    assert.equal(created.rows[0]!.status, 'queued');
+    const requestId = created.rows[0]!.id;
+
+    // Segundo pedido do MESMO kind aberto é recusado (índice único parcial, um aberto por kind).
+    await assert.rejects(
+      pool.query(`INSERT INTO backup_requests (kind, requested_by) VALUES ('run', $1)`, [adminId]),
+      (err: { code?: string }) => err.code === '23505',
+    );
+
+    // Tentar nascer já "done" ou com resultado — coluna sem GRANT, 42501 (não confiança no código da rota).
+    await assert.rejects(
+      pool.query(`INSERT INTO backup_requests (kind, requested_by, status) VALUES ('verify', $1, 'done')`, [adminId]),
+      (err: { code?: string }) => err.code === '42501',
+    );
+    await assert.rejects(
+      pool.query(`INSERT INTO backup_requests (kind, requested_by, result) VALUES ('verify', $1, '{}'::jsonb)`, [adminId]),
+      (err: { code?: string }) => err.code === '42501',
+    );
+
+    // O serviço (conta dona) anda o ciclo de vida; a API só LÊ o resultado.
+    await owner.query(
+      `UPDATE backup_requests SET status = 'running', started_at = clock_timestamp() WHERE id = $1`,
+      [requestId],
+    );
+    await owner.query(
+      `UPDATE backup_requests SET status = 'done', finished_at = clock_timestamp(), result = '{"ok":true}'::jsonb WHERE id = $1`,
+      [requestId],
+    );
+    assert.equal((await pool.query(`SELECT status FROM backup_requests WHERE id = $1`, [requestId])).rows[0]!.status, 'done');
+
+    // backup_settings: a API liga o agendamento (UPDATE cheio, singleton já semeado).
+    await pool.query(`UPDATE backup_settings SET enabled = true, hour_local = 4, updated_by = $1 WHERE id = 1`, [adminId]);
+    assert.equal((await pool.query(`SELECT hour_local FROM backup_settings WHERE id = 1`)).rows[0]!.hour_local, 4);
+    await pool.query(`UPDATE backup_settings SET enabled = false, hour_local = 3, updated_by = NULL WHERE id = 1`);
+
+    // backup_oauth_states: a API cria o nonce e marca o uso.
+    const state = await pool.query<{ id: string }>(
+      `INSERT INTO backup_oauth_states (nonce_hash, admin_id, expires_at) VALUES ($1, $2, now() + interval '10 minutes') RETURNING id`,
+      [randomUUID().replace(/-/g, '').padEnd(64, '0'), adminId],
+    );
+    await pool.query(`UPDATE backup_oauth_states SET used_at = now() WHERE id = $1`, [state.rows[0]!.id]);
+    assert.ok((await pool.query(`SELECT used_at FROM backup_oauth_states WHERE id = $1`, [state.rows[0]!.id])).rows[0]!.used_at);
+
+    // backup_alerts: a API insere; repetir o mesmo (kind, reference) é recusado pela UNIQUE, não pelo privilégio.
+    await pool.query(`INSERT INTO backup_alerts (kind, reference) VALUES ('service_down', $1)`, [requestId]);
+    await assert.rejects(
+      pool.query(`INSERT INTO backup_alerts (kind, reference) VALUES ('service_down', $1)`, [requestId]),
+      (err: { code?: string }) => err.code === '23505',
+    );
+
+    await owner.query(`DELETE FROM backup_alerts WHERE reference = $1`, [requestId]);
+    await owner.query(`DELETE FROM backup_oauth_states WHERE id = $1`, [state.rows[0]!.id]);
+    await owner.query(`DELETE FROM backup_requests WHERE id = $1`, [requestId]);
+  });
+
   test('0051 (A1, antifraude): seed das 14 regras fica DESLIGADA e sem limiar (R2); abrir caso, gravar sinal e abrir/liberar contenção funcionam de verdade com o papel restrito', async () => {
     const seeded = await pool.query<{ enabled: boolean; action: string; threshold: number | null; window_hours: number | null; hold_hours: number | null }>(
       `SELECT enabled, action, threshold, window_hours, hold_hours FROM risk_rules`,
@@ -815,6 +902,25 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
     await denied(`UPDATE risk_holds SET expires_at = now() + interval '30 days'`);
     await denied(`UPDATE risk_holds SET case_id = gen_random_uuid()`);
     await denied(`UPDATE risk_holds SET kind = 'no_new_offers'`);
+    // 0069 (backup): trocar a public_key/key_id pela credencial restrita abriria o segredo lacrado para o
+    // serviço — tem de dar 42501 (§"Tabelas" do contrato: "tem de dar 42501").
+    await denied(`UPDATE backup_service SET public_key = 'forjada', key_id = repeat('0', 16)`);
+    await denied(`DELETE FROM backup_service`);
+    // backup_requests: a API nunca tem UPDATE (quem anda o ciclo de vida é o serviço, como dono); e o
+    // INSERT não alcança status/error_code/result/started_at/finished_at (ver teste de coluna acima).
+    await denied(`UPDATE backup_requests SET status = 'done'`);
+    await denied(`DELETE FROM backup_requests`);
+    await denied(`TRUNCATE backup_requests`);
+    // backup_google_connection/backup_runs/backup_files: só o serviço (conta dona) escreve.
+    await denied(`UPDATE backup_google_connection SET status = 'connected'`);
+    await denied(`DELETE FROM backup_runs`);
+    await denied(`DELETE FROM backup_files`);
+    // backup_oauth_states: só used_at muda pela coluna; o resto é fixo depois de criado, e nunca se apaga.
+    await denied(`UPDATE backup_oauth_states SET nonce_hash = repeat('0', 64)`);
+    await denied(`DELETE FROM backup_oauth_states`);
+    // backup_alerts: append-only (dedupe por kind+reference).
+    await denied(`UPDATE backup_alerts SET sent_at = now()`);
+    await denied(`DELETE FROM backup_alerts`);
   });
 
   test('0039/0040: privilégio POR COLUNA (information_schema.column_privileges) — um GRANT na tabela inteira passaria batido se o teste olhasse só a tabela', async () => {
@@ -880,6 +986,21 @@ describe('matriz de privilégios do papel vuumbora_api', () => {
       'account_id, account_type, provider, provider_subject, email_at_link e linked_at são fixos depois de criado');
     assert.deepEqual(byTable('google_auth_challenges'), ['used_at'],
       'purpose, account_type, challenge_hash, subject, account_id, email e expires_at são fixos depois de criado');
+  });
+
+  test('0069 (backup): privilégio POR COLUNA de backup_requests — o INSERT não alcança status/error_code/result/started_at/finished_at', async () => {
+    const granted = await owner.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.column_privileges
+        WHERE grantee = 'vuumbora_api' AND table_name = 'backup_requests' AND privilege_type = 'INSERT'
+        ORDER BY column_name`,
+    );
+    assert.deepEqual(granted.rows.map((r) => r.column_name).sort(), ['file_id', 'id', 'kind', 'payload_sealed', 'requested_at', 'requested_by'].sort(),
+      'status nasce pelo DEFAULT (queued); error_code/result/started_at/finished_at são do serviço (conta dona)');
+    const updateGranted = await owner.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.column_privileges
+        WHERE grantee = 'vuumbora_api' AND table_name = 'backup_requests' AND privilege_type = 'UPDATE'`,
+    );
+    assert.equal(updateGranted.rows.length, 0, 'a API nunca tem UPDATE em backup_requests — quem anda o ciclo de vida é o serviço, como dono');
   });
 });
 

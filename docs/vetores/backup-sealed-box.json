@@ -1,0 +1,36 @@
+{
+  "version": "v1",
+  "description": "Vetor de teste do formato sealed-box do backup (docs/contrato-admin-backup.md). O par de chaves é SÓ DE TESTE — nunca usar em produção. apps/api/src/lib/sealed-box.ts (lacra) e apps/backup/src/sealed-box.ts (abre e lacra) têm de concordar com estes valores: lacrar cada `plaintext` com a chave pública, ou abrir cada `sealed` com a privada e o campo (`field`) indicado, tem de devolver exatamente o `plaintext`.",
+  "testKeyPair": {
+    "publicKey": "I96zNw1dmZnPthkwkiZbURkSwvLKaO_cYTBeyCinlR4",
+    "privateKey": "gGt1LKbbbpTS7wcJLD-zM62mnPRaSEq_BFlbvHC0_3M",
+    "keyId": "29783843f7c00ed4"
+  },
+  "vectors": [
+    {
+      "field": "google_client_secret",
+      "plaintext": "GOCSPX-teste-client-secret-0123456789",
+      "sealed": "v1.29783843f7c00ed4.oIXNUCLvdgAl-h_eZM_QuXmmMBXNDBzxksLwSmgSvVE.Ny3aDa5f4Sa3g_kn.CKriH-j4um_BnvHom4KhPWmMXyW6h8023V0ILzHQxI_KQ0G8qiKaui5hOL9VrApBTDrpwRM"
+    },
+    {
+      "field": "backup_key",
+      "plaintext": "dGVzdGUtY2hhdmUtZGUtYmFja3VwLTMyLWJ5dGVzLS0=",
+      "sealed": "v1.29783843f7c00ed4.HkbXegmKGNaUF3-nxNUgyjp-zj2WUkVD-hevg2xRKT0.RmI5D9nFIw55ZxOT.nj2-NoJVq0YkqNZHpeXZWO-4VeJoUxBaXYHBRTf7ohpgp8Xx52SDLOynSr-NFlwRC4gndlEq7w-jfXvM"
+    },
+    {
+      "field": "server_master_key",
+      "plaintext": "B2xK9z7t3Q0m1p8r4s6u2v5w7y9A1c3e5g7i9k1m3o8=",
+      "sealed": "v1.29783843f7c00ed4.j1WxgQUfnQ-E6SHPuAKRYJ4m5nBpR88GwfeeXvvpzV0.I3qAnNt6MVLpVKcQ.UcS7RvcP7NJzsZscRHQL_sSiGkYDggbl0aQ37-Yu1NLua9vXdDi4IZk8vPiMRDutmguaVbBA8wt5hvt3"
+    },
+    {
+      "field": "google_code",
+      "plaintext": "{\"code\":\"4/0Acode-de-teste\",\"redirectUri\":\"https://admin.vuumbora.com.br/settings/backup\"}",
+      "sealed": "v1.29783843f7c00ed4.xoM3JpLWMLczh4u0J43UDOjVoGEhEdS9ioW0YNxIqiE.zpJoC8D8yY1bcNw7.tMizMdNjpX9fTvKXhYYqCLlLF22PjBC3RgNWCHBhzrWmvBArQ3r0u7H_VzaQg8YAtbr03kELEsalfH2yPyvf4M8GLtzbXBMbm6GERzXKtzbpfyfCPJWpOGRlcbIOjtBFSXkICWRl1IKcZg"
+    },
+    {
+      "field": "google_refresh_token",
+      "plaintext": "1//0e-refresh-token-de-teste",
+      "sealed": "v1.29783843f7c00ed4.aBqsI2vTWMo1ru9aIuwM2H3RghUVaMgMvY_dex0f3RY.AxYp60zE_oV2iurZ.LHotI0j_xKM9kDZCSXzQjGBqHb8z_wggauUlOz5nu03U57_Ms09lGdVZ1bg"
+    }
+  ]
+}

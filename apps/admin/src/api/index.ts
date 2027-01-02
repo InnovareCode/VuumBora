@@ -21,6 +21,8 @@ import { createHttpFareAdapter, createMockFareAdapter, type FarePort } from './f
 import { createHttpPlatformFeeAdapter, createMockPlatformFeeAdapter, type PlatformFeePort } from './platformFee';
 import { createHttpPrivacyAdapter, createMockPrivacyAdapter, type PrivacyPort } from './privacy';
 import { createHttpRiskAdapter, createMockRiskAdapter, type RiskPort } from './risk';
+import { createHttpBackupAdapter, type BackupPort } from './backup';
+import { createMockBackupAdapter } from './backupMock';
 
 export type { AuthPort } from './auth';
 export type { TwoFactorPort } from './twoFactor';
@@ -40,10 +42,12 @@ export type { FarePort } from './fare';
 export type { PlatformFeePort } from './platformFee';
 export type { PrivacyPort } from './privacy';
 export type { RiskPort } from './risk';
+export type { BackupPort } from './backup';
 export * from './fareTypes';
 export * from './platformFeeTypes';
 export * from './privacyTypes';
 export * from './riskTypes';
+export * from './backupTypes';
 export * from './documentReviewTypes';
 export * from './identityCheckTypes';
 export * from './adminTripTypes';
@@ -77,6 +81,7 @@ export interface Api {
   readonly platformFee: PlatformFeePort;
   readonly privacy: PrivacyPort;
   readonly risk: RiskPort;
+  readonly backup: BackupPort;
 }
 
 /**
@@ -117,6 +122,7 @@ export function createApi(): Api {
       platformFee: createMockPlatformFeeAdapter({ role: readMockSessionRole }),
       privacy: createMockPrivacyAdapter({ role: readMockSessionRole }),
       risk: createMockRiskAdapter({ role: readMockSessionRole }),
+      backup: createMockBackupAdapter({ role: readMockSessionRole }),
     };
   }
 
@@ -144,5 +150,6 @@ export function createApi(): Api {
     platformFee: createHttpPlatformFeeAdapter(baseUrl),
     privacy: createHttpPrivacyAdapter(baseUrl),
     risk: createHttpRiskAdapter(baseUrl),
+    backup: createHttpBackupAdapter(baseUrl),
   };
 }

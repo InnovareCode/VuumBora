@@ -374,6 +374,26 @@ jobs:
           docker buildx build -f apps/site/Dockerfile \
             --cache-from type=gha,scope=docker-site --cache-to type=gha,mode=max,scope=docker-site \
             -t vuumbora-site:ci .
+      - name: scripts/backup/Dockerfile
+        run: |
+          docker buildx build -f scripts/backup/Dockerfile \
+            --cache-from type=gha,scope=docker-backup --cache-to type=gha,mode=max,scope=docker-backup \
+            --load -t vuumbora-backup:ci .
+      - name: scripts/backup/Dockerfile — ferramentas presentes e o serviço SOBE até procurar o banco
+        run: |
+          set -eu
+          docker run --rm --entrypoint sh vuumbora-backup:ci -c \
+            'node --version && pg_dump --version && pg_restore --version && rclone version | head -1 && test -x /opt/backup/backup-postgres.sh'
+          set +e
+          output=$(timeout 15 docker run --rm \
+            -e DATABASE_URL="postgres://ci:ci@docker-build-sem-banco.invalid:5432/vuumbora" \
+            -e BACKUP_PASSPHRASE="$(openssl rand -hex 32)" \
+            vuumbora-backup:ci 2>&1)
+          set -e
+          echo "$output"
+          printf '%s' "$output" | grep -q 'main.waiting_for_database' || {
+            echo "::error::o serviço de backup não chegou a procurar o banco (ver saída acima)"; exit 1
+          }
 
   backup-drill:
     name: backup e restauracao (ensaio com contagem de linhas)
@@ -403,6 +423,29 @@ jobs:
         env:
           ADMIN_URL: postgres://postgres:ci-somente-teste@localhost:5432/postgres
         run: sh scripts/backup/drill-restore.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Testes do serviço de backup (copia, confere e restaura com as migrações reais)
+        env:
+          DATABASE_URL: postgres://postgres:ci-somente-teste@localhost:5432/vuumbora_backup_test
+          BACKUP_TEST_DATABASE_URL: postgres://postgres:ci-somente-teste@localhost:5432/vuumbora_backup_test
+          BACKUP_TEST_SOURCE_URL: postgres://postgres:ci-somente-teste@localhost:5432/vuumbora_backup_test
+          BACKUP_TEST_TARGET_URL: postgres://postgres:ci-somente-teste@localhost:5432/vuumbora_backup_target
+          BACKUP_TEST_DOCS_DIR: /tmp/documentos-de-teste
+          ALLOWED_ORIGINS: http://localhost:3000
+          ADMIN_ALLOWED_ORIGINS: http://localhost:4310
+          NODE_ENV: test
+        run: |
+          psql postgres://postgres:ci-somente-teste@localhost:5432/postgres -c 'CREATE DATABASE vuumbora_backup_test' -c 'CREATE DATABASE vuumbora_backup_target'
+          mkdir -p "$BACKUP_TEST_DOCS_DIR/motorista-1"
+          head -c 700000 /dev/urandom >"$BACKUP_TEST_DOCS_DIR/motorista-1/cnh.bin"
+          head -c 513 /dev/urandom >"$BACKUP_TEST_DOCS_DIR/selfie.bin"
+          npm run build --workspace @vuumbora/api
+          npm run migrate --workspace @vuumbora/api
+          npm test --workspace @vuumbora/backup
 
   # Unico check obrigatorio na protecao de branch. `if: always()` + conferencia de resultado
   # impede que um job pulado ou cancelado passe por verde.
